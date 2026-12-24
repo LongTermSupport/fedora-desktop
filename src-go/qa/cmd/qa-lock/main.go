@@ -121,12 +121,12 @@ func held(ctx context.Context, args []string, d deps, out, errOut *emit.Emitter)
 		errOut.Line(fmt.Sprintf("ERROR: %s: %v", opts.name, err))
 		return exitCannotRun
 	}
-	code := runCommand(ctx, d, opts, env, errOut)
+	ended := runCommand(ctx, d, opts, env, errOut)
 	if err := release(); err != nil {
 		errOut.Line(fmt.Sprintf("ERROR: %s: cannot release the QA lock: %v", opts.name, err))
 		return exitCannotRun
 	}
-	return code
+	return exitCode(ended)
 }
 
 // toolchainLine is the toolchain a go.mod names ("go1.26.11"); a go.mod with none is an error.
@@ -145,21 +145,53 @@ func toolchainLine(goMod string) (string, error) {
 	return mod.Toolchain.Name, nil
 }
 
-// runCommand runs the command with this process's streams and env added, and returns its exit
-// code.
-func runCommand(ctx context.Context, d deps, opts options, env []string, errOut *emit.Emitter) int {
+// runEnd is how the command's run ended: the runner's verdict first, the command's own exit
+// status only for a command run to an exit of its own.
+type runEnd int
+
+const (
+	runExited runEnd = iota
+	runNotToAnExit
+	runInterrupted
+)
+
+// outcome is a run's end, and the command's exit status when it exited on its own.
+type outcome struct {
+	end    runEnd
+	status int
+}
+
+// exitCode is the exit code qa-lock reports for an outcome: the command's own status, or the
+// documented code for a run the runner ended.
+func exitCode(o outcome) int {
+	switch o.end {
+	case runNotToAnExit:
+		return exitCannotRun
+	case runInterrupted:
+		return exitInterrupted
+	case runExited:
+	}
+	return o.status
+}
+
+// runCommand runs the command with this process's streams and env added, and returns how it
+// ended.
+func runCommand(ctx context.Context, d deps, opts options, env []string, errOut *emit.Emitter) outcome {
 	res, err := d.runner.Run(ctx, proc.Cmd{Argv: opts.command, Env: env, Stdin: d.stdin, StdoutTo: d.stdout, StderrTo: d.stderr})
 	switch {
 	case err != nil:
 		errOut.Line(fmt.Sprintf("ERROR: %s: cannot run %s: %v", opts.name, opts.command[0], err))
-		return exitCannotRun
+		return outcome{end: runNotToAnExit}
 	case ctx.Err() != nil:
-		return exitInterrupted
+		return outcome{end: runInterrupted}
+	case res.Leftover:
+		errOut.Line(fmt.Sprintf("ERROR: %s: %s left a process holding its output, which was killed", opts.name, opts.command[0]))
+		return outcome{end: runNotToAnExit}
 	case res.Code < 0:
 		errOut.Line(fmt.Sprintf("ERROR: %s: %s was killed by a signal", opts.name, opts.command[0]))
-		return exitCannotRun
+		return outcome{end: runNotToAnExit}
 	}
-	return res.Code
+	return outcome{end: runExited, status: res.Code}
 }
 
 // parseArgs reads the command line: the flags, then "--" and the command.

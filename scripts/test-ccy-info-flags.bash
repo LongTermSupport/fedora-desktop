@@ -166,11 +166,13 @@ for src in "${COPIED[@]}"; do
     fi
 done
 
-# The engine stub: records each call and refuses it, so --help takes its "image not built"
-# branch and nothing ever reaches a real engine.
+# The engine stub: records each call and refuses it in podman's words for an image it does not
+# have, so --help takes its "image not built" branch and nothing ever reaches a real engine. The
+# words matter: ccy tells a missing image from an engine that failed by them.
 cat >"$STUB_BIN/podman" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$ENGINE_CALLS"
+echo 'Error: claude-yolo:latest: image not known' >&2
 exit 1
 STUB
 chmod 755 "$STUB_BIN/podman"
@@ -329,7 +331,7 @@ mapfile -t release_commands < <(cd "$REPO_ROOT" && {
     awk '$1 == "freeze_tool:" { print $2 }' playbooks/imports/optional/common/play-podfreeze.yml \
         playbooks/imports/optional/common/play-lxcfreeze.yml
 })
-check "[release] the plays install the release's commands" 14 "${#release_commands[@]}"
+check "[release] the plays install the release's commands" 15 "${#release_commands[@]}"
 for cmd in "${release_commands[@]}"; do
     for arch in amd64 arm64; do
         check "[release] $cmd-linux-$arch is pinned" yes \

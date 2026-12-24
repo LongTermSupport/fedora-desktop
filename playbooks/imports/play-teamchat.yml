@@ -717,9 +717,8 @@
 
     # The boot unit's verbs (lxc boot, lxc reconcile) leave the LXC set's status for ccy-sessions
     # verify-restore. A host with no LXC member present runs neither again, so the last status
-    # stays, stale. verify-restore today asks the boot unit's state first and skips a disabled
-    # one; its next rule judges by this file (teamchat issue 189), so the file goes, after both
-    # units are settled above.
+    # stays, stale. verify-restore (ccy v0.1.75) fails a host that has this file and a disabled
+    # boot unit (teamchat issue 189), so the file goes, after both units are settled above.
     - name: Remove the LXC Set Status Once No LXC Member Is Present
       ansible.builtin.file:
         path: "{{ tc_status_root }}/lxc-set.json"

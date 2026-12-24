@@ -314,21 +314,22 @@ func (r *run) problem(ctx context.Context, msg string) {
 	r.panel.errorText(ctx, msg)
 }
 
-// exitCodeOf is a finished command's status as a shell would give it.
-func exitCodeOf(err error) int {
-	var exit *execx.ExitError
-	switch {
-	case err == nil:
-		return 0
-	case errors.As(err, &exit):
-		return exit.Code
-	case execx.IsNotInstalled(err):
-		return 127
-	case errors.Is(err, context.DeadlineExceeded):
-		return 124
-	default:
-		return 1
+// exited is a failed command's own exit status, and whether it gave one: a command that could
+// not start, ran out of time or was killed by a signal gave none, and its error says why.
+func exited(err error) (int, bool) {
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok && exit.Signal == 0 {
+		return exit.Code, true
 	}
+	return 0, false
+}
+
+// endText tells how a failed command ended: exitFmt with its exit status for an exit, its error
+// for anything else.
+func endText(err error, exitFmt string) string {
+	if code, ok := exited(err); ok {
+		return fmt.Sprintf(exitFmt, code)
+	}
+	return err.Error()
 }
 
 // dictate is everything after W5, in order.

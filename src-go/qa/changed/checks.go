@@ -152,7 +152,7 @@ const eslintTool = "eslint"
 func (s *session) exec(ctx context.Context, env []string, argv ...string) (checkResult, error) {
 	res, err := s.runCmd(ctx, proc.Cmd{Argv: argv, Dir: s.root, Env: env, Merge: true})
 	if err != nil {
-		return checkResult{}, err
+		return checkFailedOr(res, err)
 	}
 	return checkResult{output: res.Stdout, code: res.Code}, nil
 }
@@ -606,7 +606,7 @@ func runEslint(ctx context.Context, s *session, cp *checkPlan) (checkResult, err
 	}
 	res, err := s.runCmd(ctx, proc.Cmd{Argv: argv, Dir: s.root})
 	if err != nil {
-		return checkResult{}, err
+		return checkFailedOr(res, err)
 	}
 	return eslintResult(js.Findings(s.root, given, res.Code, res.Stdout, res.Stderr)), nil
 }
@@ -675,7 +675,7 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 		Merge: true,
 	})
 	if err != nil {
-		return checkResult{}, err
+		return checkFailedOr(res, err)
 	}
 	// A failed check carries the check's own failure code, never semgrep's status: the status is
 	// judged by semgrepreport alone (project_semgrep_exit_judged), and the session reads the

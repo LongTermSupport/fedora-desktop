@@ -2,7 +2,9 @@
 
 Pure. The transcript is what the host captured from the guest: run.bash's own
 output including its `PLAY RECAP` blocks, a `RUN-BASH-EXIT <rc>` line the host
-appends when run.bash returns, and the guest acceptance script's marker lines:
+appends when run.bash exits (or, when the harness ended it, a
+`RUN-BASH-ENDED timed-out|by-harness` line instead: the harness's verdict, kept
+out of run.bash's exit status), and the guest acceptance script's marker lines:
 
     VMTEST-CHECK-PLANNED <n>                     declared before the first check
     VMTEST-CHECK <pass|fail|skip> <name> [detail]
@@ -32,6 +34,11 @@ _CHECK_RE = re.compile(r"^VMTEST-CHECK (pass|fail|skip) (\S+)(?: (.*))?$")
 _EVIDENCE_RE = re.compile(r"^VMTEST-EVIDENCE ([A-Za-z0-9_]+)=(.*)$")
 _DONE_RE = re.compile(r"^VMTEST-CHECKS-DONE total=(\d+) passed=(\d+) failed=(\d+) skipped=(\d+)$")
 _EXIT_RE = re.compile(r"^RUN-BASH-EXIT (\d+)$")
+_ENDED_RE = re.compile(r"^RUN-BASH-ENDED (timed-out|by-harness)$")
+_ENDED_REASONS = {
+    "timed-out": "run.bash did not finish within its bound",
+    "by-harness": "run.bash was ended by the harness",
+}
 # §4.4a: the product's own upgrade transaction is the refresh probe. Ansible prints the
 # task header, then one status line per host for it.
 _UPGRADE_TASK_RE = re.compile(r"^TASK \[Upgrade all packages to latest available\]")
@@ -61,6 +68,7 @@ class Transcript:
     checks: tuple[Check, ...]
     done: dict[str, int] | None
     run_bash_exit: int | None
+    run_bash_ended: str | None
     recaps: tuple[dict[str, int], ...]
     evidence: dict[str, str]
     upgrade_changed: bool | None = None
@@ -80,6 +88,7 @@ def parse(text: str) -> Transcript:
     checks: list[Check] = []
     done = None
     run_bash_exit = None
+    run_bash_ended = None
     recaps: list[dict[str, int]] = []
     evidence: dict[str, str] = {}
     upgrade_changed: bool | None = None
@@ -111,6 +120,11 @@ def parse(text: str) -> Transcript:
             if not match:
                 raise TranscriptError(f"malformed evidence line: {line!r}")
             evidence[match.group(1)] = match.group(2)
+        elif line.startswith("RUN-BASH-ENDED"):
+            match = _ENDED_RE.match(line)
+            if not match:
+                raise TranscriptError(f"malformed run.bash ended line: {line!r}")
+            run_bash_ended = match.group(1)
         elif line.startswith("RUN-BASH-EXIT"):
             match = _EXIT_RE.match(line)
             if not match:
@@ -125,6 +139,7 @@ def parse(text: str) -> Transcript:
         checks=tuple(checks),
         done=done,
         run_bash_exit=run_bash_exit,
+        run_bash_ended=run_bash_ended,
         recaps=tuple(recaps),
         evidence=evidence,
         upgrade_changed=upgrade_changed,
@@ -153,6 +168,15 @@ def judge(transcript: Transcript, *, planned: int, max_skipped: int) -> Judgemen
     def result(verdict: str, stage: str | None, reason: str) -> Judgement:
         return Judgement(verdict=verdict, stage=stage, reason=reason, checks=summary, skipped_names=skipped_names)
 
+    # --- the harness's verdict on run.bash, before any exit status (issue #713) --------
+    # A bound or a harness-ended run is run.bash's fail (it did not finish provisioning), named
+    # as the harness's verdict rather than as an exit status run.bash never gave.
+    if transcript.run_bash_ended is not None:
+        return result(
+            scenarios.VERDICT_FAIL,
+            STAGE_PROVISION,
+            f"{_ENDED_REASONS[transcript.run_bash_ended]}: provisioning did not finish in the guest",
+        )
     # --- product failures first: they are the more informative verdict ---------------
     if transcript.run_bash_exit is not None and transcript.run_bash_exit != 0:
         return result(

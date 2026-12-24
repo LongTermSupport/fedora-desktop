@@ -586,9 +586,10 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
 
 In the sweep's order (Part D 5), each step one commit with QA green:
 
-- [ ] ⬜ **Task 4.1**: Delete the now-unreferenced Go: `cmd/agent-bus-lightning` (after Task 1.2
-  renamed what v2 keeps), `cmd/pingbus-status-line`, `internal/agentbus`, `internal/bus`,
-  `internal/pingbus`, the v1 parts of `internal/lightning`, `internal/declare`,
+- [ ] 🔄 **Task 4.1** (`cmd/pingbus-status-line` and `internal/pingbus` are deleted, ahead of the
+  earlier phases: no play built them and nothing outside the two trees imported them): Delete the
+  now-unreferenced Go: `cmd/agent-bus-lightning` (after Task 1.2 renamed what v2 keeps),
+  `internal/agentbus`, `internal/bus`, the v1 parts of `internal/lightning`, `internal/declare`,
   `internal/teamchat/migrate/v1` and the twelve unbuilt `migrate` verb rows.
 - [ ] ⬜ **Task 4.2**: Delete `helpers/pingbus`, `helpers/agent_bus`, `helpers/agent_bus_lxc` and
   their tests; move the `fixtures/tuwunel` tree `internal/teamchat/matrix/fakehs` reads; fix the

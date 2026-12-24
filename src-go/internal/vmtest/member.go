@@ -484,15 +484,15 @@ func (c *cli) cmdMemberSSH(ctx context.Context, args []string) error {
 	bounded, cancel := c.bound(ctx, limit)
 	defer cancel()
 	_, runErr := c.env.Runner.Run(bounded, execx.Cmd{Name: sshBin, Args: sshArgs, Stdin: c.env.Stdin, Stdout: c.env.Stdout, Stderr: c.env.Stderr})
-	code, err := statusOf(ctx, bounded, runErr)
+	end, err := statusOf(ctx, bounded, runErr)
 	if err != nil {
 		return err
 	}
-	if code == timedOut {
+	if end.verdict == runTimedOut {
 		c.errorLine("member-ssh " + name + ": the command did not finish within " + strconv.Itoa(int(limit.Seconds())) + "s (VMTEST_MEMBER_SSH_TIMEOUT)")
 	}
-	if code != 0 {
-		return &exitStatusError{code: term.PassThrough(code)}
+	if !end.ok() {
+		return &exitStatusError{code: term.PassThrough(shellStatus(end))}
 	}
 	return nil
 }

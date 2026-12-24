@@ -373,14 +373,6 @@ Some Go tests run the real bash libraries and Python helpers and compare results
 to those files reruns the Go gate. The bash suites that drove ccy-teams and ccy-sessions left
 with their source for ccy's repository (Plan 00270).
 
-`pingbus status-line` (Plan 00213) has a recorded oracle on purpose, which makes it an
-exception to the rule above. The owner requires exact parity with the Python. The Python stays
-the implementation of the rest of pingbus, and the Go must read its on-disk formats the same
-way. The spec, `SPEC-status-line.md`, comes first. The oracle is
-`internal/pingbus/statusline/golden/testdata/`: `scenarios.json` is the hand-edited source, and
-`golden/` is recorded from the Python zipapp by `go test ./internal/pingbus/statusline/golden -update`. The default run judges the Go `statusline.Run`; `-impl=python` judges the zipapp and
-`-impl=<binary>` any other command.
-
 ## Build and deploy
 
 `tasks/build-go-command.yml` builds a command on the host from the checkout

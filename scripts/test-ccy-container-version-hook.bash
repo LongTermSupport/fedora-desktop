@@ -407,6 +407,7 @@ echo "=== the gate covers exactly the repo files the real play puts into the ima
 # Dockerfile's builder stage builds such a file from the commit it is given. A copy from the pinned
 # ccy release's tree (Plan 00270 Task 4.3) is read as the repository file at the same path: the
 # tree is laid out as files/ is here, and the gate judges this checkout's copy until it is deleted.
+# The one file the release keeps elsewhere, its fzf pin, is named in RELEASE_PATHS.
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if ! python3 -B -s - "$REPO_ROOT" "$work/generated-files" >"$work/image-files" 2>"$work/image-files.err" <<'PY'; then
 import json
@@ -426,6 +427,8 @@ READERS = {
     "Find the Docker Build Context's Files and Directories",
 }
 INCLUDES = ("ansible.builtin.include_tasks", "ansible.builtin.import_tasks")
+# A release file whose copy in this checkout has another path: the release's path, then ours.
+RELEASE_PATHS = {"files/var/local/claude-yolo/fzf-pin.yml": "vars/fzf-pin.yml"}
 generated = []
 sources = []
 dockerfile = (root / "files/var/local/claude-yolo/Dockerfile").read_text()
@@ -497,6 +500,8 @@ for task in walk([t for p in play for t in (p.get("pre_tasks") or []) + (p.get("
             src, rel = render(copy["src"], item), dest[len(CONTEXT):]
             # The tree may be named by the src or by the loop item the src takes.
             release = "{{ ccy_release_tree }}/" in json.dumps([copy["src"], item])
+            if release:
+                src = RELEASE_PATHS.get(src, src)
             if (copy.get("remote_src") and not release) or not tracked_under(src):
                 # A file no COPY takes (the release's source-commit) is not image content.
                 if copied(rel):
