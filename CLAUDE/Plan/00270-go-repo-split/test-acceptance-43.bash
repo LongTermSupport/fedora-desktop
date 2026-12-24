@@ -109,8 +109,22 @@ if a43_qa_tool qa-nokill-containerwatch; then check "the no-kill gate is a QA to
 refuses "an unlisted qa- command is not a QA tool" a43_qa_tool qa-brand-new
 refuses "ccy-teams is not a QA tool" a43_qa_tool ccy-teams
 refuses "ccc is not a QA tool" a43_qa_tool ccc
-if a43_optional lxcfreeze; then check "a freeze tool is optional" yes yes; else check "a freeze tool is optional" yes no; fi
-refuses "ccy-teams is not optional" a43_optional ccy-teams
+
+# Which commands a host may lack, read from the play that installs each.
+check "a graphical host is a desktop" desktop "$(a43_profile graphical.target)"
+check "any other host is a server" server "$(a43_profile multi-user.target)"
+check "a server may lack ccc" \
+  "play-claude-code-consumer.yml has scope gnome and installs nothing on a server host" \
+  "$(a43_why_absent ccc server "${repoRoot}")"
+check "a desktop must have ccc" "" "$(a43_why_absent ccc desktop "${repoRoot}")"
+for profile in desktop server; do
+  check "a ${profile} must have ccy-teams" "" "$(a43_why_absent ccy-teams "${profile}" "${repoRoot}")"
+  check "a ${profile} may lack a freeze tool" \
+    "its optional play play-lxcfreeze.yml has not run on this host" \
+    "$(a43_why_absent lxcfreeze "${profile}" "${repoRoot}")"
+done
+refuses "an unknown profile is refused" a43_why_absent ccc laptop "${repoRoot}"
+refuses "a play that cannot be read is refused" a43_why_absent ccc server "${tmp}"
 
 # The checkout test: an installed path that resolves into a checkout's trees is refused.
 check "an install path outside the checkout" "" "$(a43_in_checkout /var/local/claude-yolo/lib/common.bash ${home}/fedora-desktop)"
@@ -131,6 +145,13 @@ for arch in amd64 arm64; do
       printf 'ok   the real pin: %s-linux-%s is a QA tool, fetched per run, never installed\n' "${command}" "${arch}"
     elif path="$(a43_install_path "${command}" "${home}" "${realMap}" 2>&1)"; then
       printf 'ok   the real pin: %s-linux-%s installs as %s\n' "${command}" "${arch}" "${path}"
+      play="$(a43_install_play "${command}")"
+      if grep -q -F -e "${command}" "${repoRoot}/${play}"; then
+        printf 'ok   the real pin: %s names %s\n' "${play##*/}" "${command}"
+      else
+        printf 'FAIL the real pin: %s is said to install %s and does not name it\n' "${play}" "${command}"
+        failures=$((failures + 1))
+      fi
     else
       printf 'FAIL the real pin: %s-linux-%s has no install path: %s\n' "${command}" "${arch}" "${path}"
       failures=$((failures + 1))
