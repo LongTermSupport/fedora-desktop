@@ -425,7 +425,10 @@ echo "=== the gate covers exactly the repo files the real play puts into the ima
 # tree is laid out as files/ is here, and the gate judges this checkout's copy until it is deleted.
 # The one file the release keeps elsewhere, its fzf pin, is named in RELEASE_PATHS.
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-if ! python3 -B -s - "$REPO_ROOT" "$work/generated-files" >"$work/image-files" 2>"$work/image-files.err" <<'PY'; then
+# shellcheck source=lib/checked-top.bash
+source "$SCRIPT_DIR/lib/checked-top.bash"
+checkout_top=$(cd "$REPO_ROOT" && checked_top test-ccy-container-version-hook) || exit 2
+if ! python3 -B -s - "$checkout_top" "$work/generated-files" >"$work/image-files" 2>"$work/image-files.err" <<'PY'; then
 import json
 import pathlib
 import subprocess
@@ -433,7 +436,7 @@ import sys
 
 import yaml
 
-root = pathlib.Path(sys.argv[1])
+top = root = pathlib.Path(sys.argv[1])  # checked_top gave it
 
 CONTEXT = "/opt/claude-yolo/"
 READERS = {
@@ -453,7 +456,7 @@ for line in dockerfile.splitlines():
     if words[:1] == ["COPY"] and not any(w.startswith("--from=") for w in words):
         args = [w for w in words[1:] if not w.startswith("--")]
         sources += [a.rstrip("/") for a in args[:-1]]
-tracked = subprocess.run(["git", "-C", str(root), "ls-files"], check=True,
+tracked = subprocess.run(["git", "-C", str(top), "ls-files"], check=True,
                          capture_output=True, text=True).stdout.splitlines()
 
 
@@ -546,7 +549,7 @@ check "no helpers/ file is an image file: the image builds no zipapp (Plan 00282
     "$(grep -c '^helpers/' "$work/image-files")"
 
 # Every tracked file under files/opt/claude-yolo/ the play does NOT put into the image.
-(cd "$REPO_ROOT" && git ls-files files/opt/claude-yolo) | grep -v -x -F -f "$work/image-files" >"$work/host-files"
+git -C "$checkout_top" ls-files files/opt/claude-yolo | grep -v -x -F -f "$work/image-files" >"$work/host-files"
 check "the host-only kit files under files/opt/claude-yolo are found" "yes" \
     "$(yes_no grep -q '^files/opt/claude-yolo/optional/agent-bus/README.host$' "$work/host-files")"
 
@@ -561,7 +564,7 @@ for path in files/var/local/claude-yolo/Dockerfile files/var/local/claude-yolo/c
     cp "$REPO_ROOT/$path" "$repo/$path"
 done
 # The Go module the builder stage builds from (its own qa module aside), for the probes below.
-(cd "$REPO_ROOT" && git ls-files -z src-go ':(exclude)src-go/qa') | (cd "$REPO_ROOT" && xargs -0 cp --parents -t "$repo")
+git -C "$checkout_top" ls-files -z src-go ':(exclude)src-go/qa' | (cd "$REPO_ROOT" && xargs -0 cp --parents -t "$repo")
 git -C "$repo" init -q
 git -C "$repo" config user.name test
 git -C "$repo" config user.email test@example.com

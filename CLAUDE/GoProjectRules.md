@@ -148,6 +148,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_semgrep_check_id`          | semgrep's raw `check_id` read anywhere but `semgrepreport.Result.Rule`, so a finding's rule is named by the dotted directory of the `--config` path as well (a checkout path, different on every machine and invocation)                                                                                                    | `qa-changed`'s semgrep check printed `home.runner.work.fedora-desktop.fedora-desktop..semgrep.<rule>` in CI (issue #646), and six more readers in `src-go/qa`                                                                                                                |
 | `project_runner_verdict_in_status`  | a process runner's own verdict about a run (a leftover process, a timeout, a kill, a start failure, the harness ending it) written into the child's exit status, or a status a kill leaves at -1 compared by order, so a caller reading the status with the tool's own meaning takes the runner's failure for a non-failure | issue #713: `qa-changed`'s runCmd turned a leftover semgrep run into Code 1, semgrep's "findings", and a clean report passed                                                                                                                                                 |
 | `project_semgrep_exit_judged`       | a function that runs semgrep in JSON mode and judges the run's exit status itself, so an abnormal exit is reported by its status and stderr while the cause, which semgrep wrote into the report's `errors`, is dropped                                                                                                     | `qa-changed`'s argv-leak gate (`ghscopes`) printed only `semgrep failed (exit 2)` (issue #706), and the `patterns`, `readywait`, `sttrules` and `changed` semgrep runs                                                                                                       |
+| `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                           | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -5722,6 +5723,67 @@ reach it, and QA does not run in one.
   (`qa-changed`'s per-check, `qa-all`'s gate) runs through that one runner, so the one fix
   covers them.
 - Green: the same test passes with the reaper; 0 findings.
+
+### project_qa_git_tree
+
+**It reports, and blocks with issue #791.** It is in `Reporting`, not in `All`
+(`src-go/qa/rules/table.go`): `scripts/qa-go-qa.bash` runs it after the blocking rules, prints a
+`REPORT` line per finding and does not fail on one, because the class still has known instances outside Go.
+
+**What it is about.** A QA gate asks git about the root it was given: what git would publish,
+HEAD, a base, the common directory, the hooks path. git answers for the work tree it finds from
+that directory, which is the root's own only when the root is that work tree's top level. A root
+inside another checkout is judged by that checkout's answers, and a root below a work tree's top
+by the whole tree's listing, so the gate can pass over files it never read, or fail naming the
+wrong cause. In the qa module a git command is therefore built only by `qa/internal/gittree`,
+whose `Open` asks git for the top level of the root and refuses a root that is not it (exit 2,
+cannot judge, naming the root and the top level git found), or for which `GIT_DIR` or `GIT_WORK_TREE`
+names another repository; only the `Tree` it returns builds a command. A `Tree` that `Open` did not make holds no directory, and its `Cmd` panics.
+
+**Why it exists.** Issue #752: a review ran QA gates in a copy of a commit placed in a directory
+inside another checkout. `qa-bash-limits` said the enclosing checkout's HEAD "has no allowlist"
+and `qa-ansible` found no playbook under `playbooks/`, though the copy held them all: git had
+answered for the enclosing checkout. `qa/internal/rootpath` resolves a root without asking git,
+and bashlimits' one top-level question ran only when no `--root` was given, which its wrapper
+never does.
+
+**What it flags**, in a package of the qa module outside `qa/internal/gittree`, test files aside:
+a constant `"git"` (a literal or a named constant) as the first element of a string slice
+literal (an argv, or the head of one built by `append`), as the program handed to a function
+that takes its arguments after it (a string parameter followed by `...string`, as `exec.Command`
+does), or as the first word of a `...string` argv given word by word (js's `runTool`). Not
+flagged: `"git"` compared with a program or passed as any other argument (an Ansible module
+name, a URL scheme). **Not caught**: an argv built element by element, or whose program comes
+from a variable that is not a constant; git run under another name (a path, a shell).
+
+**In a test file of either module** it flags a question given word by word to the real runner,
+`proc.OS` or `execx.OS`: a suite that lists this repository's files is a gate. A command that makes or
+changes a repository (`gitWrites`) is clean. In the main module a function that also asks
+`--show-toplevel` is clean. **Not caught**: git behind a helper that takes the words, or in a command
+held in a variable; a top level asked for and not compared; the reading forms of `gitWrites`, such as
+`config --get`, `tag --list`, `branch --show-current` and `remote get-url` (issue #791).
+
+**In the main module** it judges every package. They ask git through the kit's `gitx`, so each call of a
+method of its `Git`, or of an interface `Git` satisfies, that takes a directory is flagged when the
+package nowhere calls `hostgit.CheckTop`. The prompt's two packages (`standingPkgs`) are left out: they
+show the work tree the shell stands in, so the tree git finds is the answer. **Not caught**: a package
+that calls `CheckTop` on another directory or after its other questions.
+
+**How to fix a violation.** Open the root with `gittree.Open` and build each command with the
+`Tree`'s `Cmd`; the gate's cannot-judge exit carries `Open`'s refusal. A suite does the same over
+`proc.OS`. In the main module call `hostgit.CheckTop` on the directory before any other question.
+
+- Independent search before the rule (`CLAUDE/DBF/2026-12-23-gate-root-not-toplevel-search.md`):
+  22 root-given instances and a cwd-based group; its `ghscopes/scan.go:113` (git as the head of a
+  variadic argv) was missed by the rule's first draw, which was widened to catch it.
+- Red, fixture: `testdata/qagittree` (an argv literal, one built by append, a named constant,
+  git handed as a runner's program, as a variadic head, and with `-C`: 6 findings; the seam, a
+  comparison, an ordinary string argument, a list not headed by git, a test file and a package
+  outside the qa module: clean).
+- Red, real tree: 32 findings in 29 files of the qa module.
+- The main module's part: red on `checkout-gate` as it stood before its fix (issue #789), 7
+  findings. Widened to every package and to the test files of both modules: 31 findings, 26 in five
+  packages of the main module and 5 in the qa module's suites.
 
 ### project_statfs_block_size
 

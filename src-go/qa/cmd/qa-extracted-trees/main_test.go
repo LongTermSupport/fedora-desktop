@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmaintest"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -170,6 +172,19 @@ func TestARemovalOnlyChangePassesAndAModeOrLineChangeFails(t *testing.T) {
 	write(t, root, "src-go/internal/clock/clock.go", "package clock\n\n// added\n")
 	if code, out, errText := runIn(t, root, "--base", base); code != extractedtrees.ExitFailed || !strings.Contains(errText, "clock.go") {
 		t.Fatalf("added line: exit %d, stdout %s, stderr %s", code, out, errText)
+	}
+}
+
+// Issue #752: a directory inside another checkout is refused, not judged by that checkout's diff.
+func TestARootInsideAnotherCheckoutIsRefused(t *testing.T) {
+	root, base := repo(t)
+	inner := filepath.Join(root, "copy")
+	if err := os.Mkdir(inner, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	var notTop *gittree.NotTopLevelError
+	if _, err := gitWith(t.Context(), inner, isolated(), "merge-base", "HEAD", base); !errors.As(err, &notTop) {
+		t.Fatalf("err = %v, want the root refused as not its work tree's top level", err)
 	}
 }
 

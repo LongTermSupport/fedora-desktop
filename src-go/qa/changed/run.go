@@ -13,6 +13,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 )
 
 // landingHint closes a passing run: how a checked commit reaches a protected branch, which moves
@@ -124,6 +125,10 @@ func newSession(env Env, opts options) (*session, error) {
 
 // run is everything after the command line: collect, classify, plan, preflight, execute.
 func (s *session) run(ctx context.Context) ExitCode {
+	if err := s.openTree(ctx); err != nil {
+		s.errf("ERROR: %v\n", err)
+		return ExitCannotRun
+	}
 	if err := s.forkBase(ctx); err != nil {
 		s.errf("ERROR: %v\n", err)
 		return ExitCannotRun
@@ -355,7 +360,7 @@ func (s *session) report(name, summary string, res checkResult, o outcome) {
 	if o == passed {
 		s.outf("✓ %s: %s\n", name, summary)
 		// The Go gate's step times, so a passing run (CI's above all) shows where its time went.
-		s.outf("%s", stageTimes(res.output))
+		s.outf("%s%s", stageTimes(res.output), semgrepreport.ReportLines(res.output))
 		return
 	}
 	suffix := ""

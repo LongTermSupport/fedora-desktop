@@ -17,6 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
@@ -157,7 +158,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh", atCommit: args[0] == "staged" || args[0] == "message" || args[0] == "push", atPush: args[0] == "push"}
+	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, work: &gittree.Tree{}, refresh: args[0] == "refresh", atCommit: args[0] == "staged" || args[0] == "message" || args[0] == "push", atPush: args[0] == "push"}
 	switch args[0] {
 	case "denylist":
 		return a.denylist(args[1:], errOut)
@@ -180,6 +181,8 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 type app struct {
 	env Env
 	run func(proc.Cmd) (proc.Result, error)
+	// work is the work tree git finds from Cwd, filled by gitCmd.
+	work *gittree.Tree
 	// refresh is the refresh command: it asks GitHub again for the public repository names
 	// instead of reading the kept ones.
 	refresh bool
@@ -196,9 +199,32 @@ type result struct {
 	scanned string
 }
 
+// boundRunner is a.run as a proc.Runner: its context is the one the run was bound to.
+type boundRunner func(proc.Cmd) (proc.Result, error)
+
+func (r boundRunner) Run(_ context.Context, c proc.Cmd) (proc.Result, error) { return r(c) }
+
+// gitCmd is git with argv in the repository the command runs in. Its hooks and CI start it at the
+// top level, which is checked at the first question (issue #752).
+func (a app) gitCmd(argv ...string) (proc.Cmd, error) {
+	if a.work.Top() == "" {
+		found, err := gittree.Open(context.Background(), boundRunner(a.run), filepath.EvalSymlinks, a.env.Cwd)
+		if err != nil {
+			return proc.Cmd{}, err
+		}
+		*a.work = found
+	}
+	return a.work.Cmd(argv...), nil
+}
+
 // git runs git in the working directory and fails on a non-zero status.
 func (a app) git(stdin io.Reader, argv ...string) (string, error) {
-	res, err := a.run(proc.Cmd{Argv: append([]string{"git"}, argv...), Dir: a.env.Cwd, Stdin: stdin})
+	cmd, err := a.gitCmd(argv...)
+	if err != nil {
+		return "", err
+	}
+	cmd.Stdin = stdin
+	res, err := a.run(cmd)
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", argv[0], err)
 	}

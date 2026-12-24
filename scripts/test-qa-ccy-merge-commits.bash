@@ -70,6 +70,12 @@ judge() {
 
 echo "=== qa-ccy-merge-commits (issues #311, #472) ==="
 
+# A copy inside another checkout: git would answer for that checkout, so nothing is judged (#752);
+# scripts/lib/checked-top.bash refuses it.
+m=$(repo)
+mkdir "$m/copy"
+check "a directory inside another checkout cannot be judged" "2 yes" "$(judge "$m/copy" HEAD HEAD) $(has 'is not the top level')"
+
 # F44 and a work branch both move to 1.0.1 with different library changes: identical version lines,
 # so git merges cleanly, and the merge owes a bump it never made.
 m=$(repo)

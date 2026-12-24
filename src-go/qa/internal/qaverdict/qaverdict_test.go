@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -144,6 +145,21 @@ func TestLocateRefusesARepositoryWithoutACommit(t *testing.T) {
 	gitIn(t, repo, "init", "-q")
 	if _, err := Locate(context.Background(), proc.OS{}, repo); err == nil {
 		t.Fatal("located a verdict target in a repository with no commit")
+	}
+}
+
+// Issue #752: a directory inside another checkout is refused, never given that checkout's HEAD.
+func TestLocateRefusesARootInsideAnotherCheckout(t *testing.T) {
+	outer := t.TempDir()
+	gitIn(t, outer, "init", "-q")
+	gitIn(t, outer, "commit", "-q", "--allow-empty", "-m", "one")
+	inner := filepath.Join(outer, "copy")
+	if err := os.Mkdir(inner, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	var notTop *gittree.NotTopLevelError
+	if _, err := Locate(context.Background(), proc.OS{}, inner); !errors.As(err, &notTop) {
+		t.Fatalf("err = %v, want the root refused as not its work tree's top level", err)
 	}
 }
 

@@ -172,6 +172,9 @@ func (f *fakeRun) git(c proc.Cmd) (proc.Result, error) {
 	if f.gitCode != 0 {
 		return proc.Result{Code: f.gitCode, Stderr: f.gitErr}, nil
 	}
+	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	list := f.files
 	if slices.Contains(c.Argv, "--deleted") {
 		list = f.deleted

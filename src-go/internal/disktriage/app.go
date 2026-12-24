@@ -23,7 +23,8 @@ Without a verb, reads only: lists what holds disk, grouped by habit, each with t
 that reclaims it, or the reason it is kept. "reclaim" runs those commands: a dry run that says
 what it would run, unless --apply. A command is offered only for what is proven safe to remove.
 
-  --repo DIR   the git repository whose worktrees are judged (default: the current directory)
+  --repo DIR   the git repository whose worktrees are judged, by its top directory, not one
+               below it (default: the current directory)
   --apply      run the reclaim commands (reclaim only)
 `
 

@@ -1,6 +1,7 @@
 package disktriage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
@@ -10,11 +11,13 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 )
 
 // fakeGit answers the questions the worktree habit asks, from tables.
 type fakeGit struct {
+	top      string // the top level git names; "" is the directory asked about
 	trees    []gitx.Worktree
 	merged   []string
 	dirty    map[string]bool
@@ -23,6 +26,10 @@ type fakeGit struct {
 	baseErr  error
 	removeBy map[string]error
 	removed  []string
+}
+
+func (f *fakeGit) TopLevel(_ context.Context, dir string) (string, error) {
+	return cmp.Or(f.top, dir), nil
 }
 
 func (f *fakeGit) Worktrees(context.Context, string) ([]gitx.Worktree, error) { return f.trees, nil }
@@ -355,5 +362,16 @@ func TestABaseThatDoesNotResolveIsAnErrorNotNothingMerged(t *testing.T) {
 	got, err := Worktrees(context.Background(), g, disk, "/r", "origin/HEAD")
 	if err == nil {
 		t.Fatalf("an unresolvable base read as nothing merged: %+v", got)
+	}
+}
+
+// A directory inside another repository names that repository's worktrees: nothing is listed, so
+// nothing of it can be reclaimed.
+func TestWorktreesRefusesADirectoryThatIsNotTheTopLevel(t *testing.T) {
+	g := &fakeGit{top: t.TempDir(), trees: []gitx.Worktree{{Path: "/main"}, {Path: "/w", Branch: "b"}}, merged: []string{"b"}}
+	got, err := Worktrees(t.Context(), g, nil, t.TempDir(), "origin/HEAD")
+	var notTop *hostgit.NotTopError
+	if !errors.As(err, &notTop) || got != nil {
+		t.Fatalf("got %v, err %v", got, err)
 	}
 }

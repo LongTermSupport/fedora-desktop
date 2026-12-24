@@ -13,6 +13,10 @@
 # Findings are redacted. Exit codes: 0 no secret, 1 a secret, 2 bad usage or no verdict.
 set -euo pipefail
 
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=lib/checked-top.bash
+source "$(dirname "${BASH_SOURCE[0]}")/lib/checked-top.bash"
+
 die() {
     echo "qa-gitleaks: $*" >&2
     exit 2
@@ -34,8 +38,8 @@ scan() {
 
 # work_tree copies into DIR the files a commit of the work tree would carry.
 work_tree() {
-    git ls-files -z --cached --others --exclude-standard |
-        tar --null --no-recursion --ignore-failed-read -cf - --files-from=- |
+    git -C "${root}" ls-files -z --cached --others --exclude-standard |
+        tar -C "${root}" --null --no-recursion --ignore-failed-read -cf - --files-from=- |
         tar -xf - -C "$1"
 }
 
@@ -50,7 +54,7 @@ pushed() {
         [[ "${sha}" =~ ^0+$ ]] && continue
         n=$((n + 1))
         mkdir "${dir}/${n}"
-        git archive "${sha}" | tar -xf - -C "${dir}/${n}"
+        git -C "${root}" archive "${sha}" | tar -xf - -C "${dir}/${n}"
         scan "${dir}/${n}" "${sha} (to ${remoteref})" || found=1
     done
     [[ "${found}" -eq 0 ]] || exit 1
@@ -66,7 +70,7 @@ command -v gitleaks >/dev/null ||
     die "gitleaks is not installed: on the host run ./playbooks/imports/play-python.yml; in a ccy container, ccy --rebuild"
 version="$(gitleaks version)"
 unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
-cd "$(git rev-parse --show-toplevel)"
+root="$(checked_top qa-gitleaks)" || exit 2
 scratch="$(mktemp -d)"
 trap 'rm -rf "${scratch}"' EXIT
 if [[ "${mode}" == push ]]; then

@@ -69,8 +69,8 @@ if ! command -v gh >/dev/null; then
     exit 2
 fi
 
-repo_root="$(git rev-parse --show-toplevel)"
-cd "$repo_root"
+# This script's own checkout, wherever it is run from.
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # MANIFEST — read from vars/version-pins.yml, one row per pin:
 #   file|var|owner/repo|extra_prefix|note

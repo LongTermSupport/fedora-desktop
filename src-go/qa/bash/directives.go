@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 )
 
 // allowlistName is the ratchet of recorded disable directives, in the scripts directory
@@ -318,9 +318,22 @@ func (g *gate) directiveFindings(ctx context.Context, files []string, whole bool
 	return out, nil
 }
 
-// git runs git from the root and returns its stdout; a non-zero status is an error.
+// openTree opens the root as its work tree's top level, once per run; a root inside another
+// checkout is refused, never answered for that checkout (issue #752).
+func (g *gate) openTree(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	tree, err := gittree.Open(ctx, g.env.Runner, filepath.EvalSymlinks, g.root)
+	if err != nil {
+		return err
+	}
+	g.tree = tree
+	return nil
+}
+
+// git runs git in the tree and returns its stdout; a non-zero status is an error.
 func (g *gate) git(ctx context.Context, args ...string) (string, error) {
-	res, err := g.runTool(ctx, probeTimeout, proc.Cmd{Argv: append([]string{"git"}, args...)})
+	res, err := g.runTool(ctx, probeTimeout, g.tree.Cmd(args...))
 	if err != nil {
 		return "", err
 	}
@@ -413,6 +426,9 @@ func (f dfinding) errorPart() string {
 
 // runDirectives is --directives: S16-S19 over the named files alone (S20).
 func (g *gate) runDirectives(ctx context.Context, files []string) (ExitCode, error) {
+	if err := g.openTree(ctx); err != nil {
+		return ExitCannotRun, err
+	}
 	found, err := g.directiveFindings(ctx, files, false)
 	if err != nil {
 		return ExitCannotRun, err

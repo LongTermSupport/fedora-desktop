@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/deployeddrift"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -50,6 +53,20 @@ func TestLinkedWorktreeTellsMainCheckoutFromLinkedWorktree(t *testing.T) {
 		if err != nil || got != want {
 			t.Errorf("linkedWorktree(%s) = %v, %v; want %v", dir, got, err, want)
 		}
+	}
+}
+
+// Issue #752: a directory inside another checkout is refused, not answered for that checkout.
+func TestLinkedWorktreeInsideAnotherCheckoutIsRefused(t *testing.T) {
+	outer := t.TempDir()
+	git(t, outer, "init", "-q")
+	inner := filepath.Join(outer, "copy")
+	if err := os.Mkdir(inner, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	var notTop *gittree.NotTopLevelError
+	if _, err := linkedWorktree(inner); !errors.As(err, &notTop) {
+		t.Fatalf("err = %v, want the root refused as not its work tree's top level", err)
 	}
 }
 

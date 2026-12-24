@@ -64,6 +64,9 @@ type noRuns struct {
 }
 
 func (n *noRuns) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	if len(c.Argv) == 6 && c.Argv[0] == "git" && c.Argv[1] == "rev-list" && c.Argv[2] == "--parents" {
 		return proc.Result{Stdout: c.Argv[5] + " " + n.firstParent + " " + n.firstParent + "\n"}, nil
 	}

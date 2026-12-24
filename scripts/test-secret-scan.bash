@@ -431,6 +431,26 @@ else
     printf 'FAIL: a linked worktree gave status %s and %s\n' "${wt_rc}" "$(cat "${TMPROOT}/wt.tsv")"
     FAILED=$((FAILED + 1))
 fi
+mkdir -p "${WT_MAIN}/copy"
+wt_rc=0
+hook_build_private_denylist "${WT_MAIN}/copy" "${TMPROOT}/wt.tsv" 2>"${TMPROOT}/wt.err" || wt_rc=$?
+if [[ "${wt_rc}" -eq 1 && "$(<"${TMPROOT}/wt.err")" == *'is not the top level'* ]]; then
+    printf 'PASS: a copy inside another checkout is refused, not screened with the host file of that checkout\n'
+    PASSED=$((PASSED + 1))
+else
+    printf 'FAIL: a copy inside another checkout gave status %s: %s\n' "${wt_rc}" "$(<"${TMPROOT}/wt.err")"
+    FAILED=$((FAILED + 1))
+fi
+# With GIT_DIR set git calls any directory the top, and git sets it for a hook in a linked worktree.
+wt_rc=0
+GIT_DIR="${WT_MAIN}/.git" hook_build_private_denylist "${WT_MAIN}/copy" "${TMPROOT}/wt.tsv" 2>"${TMPROOT}/wt.err" || wt_rc=$?
+if [[ "${wt_rc}" -eq 1 && "$(<"${TMPROOT}/wt.err")" == *'is not the top level'* ]]; then
+    printf 'PASS: a copy inside the repository GIT_DIR names is refused\n'
+    PASSED=$((PASSED + 1))
+else
+    printf 'FAIL: a copy inside the repository GIT_DIR names gave status %s: %s\n' "${wt_rc}" "$(<"${TMPROOT}/wt.err")"
+    FAILED=$((FAILED + 1))
+fi
 rm "${WT_HOST_DIR}/localhost.yml"
 wt_rc=0
 hook_build_private_denylist "${TMPROOT}/wt-linked" "${TMPROOT}/wt.tsv" || wt_rc=$?
@@ -512,7 +532,8 @@ assert_merge_verdict() {
     local label="$1" want="$2" rc=0 ok=""
     printf '%s\n' "$3" >"${HOOK_REPO}/clash.txt"
     mgit add clash.txt
-    GIT_DIR="${HOOK_REPO}/.git" GIT_WORK_TREE="${HOOK_REPO}" bash "${MERGE_HOOK}" >"${MERGE_OUT}" 2>&1 || rc=$?
+    # As git starts a hook: at the top level of the repository it judges.
+    (cd "${HOOK_REPO}" && GIT_DIR="${HOOK_REPO}/.git" GIT_WORK_TREE="${HOOK_REPO}" bash "${MERGE_HOOK}") >"${MERGE_OUT}" 2>&1 || rc=$?
     if [[ "${want}" == pass && "${rc}" -eq 0 ]]; then
         ok=1
     elif [[ "${want}" == refuse && "${rc}" -eq 1 ]]; then
@@ -585,7 +606,10 @@ assert_commit_msg_verdict refuse "a longer name, myrustc_info.json" "${username_
 assert_commit_msg_verdict refuse "a name in front, ${person_name}_rustc_info.json" "${username_reason}"
 assert_commit_msg_verdict refuse "a name in front, ${person_name}_cargo_vcs_info.json" "${username_reason}"
 assert_commit_msg_verdict refuse "a name in front, ${person_name}_matrix_clients.json" "${username_reason}"
-git -C "${REPO_ROOT}" ls-files >"${TMPROOT}/tracked.txt"
+# shellcheck source=lib/checked-top.bash
+source "${HERE}/lib/checked-top.bash"
+checkout_top=$(cd "${REPO_ROOT}" && checked_top test-secret-scan) || exit 2
+git -C "${checkout_top}" ls-files >"${TMPROOT}/tracked.txt"
 awk -F/ 'match($NF, /([a-z0-9]+_)*[a-z]{3,}_[a-z]{3,}\.(token|key|json)/) { print substr($NF, RSTART, RLENGTH) }' \
     "${TMPROOT}/tracked.txt" | sort -u >"${TMPROOT}/tracked-names.txt"
 if [[ -s "${TMPROOT}/tracked-names.txt" ]]; then

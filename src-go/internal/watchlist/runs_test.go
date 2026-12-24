@@ -409,3 +409,22 @@ func TestRunStatus(t *testing.T) {
 		t.Fatalf("exit %d, out %q", code, w.out.String())
 	}
 }
+
+// A clone whose .git git does not read is answered for by the checkout it lies in. Neither a sync
+// nor a new run may take that checkout's answers: nothing is fetched, moved or recorded.
+func TestADamagedCloneIsNotTheCheckoutAroundIt(t *testing.T) {
+	for _, args := range [][]string{{"sync", alpha}, {"run", "new", "baseline-20261120-1200", "--mode", "baseline"}} {
+		w := studyWorld(t)
+		w.fetchesOK(strings.Repeat("a", 40))
+		w.fake.On([]string{"git", "rev-parse", "--show-toplevel"}, ok(w.root+"\n"))
+		if code := w.run(args...); code == term.ExitOK {
+			t.Fatalf("%v: passed: %s", args, w.out.String())
+		}
+		if !strings.Contains(w.err.String()+w.out.String(), "is not the top level") {
+			t.Errorf("%v: %s%s", args, w.out.String(), w.err.String())
+		}
+		if w.ran("git", "fetch") || w.ran("git", "merge") {
+			t.Errorf("%v: acted on the checkout around the clone", args)
+		}
+	}
+}

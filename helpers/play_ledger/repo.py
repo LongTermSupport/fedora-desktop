@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -34,12 +35,19 @@ _COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 Runner = Callable[..., subprocess.CompletedProcess]
 
 
+def own_repository_env() -> dict[str, str]:
+    """The environment without GIT_DIR and GIT_WORK_TREE. With either set git answers for the repository
+    it names and calls any directory the top, whatever `-C` says (issue #752)."""
+    return {name: value for name, value in os.environ.items() if name not in ("GIT_DIR", "GIT_WORK_TREE")}
+
+
 def _git(repo_root: str, arguments: list[str], run: Runner) -> str:
     result = run(
         ["git", "-C", repo_root, *arguments],
         check=True,
         capture_output=True,
         text=True,
+        env=own_repository_env(),
     )
     return result.stdout
 
@@ -50,10 +58,14 @@ def head_commit(repo_root: str, *, run: Runner = subprocess.run) -> str:
     Abbreviated output is refused rather than accepted: Phase 2 joins records to
     commits by exact match, and a short sha would fail every one of those joins
     while looking like a valid value.
+
+    A `repo_root` inside another checkout is refused the same way: git would answer with that
+    checkout's HEAD, and `--show-prefix` then prints a line before the sha (issue #752).
     """
-    commit = _git(repo_root, ["rev-parse", "HEAD"], run).strip()
+    commit = _git(repo_root, ["rev-parse", "--show-prefix", "HEAD"], run).strip()
     if not _COMMIT_RE.match(commit):
-        raise ValueError(f"git rev-parse HEAD in {repo_root!r} gave {commit!r}, not a 40-hex sha")
+        raise ValueError(f"git rev-parse HEAD in {repo_root!r} gave {commit!r}, not a 40-hex sha (a line before the "
+                         "sha is the path from the top of the checkout git found)")
     return commit
 
 

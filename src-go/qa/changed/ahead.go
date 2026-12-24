@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/branchhygiene"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
 // gitAnswerNo is the status of git rev-parse --verify --quiet for a ref that is not there and
@@ -38,7 +37,11 @@ func (s *session) emptyDiffError(ctx context.Context) error {
 	var ahead []string
 	for _, line := range policy.Exempt {
 		ref := "refs/remotes/origin/" + line
-		res, err := s.runCmd(ctx, proc.Cmd{Argv: []string{"git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"}, Dir: s.root})
+		probe, err := s.gitCmd(ctx, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+		if err != nil {
+			return err
+		}
+		res, err := s.runCmd(ctx, probe)
 		if err != nil {
 			return err
 		}
@@ -48,7 +51,11 @@ func (s *session) emptyDiffError(ctx context.Context) error {
 		case res.Code != 0:
 			return fmt.Errorf("nothing was checked: git cannot say whether origin/%s exists (git rev-parse exited %d): %s", line, res.Code, strings.TrimSpace(res.Stderr))
 		}
-		anc, err := s.runCmd(ctx, proc.Cmd{Argv: []string{"git", "merge-base", "--is-ancestor", "HEAD", ref}, Dir: s.root})
+		ancestry, err := s.gitCmd(ctx, "merge-base", "--is-ancestor", "HEAD", ref)
+		if err != nil {
+			return err
+		}
+		anc, err := s.runCmd(ctx, ancestry)
 		if err != nil {
 			return err
 		}

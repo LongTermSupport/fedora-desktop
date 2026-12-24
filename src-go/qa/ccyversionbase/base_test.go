@@ -44,6 +44,9 @@ func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	if c.Dir != cwd {
 		f.t.Errorf("%q run in %q, not the checkout", key, c.Dir)
 	}
+	if key == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: cwd + "\n"}, nil
+	}
 	if res, faulty := f.fault(key); faulty {
 		return res, nil
 	}

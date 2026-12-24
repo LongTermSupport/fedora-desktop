@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/ansible"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -61,6 +63,21 @@ func TestGitIgnoredListsOnlyIgnoredEntriesInTheScannedDirectories(t *testing.T) 
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+// Issue #752: a copy of a commit placed inside another checkout, whose ignore rules mark the
+// copy's playbooks ignored, so the gate found none. The root is refused, naming git's top level.
+func TestGitIgnoredRefusesARootInsideAnotherCheckout(t *testing.T) {
+	outer := gitRepo(t, "copy/\n", "copy/playbooks/play.yml")
+	copyRoot := filepath.Join(outer, "copy")
+	_, err := gitIgnored(copyRoot)
+	var notTop *gittree.NotTopLevelError
+	if !errors.As(err, &notTop) {
+		t.Fatalf("err = %v, want the root refused as not its work tree's top level", err)
+	}
+	if notTop.Root != copyRoot {
+		t.Fatalf("refused %q, want %q", notTop.Root, copyRoot)
 	}
 }
 

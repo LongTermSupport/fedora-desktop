@@ -12,9 +12,13 @@
 # Exit codes: 0 passes, 1 refused, 2 cannot judge, 64 usage.
 set -euo pipefail
 
-# in_git <git args> — a git that fails cannot judge (exit 2); it is never a refusal.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=lib/checked-top.bash
+source "$(dirname "${BASH_SOURCE[0]}")/lib/checked-top.bash"
+
+# in_git <git args> — git in the checked root; a git that fails cannot judge (exit 2); it is never a refusal.
 in_git() {
-    if ! git "$@"; then
+    if ! git -C "$root" "$@"; then
         echo "ERROR: qa-ccy-version-bump: git $1 failed" >&2
         exit 2
     fi
@@ -25,6 +29,7 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ -z "$1" ] || [ -z "${2-x}" ]; then
     exit 64
 fi
 hook="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/git-hooks/pre-commit"
+root=$(checked_top qa-ccy-version-bump) || exit 2
 base=$(in_git rev-parse -q --verify "$1^{commit}")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT

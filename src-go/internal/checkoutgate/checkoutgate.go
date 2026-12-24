@@ -43,15 +43,20 @@
 //     install), shown quoted for a shell; anything else is exit 64 and runs no git.
 //   - G15 the gate has no payload, so it is given no stdout: every line is a diagnostic, on
 //     stderr, and a line that cannot be written is exit 1.
+//   - G16 a checkout that is not the top level of the work tree git answers for (a copy inside
+//     another checkout, or a directory below the top) is a fault as in G13, naming both: git's
+//     answers are about the other tree. A symlink to the top level is the top level.
 package checkoutgate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -145,6 +150,9 @@ func runBash(first, words []string) string {
 
 // judge is every cause found in the checkout at dir, or the line a pass prints.
 func (a App) judge(ctx context.Context, dir string) ([]cause, string, error) {
+	if err := a.isTopLevel(ctx, dir); err != nil {
+		return nil, "", err
+	}
 	paths, err := a.Git.ChangedPaths(ctx, dir)
 	if err != nil {
 		return nil, "", err
@@ -179,6 +187,16 @@ func (a App) judge(ctx context.Context, dir string) ([]cause, string, error) {
 		return nil, "", err
 	}
 	return append(causes, level...), "Checkout clean and level with " + upstream + " (fetched just now)", nil
+}
+
+// isTopLevel is nil when git, run in dir, answers for the work tree whose top level dir is.
+func (a App) isTopLevel(ctx context.Context, dir string) error {
+	err := hostgit.CheckTop(ctx, a.Git, dir)
+	var notTop *hostgit.NotTopError
+	if errors.As(err, &notTop) {
+		return fmt.Errorf("%w; run the run.bash of the checkout to deploy", err)
+	}
+	return err
 }
 
 // compare fetches and is how far branch is from its upstream, as causes.

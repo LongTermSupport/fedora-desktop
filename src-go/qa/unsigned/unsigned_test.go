@@ -26,6 +26,9 @@ type fake struct {
 }
 
 func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	f.argv = strings.Join(c.Argv, " ")
 	f.dir = c.Dir
 	return f.res, f.err

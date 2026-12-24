@@ -64,6 +64,9 @@ func (f *fake) commitAnswer(key string) (proc.Result, bool) {
 
 func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	key := strings.Join(c.Argv, " ")
+	if key == "git rev-parse --show-toplevel" && c.Dir == cwd {
+		return proc.Result{Stdout: cwd + "\n"}, nil
+	}
 	f.ran = append(f.ran, key)
 	if c.Dir != cwd {
 		f.t.Errorf("%q run in %q, not the checkout", key, c.Dir)

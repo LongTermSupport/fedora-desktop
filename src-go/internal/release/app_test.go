@@ -248,3 +248,17 @@ func TestNotesRefuseWhatCannotBePublished(t *testing.T) {
 		}
 	}
 }
+
+// R8 for the notes: the changelog of another tree's commit is not printed.
+func TestNotesRefusesADirectoryThatIsNotTheTopLevel(t *testing.T) {
+	h := newHarness()
+	h.git.top = t.TempDir()
+	h.git.files[sha2+":CHANGELOG.md"] = "# Changelog\n\n" + olderEntry
+	app := release.App{Out: &h.out, Err: &h.errOut, Git: h.git, Dir: t.TempDir()}
+	if code := app.Run(t.Context(), []string{"notes", "--version", "44.0.0", "--commit", sha2}); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if h.out.Len() != 0 || !strings.Contains(h.errOut.String(), "is not the top level") {
+		t.Fatalf("stdout %q stderr %q", h.out.String(), h.errOut.String())
+	}
+}

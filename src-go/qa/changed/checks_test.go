@@ -49,6 +49,9 @@ func (r *scriptedRunner) Run(ctx context.Context, c proc.Cmd) (proc.Result, erro
 		r.onRun(ctx, c)
 	}
 	key := strings.Join(c.Argv, " ")
+	if key == "git rev-parse --show-toplevel" && !r.vcs {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	for prefix, res := range r.replies {
 		if strings.HasPrefix(key, prefix) {
 			return res, nil
@@ -666,6 +669,21 @@ func TestSemgrepErrorsFailTheCheck(t *testing.T) {
 		if res.code == 0 || !strings.Contains(res.output, "a.bash") {
 			t.Errorf("%s: a file semgrep did not read passed: %+v", name, res)
 		}
+	}
+}
+
+// A rule that does not block yet is shown, and fails the check only beside one that blocks.
+func TestAReportingRuleIsShownAndDoesNotFailTheCheck(t *testing.T) {
+	const reporting = `{"path":"a.bash","start":{"line":3},"check_id":"qa-gate-bare-git","extra":{"message":"m"}}`
+	res := semgrepOn(t, func(dir string) string { return mirrorReport(dir, reporting, "") })
+	if res.code != 0 || !strings.Contains(res.output, "REPORT qa-gate-bare-git (blocks with #791): a.bash:3\n") {
+		t.Errorf("a reporting rule: %+v", res)
+	}
+	res = semgrepOn(t, func(dir string) string {
+		return mirrorReport(dir, reporting+`,{"path":"a.bash","start":{"line":4},"check_id":"rule-x","extra":{"message":"m"}}`, "")
+	})
+	if res.code != 1 {
+		t.Errorf("a blocking rule beside a reporting one passed: %+v", res)
 	}
 }
 
