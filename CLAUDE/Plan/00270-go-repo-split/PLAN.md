@@ -432,20 +432,25 @@ Task detail, status notes and the repository-boundary decision are in
     `ownedElsewhere` list, since the instance there is referred to lts-agentic-ccy#250.
     `optional/agent-bus/` stays until Plan 00282.
   - [ ] ⏳ Unit Q, this repository's QA plumbing (`qa/internal/{proc,emit,rootargs,rootpath,cmdmain,cmdmaintest}`
-    and `qa/discovery`): its single home is `lts-agentic-go-kit`. It stays frozen until go-kit
-    publishes the packages; then `qa/go.mod` requires them, the imports switch and the copies are
-    deleted. `qa/lxcattach` and `qa/nokill` are deleted: each gate runs ccy's pinned release
+    and `qa/discovery`): its single home is `lts-agentic-go-kit`. It is this repository's own
+    code, open to change (Task 4.5), until go-kit publishes the packages; then `qa/go.mod`
+    requires them, the imports switch and the copies are deleted. `qa/lxcattach` and `qa/nokill` are deleted: each gate runs ccy's pinned release
     command, `qa-lxc-attach-streams` with `--trees` (v0.1.44) and `qa-nokill-containerwatch`
     (v0.1.75). `bashlimits` is exported from go-qa-ci.
-- [ ] ⬜ **Task 4.5**: Remove the five wrong rows. `qa/internal/{emit,rootargs,cmdmain,proc}`
-  and `qa/discovery` are listed as moved to ccy, but no release anywhere holds this repository's
-  code in a form it can import. The evidence is in
-  [FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md), which the commit cites: ccy keeps copies
-  under `internal/`, `proc` and `discovery` have forked both ways (the issue 610 tree reaping
-  exists only here), and neither the kit nor go-qa-ci holds them. One commit removes the five
-  rows from `src-go/extracted-trees.tsv` and updates `src-go/CLAUDE.md`'s frozen-tree list.
-  Unit Q then starts with the kit release. Size: one data file, one doc, and the gate's own
-  tests if they name a row.
+- [ ] 🔄 **Task 4.5**: The seven wrong rows, `qa/internal/{emit,rootargs,rootpath,cmdmain,cmdmaintest,proc}`
+  and `qa/discovery` (the owner's yes, Q187).
+  - Root problem: they were listed as moved to ccy while this repository still ran them, and no
+    release holds this repository's code in a form it can import
+    ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)). The freeze then held fixes back.
+  - Done: the five trees still here lose their rows. `emit` and `rootargs` have since moved to
+    `lts-agentic-go-kit` and are deleted here, so their rows stay and name the kit.
+  - What stops it coming back: `TestNoTreeStillHereIsNewlyFrozen` (`src-go/qa/extractedtrees`)
+    fails on a row for a tree this checkout still holds, but for the thirteen whose handover is
+    under way, and on a name in that list once its tree or row is gone. That no name is added to
+    the list is a review rule, not a check: test and list are one file, so a change that adds a
+    name can change the check too. A reviewer refuses it without the owner's yes.
+  - Open: landing. Unit Q can then start: the kit's v0.9.0 holds `qakit/proc`, `cmdmain`,
+    `cmdmaintest` and `discovery`, additions only over the v0.8.0 required here.
 - [ ] ⬜ **Task 4.6**: Move `matrixclients`' live readers onto ccy. ccy v0.1.62's public
   `matrixclients` package holds this repository's code plus `AppIDs`
   ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)), so the row is right. `src-go/go.mod`

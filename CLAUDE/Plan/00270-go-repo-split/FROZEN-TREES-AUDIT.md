@@ -38,15 +38,23 @@ does the repository the row names hold that code at a released version?
 | `qa/discovery`           | **forked both ways.** `list.go` the same; `run.go` differs in 132 lines, `run_test.go` in 105, `realtree_test.go` in 62. Here only: `trees.go` (d1c4989ab). ccy only: `shebang.go`, `markdown_test.go`, `symlinkroot_test.go`, `treesflag_test.go`. | yes (not `internal/`), but go.mod does not require ccy | 17 non-test files under `src-go/qa` (every gate that discovers files)                             | **Row wrong.** Two different programs share a name; neither is a release of the other. |
 | `internal/matrixclients` | at `matrixclients/` (public): the same 3 files; `list.go` is this repository's code plus one function, `AppIDs` (9 lines)                                                                                                                           | yes, once go.mod requires ccy                          | live: `internal/chatclientinfo`, `cmd/chat-client-info`; test only: `internal/matrixclientguards` | **Row right.** ccy holds the code, ahead of the copy here.                             |
 
-The trees `qa/internal/rootpath` and `qa/internal/cmdmaintest` are named by Unit Q with the
-plumbing and are in the same position. They were outside this check's six, so they are not judged
-here.
+## Checked again (2026-12-23), with the rows the first check left out
+
+Against ccy v0.1.70 (the pin) and v0.1.72 (the latest release):
+
+| Tree (`src-go/`)                                  | In ccy's release                                                                                                                    | Verdict                                                                                                                              |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `qa/internal/rootpath`, `qa/internal/cmdmaintest` | under `qa/internal/`, so not importable from here                                                                                   | **Row wrong**, as for `emit`.                                                                                                        |
+| the five of the first check                       | where they were: four under `qa/internal/`, and `qa/discovery` forked, in a nested module with no version tag of its own to require | **Row wrong**, unchanged.                                                                                                            |
+| `qa/nokill`, `qa/cmd/qa-nokill-containerwatch`    | the command `qa-nokill-containerwatch` is a release asset for both architectures in v0.1.70 and v0.1.72                             | **Row right.** The gate can fetch the pinned release's command, as `qa-lxc-attach-streams` does, and the copy here is then deleted.  |
+| `internal/desktopenv`                             | under `internal/`, so not importable; the kit has a public `desktopenv` on its main branch, in no release yet                       | **Row stays.** The code has a public home that is one kit release away: `internal/open` moves onto it then, and the copy is deleted. |
 
 ## What follows
 
-- **The five wrong rows** (`emit`, `rootargs`, `cmdmain`, `proc`, `discovery`): Task 4.5 removes
-  them and cites this file. The trees go back to being this repository's own code until the kit
-  publishes them (Unit Q). Unit Q stays as written, and its first step is now the kit release.
+- **The seven wrong rows** (`emit`, `rootargs`, `rootpath`, `cmdmain`, `cmdmaintest`, `proc`,
+  `discovery`): Task 4.5 corrects them and cites this file. `emit` and `rootargs` have since moved
+  to the kit, so their rows name it; the other five trees go back to being this repository's own
+  code until the kit publishes them (Unit Q). Unit Q stays as written, and its first step is now the kit release.
 - **Open, later in this plan: which copy of `proc` and `discovery` becomes the one copy.** The
   two repositories now hold different programs under these names: the issue 610 tree reaping
   and `trees.go` exist only here, and `priority.go`, `shebang.go` and `--trees` handling exist
