@@ -72,16 +72,8 @@ export TEST_LOG="$LOG"
 # The readers of a file below tell grep's "no line" (1) from grep failing (2, a file it cannot
 # read): a failure prints UNREADABLE, which no check expects, so a log that could not be read
 # never passes as "nothing was called".
-# count_in <file> <grep options and -e patterns...> — the number of matching lines.
-count_in() {
-    local file="$1" n rc=0
-    shift
-    n="$(grep -c "$@" -- "$file")" || rc=$?
-    case "$rc" in
-    0 | 1) printf '%s\n' "$n" ;;
-    *) printf 'UNREADABLE(grep exit %s on %s)\n' "$rc" "$file" ;;
-    esac
-}
+# shellcheck source=scripts/lib/count-in.bash
+source "$REPO_ROOT/scripts/lib/count-in.bash" || exit 1
 # has_line <file> <grep options and -e patterns...> — yes, no, or UNREADABLE.
 has_line() {
     local file="$1" rc=0
@@ -490,7 +482,7 @@ TEST_AUDIENCE=consumer with_update shutdown-with-update "$CONSUMER" --in 1
 check "consumer, no ccy-sessions: updates and shuts down" "0 1 1" \
     "$rc $(lines "$DNF_UPGRADE") $(lines "$POWEROFF")"
 check "  saying once that there are no ccy sessions to warn" "1" \
-    "$(grep -c 'no ccy sessions to warn' <<<"$out")"
+    "$(count_in - -e 'no ccy sessions to warn' <<<"$out")"
 check "  and asking ccy-sessions nothing" "0" "$(matching '^ccy-sessions')"
 TEST_AUDIENCE=consumer TEST_UID=1000 with_update reboot-with-update "$CONSUMER" --in 1
 check "consumer, bare reboot-with-update: elevates and reboots" "0 1" "$rc $(lines "$REBOOT")"

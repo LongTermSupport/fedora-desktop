@@ -242,17 +242,8 @@ now() { date +%s.%N; }
 tenths_between() {
     awk -v a="$1" -v b="$2" 'BEGIN { printf "%d\n", (b - a) * 10 }'
 }
-# count_in <file> <grep args...> — how many lines match; grep's 1 is 0, any other failure (a log
-# it cannot read) an error line, which no count check expects.
-count_in() {
-    local file="$1" n rc=0
-    shift
-    n=$(grep -c "$@" -- "$file") || rc=$?
-    case "$rc" in
-    0 | 1) printf '%s\n' "$n" ;;
-    *) printf 'error: grep exit %s on %s\n' "$rc" "$file" ;;
-    esac
-}
+# shellcheck source=scripts/lib/count-in.bash
+source "$REPO_ROOT/scripts/lib/count-in.bash" || exit 1
 
 check_wsi_exit() {
     check "wsi exits 0" "0" "$1"
@@ -337,7 +328,7 @@ check "reads the extension schema from the extension's own schema dir" \
 got=$("${run_env[@]}" STUB_GSETTINGS_FAIL=1 bash "$BIN/_wsi-stop-grace" 2> "$work/err"); rc=$?
 check "an unreadable key fails" "1" "$rc"
 check "…with nothing on stdout" "" "$got"
-check "…and names the play to re-run" "1" "$(grep -c 'play-speech-to-text.yml' "$work/err")"
+check "…and names the play to re-run" "1" "$(count_in "$work/err" -e 'play-speech-to-text.yml')"
 
 got=$("${run_env[@]}" "STUB_GRACE=uint32 3" bash "$BIN/_wsi-stop-grace" 2>/dev/null); rc=$?
 check "a value that is not a whole number fails" "1" "$rc"
@@ -363,7 +354,7 @@ check "prints a number as it is" "20" "$got"
 got=$("${run_env[@]}" STUB_GRACE=3 bash "$BIN/_wsi-setting" no-such-key 2> "$work/err"); rc=$?
 check "an unreadable key fails" "1" "$rc"
 check "…with nothing on stdout" "" "$got"
-check "…and names the play to re-run" "1" "$(grep -c 'play-speech-to-text.yml' "$work/err")"
+check "…and names the play to re-run" "1" "$(count_in "$work/err" -e 'play-speech-to-text.yml')"
 
 "${run_env[@]}" STUB_GRACE=3 bash "$BIN/_wsi-setting" 2>/dev/null; rc=$?
 check "no key is a usage error" "2" "$rc"
@@ -397,12 +388,12 @@ check "silence-autostop-seconds: int, default 120, range 0..3600" "i 120 0 3600"
 PLAY="$REPO_ROOT/playbooks/imports/optional/common/play-speech-to-text.yml"
 for helper in _wsi-stop-grace _wsi-setting _wsi-resolve-model wsi-stream _wsi-stream-server; do
     check "the play deploys $helper" "1" \
-        "$(grep -c "files/home/.local/bin/$helper\"" "$PLAY")"
+        "$(count_in "$PLAY" -e "files/home/.local/bin/$helper\"")"
 done
 check "the play deploys the start-at-login unit" "1" \
-    "$(grep -c 'files/home/.config/systemd/user/wsi-stream-server-at-login.service"' "$PLAY")"
+    "$(count_in "$PLAY" -e 'files/home/.config/systemd/user/wsi-stream-server-at-login.service"')"
 check "the play enables the start-at-login unit" "1" \
-    "$(grep -c 'name: wsi-stream-server-at-login.service' "$PLAY")"
+    "$(count_in "$PLAY" -e 'name: wsi-stream-server-at-login.service')"
 
 #----------------------------------------------------------------------------
 echo "=== wsi: first TERM keeps recording for the grace ==="
@@ -422,9 +413,9 @@ if wait_for_recording_state; then
         "$([ "$gap" -ge 18 ] && [ "$gap" -le 30 ] && echo yes || echo no)"
     check "the text is still delivered" "Hello world" "$(cat "$work/wsi.out")"
     check "the pending stop is announced" "1" \
-        "$(grep -c 'Notify .*Stopping in 2s' "$events/gdbus.log")"
+        "$(count_in "$events/gdbus.log" -e 'Notify .*Stopping in 2s')"
     check "the panel is told the stop is pending (STOPPING)" "1" \
-        "$(grep -c 'StateChanged STOPPING' "$events/gdbus.log")"
+        "$(count_in "$events/gdbus.log" -e 'StateChanged STOPPING')"
     check "auto without a GPU transcribes with small" "small" "$(cat "$events/whisper.model")"
     check "…in the system language when run without --language" "en" \
         "$(cat "$events/whisper.language")"
@@ -471,7 +462,7 @@ if wait_for_recording_state; then
     gap=$(tenths_between "$t_term" "${t_stop:-0}")
     check "microphone stopped within 1s (got ${gap} tenths)" "yes" \
         "$([ "$gap" -ge 0 ] && [ "$gap" -le 10 ] && echo yes || echo no)"
-    check "no pending-stop notice" "0" "$(grep -c 'Stopping in' "$events/gdbus.log")"
+    check "no pending-stop notice" "0" "$(count_in "$events/gdbus.log" -e 'Stopping in')"
     check "auto with a GPU and English transcribes with distil-large-v3.5, as its repo" \
         "distil-whisper/distil-large-v3.5-ct2" "$(cat "$events/whisper.model")"
     check "…and the transcriber is told English" "en" "$(cat "$events/whisper.language")"
@@ -492,9 +483,9 @@ check "the microphone was never opened" "absent" \
     "$([ -e "$events/pw-record.started" ] && echo present || echo absent)"
 check "nothing was transcribed" "absent" \
     "$([ -e "$events/whisper.model" ] && echo present || echo absent)"
-check "the panel is told ERROR" "1" "$(grep -c 'StateChanged ERROR' "$events/gdbus.log")"
+check "the panel is told ERROR" "1" "$(count_in "$events/gdbus.log" -e 'StateChanged ERROR')"
 check "the notification is the resolver's reason: download a model" "1" \
-    "$(grep -c 'Notify .*No speech model is downloaded.*Manage Whisper Models' "$events/gdbus.log")"
+    "$(count_in "$events/gdbus.log" -e 'Notify .*No speech model is downloaded.*Manage Whisper Models')"
 
 #----------------------------------------------------------------------------
 echo "=== wsi by hand, no --language: the setting's language for model and transcriber ==="
@@ -534,7 +525,7 @@ reset_events
 check "wsi exits 1 when auto cannot ask for a GPU" "1" "$rc"
 check "…before the microphone opens" "absent" \
     "$([ -e "$events/pw-record.started" ] && echo present || echo absent)"
-check "…and says why" "1" "$(grep -c 'cannot ask CTranslate2' "$work/wsi.err")"
+check "…and says why" "1" "$(count_in "$work/wsi.err" -e 'cannot ask CTranslate2')"
 
 reset_events
 "${run_env[@]}" STUB_GRACE=3 WHISPER_MODEL=base.en "$TOOL" --language de \
@@ -611,7 +602,7 @@ check "focus moved away: wsi waits until the panel has given the window focus ba
 check "…asking until it has, then while it settles, then once before the Enter" "$((3 + 5 + 1))" \
     "$(count_in "$events/gdbus.log" -e 'Panel.PasteKey')"
 check "…and the Enter waits longer after a paste into a window given focus back" "1" \
-    "$(grep -c 'focus was given back for this paste' "$work/wsi.err")"
+    "$(count_in "$work/wsi.err" -e 'focus was given back for this paste')"
 
 focused="('org.gnome.TextEditor', false, true, true, false)"
 batch_paste "$unfocused|$focused|$focused|$unfocused|$focused" --paste-with-shift 1
@@ -628,7 +619,7 @@ check "focus kept through to the Enter: asked once more, and the Enter sent" \
     "$CTRL_V | $ENTER | $CTRL_S" "$KEYS"
 check "…one ask more than the paste took" "$((7 + 1))" "$(count_in "$events/gdbus.log" -e 'Panel.PasteKey')"
 check "…and the log says it still had focus" "1" \
-    "$(grep -c 'still has focus before the Enter' "$work/wsi.err")"
+    "$(count_in "$work/wsi.err" -e 'still has focus before the Enter')"
 
 batch_paste "$retaken|$unfocused|$focused" --paste-with-shift 1
 check "focus lost again after the paste: given back, then the Enter sent after the settle" \
@@ -636,36 +627,36 @@ check "focus lost again after the paste: given back, then the Enter sent after t
 check "…asked until it had kept focus again" "$((7 + 1 + 1 + 5))" \
     "$(count_in "$events/gdbus.log" -e 'Panel.PasteKey')"
 check "…and the log says so" "1" \
-    "$(grep -c 'lost focus again after the paste; giving it focus back before the Enter' "$work/wsi.err")"
+    "$(count_in "$work/wsi.err" -e 'lost focus again after the paste; giving it focus back before the Enter')"
 
 WANT_RC=1 batch_paste "$retaken|('', false, false, false, true)" --paste-with-shift 1
 check "the window closed after the paste: pasted, no Enter and no save" "$CTRL_V" "$KEYS"
 check "…and a notification that stays says it was pasted but not sent" "1" \
-    "$(grep -c "Notify .*pasted but not sent.*was closed.* 0\$" "$events/gdbus.log")"
-check "…and the panel is told ERROR" "1" "$(grep -c 'StateChanged ERROR' "$events/gdbus.log")"
+    "$(count_in "$events/gdbus.log" -e "Notify .*pasted but not sent.*was closed.* 0\$")"
+check "…and the panel is told ERROR" "1" "$(count_in "$events/gdbus.log" -e 'StateChanged ERROR')"
 
 batch_paste "$focused" --paste-with-shift 1
 check "a window that kept focus: no wait for a settle, the usual wait for the Enter" "0" \
-    "$(grep -c 'focus was given back for this paste' "$work/wsi.err")"
+    "$(count_in "$work/wsi.err" -e 'focus was given back for this paste')"
 
 WANT_RC=1 batch_paste "('', false, false, false, true)" --paste-with-shift 1
 check "the pinned window was closed: nothing pressed" "" "$KEYS"
 check "…the text is on the clipboard" "Hello world" "$(cat "$events/wl-copy.text")"
 check "…and a notification that stays says so" "1" \
-    "$(grep -c "Notify .*was closed.*clipboard.* 0\$" "$events/gdbus.log")"
-check "…and the panel is told ERROR" "1" "$(grep -c 'StateChanged ERROR' "$events/gdbus.log")"
+    "$(count_in "$events/gdbus.log" -e "Notify .*was closed.*clipboard.* 0\$")"
+check "…and the panel is told ERROR" "1" "$(count_in "$events/gdbus.log" -e 'StateChanged ERROR')"
 
 WANT_RC=1 batch_paste "$unfocused" --paste-with-shift 1
 check "the pinned window never took focus back: nothing pressed" "" "$KEYS"
 check "…the text is on the clipboard" "Hello world" "$(cat "$events/wl-copy.text")"
 check "…and a notification says so" "1" \
-    "$(grep -c 'Notify .*would not take focus.*clipboard' "$events/gdbus.log")"
+    "$(count_in "$events/gdbus.log" -e 'Notify .*would not take focus.*clipboard')"
 
 batch_paste "" --paste-with-shift 1
 check "a panel that cannot answer: the key chosen at Insert, and no save" \
     "$CTRL_SHIFT_V | $ENTER" "$KEYS"
 check "…and the log says so" "1" \
-    "$(grep -c 'did not say how to paste' "$work/wsi.err")"
+    "$(count_in "$work/wsi.err" -e 'did not say how to paste')"
 
 #----------------------------------------------------------------------------
 echo "=== wsi: the panel follows one client (Plan 00171) ==="
@@ -716,9 +707,9 @@ if [ "$prepared" = yes ]; then
     wait "$WSI_PID"; rc=$?
     check_wsi_exit "$rc"
     check "Insert while PREPARING: STOPPING is shown" "1" \
-        "$(grep -c 'StateChanged STOPPING' "$events/gdbus.log")"
+        "$(count_in "$events/gdbus.log" -e 'StateChanged STOPPING')"
     check "…and RECORDING never follows it" "0" \
-        "$(grep -c 'StateChanged RECORDING' "$events/gdbus.log")"
+        "$(count_in "$events/gdbus.log" -e 'StateChanged RECORDING')"
 else
     failed=$((failed + 1))
     echo "  FAIL: wsi never wrote its PID file; stderr:"
@@ -734,7 +725,7 @@ if wait_for_recording_state; then
     wait "$WSI_PID"; rc=$?
     check_wsi_exit "$rc"
     check "a client that ended without a result sends one IDLE" "1" \
-        "$(grep -c 'StateChanged IDLE' "$events/gdbus.log")"
+        "$(count_in "$events/gdbus.log" -e 'StateChanged IDLE')"
     check "…as its last signal" "IDLE" "$(last_signal)"
     check "…and removes the PID file that names it" "absent" \
         "$([ -e "$pid_file" ] && echo present || echo absent)"
@@ -762,7 +753,7 @@ printf '        const limit = this._streamingMode ? 120 : 30;\n' \
     >> "$limits_root/extensions/speech-to-text@fedora-desktop/extension.js"
 bash "$SCRIPT_DIR/qa-stt-limits.bash" "$limits_root" > "$work/limits.out" 2>&1; rc=$?
 check "…and fails once the panel holds a copy of the streaming limit" "1" "$rc"
-check "…naming the rule" "1" "$(grep -c 'FAIL: panel: no 120' "$work/limits.out")"
+check "…naming the rule" "1" "$(count_in "$work/limits.out" -e 'FAIL: panel: no 120')"
 
 #----------------------------------------------------------------------------
 echo "=== wsi-stream, _wsi-stream-server, _wsi-resolve-model, wsi-model-manager: unit tests (tests/speech_to_text) ==="

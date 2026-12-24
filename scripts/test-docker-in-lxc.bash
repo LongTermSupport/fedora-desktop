@@ -74,16 +74,8 @@ printf '%s\n' "test-claude-token" >"$HOME_TOKEN/.claude-tokens/ccy/tokens/main.2
 export TEST_LOG="$LOG" TEST_BIN="$BIN" TEST_STATE="$SCRATCH/lxc-state" \
     TEST_COUNTS="$SCRATCH/sudo-fail-count" TEST_GIT_COUNT="$SCRATCH/git-count"
 calls() { cat "$LOG"; }
-# count_in <file> <grep option> <pattern>: how many of the file's lines match, or "unreadable" when
-# grep could not look, so that a check expecting 0 cannot pass on a file nobody read.
-count_in() {
-    local n status=0
-    n="$(grep "$2" -- "$3" "$1")" || status=$?
-    case "$status" in
-        0 | 1) printf '%s\n' "$n" ;;
-        *) printf 'unreadable\n' ;;
-    esac
-}
+# shellcheck source=scripts/lib/count-in.bash
+source "$REPO_ROOT/scripts/lib/count-in.bash" || exit 1
 NAME="docker-lxc-user_repo"
 
 # ── the fakes ─────────────────────────────────────────────────────────────────────────
@@ -303,13 +295,13 @@ dil() {
     capture
 }
 # lines <exact line>: how many call-log lines are exactly it; matching <ERE>: how many match.
-lines() { count_in "$LOG" -cxF "$1"; }
-matching() { count_in "$LOG" -cE "$1"; }
+lines() { count_in "$LOG" -xF -e "$1"; }
+matching() { count_in "$LOG" -E -e "$1"; }
 
 echo "=== help, a bad option, no argument ==="
 dil --help
 check "--help: exits 0, prints the version and the usage, nothing on stderr, calls nothing" \
-    "0 yes yes 0 0" "$rc $(has "$out" "Docker-in-LXC v") $(has "$out" "Usage: docker-in-lxc COMMAND") ${#err} $(count_in "$LOG" -c .)"
+    "0 yes yes 0 0" "$rc $(has "$out" "Docker-in-LXC v") $(has "$out" "Usage: docker-in-lxc COMMAND") ${#err} $(count_in "$LOG" -e .)"
 help_out="$out"
 dil -h
 check "-h: the same help" "0 yes" "$rc $([ "$out" = "$help_out" ] && echo yes || echo no)"
