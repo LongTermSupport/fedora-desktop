@@ -441,6 +441,16 @@ else
     printf 'FAIL: a copy inside another checkout gave status %s: %s\n' "${wt_rc}" "$(<"${TMPROOT}/wt.err")"
     FAILED=$((FAILED + 1))
 fi
+# With GIT_DIR set git calls any directory the top, and git sets it for a hook in a linked worktree.
+wt_rc=0
+GIT_DIR="${WT_MAIN}/.git" hook_build_private_denylist "${WT_MAIN}/copy" "${TMPROOT}/wt.tsv" 2>"${TMPROOT}/wt.err" || wt_rc=$?
+if [[ "${wt_rc}" -eq 1 && "$(<"${TMPROOT}/wt.err")" == *'is not the top level'* ]]; then
+    printf 'PASS: a copy inside the repository GIT_DIR names is refused\n'
+    PASSED=$((PASSED + 1))
+else
+    printf 'FAIL: a copy inside the repository GIT_DIR names gave status %s: %s\n' "${wt_rc}" "$(<"${TMPROOT}/wt.err")"
+    FAILED=$((FAILED + 1))
+fi
 rm "${WT_HOST_DIR}/localhost.yml"
 wt_rc=0
 hook_build_private_denylist "${TMPROOT}/wt-linked" "${TMPROOT}/wt.tsv" || wt_rc=$?

@@ -69,6 +69,21 @@ class TestHeadCommit(unittest.TestCase):
                 repo.head_commit(inner)
 
 
+class TestHeadCommitWithARepositoryNamedInTheEnvironment(unittest.TestCase):
+    def test_a_copy_inside_the_named_repository_is_refused(self) -> None:
+        """With GIT_DIR set git calls any directory the top, so its prefix is empty."""
+        with tempfile.TemporaryDirectory() as outer:
+            copy = os.path.join(outer, "copy")
+            os.mkdir(copy)
+            for argv in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q",
+                                          "--allow-empty", "-m", "root"]):
+                subprocess.run(["git", "-C", outer, *argv], check=True, capture_output=True, text=True)
+            with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(outer, ".git")}):
+                with self.assertRaises(ValueError):
+                    repo.head_commit(copy)
+                self.assertRegex(repo.head_commit(outer), "^[0-9a-f]{40}$")
+
+
 class TestDirtyState(unittest.TestCase):
     def test_empty_porcelain_output_is_clean(self) -> None:
         run = mock.Mock(return_value=_completed(""))

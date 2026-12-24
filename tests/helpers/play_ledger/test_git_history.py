@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -29,6 +30,19 @@ class TestFetch(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not the top of one"):
             git_history.fetch("/outer/copy", run=run)
         self.assertEqual([call.args[0][3:] for call in run.call_args_list], [["rev-parse", "--show-prefix"]])
+
+    def test_a_copy_inside_the_repository_named_in_the_environment_is_refused(self) -> None:
+        """With GIT_DIR set git calls any directory the top, so its prefix is empty."""
+        with tempfile.TemporaryDirectory() as outer:
+            copy = os.path.join(outer, "copy")
+            os.mkdir(copy)
+            for argv in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q",
+                                          "--allow-empty", "-m", "root"]):
+                subprocess.run(["git", "-C", outer, *argv], check=True, capture_output=True, text=True)
+            with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(outer, ".git")}):
+                with self.assertRaisesRegex(ValueError, "not the top of one"):
+                    git_history.fetch(copy)
+                git_history.fetch(outer)
 
     def test_fetches_without_touching_the_working_tree(self) -> None:
         run = mock.Mock(return_value=_completed())
@@ -71,7 +85,7 @@ class TestFetch(unittest.TestCase):
         run = mock.Mock(return_value=_completed())
         git_history.fetch("/repo", run=run)
         environment = run.call_args.kwargs.get("env") or {}
-        for name in os.environ:
+        for name in set(os.environ) - {"GIT_DIR", "GIT_WORK_TREE"}:
             self.assertIn(name, environment)
 
 

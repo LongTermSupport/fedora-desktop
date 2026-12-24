@@ -104,6 +104,21 @@ def test_a_copy_inside_another_checkout_is_not_judged_by_that_checkouts_config(
     assert "is inside a git checkout, not the top of one" in text
 
 
+def test_a_copy_inside_the_repository_named_in_the_environment_is_not_judged_by_its_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With GIT_DIR set git calls any directory the top, so its prefix is empty."""
+    outer = _checkout(tmp_path)
+    _git(outer, "config", "--local", "core.hooksPath", "scripts/git-hooks")
+    inner = outer / "copy"
+    (inner / HOOKS_DIR).mkdir(parents=True)
+    (inner / HOOKS_DIR / "pre-commit").write_text("#!/bin/sh\n")
+    monkeypatch.setenv("GIT_DIR", str(outer / ".git"))
+    assert findings(outer) == []
+    with pytest.raises(RuntimeError, match="not the top of one"):
+        findings(inner)
+
+
 def test_a_relative_project_dir_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", "relative/dir")
     text = "\n".join(HooksPathHandler().handle({"source": "startup"}).context)
