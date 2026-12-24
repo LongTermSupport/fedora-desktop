@@ -216,6 +216,11 @@ handover while the last reader is moved.
   (Plan 00153 Task 5.2, issue 82; V1-V6 in its package doc): `feat` is a minor, `fix` a patch, a
   breaking marker is refused on a Fedora-major branch that already has a release, no releasable
   commit is no release. Pure; `internal/release` is its caller.
+- `internal/toolrange/` — the `tool-versions` command (Plan 00299, T1-T6 in its package doc): which
+  release of our own tools a host takes from a version range, the newest allowed one whose signed
+  sums, signed tag and own version file agree; a root-owned lock of what is on, `update` through
+  the owning play inside the play lock, a probe, and `rollback`. It refuses to run while the
+  checkout has no `vars/tool-ranges.yml`, and no play reads its lock yet.
 - `internal/tlstrust/` — `tls-trust-check` (Plan 00254 Task 4.2, T1-T10 in its package doc): a
   TLS handshake to one https url verified against exactly the roots `SSL_CERT_FILE` and
   `SSL_CERT_DIR` name, as Lightning's rustls reads them, with no Common Name fallback. Built
@@ -411,6 +416,7 @@ and `ccy-network-policy` land as `_ccy-token-usable` and `_ccy-network-policy`, 
 checkout (before any play, and to edit its `host_vars`), so `scripts/gh-account-setup.bash`,
 `scripts/setup-rclone.bash`, `scripts/vault-list.bash` and `scripts/consumer-install.bash` build them there (`run_go_command` in
 `scripts/lib/go-tool.bash`, the same flags) and execs it, so a signal sent to a wrapper reaches its command.
+`tool-versions` is not deployed either: `scripts/tool-versions.bash` builds and execs it the same way.
 `checkout-gate` is not deployed either: `run.bash` builds and runs it the same way, in a subshell,
 before any play it runs.
 `nvidia-status` is not deployed either: `play-nvidia.yml` tells the person to run
