@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+# shellcheck shell=bash
 # Counting for a test suite: how many lines match, with a grep that failed never read as "none".
 # Sourced, not run.
 
