@@ -9,17 +9,20 @@
 # containerReport.js and sections/containers.js, or when containment.py learns a verb beyond stop.
 # It matches call-site syntax, so the word "kill" stays free in guidance strings and prose.
 #
-# The tool is Go (src-go/qa/nokill, command src-go/qa/cmd/qa-nokill-containerwatch); lib/go-tool.bash
-# builds it into a private directory under the cache and runs it, so the exit code reaches the
-# caller. Specification: CLAUDE/Plan/00192-.../SPEC-qa-nokill-containerwatch.md.
+# The tool is ccy's release command qa-nokill-containerwatch, at the version
+# files/usr/local/share/ccy/ccy-release.pin names and refused unless its sha256 is the pinned one
+# (scripts/lib/ccy-test-release-pin.bash); this repository holds none of its source.
+# Specification: CLAUDE/Plan/00192-.../SPEC-qa-nokill-containerwatch.md.
 #
 # Exit codes: 0 clean, 1 a forbidden call site, 2 bad usage or the run could not complete (a
-# declared JavaScript target missing, no Python, an unreadable file, git failing, a build failure).
+# declared JavaScript target missing, no Python, an unreadable file, git failing, no release
+# command to run).
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RELEASE_PIN="$SCRIPT_DIR/../files/usr/local/share/ccy/ccy-release.pin"
 # shellcheck source-path=SCRIPTDIR
-# shellcheck source=lib/go-tool.bash
-source "$SCRIPT_DIR/lib/go-tool.bash"
-run_go_tool qa-nokill-containerwatch --scripts "$SCRIPT_DIR" "$@"
+# shellcheck source=lib/ccy-test-release-pin.bash
+source "$SCRIPT_DIR/lib/ccy-test-release-pin.bash"
+exec_release_gate qa-nokill-containerwatch --scripts "$SCRIPT_DIR" "$@"

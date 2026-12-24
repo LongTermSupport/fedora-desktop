@@ -46,6 +46,9 @@ MIN_SQUASHFS_SIZE=$((500 * 1024 * 1024))   # 500MB — squashfs.img is ~1.8GB
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../scripts/lib/probe.bash
+source "${REPO_DIR}/scripts/lib/probe.bash" || { echo "probe.bash missing" >&2; exit 1; }
 KS_SOURCE="${SCRIPT_DIR}/ks.cfg"
 VERSION_FILE="${REPO_DIR}/vars/fedora-version.yml"
 NONINTERACTIVE=0  # Set to 1 by --non-interactive: dies if any interactive prompt would be needed
@@ -169,7 +172,7 @@ partition_device_path() {
 find_fdinst_partition() {
     # Primary: find by filesystem label
     local dev
-    dev=$(blkid -L "$FDINST_LABEL" 2>/dev/null) && [[ -n "$dev" ]] && echo "$dev" && return
+    probe_capture dev 2 -e '^$' blkid -L "$FDINST_LABEL" && [[ -n "$dev" ]] && echo "$dev" && return
 
     # Fallback: partition right after LUKS (where create_fdinst_partition puts it)
     local dm_path dm_name luks_part disk luks_part_num
@@ -354,7 +357,7 @@ set_grub_font() {
                 --output="$target" --size=32 "$font_src" 2>/dev/null; then
             echo "  GRUB font: generated unicode-large.pf2 (32px) from $(basename "$font_src")"
             # Set GRUB_FONT so font survives future grub2-mkconfig runs
-            if grep -q '^GRUB_FONT=' /etc/default/grub 2>/dev/null; then
+            if probe_ok 1 grep -q '^GRUB_FONT=' /etc/default/grub; then
                 sed -i "s|^GRUB_FONT=.*|GRUB_FONT=${target}|" /etc/default/grub
             else
                 echo "GRUB_FONT=${target}" >> /etc/default/grub
@@ -476,7 +479,7 @@ remove_fdinst_partition() {
     if mountpoint -q "$FDINST_MOUNT" 2>/dev/null; then
         umount "$FDINST_MOUNT"
     fi
-    if findmnt -rno TARGET "$fdinst_dev" &>/dev/null; then
+    if probe_ok 1 -e '^$' findmnt -rno TARGET "$fdinst_dev" >/dev/null; then
         attempt umount "$fdinst_dev"
     fi
 
@@ -514,7 +517,7 @@ release_device() {
         attempt umount "$FDINST_MOUNT"
     fi
     # Unmount device wherever it appears in /proc/mounts
-    if grep -q "$dev" /proc/mounts 2>/dev/null; then
+    if probe_ok 1 grep -q "$dev" /proc/mounts; then
         echo "  Releasing: ${dev} in /proc/mounts, unmounting..."
         attempt umount -f "$dev"
     fi
@@ -523,8 +526,8 @@ release_device() {
     # busy at the kernel level even after the mount is gone.
     local loop_dev back_file
     for loop_dev in /dev/loop*; do
-        [[ -b "$loop_dev" ]] || continue
-        back_file=$(losetup -n -O BACK-FILE "$loop_dev" 2>/dev/null) || continue
+        [[ -f "/sys/block/${loop_dev#/dev/}/loop/backing_file" ]] || continue
+        back_file=$(<"/sys/block/${loop_dev#/dev/}/loop/backing_file")
         if [[ "$back_file" == "${FDINST_MOUNT}/"* ]]; then
             echo "  Releasing: detaching stale loop device ${loop_dev} (${back_file})"
             attempt losetup -d "$loop_dev"
@@ -537,9 +540,8 @@ release_device() {
     # running, keeping the filesystem "alive" in kernel memory. This causes
     # EBUSY on mkfs and stale data on mount. Fix: remove the partition from the
     # kernel (kills jbd2), then re-add it.
-    local bdev
-    bdev=$(basename "$dev")
-    if pgrep -q "jbd2/${bdev}" 2>/dev/null; then
+    local bdev=${dev##*/}
+    if probe_ok 1 pgrep "jbd2/${bdev}" >/dev/null; then
         echo "  Releasing: stale jbd2/${bdev} thread detected, forcing journal close..."
         # Mount read-only to force ext4 to commit and close the journal (stops jbd2),
         # then unmount cleanly. This clears stale kernel state from lazy unmounts.
@@ -551,7 +553,7 @@ release_device() {
         fi
         attempt rmdir "$tmp_mnt"
         sleep 1
-        if pgrep -q "jbd2/${bdev}" 2>/dev/null; then
+        if probe_ok 1 pgrep "jbd2/${bdev}" >/dev/null; then
             echo "  Warning: jbd2/${bdev} persists — reboot may be needed for clean state"
         fi
     fi
@@ -571,9 +573,8 @@ mount_fdinst() {
     # unmount), mounting directly would reuse the cached stale filesystem instead
     # of reading fresh data from disk. Mounting via a loop device creates a fresh
     # block layer path that bypasses the stale kernel cache.
-    local bdev
-    bdev=$(basename "$fdinst_dev")
-    if pgrep -q "jbd2/${bdev}" 2>/dev/null; then
+    local bdev=${fdinst_dev##*/}
+    if probe_ok 1 pgrep "jbd2/${bdev}" >/dev/null; then
         echo "  Stale jbd2/${bdev} detected — mounting via loop device..."
         FDINST_LOOP=$(losetup --find --show "$fdinst_dev")
         mount "$FDINST_LOOP" "$FDINST_MOUNT"

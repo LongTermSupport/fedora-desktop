@@ -84,15 +84,43 @@ ssh-add -l >"$3/listed" 2>&1
 echo returned
 DRIVER
 
+# yes_no <grep args...> — yes on grep's 0, no on its 1; grep's own failure (a file it cannot
+# read) is an error line, which no check expects, never "no".
+yes_no() {
+    local rc=0
+    grep -q "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: grep exit $rc" ;;
+    esac
+}
+
+# opens_without_passphrase <key> — yes when ssh-keygen reads the key with an empty passphrase,
+# no only on its own "incorrect passphrase" words; any other failure (no key file) is an error.
+opens_without_passphrase() {
+    local rc=0
+    ssh-keygen -y -P '' -f "$1" >"$work/probe" 2>&1 || rc=$?
+    if [ "$rc" -eq 0 ]; then
+        echo yes
+    elif [ "$(yes_no -F 'incorrect passphrase supplied to decrypt private key' "$work/probe")" = yes ]; then
+        echo no
+    else
+        echo "error: ssh-keygen exit $rc: $(cat "$work/probe")"
+    fi
+}
+
 start() {
     local verdict code=0
     timeout 15 setsid bash "$work/driver.bash" "$work/fn.bash" "$1" "$work" >"$work/out" 2>&1 </dev/null || code=$?
     if [ "$code" -eq 124 ]; then
         verdict=hung
-    elif grep -qx returned "$work/out"; then
-        verdict=returned
     else
-        verdict=stopped
+        case "$(yes_no -x returned "$work/out")" in
+            yes) verdict=returned ;;
+            no) verdict=stopped ;;
+            *) verdict="unknown: cannot read $work/out" ;;
+        esac
     fi
     echo "$verdict"
 }
@@ -100,20 +128,19 @@ start() {
 echo "== the right passphrase"
 rm -f "$work/listed" "$work/helper.copy"
 check "the run carries on" "returned" "$(HOME="$work/home" start "$PASSPHRASE")"
-check "  with the key in the agent" "yes" "$(grep -qF test-key "$work/listed" 2>/dev/null && echo yes || echo no)"
-check "  and the helper's text holds no passphrase" "no" "$(grep -qF -f <(printf '%s\n' "$PASSPHRASE") "$work/helper.copy" && echo yes || echo no)"
+check "  with the key in the agent" "yes" "$(yes_no -F test-key "$work/listed")"
+check "  and the helper's text holds no passphrase" "no" "$(yes_no -F -f <(printf '%s\n' "$PASSPHRASE") "$work/helper.copy")"
 
 echo "== a wrong passphrase"
 check "the run stops, and does not hang" "stopped" "$(HOME="$work/home" start 'not the passphrase')"
-check "  saying why" "yes" "$(grep -qF 'could not be loaded' "$work/out" && echo yes || echo no)"
-check "  and never prints the passphrase" "no" "$(grep -qF 'not the passphrase' "$work/out" && echo yes || echo no)"
+check "  saying why" "yes" "$(yes_no -F 'could not be loaded' "$work/out")"
+check "  and never prints the passphrase" "no" "$(yes_no -F 'not the passphrase' "$work/out")"
 
 echo "== no key yet (issue #220): made through the same helper, never with -P on argv"
 mkdir -p "$work/fresh/.ssh"
 check "the run carries on" "returned" "$(HOME="$work/fresh" start "$PASSPHRASE")"
-check "  with the new key in the agent" "yes" "$(grep -qF ED25519 "$work/listed" 2>/dev/null && echo yes || echo no)"
-check "  and the new key needs its passphrase" "no" \
-    "$(ssh-keygen -y -P '' -f "$work/fresh/.ssh/id" >"$work/probe" 2>&1 && echo yes || echo no)"
+check "  with the new key in the agent" "yes" "$(yes_no -F ED25519 "$work/listed")"
+check "  and the new key does not open without its passphrase" "no" "$(opens_without_passphrase "$work/fresh/.ssh/id")"
 
 echo ""
 echo "RESULT: passed: $passed failed: $failed"

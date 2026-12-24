@@ -84,7 +84,10 @@ collect_once() {
     # satisfied by the document the previous collection left behind, so on its own it
     # cannot tell "collected again" from "did not run and the old file is still there".
     # The checker compares the two and requires them to differ.
-    record "${prefix}_DOCUMENT_SHA" "$(sha256sum "${DOCUMENT}" | cut -d' ' -f1)"
+    # A digest that failed would record an empty identity, which differs from any real one.
+    local document_digest
+    document_digest="$(sha256sum "${DOCUMENT}")" || die "could not digest ${DOCUMENT}"
+    record "${prefix}_DOCUMENT_SHA" "${document_digest%% *}"
 }
 
 # login_once <prefix> — what an interactive login shell prints, captured and never

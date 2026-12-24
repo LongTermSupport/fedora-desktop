@@ -43,6 +43,10 @@ case "$2" in
             printf '%s\n' "$GH_STUB_TAG"
             exit 0
         fi
+        if [ "${GH_STUB_RELEASES:-}" = error ]; then
+            echo "gh: Bad Gateway (HTTP 502)"
+            exit 1
+        fi
         echo "gh: Not Found (HTTP 404)"
         exit 1
         ;;
@@ -90,6 +94,11 @@ echo "--- the tag list's first entry is the pin: up to date, by tag order"
 check "exit status" 1 "$(run_subject env GH_STUB_RELEASES=none GH_STUB_MATCH_REPO="$first_repo" GH_STUB_MATCH_TAG="$first_pin")"
 check "the matching row is up to date by tag order" 1 \
     "$(automated_rows | awk -v r="$first_repo" '$1 == r' | grep -cF -- "up-to-date $LABEL")"
+
+echo "--- the release query fails for its own reason: a failed query, never the tag list (#719)"
+check "exit status" 1 "$(run_subject env GH_STUB_RELEASES=error)"
+check "no row claims the tag order" 0 "$(grep -cF -- "$LABEL" "$work/out")"
+check "every automated row is a failed query" "$rows" "$(automated_rows | grep -cF -- "!! query failed")"
 
 echo
 echo "passed: $passed"

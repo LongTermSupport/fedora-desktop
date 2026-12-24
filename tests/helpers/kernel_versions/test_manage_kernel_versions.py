@@ -81,5 +81,29 @@ class TestTheNevraNamesTheHostArchitecture(unittest.TestCase):
         self.assertEqual(running.full_version, KERNEL)
 
 
+class TestAQueryThatFailsIsNotANegativeAnswer(unittest.TestCase):
+    """Each query's failure stops the run; none is read as "nothing locked" or "no kernel"."""
+
+    FAILED = (1, "", "Failed to open the rpm database")
+
+    def test_a_failed_lock_listing_is_not_unlocked(self) -> None:
+        km, recorder = manager("x86_64", {"dnf versionlock list": self.FAILED})
+        with self.assertRaisesRegex(RuntimeError, "versionlock list failed"):
+            km.unlock_kernel(mkv.KernelVersion.parse(KERNEL))
+        self.assertNotIn("delete", [part for call in recorder.calls for part in call])
+
+    def test_a_failed_kernel_query_is_not_no_kernels(self) -> None:
+        km, _ = manager("x86_64", {
+            "rpm -q kernel-core --queryformat %{VERSION}-%{RELEASE}\n": self.FAILED,
+        })
+        with self.assertRaisesRegex(RuntimeError, "rpm database"):
+            km.get_installed_kernels()
+
+    def test_a_failed_uname_is_not_no_running_kernel(self) -> None:
+        km, _ = manager("x86_64", {"uname -r": self.FAILED})
+        with self.assertRaisesRegex(RuntimeError, "uname -r failed"):
+            km.get_running_kernel()
+
+
 if __name__ == "__main__":
     unittest.main()

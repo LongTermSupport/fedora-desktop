@@ -8,10 +8,20 @@
 # Usage: ccy-image-copied-changed.bash FILE...   (run from the repository root)
 set -euo pipefail
 
-if ! git rev-parse -q --verify HEAD >/dev/null; then
+# -q --verify exits 1, silently, for no HEAD; any other failure is git not answering.
+head_rc=0
+git rev-parse -q --verify HEAD >/dev/null || head_rc=$?
+case "$head_rc" in
+0) ;;
+1)
     printf '%s\n' "$@"
     exit 0
-fi
+    ;;
+*)
+    echo "ccy-image-copied-changed: git rev-parse HEAD failed (exit $head_rc)" >&2
+    exit 1
+    ;;
+esac
 # Captured first, not piped, so a large diff cannot be cut short.
 diff=$(git diff --cached "${CCY_BASE:-HEAD}" -- "$@")
 awk '

@@ -866,7 +866,13 @@ class RealHost:
         # What the play's own `command -v` will find, asked as the user in the play's PATH.
         found = self._as_user(["/bin/sh", "-c", "command -v ansible-playbook"],
                               env=self._user_environment(), capture=True)
-        resolved = found.stdout.strip() if found.returncode == 0 else ""
+        if found.returncode == 1:  # `command -v`: not found
+            resolved = ""
+        elif found.returncode == 0:
+            resolved = found.stdout.strip()
+        else:
+            return (f"could not ask which ansible-playbook {self._config.user} resolves to: "
+                    f"runuser or sh exited {found.returncode}")
         if resolved != self._ansible_playbook:
             return (f"ansible-playbook as {self._config.user} resolves to {resolved or 'nothing'}, "
                     f"not the system {self._ansible_playbook}")

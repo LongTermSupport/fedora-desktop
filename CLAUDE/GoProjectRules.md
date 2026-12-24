@@ -22,6 +22,10 @@ the host build stays a plain, offline `go build`. go-qa checks the `qa` module t
 coverage). This file is under `CLAUDE/` because the markdown guard
 allows no `.md` beside the Go code.
 
+A package named below that `src-go/extracted-trees.tsv` lists and this checkout does not hold
+(`internal/registry`, `internal/tmuxccy`, `internal/screen`, `internal/checkoutpin` and others)
+lives in the repository its row names. The rules about it stay, so the class cannot come back here.
+
 ## Fit with go-qa-ci
 
 go-qa-ci runs these rules: `src-go/qa/driver` calls its `driver.Main(rules.All()...)`, which

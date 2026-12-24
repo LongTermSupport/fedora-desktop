@@ -282,7 +282,8 @@ cycle() {
         FAKE_LOG="$LOG" FAKE_ENV_LOG="$ENV_LOG" XDG_RUNTIME_DIR="$RUNTIME" "$TOOL" "$@" >"$OUT" 2>"$ERR"
     RC=$?
 }
-calls() { cat "$LOG"; }
+# A log that cannot be read is an error line, never "calls nothing".
+calls() { if ! cat -- "$LOG"; then echo "error: cannot read $LOG"; fi; }
 PLAYED="play --headless $PLAY become=correct horse vault=vault words lock-fd-open=yes lock-held=yes"
 has() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
 yes_no() {
@@ -481,8 +482,9 @@ check "the failed delivery is journalled" "yes" "$(says 'the alert could not be 
 check "the failed delivery is recorded" "yes" "$(grep -q '^slack: not delivered' <<<"$(result_key alert)" && echo yes || echo no)"
 check "and published for the host-health report" "$(result_key alert)" "$(published_key alert)"
 check "the outcome is still the cycle's own" "verify-failed" "$(result_key outcome)"
-check "the webhook's secret path is in no output or record" "no" \
-    "$(grep -q 'EXAMPLE/EXAMPLE' <<<"$(cat "$OUT" "$ERR" "$STATE/last-result" "$PUBLISHED/result")" && echo yes || echo no)"
+# Each file on its own: a file that cannot be read is an error, never "not in it".
+check "the webhook's secret path is in no output or record" "no no no no" \
+    "$(says 'EXAMPLE/EXAMPLE' "$OUT") $(says 'EXAMPLE/EXAMPLE' "$ERR") $(says 'EXAMPLE/EXAMPLE' "$STATE/last-result") $(says 'EXAMPLE/EXAMPLE' "$PUBLISHED/result")"
 rm -f "$WEBHOOK_FILE" "$STATE/last-result" "$PUBLISHED/result" "$STATE/owed-verify"
 write_config ""
 
@@ -788,8 +790,17 @@ chmod 644 "$ETC/self-update.allowed_signers"
 echo "tampered" >"$WORK/README"
 git_work add -A
 git_work commit -q -S -m "signed, then altered"
-TAMPERED="$(git -C "$WORK" cat-file commit HEAD | awk '{ sub(/signed, then altered/, "altered after signing"); print }' |
-    git -C "$WORK" hash-object -t commit -w --stdin)"
+# Each step stops the test on its own failure: an empty object pushed would delete main, not
+# offer the gate a tampered commit.
+if ! SIGNED_COMMIT="$(git -C "$WORK" cat-file commit HEAD)"; then
+    echo "FAIL: could not read the signed commit to tamper with" >&2
+    exit 1
+fi
+if ! TAMPERED="$(awk '{ sub(/signed, then altered/, "altered after signing"); print }' <<<"$SIGNED_COMMIT" |
+    git -C "$WORK" hash-object -t commit -w --stdin)"; then
+    echo "FAIL: could not write the tampered commit" >&2
+    exit 1
+fi
 git_work push -q origin "$TAMPERED:refs/heads/main"
 cycle run
 check "a tampered signed commit refuses the cycle (20)" "20" "$RC"

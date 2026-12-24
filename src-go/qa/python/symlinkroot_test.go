@@ -9,7 +9,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
-// A root reached through a symlink is resolved once (qa/internal/rootpath), so the real path an
+// A root reached through a symlink is resolved once (the kit's qakit/rootpath), so the real path an
 // engine prints is the root the gate strips: no checkout path reaches stdout or the report.
 func TestARootReachedThroughASymlinkNeverLeaksTheCheckoutPath(t *testing.T) {
 	w := newWorld(t, map[string]string{"bad.py": "SYNTAX_ERROR\n"})

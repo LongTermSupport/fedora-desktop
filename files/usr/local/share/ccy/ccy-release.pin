@@ -80,6 +80,8 @@ ccy_sha256:
   podfreeze-linux-arm64: 2451de665fd35273b8070b567233c56888d7e609b7640cc7a52372d2cae0c033
   qa-lxc-attach-streams-linux-amd64: d2ac09589ab0926a29cc8a849c75706e5ae6a2da699d38273261b6d05f560f46
   qa-lxc-attach-streams-linux-arm64: 9c2838cd8cd2cd698ea646e3231f5a47fecf6cc166a18ab2794380069334f7a4
+  qa-nokill-containerwatch-linux-amd64: 092c7b4c34e8aa067269b0644734acba347417d7f6adbbe0e0114b54b87e196c
+  qa-nokill-containerwatch-linux-arm64: 98da6d2a8266040008438fd36c4aefc9f77a20cfbc76ebbd3c3147e403a1bc31
 ccy_lib_commands:
   ccy-network-policy: _ccy-network-policy
   ccy-ssh-alias: _ccy-ssh-alias

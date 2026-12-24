@@ -155,15 +155,16 @@ CCY_HELPER_DIR="helpers/ssh_agent_filter"
 # the environment, so no exported variable can skip the secret scan.
 ccy_only="" ccy_tip=()
 if [ "${1:-}" = --ccy-version-only ]; then ccy_only=1 ccy_tip=("${@:2}"); fi
-export CCY_BASE=""
 CCY_CHANGES=("${STAGED_CHANGE_LIST[@]}")
 # Outside a merge the base is the protected line's tip the branch contains (issue #570), so a bump
 # made by an earlier commit of the branch serves the next; HEAD when the branch shares none.
 ccy_base=$("${HOOK_LIB%/*}/../../qa-ccy-version-base.bash" "${ccy_tip[@]}")
-CCY_BASE="$ccy_base"
-if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
-    ccy_changes=""
-    if [ -n "$ccy_base" ]; then ccy_changes=$(git diff --cached --name-only --diff-filter=ACDMRT "$ccy_base"); fi
+export CCY_BASE="$ccy_base"
+# A merge is a MERGE_HEAD naming a commit (lib/merge-commit.bash prints it, or nothing); a git
+# that fails stops the hook instead of reading as "no merge in progress" (issue #719).
+merge_commit=$("${HOOK_LIB%/*}/merge-commit.bash")
+if [ -n "$merge_commit" ]; then
+    ccy_changes=$([ -z "$ccy_base" ] || git diff --cached --name-only --diff-filter=ACDMRT "$ccy_base")
     ! IFS=$'\n' read -r -d '' -a CCY_CHANGES <<<"$ccy_changes"
 fi
 CCY_STAGED_TEXT=$("${HOOK_LIB%/*}/ccy-staged.bash" "$CCY_SCRIPT" "$CCY_LIB_DIR" "$CCY_HELPER_DIR" "${CCY_CHANGES[@]}")
@@ -185,11 +186,9 @@ if [ ${#CCY_STAGED[@]} -gt 0 ]; then
     ccy_staged_src=$(git show ":$CCY_SCRIPT")
     STAGED_VERSION=$(awk -F'"' '/^CCY_VERSION=/{print $2; exit}' <<<"$ccy_staged_src")
 
-    # The base's version (empty if the file does not exist there).
-    HEAD_VERSION=""
-    if ccy_head_src=$(git show "$ccy_base:$CCY_SCRIPT" 2>/dev/null); then
-        HEAD_VERSION=$(awk -F'"' '/^CCY_VERSION=/{print $2; exit}' <<<"$ccy_head_src")
-    fi
+    # The base's version (empty if the file does not exist there; git failing stops the hook).
+    ccy_head_src=$("${HOOK_LIB%/*}/file-at-revision.bash" "$ccy_base" "$CCY_SCRIPT")
+    HEAD_VERSION=$(awk -F'"' '/^CCY_VERSION=/{print $2; exit}' <<<"$ccy_head_src")
 
     # If file exists in the base and version hasn't changed
     if [ -n "$HEAD_VERSION" ] && [ "$STAGED_VERSION" = "$HEAD_VERSION" ]; then
@@ -244,10 +243,8 @@ if [ ${#CCY_IMAGE_STAGED[@]} -gt 0 ]; then
     STAGED_LABEL=$(awk -F'"' '/^LABEL claude-yolo-version=/{print $2; exit}' <<<"$staged_dockerfile")
     staged_launcher=$(git show ":$CCY_SCRIPT")
     STAGED_REQUIRED=$(awk -F'"' '/^REQUIRED_CONTAINER_VERSION=/{print $2; exit}' <<<"$staged_launcher")
-    HEAD_LABEL=""
-    if head_dockerfile=$(git show "$ccy_base:$CCY_DOCKERFILE" 2>/dev/null); then
-        HEAD_LABEL=$(awk -F'"' '/^LABEL claude-yolo-version=/{print $2; exit}' <<<"$head_dockerfile")
-    fi
+    head_dockerfile=$("${HOOK_LIB%/*}/file-at-revision.bash" "$ccy_base" "$CCY_DOCKERFILE")
+    HEAD_LABEL=$(awk -F'"' '/^LABEL claude-yolo-version=/{print $2; exit}' <<<"$head_dockerfile")
     if [ "$STAGED_LABEL" != "$STAGED_REQUIRED" ]; then
         echo -e "${RED}COMMIT REJECTED: the Dockerfile LABEL claude-yolo-version ($STAGED_LABEL) and the launcher's REQUIRED_CONTAINER_VERSION ($STAGED_REQUIRED) differ.${NC}"
         echo "Bump both together; stage $CCY_DOCKERFILE and $CCY_SCRIPT."
