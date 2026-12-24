@@ -5879,7 +5879,7 @@ judged Result into another variable.
 before reading `res.Code`, or run the command through the package's own judging wrapper and read
 the code it hands back.
 
-- Red, fixture: `testdata/runnerverdict` (the code read with neither verdict, with only
+- Red, fixture: `testdata/runnerverdictdropped` (the code read with neither verdict, with only
   `TimedOut`, with only `Leftover`, in a `switch`, off a call, through a field path, in a
   closure, after a cross-package wrapper that reads one verdict only, and a variable reused for a
   second run after only the first was judged, a Result printed then read by its code, and a

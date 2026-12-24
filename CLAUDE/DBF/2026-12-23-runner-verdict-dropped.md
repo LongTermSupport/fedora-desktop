@@ -35,7 +35,7 @@ Defence Before Fix method specification 1.1.0, the cached copy the refresh scrip
 
 ## Rule
 
-- **Identifier:** `project_runner_verdict_dropped`, in `src-go/qa/rules/runnerverdict.go`,
+- **Identifier:** `project_runner_verdict_dropped`, in `src-go/qa/rules/runnerverdictdropped.go`,
   documented in `CLAUDE/GoProjectRules.md` (catalogue row and section).
 - **Message:** "a run's exit status read without both runner verdicts: a run the runner cut
   short (TimedOut, Leftover) is taken for the command's own exit
@@ -65,7 +65,7 @@ Defence Before Fix method specification 1.1.0, the cached copy the refresh scrip
 ## Proof
 
 - **Defence red:** `a67d9e0c9`, a commit of its own before any fix.
-  - Fixture `testdata/runnerverdict`: 8 findings, the clean cases clean.
+  - Fixture `testdata/runnerverdictdropped`: 8 findings, the clean cases clean.
   - Real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
 - **Widening red:** `bcb32219f`, the reuse fixture added with the rule unchanged. It failed with
   `bad.go:33: no diagnostic was reported matching project_runner_verdict_dropped`. The rule then
