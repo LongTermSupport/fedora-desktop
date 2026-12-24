@@ -283,7 +283,7 @@ cycle() {
     RC=$?
 }
 # A log that cannot be read is an error line, never "calls nothing".
-calls() { cat -- "$LOG" || echo "error: cannot read $LOG"; }
+calls() { if ! cat -- "$LOG"; then echo "error: cannot read $LOG"; fi; }
 PLAYED="play --headless $PLAY become=correct horse vault=vault words lock-fd-open=yes lock-held=yes"
 has() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
 yes_no() {

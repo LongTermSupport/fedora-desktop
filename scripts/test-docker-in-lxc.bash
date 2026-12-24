@@ -56,6 +56,7 @@ if [ -n "${DIL_TEST_SCRATCH:-}" ]; then
 else
     mkdir -p "$REPO_ROOT/untracked/scratch"
     SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/docker-in-lxc-test.XXXXXX")"
+    export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
     trap 'rm -rf "$SCRATCH"' EXIT
 fi
 
@@ -83,7 +84,7 @@ cat >"$BIN/sudo" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 printf 'sudo %s\n' "$*" >>"$TEST_LOG"
-# shellcheck disable=SC2053  # the pattern is a glob on purpose
+# The pattern is unquoted: it is a glob.
 if [ -n "${TEST_SUDO_FAIL:-}" ] && [[ "$*" == $TEST_SUDO_FAIL ]]; then
     n=$(($(cat "$TEST_COUNTS") + 1))
     printf '%s\n' "$n" >"$TEST_COUNTS"
@@ -110,7 +111,7 @@ cat >"$BIN/lxc" <<'EOF'
 set -euo pipefail
 me="${0##*/}"
 printf '%s %s\n' "$me" "$*" >>"$TEST_LOG"
-# shellcheck disable=SC2053  # the pattern is a glob on purpose
+# The pattern is unquoted: it is a glob.
 if [ -n "${TEST_LXC_FAIL:-}" ] && [[ "$me $*" == $TEST_LXC_FAIL ]]; then
     printf '%s\n' "$TEST_LXC_FAIL_MSG" >&2
     exit "$TEST_LXC_FAIL_RC"

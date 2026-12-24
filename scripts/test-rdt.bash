@@ -52,6 +52,7 @@ if [ -n "${RDT_TEST_SCRATCH:-}" ]; then
 else
     mkdir -p "$REPO_ROOT/untracked/scratch"
     SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/rdt-test.XXXXXX")"
+    export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
     trap 'rm -rf "$SCRATCH"' EXIT
 fi
 
@@ -89,7 +90,7 @@ cat >"$BIN/sudo" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 printf 'sudo %s\n' "$*" >>"$TEST_LOG"
-# shellcheck disable=SC2053  # the pattern is a glob on purpose
+# The pattern is unquoted: it is a glob.
 if [ -n "${TEST_SUDO_FAIL:-}" ] && [[ "$*" == $TEST_SUDO_FAIL ]]; then
     printf 'sudo: a password is required\n' >&2
     exit 1
@@ -108,7 +109,7 @@ cat >"$BIN/firewall-cmd" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 printf 'firewall-cmd %s\n' "$*" >>"$TEST_LOG"
-# shellcheck disable=SC2053  # the pattern is a glob on purpose
+# The pattern is unquoted: it is a glob.
 if [ -n "${TEST_FW_FAIL:-}" ] && [[ "$*" == $TEST_FW_FAIL ]]; then
     printf '%s\n' "$TEST_FW_MSG" >&2
     exit "$TEST_FW_RC"
@@ -130,8 +131,8 @@ case "$1" in
     echo success
     ;;
 --remove-rich-rule=*)
-    grep -vxF -- "$rule" "$TEST_RULES" >"$TEST_RULES.new" || [ "$?" = 1 ]
-    mv "$TEST_RULES.new" "$TEST_RULES"
+    kept="$(grep -vxF -- "$rule" "$TEST_RULES")" || [ "$?" = 1 ]
+    printf '%s' "${kept:+$kept$'\n'}" >"$TEST_RULES"
     echo success
     ;;
 *)
