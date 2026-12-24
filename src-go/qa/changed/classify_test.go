@@ -296,9 +296,14 @@ func TestSrcGoRoutingIncludingTheLintConfigAndTheNestedModule(t *testing.T) {
 	for _, f := range []string{"src-go/internal/ui/ui.go", "src-go/go.mod", "src-go/.golangci.yml", "src-go/qa/rules/seamexec.go", "src-go/qa/go.mod", "src-go/notes.md"} {
 		w.touch(f, "// x")
 	}
-	p := w.classify([]string{"src-go/internal/ui/ui.go", "src-go/go.mod", "src-go/.golangci.yml", "src-go/qa/rules/seamexec.go", "src-go/qa/go.mod"})
+	files := []string{"src-go/internal/ui/ui.go", "src-go/go.mod", "src-go/.golangci.yml", "src-go/qa/rules/seamexec.go"}
+	p := w.classify(files)
 	if !p.has("go") || len(p.uncovered) != 0 || p.has("bash-limits") || p.has("ansible-patterns") {
 		t.Fatalf("checks %v uncovered %v", keys(p), p.uncovered)
+	}
+	p = w.classify(append(files, "src-go/qa/go.mod"))
+	if !p.has("go") || len(p.uncovered) != 0 || p.has("bash-limits") {
+		t.Fatalf("with the nested module's go.mod: checks %v uncovered %v", keys(p), p.uncovered)
 	}
 	if len(p.goFiles) != 5 {
 		t.Fatalf("the closure list: %v", p.goFiles)
@@ -1387,8 +1392,7 @@ func TestAV2EditRunsTheKeepsOffV1Gate(t *testing.T) {
 }
 
 // Every gate command built here refuses a closed stdout through qa/internal/cmdmain, so a change to
-// it reruns them. The other shared helpers are the kit's: a change to them is a change of
-// src-go/qa/go.mod.
+// it reruns them.
 func TestAChangeToTheSharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
 	const file = "src-go/qa/internal/cmdmain/cmdmain.go"
 	w := newWorld(t)
@@ -1401,6 +1405,27 @@ func TestAChangeToTheSharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
 	} {
 		if !p.has(check) {
 			t.Errorf("%s does not run %s: %v", file, check, keys(p))
+		}
+	}
+}
+
+// The kit's emit, rootargs, rootpath and qatrees are in every gate below, and a new version of them
+// reaches this module only as a change of its go.mod and go.sum, so either file reruns those gates.
+func TestAChangeOfTheKitsVersionRunsTheGatesBuiltOnIt(t *testing.T) {
+	for _, file := range []string{"src-go/qa/go.mod", "src-go/qa/go.sum"} {
+		w := newWorld(t)
+		w.touch(file, "// x")
+		p := w.classify([]string{file})
+		for _, check := range []string{
+			"ansible-patterns", "ansible-pause", "ansible-syntax-gate", "arch-pin", "argv-leak", "boot-hold",
+			"command-class", "docs", "extracted-trees", "find-race", "gh-scopes", "go-deps", "go-vuln",
+			"hook-handlers", "js", "notice-stack", "patterns", "place-issued-token", "plan-coherence",
+			"plan-script-logging", "plan-tests", "prompt-git", "python", "seat-number-text", "secret-screen",
+			"teamchat-keeps-off-v1", "temp-exclusive", "toolchain", "version-pins", "vmtest-manifest",
+		} {
+			if !p.has(check) {
+				t.Errorf("%s does not run %s: %v", file, check, keys(p))
+			}
 		}
 	}
 }

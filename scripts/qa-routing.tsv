@@ -407,11 +407,13 @@ also	helpers/version_pins/manifest.py	go	-	qa/cmd/qa-version-pins
 also	scripts/qa-version-pins.bash,src-go/qa/versionpins/*,src-go/qa/cmd/qa-version-pins/*,scripts/lib/go-tool.bash,src-go/qa/internal/cmdmain/*	version-pins	-
 # The dependency gates (Plan 00204) judge src-go's go.mod, go.sum, the allowlist and the vendor
 # tree, and run whole when one changes or is deleted, or their wrappers, Go package or commands
-# change. govulncheck's own pin is the qa module's go.mod, so a change to it runs go-vuln. The
+# change. govulncheck's own pin is the qa module's go.mod, so a change to it runs both. The
 # allowlist counts as covered by go-deps; the src-go row below covers the rest and runs the go check.
 also	src-go/go-deps.allowlist	go-deps	covered
 also	src-go/go.mod,src-go/go.sum,src-go/vendor/*	go-deps,go-vuln	-
-also	src-go/qa/go.mod,src-go/qa/go.sum	go-vuln	-
+# The gates below are built on the kit's emit, rootargs, rootpath or qatrees, whose version is in the
+# qa module's go.mod and go.sum, so a change to either runs each of them over the tree.
+also	src-go/qa/go.mod,src-go/qa/go.sum	ansible-patterns,ansible-pause,ansible-syntax-gate,arch-pin,argv-leak,boot-hold,command-class,docs,extracted-trees,find-race,gh-scopes,go-deps,go-vuln,hook-handlers,js,notice-stack,patterns,place-issued-token,plan-coherence,plan-script-logging,plan-tests,prompt-git,python,seat-number-text,secret-screen,teamchat-keeps-off-v1,temp-exclusive,toolchain,version-pins,vmtest-manifest	-
 also	scripts/qa-go-deps.bash,scripts/qa-go-vuln.bash,src-go/qa/godeps/*,src-go/qa/cmd/qa-go-deps/*,src-go/qa/cmd/qa-go-vuln/*,scripts/lib/go-tool.bash,src-go/qa/internal/cmdmain/*	go-deps,go-vuln	-
 # The speech-to-text rules gate runs over each changed JavaScript and Python file by name (the
 # *.js, *.mjs and @py rows below), and runs whole over every published file when its rules,
