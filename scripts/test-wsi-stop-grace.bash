@@ -268,19 +268,19 @@ wait_for_recording_state() {
     local _ alive rc
     for _ in $(seq 1 100); do
         if kill -0 "$WSI_PID" 2>/dev/null; then alive=1; else alive=0; fi
-        # grep's 1 is not yet; its 2 is not yet only while gdbus has not written the log.
-        rc=0
-        grep -q "StateChanged RECORDING" "$events/gdbus.log" 2>/dev/null || rc=$?
-        case "$rc" in
-        0) return 0 ;;
-        1) ;;
-        *)
-            if [ -e "$events/gdbus.log" ]; then
+        # No log is not yet: gdbus writes it. One that is there is read, and grep's 1 is not yet.
+        if [ -e "$events/gdbus.log" ]; then
+            rc=0
+            grep -q "StateChanged RECORDING" "$events/gdbus.log" || rc=$?
+            case "$rc" in
+            0) return 0 ;;
+            1) ;;
+            *)
                 echo "  could not read $events/gdbus.log (grep exit $rc)" >&2
                 return 1
-            fi
-            ;;
-        esac
+                ;;
+            esac
+        fi
         [ "$alive" -eq 1 ] || return 1
         sleep 0.05
     done
