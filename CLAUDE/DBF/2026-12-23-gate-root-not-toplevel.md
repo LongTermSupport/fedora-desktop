@@ -1,8 +1,9 @@
 # DBF record: a gate that asks git about a root it did not check (issue #752)
 
 **State: part one of two. Not finished.** The specification lets a remediation come in several changes
-(section 4). This part defends and fixes the gates, the suites, `scripts/` and the Go tools. Part two is
-issue #791: 48 known instances to fix and the rules to widen to them. No instance is accepted as unfixed.
+(section 4). This part fixes the gates, the suites, `scripts/` and the Go tools, and brings four rules that
+**report and do not block**. Part two is issue #791: it fixes the 48 known instances, widens the rules to
+them, and makes them block. No instance is accepted as unfixed.
 
 ## Specification followed
 
@@ -23,7 +24,7 @@ Defence Before Fix method specification 1.1.0, the cached copy the refresh scrip
 - **Single-rule harness:** Go: `go test ./rules/ -run GitTree` in `src-go/qa`. Bash: the fixture
   `.semgrep/bash-conventions.bash`, which the gate checks before each run. Python:
   `python3 -m unittest tests.helpers.test_git_top`.
-- **Calibration:** blocking, no inline suppression.
+- **Calibration:** reporting until issue #791, then blocking. No inline suppression.
 
 ## Defect and class
 
@@ -86,7 +87,7 @@ review found the ones marked (3) with probe files, and saw no live instance behi
   files below `scripts/`, except what `qa-suite-own-checkout-git` reads (3).
 
 **The next wider rule, not built yet:** the plan scripts, `run.bash` and Python outside `tests/`. That is
-issue #791, the next unit of work. The four rules block only over code that no longer breaks them.
+issue #791, the next unit of work.
 
 ## Proof
 
@@ -175,7 +176,8 @@ The two rows sent to issue #791 are not outside. An earlier form of this record 
 was wrong: "If the excluded code **carries the [Hazard]**, the exclusion is [Suppression] and is forbidden
 to the [Practitioner]" (3.3, Part B). The clause relied on is section 4's: "A remediation MAY be delivered
 across several changes where the volume warrants it, **provided the [Rule] does not become [Blocking] until
-every [Instance] is fixed**". So the wider rules block only when issue #791 has fixed what they find.
+every [Instance] is fixed**". There is one class, so that holds for the four rules here as well as for the
+wider ones: none blocks before issue #791 has fixed the last instance.
 
 ## Sweep and count
 
@@ -203,7 +205,8 @@ No finding was suppressed.
   both directories.
 - `watchlist` refuses a clone whose `.git` git cannot read. Its clones lie inside this checkout, so git
   would have fetched and moved this checkout instead.
-- The play ledger records a failure, not the other checkout's commit.
+- The play ledger records a failure, not the other checkout's commit. It, the freshness fetch, the
+  hooks-path handler and `secret-scan.bash` ask git without `GIT_DIR` and `GIT_WORK_TREE`.
 - `check-pinned-versions.bash` asks git nothing. It reads its own checkout.
 
 **`mark-branches-superseded.bash` changed for its caller:** it works on the checkout it lies in, no longer
@@ -241,12 +244,26 @@ there. A search of the scripts, hooks, workflows and Go code for both names foun
 
 ## Decisions referred to the owner
 
-None. The 48 instances left are to be fixed in issue #791, not accepted. Leaving any of them there would
-need the owner: "Accepting a known [Instance] as unfixed for any reason" (section 4).
+One instance is in code this project may not change: `CLAUDE/Plan/mkplan.bash` belongs to the hooks daemon,
+which replaces it on every upgrade. Its fix belongs there. "An [Instance] in code the [Practitioner] is not
+permitted to change is reported the same way, as a blocked decision with its count" (section 4). Count: 1.
+
+The other 47 are to be fixed in issue #791, not accepted. Leaving any of them there would need the owner:
+"Accepting a known [Instance] as unfixed for any reason" (section 4).
 
 ## Permanence
 
-All four rules block in `qa-changed.bash` and `qa-all.bash`. CI runs those two:
+**Not permanent yet: the four rules report.** Each prints what it finds and fails nothing:
+
+| Rule | Where it reports | What makes it block |
+| ---- | ---------------- | ------------------- |
+| `qa-gate-bare-git`, `qa-suite-own-checkout-git` | a note of `qa-patterns.bash` and of `qa-changed.bash` | its row leaves `reportingRules` (`src-go/qa/internal/semgrepreport`) |
+| `project_qa_git_tree` | a note of `qa-go-qa.bash`, after the blocking run | it moves from `Reporting` to `All` (`src-go/qa/rules/table.go`) |
+| `suite-git-root-unchecked` | the unit test's error output | its sweep asserts that it found nothing |
+
+The rules' own fixtures and tests do block: a rule that stops finding what it should fails the gate.
+
+All four run in `qa-changed.bash` and `qa-all.bash`. CI runs those two:
 `.github/workflows/qa.yml` starts `qa-changed.bash` in diff mode on a `ci/` branch, and `qa-all.bash` on a
 release or on a change to what judges everything. A change to `checked-top.bash` runs the suites that
 name it, and a change to any Python suite runs `suite-git-root-unchecked`.
@@ -307,13 +324,25 @@ conform.
 
 | Finding | What resolved it |
 | ------- | ---------------- |
-| 1, the 48 sites | This record claims part one only. Issue #791 fixes them |
+| 1, the 48 sites | This record claims part one only, and its rules report. Issue #791 fixes the sites |
 | 2, Python outside `tests/` | The same issue, by name |
-| 3, the list of what is missed | Every form is listed, and the two false sentences are gone |
+| 3, the list of what is missed | Every form the review found is listed, and the two false sentences are gone |
 | 4, `GIT_DIR` | The commit after `e150795cf`, test first |
 | 5, `disk-triage` and `release-plan` | Said in their help and under Fixes |
 | 6, the release tools | The refusal's text, `--help`, and a test of `mark-branches-superseded.bash` |
 | 7, saturation | A third technique is owed in issue #791, and the count is called uncorroborated |
 | 8, the late scope decision | Cannot be repaired |
+
+**Fourth review,** of the work at `27b00afad`
+([2026-12-23-gate-root-not-toplevel-review-4.md](2026-12-23-gate-root-not-toplevel-review-4.md)): the new
+tests are red and green as recorded, the three shared checks could not be fooled, and part one did not
+conform with rules that block.
+
+| Finding | What resolved it |
+| ------- | ---------------- |
+| 1, blocking rules beside 48 open sites | The four rules report until issue #791 |
+| N1, four checks that `GIT_DIR` fools | Red in `4edb1127f`: head_commit, fetch, the handler and the secret scan each accepted a copy. The next commit fixes them |
+| N2, `mkplan.bash` | Listed as a blocked decision |
+| N3, two sentences that claim too much | Reworded. No rule reads the extensionless scripts in `scripts/` for git with no `-C`; none runs git |
 
 **Confirming review:** pending.

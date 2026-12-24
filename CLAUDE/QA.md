@@ -2605,9 +2605,10 @@ quotes. A line that starts with `> ` is a quotation in a text the script writes,
 the libraries only a hook sources run there too. Workflow steps run at the top of the runner's
 checkout.
 
-**Part one of two (issue #791).** The class is not finished. The plan scripts, `run.bash` and Python
+**It reports, and blocks with issue #791.** A finding is printed as a note and fails nothing, and the same
+holds for the three other rules of the class. The class is not finished: the plan scripts, `run.bash` and Python
 outside `tests/` are read by no rule yet, and the forms under "What it does not see" are not reported.
-Issue #791 fixes the 48 sites known there and widens the rules to them.
+Issue #791 fixes the 48 sites known there, widens the rules to them and makes all of them block.
 
 **The same class elsewhere.** The Go code has `project_qa_git_tree`
 ([GoProjectRules.md](GoProjectRules.md)), the bash suites and hook libraries have
@@ -2635,6 +2636,8 @@ git -C "$top" ls-files
 
 In Python keep the checked root in a variable called `top`, or have the list ask `--show-toplevel`.
 
+**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
+
 **What it does not see.** In a shell command, the checkout under another variable name, and git with no
 `-C` after a `cd` of its own line. Git in a scratch
 repository the suite made is not this class and is not flagged.
@@ -2654,6 +2657,8 @@ from tests.helpers.git_top import checked_top
 
 subprocess.run(["git", "-C", checked_top(REPO_ROOT), "ls-files"], check=True)
 ```
+
+**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
 
 **What it does not see.** The directory under a name that is not a plain module-level assignment worked
 out from `__file__`: a local variable, a class attribute, a name set under an `if`, an imported one. A

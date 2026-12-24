@@ -241,11 +241,11 @@ func TestSelectorParse(t *testing.T) {
 }
 
 func TestAllIsValid(t *testing.T) {
-	if err := analysis.Validate(All()); err != nil {
+	if err := analysis.Validate(slices.Concat(All(), Reporting())); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(All()); got != 99 {
-		t.Fatalf("want 99 rules, got %d", got)
+	if all, reporting := len(All()), len(Reporting()); all != 98 || reporting != 1 {
+		t.Fatalf("want 98 blocking rules and 1 reporting, got %d and %d", all, reporting)
 	}
 }
 

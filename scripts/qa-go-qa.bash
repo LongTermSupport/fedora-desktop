@@ -13,6 +13,9 @@
 # it waits while another QA run holds the lock; inside qa-all or qa-changed it inherits theirs.
 # A leading --no-wait exits 2 at once instead of waiting.
 #
+# After a passing run it prints what the rules that do not block yet find (rules.Reporting,
+# src-go/qa/reportdriver). Their findings do not change the exit; a run of them that breaks does.
+#
 # Usage: scripts/qa-go-qa.bash [--no-wait] [go-qa run options]
 # Exit: 0 pass, 1 a defence or tool failed, 2 go missing, a usage or a configuration error, or
 # the lock not taken.
@@ -43,3 +46,11 @@ export GOFLAGS="${GOFLAGS:+$GOFLAGS }-timeout=30m"
 # and checks it against the checksum database.
 run_go_tool qa-lock "${LOCK_ARGS[@]}" --toolchain-of "$ROOT/src-go/go.mod" --name qa-go-qa --root "$ROOT" -- \
     go -C "$ROOT/src-go/qa" tool go-qa --root "$ROOT/src-go" run --no-fix "$@"
+go build -C "$ROOT/src-go/qa" -buildvcs=false -o "$GO_TOOL_BIN_DIR/reportdriver" ./reportdriver
+for module in src-go src-go/qa; do
+    found="$(go -C "$ROOT/$module" vet -vettool="$GO_TOOL_BIN_DIR/reportdriver" -json ./... 2> "$GO_TOOL_BIN_DIR/err")" ||
+        { cat "$GO_TOOL_BIN_DIR/err" >&2; exit 2; }
+    if [[ "$found" == *'"message"'* ]]; then
+        printf '⚠ go: rules that report and do not block yet, in %s:\n%s\n' "$module" "$found"
+    fi
+done

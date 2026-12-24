@@ -673,6 +673,20 @@ func TestP15FindingsFailTheirFilesInOrderAndReachTheReport(t *testing.T) {
 	}
 }
 
+// A rule that does not block yet is printed, and fails neither its file nor the run.
+func TestP15AReportingRuleIsPrintedAndFailsNothing(t *testing.T) {
+	w := newWorld(t, map[string]string{"scripts/a.bash": shebang, "scripts/b.bash": shebang})
+	w.run.scan = func(string) string {
+		return semgrepJSON([]string{"scripts/a.bash", "scripts/b.bash"}, []hit{{"scripts/b.bash", "qa-gate-bare-git", "unchecked", 9}})
+	}
+	got := w.main()
+	wantExit(t, got, ExitOK)
+	want := "⚠ patterns: 1 finding(s) of rules that report and do not block yet:\n    scripts/b.bash:9 qa-gate-bare-git (blocks with #791)\n✓ patterns: 2 files OK\n"
+	if got.stdout != want || w.report()["status"] != "pass" {
+		t.Fatalf("stdout: %q", got.stdout)
+	}
+}
+
 func TestP17CleanRunPrintsTheOKLineAndWritesAPassReport(t *testing.T) {
 	w := newWorld(t, map[string]string{"scripts/a.bash": shebang, "scripts/b.bash": shebang})
 	got := w.main()
