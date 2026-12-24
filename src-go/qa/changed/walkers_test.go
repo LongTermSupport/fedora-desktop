@@ -296,6 +296,8 @@ var ownTreeWalkers = map[string]string{
 	"qa/ansible/pinnednotbuilt_test.go":            "the plays and task files, with probecensus_test.go's walk",
 	"qa/ansiblesyntax/helpers_test.go":             "the scratch repository the test makes",
 	"qa/bash/helpers_test.go":                      "the scratch repository the test makes",
+	"qa/bashlimits/gitrun_test.go":                 "a scripted git answer, and the scratch directory the test makes",
+	"qa/internal/judgedrun/judgedrun_test.go":      "no files: it reads the words of a command it does not run",
 	"qa/changed/checks_test.go":                    "the mirror the test makes",
 	"qa/changed/fixturerouting_test.go":            "the fixtures its own rows route",
 	"qa/changed/golden_test.go":                    "the mirror the test makes",

@@ -107,24 +107,32 @@ func TestACommandThatCannotStartOrIsKilledIsExitTwo(t *testing.T) {
 	}
 }
 
-// replyRunner answers every run with one result, as the runner would.
-type replyRunner struct{ res proc.Result }
+// cutRunner is a runner whose command exits 0 and is then cut short as given.
+type cutRunner struct{ res proc.Result }
 
-func (f replyRunner) Run(context.Context, proc.Cmd) (proc.Result, error) { return f.res, nil }
+func (c cutRunner) Run(context.Context, proc.Cmd) (proc.Result, error) { return c.res, nil }
 
-// A command that exited 0 but left a process holding its output was ended by the runner, not
-// run to a clean exit: the runner's verdict is judged before the command's own status (issue
-// #713's class).
-func TestACommandThatLeftAProcessBehindIsExitTwoNotItsOwnZero(t *testing.T) {
-	r := &recordingTaker{}
-	var out, errOut strings.Builder
-	d := testDeps(r, &out, &errOut)
-	d.runner = replyRunner{res: proc.Result{Code: 0, Leftover: true}}
-	if code := run(context.Background(), []string{"--name", "n", "--root", "/r", "--", "true"}, d); code != exitCannotRun {
-		t.Fatalf("exit %d, stderr %q", code, errOut.String())
-	}
-	if !strings.Contains(errOut.String(), "left a process") || r.released != 1 {
-		t.Fatalf("stderr %q, taker %+v", errOut.String(), r)
+// Issue #718: a command the runner cut short gave no verdict, whatever its exit status.
+func TestACommandTheRunnerCutShortIsExitTwo(t *testing.T) {
+	for name, c := range map[string]struct {
+		res  proc.Result
+		want string
+	}{
+		"timed out": {proc.Result{TimedOut: true}, "true did not finish within its bound"},
+		"leftover":  {proc.Result{Leftover: true}, "true left a process holding its output, which was killed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := &recordingTaker{}
+			var out, errOut strings.Builder
+			d := testDeps(r, &out, &errOut)
+			d.runner = cutRunner{c.res}
+			if code := run(context.Background(), []string{"--name", "n", "--root", "/r", "--", "true"}, d); code != exitCannotRun {
+				t.Fatalf("exit %d", code)
+			}
+			if !strings.Contains(errOut.String(), "ERROR: n: "+c.want) || r.released != 1 {
+				t.Fatalf("stderr %q, released %d", errOut.String(), r.released)
+			}
+		})
 	}
 }
 

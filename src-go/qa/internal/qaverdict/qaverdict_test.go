@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,5 +167,35 @@ func TestLocateRefusesARootInsideAnotherCheckout(t *testing.T) {
 func TestLocateRefusesADirectoryOutsideGit(t *testing.T) {
 	if _, err := Locate(context.Background(), proc.OS{}, t.TempDir()); err == nil {
 		t.Fatal("located a verdict target outside git")
+	}
+}
+
+// cutRunner says its directory is the top level of a work tree, and gives every other git question a
+// good answer the runner then cut short.
+type cutRunner struct{ timedOut, leftover bool }
+
+func (c cutRunner) Run(_ context.Context, cmd proc.Cmd) (proc.Result, error) {
+	if slices.Contains(cmd.Argv, "--show-toplevel") {
+		return proc.Result{Stdout: cmd.Dir + "\n"}, nil
+	}
+	out := strings.Repeat("a", 40) + "\n"
+	if strings.Contains(strings.Join(cmd.Argv, " "), "--git-common-dir") {
+		out = "/repo/.git\n"
+	}
+	return proc.Result{Stdout: out, TimedOut: c.timedOut, Leftover: c.leftover}, nil
+}
+
+// Issue #718: a git the runner cut short answered nothing, whatever its exit status.
+func TestLocateRefusesAGitTheRunnerCutShort(t *testing.T) {
+	for name, c := range map[string]struct {
+		runner cutRunner
+		want   string
+	}{
+		"timed out": {cutRunner{timedOut: true}, "did not finish within its bound"},
+		"leftover":  {cutRunner{leftover: true}, "left a process holding its output open"},
+	} {
+		if got, err := Locate(context.Background(), c.runner, t.TempDir()); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%s: %+v, %v", name, got, err)
+		}
 	}
 }

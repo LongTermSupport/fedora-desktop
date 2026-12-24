@@ -38,7 +38,9 @@ type fakeGo struct {
 	outputs map[string]string
 	vendor  map[string]string
 	failRun string
-	t       *testing.T
+	// cut names a step the runner cut short, and how: "timeout" or "leftover".
+	cut map[string]string
+	t   *testing.T
 }
 
 // subcommand names a go command by its words after "go", up to the first flag value that varies.
@@ -67,7 +69,10 @@ func (f *fakeGo) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	if name == "vendor" && f.codes[name] == 0 {
 		writeTree(f.t, c.Argv[len(c.Argv)-1], f.vendor)
 	}
-	return proc.Result{Stdout: f.outputs[name], Code: f.codes[name]}, nil
+	return proc.Result{
+		Stdout: f.outputs[name], Code: f.codes[name],
+		TimedOut: f.cut[name] == "timeout", Leftover: f.cut[name] == "leftover",
+	}, nil
 }
 
 // repo is a repository root whose src-go holds the files.
@@ -240,6 +245,26 @@ func TestAGoCommandThatCannotStartIsExitTwo(t *testing.T) {
 		r.goFake.failRun = step
 		if code := r.deps(t); code != ExitCannotRun {
 			t.Errorf("%s: code %d", step, code)
+		}
+	}
+}
+
+// Issue #718: a go command the runner cut short could not judge, whatever its exit status.
+func TestAGoCommandTheRunnerCutShortIsExitTwo(t *testing.T) {
+	for _, step := range []string{"verify", "tidy", "vendor", listKey, "govulncheck"} {
+		for _, how := range []string{"timeout", "leftover"} {
+			r := keptOut(t)
+			r.goFake.cut = map[string]string{step: how}
+			var code ExitCode
+			if step == "govulncheck" {
+				code = r.vuln(t)
+			} else {
+				code = r.deps(t)
+			}
+			want := map[string]string{"timeout": "did not finish within its bound", "leftover": "left a process holding its output open"}[how]
+			if code != ExitCannotRun || r.out.Len() != 0 || !strings.Contains(r.err.String(), want) {
+				t.Errorf("%s %s: code %d, stdout %q, stderr %q", step, how, code, r.out.String(), r.err.String())
+			}
 		}
 	}
 }

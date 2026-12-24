@@ -27,7 +27,9 @@ const vendoredRoles = "roles/vendor/"
 
 // requireSemgrep is that semgrep runs at all.
 func (g *gate) requireSemgrep(ctx context.Context) error {
-	res, err := g.semgrepVersion(ctx)
+	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
+	defer cancel()
+	res, err := g.runTool(ctx, versionTimeout, "semgrep", "--version")
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
 		return errors.New("semgrep not found: run ./playbooks/imports/play-python.yml (it installs the pinned semgrep; do not install it by hand)")
@@ -50,7 +52,11 @@ func (g *gate) proveRules(ctx context.Context) error {
 		return err
 	}
 	test := semgrepreport.SelfTest{Rules: g.path(rulesPath), Fixture: g.path(pyFixturePath), Name: pyFixturePath}
-	err := test.Prove(func(argv []string) (proc.Result, error) { return g.runSemgrep(ctx, argv) })
+	err := test.Prove(func(argv []string) (proc.Result, error) {
+		ctx, cancel := context.WithTimeout(ctx, semgrepTimeout)
+		defer cancel()
+		return g.runTool(ctx, semgrepTimeout, argv...)
+	})
 	if fe, ok := errors.AsType[*semgrepreport.FixtureError](err); ok {
 		return failed("%s failed its fixture %s:\n    %s", rulesPath, pyFixturePath, strings.Join(fe.Problems, "\n    "))
 	}
@@ -311,7 +317,9 @@ func (g *gate) scanPython(ctx context.Context, py []string) ([]finding, error) {
 		"semgrep", "--metrics=off", "--disable-version-check", "--config", g.path(rulesPath),
 		"--no-rewrite-rule-ids", "--scan-unknown-extensions", "--json", semgrepreport.TimeoutFlag, "--quiet",
 	}, py)
-	res, err := g.runSemgrep(ctx, argv)
+	ctx, cancel := context.WithTimeout(ctx, semgrepTimeout)
+	defer cancel()
+	res, err := g.runTool(ctx, semgrepTimeout, argv...)
 	if err != nil {
 		return nil, err
 	}

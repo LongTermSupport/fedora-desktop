@@ -196,7 +196,9 @@ func askOrigin(env Env, root string) (Remote, error) {
 	case err != nil:
 		return Remote{}, fmt.Errorf("git ls-remote: %w", err)
 	case res.TimedOut:
-		return Remote{}, errors.New("git ls-remote origin timed out")
+		return Remote{}, fmt.Errorf("git ls-remote origin did not finish within %s", gitTimeout)
+	case res.Leftover:
+		return Remote{}, errors.New("git ls-remote origin left a process holding its output open")
 	case res.Code != 0:
 		return Remote{}, fmt.Errorf("git ls-remote origin exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))
 	}

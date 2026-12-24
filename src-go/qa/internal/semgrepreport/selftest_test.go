@@ -350,6 +350,32 @@ func TestSelfTestCannotRunOnAFailedExit(t *testing.T) {
 	}
 }
 
+// Issue #718: a semgrep the runner cut short could not run the test, even with a passing report
+// and exit 0; it is not the fixture's failure either.
+func TestSelfTestCannotRunOnARunTheRunnerCutShort(t *testing.T) {
+	for name, c := range map[string]struct {
+		timedOut, leftover bool
+		want               string
+	}{
+		"timed out": {timedOut: true, want: "did not finish within its bound"},
+		"leftover":  {leftover: true, want: "left a process holding its output open"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newSelfTestWorld(t, fixtureText)
+			w.reply = func(p string) proc.Result {
+				res := report(t, p, expected())
+				res.TimedOut, res.Leftover = c.timedOut, c.leftover
+				return res
+			}
+			err := w.prove(t)
+			var ff *FixtureError
+			if err == nil || errors.As(err, &ff) || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
 // A report that decodes with no errors does not make a nonzero status a pass, and the status is
 // judged by NonzeroExitError, which names a kill by a signal as one (project_semgrep_exit_judged).
 func TestSelfTestJudgesAFailedExitThroughTheJudge(t *testing.T) {

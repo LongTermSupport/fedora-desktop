@@ -69,6 +69,18 @@ func TestAFailedBusStatusSaysWhyWhatTheCodeMeansAndWhatToDo(t *testing.T) {
 			[]string{strings.Repeat("x", 400) + "..."},
 			[]string{strings.Repeat("x", 401)},
 		},
+		{
+			"teamchat timed out with exit 0", tcKey,
+			proc.Result{Stdout: tcNoTeam, TimedOut: true},
+			[]string{"teamchat status did not finish within its bound", "Run `teamchat status` by hand"},
+			[]string{"exited 0"},
+		},
+		{
+			"pingbus left a process with exit 0", "pingbus status",
+			proc.Result{Stdout: status, Leftover: true},
+			[]string{"pingbus status left a process holding its output open", "Run `pingbus status` by hand"},
+			[]string{"exited 0"},
+		},
 	}
 	for _, c := range cases {
 		answers := map[string]proc.Result{c.key: c.result, stagedKey: {Stdout: addedLine("nothing here")}}
@@ -184,6 +196,29 @@ func TestABusyTeamchatStatusIsAskedAgainOnceAndNeverMore(t *testing.T) {
 	}
 	if got := r.fake.calls[tcKey]; got != 1 || len(*waits) != 0 {
 		t.Fatalf("exit 1 retried: %d status calls, waits %v", got, *waits)
+	}
+}
+
+// Issue #718: a status run the runner cut short is not teamchat's busy answer, whatever code it
+// carries: it is not asked again, and it fails closed as cut short.
+func TestACutShortTeamchatStatusIsNotTakenForBusy(t *testing.T) {
+	for name, c := range map[string]struct {
+		res  proc.Result
+		want string
+	}{
+		"timed out": {proc.Result{Code: teamchatBusyExit, TimedOut: true}, "did not finish within its bound"},
+		"leftover":  {proc.Result{Code: teamchatBusyExit, Leftover: true}, "left a process holding its output open"},
+	} {
+		r := newRig(true, map[string]proc.Result{tcKey: {Stdout: tcStatus}, stagedKey: {Stdout: addedLine("x")}}, files{}, "")
+		r.fake.first = map[string][]proc.Result{tcKey: {c.res}}
+		var waits []time.Duration
+		r.env.Wait = func(d time.Duration) { waits = append(waits, d) }
+		if code := r.run("staged"); code != ExitCannotRun || !strings.Contains(r.text(), c.want) {
+			t.Errorf("%s: exit %d: %s", name, code, r.text())
+		}
+		if got := r.fake.calls[tcKey]; got != 1 || len(waits) != 0 {
+			t.Errorf("%s: asked again: %d status calls, waits %v", name, got, waits)
+		}
 	}
 }
 

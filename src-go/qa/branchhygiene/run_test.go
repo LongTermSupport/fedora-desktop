@@ -20,12 +20,21 @@ type fakeGit struct {
 	mergeCode   int
 	mergedNames map[string]bool
 	err         error
+	// cut is a runner verdict laid on every answer: "timeout" or "leftover".
+	cut string
 }
 
 func (f *fakeGit) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
 		return proc.Result{Stdout: c.Dir + "\n"}, nil
 	}
+	res, err := f.answer(ctx, c)
+	res.TimedOut = f.cut == "timeout"
+	res.Leftover = f.cut == "leftover"
+	return res, err
+}
+
+func (f *fakeGit) answer(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 	if f.err != nil {
 		return proc.Result{}, f.err
 	}
@@ -146,6 +155,8 @@ func TestCannotJudgeIsExitTwo(t *testing.T) {
 		"bad time":       {&fakeGit{refs: "a\tyesterday\n"}, goodPolicy, nil},
 		"merge-base":     {&fakeGit{refs: refLine("a", 1), mergeCode: 128}, goodPolicy, nil},
 		"bad flag":       {&fakeGit{}, goodPolicy, []string{"--bogus"}},
+		"git timed out":  {&fakeGit{refs: refLine("a", 1), cut: "timeout"}, goodPolicy, nil},
+		"git leftover":   {&fakeGit{refs: refLine("a", 1), cut: "leftover"}, goodPolicy, nil},
 	}
 	for name, c := range cases {
 		if r := runMain(c.g, c.policy, c.args, false); r.code != 2 || r.err == "" {

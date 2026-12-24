@@ -703,6 +703,48 @@ func TestAMergeBaseThatFailsIsNotHeadAhead(t *testing.T) {
 	}
 }
 
+// Issue #718: a git the runner cut short answered nothing, whatever its exit status: a merge-base
+// that exited 1 before its leftover was killed is not "HEAD holds commits the line does not", and
+// a rev-parse that exited 1 when its bound ran out is not "no such line on origin".
+func TestAGitTheRunnerCutShortIsNotAnAnswer(t *testing.T) {
+	for name, c := range map[string]struct {
+		key  string
+		res  proc.Result
+		want string
+	}{
+		"merge-base leftover": {"git merge-base --is-ancestor HEAD refs/remotes/origin/", proc.Result{Code: 1, Leftover: true}, "left a process"},
+		"rev-parse timed out": {"git rev-parse --verify --quiet refs/remotes/origin/", proc.Result{Code: 1, TimedOut: true}, "did not finish"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newRunWorld(t)
+			w.protectF44()
+			w.commitWork()
+			w.runner.replies[c.key] = c.res
+			if code := w.main(); code != ExitCannotRun {
+				t.Fatalf("exit %d, want %d; stdout %q", code, ExitCannotRun, w.out.String())
+			}
+			stderr := w.errOut.String()
+			if strings.Contains(stderr, "HEAD holds commits") || strings.Contains(stderr, "exists on origin") || !strings.Contains(stderr, c.want) {
+				t.Fatalf("a cut-short git was read as an answer:\n%s", stderr)
+			}
+		})
+	}
+}
+
+// A tool the runner cut short at its own bound, with no check timeout, failed its check whatever
+// its exit status, and keeps the output it wrote.
+func TestACheckTheRunnerTimedOutFailsAndKeepsItsOutput(t *testing.T) {
+	w := newRunWorld(t)
+	w.changeKept()
+	w.runner.replies["bash -n"] = proc.Result{Stdout: "captured\n", TimedOut: true}
+	if code := w.main(); code != ExitFailed {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(w.out.String(), "captured\n") || !strings.Contains(w.out.String(), "did not finish within its bound") {
+		t.Fatalf("stdout:\n%s", w.out.String())
+	}
+}
+
 func TestNothingChangedWithHeadBehindItsLineIsStillTheNoOp(t *testing.T) {
 	w := newRunWorld(t)
 	w.protectF44()

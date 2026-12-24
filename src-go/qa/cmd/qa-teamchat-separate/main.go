@@ -13,6 +13,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/teamchatseparate"
 )
@@ -54,7 +55,7 @@ func published(root string) ([]string, error) {
 		return nil, err
 	}
 	args := append([]string{"--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, teamchatseparate.ScanPaths()...)
-	res, err := proc.OS{}.Run(ctx, tree.Cmd(args...))
+	res, err := judgedrun.Run(ctx, proc.OS{}, tree.Cmd(args...))
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files: %w", err)
 	}

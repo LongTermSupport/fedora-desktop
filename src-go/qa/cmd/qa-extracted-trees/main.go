@@ -16,6 +16,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -63,7 +64,7 @@ func gitWith(ctx context.Context, root string, env []string, args ...string) (st
 	}
 	c := tree.Cmd(args...)
 	c.Env = env
-	res, err := proc.OS{}.Run(ctx, c)
+	res, err := judgedrun.Run(ctx, proc.OS{}, c)
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}

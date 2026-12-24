@@ -228,6 +228,12 @@ func (a app) git(stdin io.Reader, argv ...string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", argv[0], err)
 	}
+	if res.TimedOut {
+		return "", fmt.Errorf("git %s did not finish within its bound", strings.Join(argv, " "))
+	}
+	if res.Leftover {
+		return "", fmt.Errorf("git %s left a process holding its output open", strings.Join(argv, " "))
+	}
 	if res.Code != 0 {
 		return "", fmt.Errorf("git %s exited %d: %s", strings.Join(argv, " "), res.Code, strings.TrimSpace(res.Stderr))
 	}
@@ -442,15 +448,17 @@ func (a app) busStatus() (busReport, error) {
 			return busReport{}, fmt.Errorf("%s status could not be started: %w", c.name, err)
 		}
 		rep.found = true
-		switch res.Code {
-		case 0:
+		switch {
+		case res.TimedOut || res.Leftover:
+			return busReport{}, statusFailure(c.name, c.noTeam, res)
+		case res.Code == 0:
 			lines, err := c.toLines(res.Stdout)
 			if err != nil {
 				return busReport{}, err
 			}
 			rep.status += lines
 			rep.session = true
-		case c.noTeam:
+		case res.Code == c.noTeam:
 		default:
 			return busReport{}, statusFailure(c.name, c.noTeam, res)
 		}
@@ -461,7 +469,8 @@ func (a app) busStatus() (busReport, error) {
 // statusStderrMax bounds the child's stderr quoted in a refusal.
 const statusStderrMax = 400
 
-// statusFailure is a bus client's refusal to answer, said so a person can act on it: the code,
+// statusFailure is a bus client's refusal to answer, said so a person can act on it: the code
+// (or the runner's verdict on a run it cut short, whatever the code),
 // the first line of what the client printed on stderr (the scan's terms are not yet known, so the
 // text cannot be masked as findings are: one trimmed, bounded line only), what the codes this
 // scan accepts are, and the next step. teamchat's exit 4 reaches here only after the one retry
@@ -473,27 +482,32 @@ func statusFailure(name string, noTeam int, res proc.Result) error {
 	} else if r := []rune(cause); len(r) > statusStderrMax {
 		cause = string(r[:statusStderrMax]) + "..."
 	}
-	var meaning string
+	var verdict string
 	switch {
+	case res.TimedOut:
+		verdict = "did not finish within its bound"
+	case res.Leftover:
+		verdict = "left a process holding its output open"
 	case name == "teamchat" && res.Code == teamchatBusyExit:
-		meaning = fmt.Sprintf("busy: asked twice, %s apart, and it was busy both times", busyRetryWait)
+		verdict = fmt.Sprintf("exited %d: busy: asked twice, %s apart, and it was busy both times", res.Code, busyRetryWait)
 	case name == "teamchat":
-		meaning = fmt.Sprintf("none of the answers this scan accepts (0 answered, %d not a member session)", noTeam)
+		verdict = fmt.Sprintf("exited %d: none of the answers this scan accepts (0 answered, %d not a member session)", res.Code, noTeam)
 	default:
-		meaning = fmt.Sprintf("none of the answers this scan accepts (0 answered, %d on no team)", noTeam)
+		verdict = fmt.Sprintf("exited %d: none of the answers this scan accepts (0 answered, %d on no team)", res.Code, noTeam)
 	}
-	return fmt.Errorf("%s status exited %d: %s. First line it said: %s. The scan cannot learn this session's names, "+
+	return fmt.Errorf("%s status %s. First line it said: %s. The scan cannot learn this session's names, "+
 		"so it refuses rather than pass on a half-known list. Run `%s status` by hand to see the cause, then push again",
-		name, res.Code, meaning, cause, name)
+		name, verdict, cause, name)
 }
 
 // askStatus runs one bus client's status. teamchat's busy answer (exit 4, its "wait and try once
 // more" class) is asked again once after busyRetryWait; every other answer is final, and still
-// busy then is the caller's failure, closed.
+// busy then is the caller's failure, closed. A run the runner cut short is never the busy
+// answer, whatever its code: it goes back to the caller, which fails closed on it.
 func (a app) askStatus(name string) (proc.Result, error) {
 	cmd := proc.Cmd{Argv: []string{name, "status"}, Dir: a.env.Cwd}
 	res, err := a.run(cmd)
-	if err != nil || name != "teamchat" || res.Code != teamchatBusyExit {
+	if err != nil || res.TimedOut || res.Leftover || name != "teamchat" || res.Code != teamchatBusyExit {
 		return res, err
 	}
 	if a.env.Wait != nil {

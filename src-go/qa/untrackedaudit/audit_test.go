@@ -334,6 +334,19 @@ func TestCannotJudge(t *testing.T) {
 			t.Fatalf("exit %d: %s", got.code, got.err)
 		}
 	})
+	for name, cut := range map[string]proc.Result{
+		"git timed out":                         {TimedOut: true},
+		"git left a process holding its output": {Leftover: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			git := cleanGit()
+			git[stashKey] = cut
+			got := runWith(t, tree(nil), git, nil)
+			if got.code != ExitCannotRun || !strings.Contains(got.err, "stash") {
+				t.Fatalf("exit %d: %s", got.code, got.err)
+			}
+		})
+	}
 	t.Run("unplanned git call is an error", func(t *testing.T) {
 		if got := runWith(t, tree(nil), map[string]proc.Result{}, nil); got.code != ExitCannotRun {
 			t.Fatalf("exit %d", got.code)

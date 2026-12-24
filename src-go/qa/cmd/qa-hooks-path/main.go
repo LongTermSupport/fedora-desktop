@@ -15,6 +15,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/hookspath"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -60,7 +61,7 @@ func hooksPathWith(root string, env []string) (string, bool, error) {
 	}
 	c := tree.Cmd("config", "--get", "core.hooksPath")
 	c.Env = env
-	res, err := proc.OS{}.Run(ctx, c)
+	res, err := judgedrun.Run(ctx, proc.OS{}, c)
 	if err != nil {
 		return "", false, fmt.Errorf("git config: %w", err)
 	}

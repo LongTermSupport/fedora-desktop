@@ -203,22 +203,8 @@ func (g *gate) run(paths []string) (ExitCode, error) {
 	return g.finish(sets, found), nil
 }
 
-// semgrepVersion runs `semgrep --version` under its bound.
-func (g *gate) semgrepVersion(ctx context.Context) (proc.Result, error) {
-	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
-	defer cancel()
-	return g.runTool(ctx, versionTimeout, "semgrep", "--version")
-}
-
-// runSemgrep runs one semgrep scan or self-test under its bound.
-func (g *gate) runSemgrep(ctx context.Context, argv []string) (proc.Result, error) {
-	ctx, cancel := context.WithTimeout(ctx, semgrepTimeout)
-	defer cancel()
-	return g.runTool(ctx, semgrepTimeout, argv...)
-}
-
-// runTool runs one process under ctx, whose bound is limit. A command that could not start or
-// timed out is an error; one that ran and exited non-zero is a Result.
+// runTool runs one process under ctx, whose bound is limit. A command that could not start or that
+// the runner cut short is an error; one that ran and exited non-zero is a Result.
 func (g *gate) runTool(ctx context.Context, limit time.Duration, argv ...string) (proc.Result, error) {
 	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: argv, Dir: g.root})
 	switch {

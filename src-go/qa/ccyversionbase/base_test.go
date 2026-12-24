@@ -37,10 +37,19 @@ type fake struct {
 	broken     string
 	blank      string
 	files      map[string]string
+	// cutShort names a command whose answer the runner cut short; cutBy is how: "timeout" or
+	// "leftover". The answer is otherwise the one the command would give.
+	cutShort, cutBy string
 }
 
-func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
+func (f *fake) Run(_ context.Context, c proc.Cmd) (res proc.Result, err error) {
 	key := strings.Join(c.Argv, " ")
+	defer func() {
+		if f.cutShort != "" && strings.Contains(key, f.cutShort) {
+			res.TimedOut = f.cutBy == "timeout"
+			res.Leftover = f.cutBy == "leftover"
+		}
+	}()
 	if c.Dir != cwd {
 		f.t.Errorf("%q run in %q, not the checkout", key, c.Dir)
 	}
@@ -271,6 +280,8 @@ func TestAFailureCannotJudge(t *testing.T) {
 		"HEAD names nothing":   func(r *rig) { r.git.blank = "verify HEAD^{commit}" },
 		"a tip prints nothing": func(r *rig) { r.git.blank = "origin/F44" },
 		"a blob unreadable":    func(r *rig) { r.tree("", "1.0", "1.0"); r.git.broken = "cat-file" },
+		"git timed out":        func(r *rig) { r.git.cutShort, r.git.cutBy = "merge-base", "timeout" },
+		"git left a process":   func(r *rig) { r.git.cutShort, r.git.cutBy = "merge-base", "leftover" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t, true, map[string][]string{f44Tip: {incoming}})

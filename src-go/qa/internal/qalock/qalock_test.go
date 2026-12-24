@@ -481,6 +481,8 @@ func TestPathRefusesWhatGitCannotAnswer(t *testing.T) {
 		"git missing":      {err: errors.New("exec: git: not found")},
 		"relative answer":  {res: proc.Result{Stdout: ".git\n"}},
 		"empty answer":     {res: proc.Result{Stdout: "\n"}},
+		"git timed out":    {res: proc.Result{Stdout: "/repo/.git\n", TimedOut: true}},
+		"git leftover":     {res: proc.Result{Stdout: "/repo/.git\n", Leftover: true}},
 	} {
 		if _, err := Path(context.Background(), g, sameEval, "/somewhere"); err == nil || !strings.Contains(err.Error(), "QA lock") {
 			t.Fatalf("%s: err %v", name, err)

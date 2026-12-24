@@ -148,6 +148,13 @@ func (s SelfTest) argv(rules, copyPath string) []string {
 // judge decides the self-test from semgrep's result.
 func (s SelfTest) judge(res proc.Result, copyPath string, marks annotations) error {
 	name := func(text string) string { return strings.ReplaceAll(text, copyPath, s.Name) }
+	// A run the runner cut short proves nothing, whatever it printed and exited with.
+	switch {
+	case res.TimedOut:
+		return fmt.Errorf("semgrep did not finish within its bound on %s", s.Name)
+	case res.Leftover:
+		return fmt.Errorf("semgrep left a process holding its output open on %s", s.Name)
+	}
 	rep, err := Decode(res.Stdout)
 	if err != nil {
 		if exitErr := ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {

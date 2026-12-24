@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/deployeddrift"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -67,7 +68,7 @@ func gitOutput(root string, args ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	res, err := proc.OS{}.Run(ctx, tree.Cmd(args...))
+	res, err := judgedrun.Run(ctx, proc.OS{}, tree.Cmd(args...))
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}

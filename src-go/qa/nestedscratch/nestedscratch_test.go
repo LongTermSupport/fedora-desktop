@@ -174,6 +174,16 @@ func TestUsageAndUnjudgeable(t *testing.T) {
 	if code := Main([]string{"tree", "HEAD"}, r.env); code != ExitCannotRun {
 		t.Fatalf("git failure: exit %d", code)
 	}
+	for name, cut := range map[string]proc.Result{
+		"timed out": {TimedOut: true},
+		"leftover":  {Leftover: true},
+	} {
+		cutShort := &fakeGit{t: t, replies: map[string]proc.Result{"git ls-tree -r -l -z HEAD": cut}}
+		r = newRig(t, cutShort, "")
+		if code := Main([]string{"tree", "HEAD"}, r.env); code != ExitCannotRun {
+			t.Fatalf("git %s with exit 0: exit %d", name, code)
+		}
+	}
 }
 
 // A raw line the gate cannot read (git's format changed, or a field it never met) must stop the

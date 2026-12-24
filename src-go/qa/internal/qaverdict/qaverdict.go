@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -91,9 +92,9 @@ func Locate(ctx context.Context, runner proc.Runner, dir string) (Target, error)
 }
 
 func ask(ctx context.Context, runner proc.Runner, tree gittree.Tree, args ...string) (string, error) {
-	res, err := runner.Run(ctx, tree.Cmd(args...))
+	res, err := judgedrun.Run(ctx, runner, tree.Cmd(args...))
 	if err != nil {
-		return "", fmt.Errorf("git: %w", err)
+		return "", fmt.Errorf("git %s in %s: %w", args[0], tree.Top(), err)
 	}
 	if res.Code != 0 {
 		return "", fmt.Errorf("git %s in %s: exit %d: %s", args[0], tree.Top(), res.Code, strings.TrimSpace(res.Stderr))

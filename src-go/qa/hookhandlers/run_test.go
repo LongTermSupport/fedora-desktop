@@ -298,6 +298,12 @@ func TestTheDaemonsInterpreterComesFromItsResolver(t *testing.T) {
 			mustContain(t, w.err.String(), "provision.sh")
 		})
 	}
+	t.Run("resolver left a process", func(t *testing.T) {
+		w := goodWorld()
+		w.answers[resolver] = proc.Result{Stdout: daemonPy + "\n", Leftover: true}
+		w.run(t, ExitCannotRun)
+		mustContain(t, w.err.String(), "left a process holding its output open")
+	})
 	w := goodWorld()
 	w.fails[resolver] = errors.New("permission denied")
 	w.run(t, ExitCannotRun)

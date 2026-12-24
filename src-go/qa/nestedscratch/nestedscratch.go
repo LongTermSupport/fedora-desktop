@@ -150,6 +150,12 @@ func (a app) git(stdin io.Reader, argv ...string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", argv[0], err)
 	}
+	if res.TimedOut {
+		return "", fmt.Errorf("git %s did not finish within its bound", strings.Join(argv, " "))
+	}
+	if res.Leftover {
+		return "", fmt.Errorf("git %s left a process holding its output open", strings.Join(argv, " "))
+	}
 	if res.Code != 0 {
 		return "", fmt.Errorf("git %s exited %d: %s", strings.Join(argv, " "), res.Code, strings.TrimSpace(res.Stderr))
 	}

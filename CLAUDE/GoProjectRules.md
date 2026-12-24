@@ -149,6 +149,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_runner_verdict_in_status`  | a process runner's own verdict about a run (a leftover process, a timeout, a kill, a start failure, the harness ending it) written into the child's exit status, or a status a kill leaves at -1 compared by order, so a caller reading the status with the tool's own meaning takes the runner's failure for a non-failure | issue #713: `qa-changed`'s runCmd turned a leftover semgrep run into Code 1, semgrep's "findings", and a clean report passed                                                                                                                                                 |
 | `project_semgrep_exit_judged`       | a function that runs semgrep in JSON mode and judges the run's exit status itself, so an abnormal exit is reported by its status and stderr while the cause, which semgrep wrote into the report's `errors`, is dropped                                                                                                     | `qa-changed`'s argv-leak gate (`ghscopes`) printed only `semgrep failed (exit 2)` (issue #706), and the `patterns`, `readywait`, `sttrules` and `changed` semgrep runs                                                                                                       |
 | `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                           | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
+| `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                          | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -6223,3 +6224,171 @@ written (cut at 4 KiB) when it is not one, and stderr.
   package's argv) and `badexit/widened.go` (`TimedOut`). Green: the narrowing is gone, `Code` is
   matched by its field object, the program by its base name, and an exported variable's argv words
   travel as an object fact; 0 findings over both modules.
+
+### project_runner_verdict_dropped
+
+**What it is about.** `qa/internal/proc`'s `Runner.Run` returns a `Result` with two verdicts of
+its own beside the command's exit status: `TimedOut` (the runner's bound ended the command) and
+`Leftover` (the command exited but a process it left held its output open, and the runner cut
+it). Either one makes `Code` the runner's number, not the command's answer; the package's
+contract is that a caller treats each as a failure of the command. A caller that reads `Code`
+without both takes a cut-short run for a clean exit (`Code` 0 with `Leftover`) or for the
+command's own refusal.
+
+**Why it exists.** Issue #718: the govulncheck run in `qa/godeps` read `res.Code != 0` alone, so a
+run cut short was judged as govulncheck's own answer. An independent search
+(`CLAUDE/DBF/2026-12-23-runner-verdict-dropped-search.md`) found 22 unsafe sites across
+`src-go/qa`; four of them read `TimedOut` but not `Leftover`.
+
+**What it flags**, outside test files: a read of `Code` of a `proc.Result` (a variable, a field
+path such as `s.last`, or a call's result) in a function that does not read both `TimedOut` and
+`Leftover` of the same Result and did not get it from a function that judges its run. Returning
+the Result whole moves only the caller's reads to the caller; a `Code` read before the return
+is still this function's. A Result passed to a call or stored still counts as this function's
+to judge: nothing says the callee judged it. A field promoted from an embedded Result (`s.Code`
+of `struct{ proc.Result }`) is a read of the embedded field. A function judges its run when it
+returns a Result whose two verdicts it read; that is exported as a fact, so a caller in another
+package of a judging wrapper such as `runTool` is not flagged. Each assignment gives a Result a
+new value, so one variable reused for two runs is judged run by run. A `Code` read off any other
+expression (a call such as `run(ctx, r).Code`, an index, a type assertion, a receive) is always
+flagged: its verdicts cannot be followed there. A read inside a loop body is also a read of
+each later assignment in that body, whose value it sees on the loop's next turn; a `for`
+statement's post clause counts as coming at the end of the body, where it runs. **Not
+caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762); runs
+assigned on two branches of an `if` or `switch`, judged by source order only; and a verdict
+read that decides nothing (`_ = res.TimedOut`). **Flagged though hazard-free**: a copy of a
+judged Result into another variable.
+
+**How to fix a violation.** Treat `res.TimedOut` and `res.Leftover` as a failure of the command
+before reading `res.Code`, or run the command through the package's own judging wrapper and read
+the code it hands back.
+
+- Red, fixture: `testdata/runnerverdictdropped` (the code read with neither verdict, with only
+  `TimedOut`, with only `Leftover`, in a `switch`, off a call, through a field path, in a
+  closure, after a cross-package wrapper that reads one verdict only, and a variable reused for a
+  second run after only the first was judged, a Result printed then read by its code, and a
+  read in a loop that the loop's later run reaches unjudged, in the body or from a `for` post
+  clause, a `Code` read before the Result is returned, and a `Code` promoted from an embedded
+  Result: 14 findings; both verdicts read, the Result returned whole or passed to a judge that does not read
+  its code, a built Result, output read without the code, a judging wrapper in the same
+  and in another package, a reused variable judged run by run, and a test reading a fake's code:
+  clean). The reuse case was added red on its own (`bcb32219f`), before the rule followed it,
+  and the printed case likewise (`4b80b1134`), before a passed Result stopped counting as judged,
+  and the loop case (`8a35647f6`), before a read in a loop was keyed to the loop's later runs.
+  A `for` loop whose condition judges each run, its post clause included, is clean
+  (`forPostJudged`, red at `2c9374fcd` as a false positive). The read-before-return and
+  promoted cases were added red on their own (`40cd0f381`); the first found one real site,
+  `privatenames.askStatus`, fixed test first (`b7c79ba78`).
+- Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
+
+### project_exit_folded_to_absence
+
+**Defined and tested, not yet in the catalogue table or `All()`**: one finding is left,
+`internal/lightning/watch/tripwire.go:549`, in a tree moved to ccy's repository and frozen here
+(`src-go/extracted-trees.tsv`), which this repository may not change; whether to fix it here,
+there, or remove the tree is the owner's decision (issue #719,
+`CLAUDE/DBF/2026-12-22-wrapped-probe-exit-read-as-absence.md`). Registering it is one entry in
+`All()`, a `ruleScopes` row (generic), a catalogue row and a count of 98.
+
+**What it is about.** A probe whose answer is read from its exit status alone, where a non-zero
+status (any non-zero, or one code the probe's carrier can also produce) is taken as the negative
+answer (absent, not installed, not running), although the command that carries the probe can
+fail for its own reasons with the same status. "Could not say" becomes "not there", and the code
+skips, removes or changes something on that reading.
+
+**Why it exists.** Issue #719: `sysupdate`'s `userTool` ran `command -v <tool>` through
+`sudo -u <user> -H bash -lc`, and any non-zero exit printed "not installed, skipping". sudo's own
+exit 1 (a refused rule, a missing user) and a login profile that fails land there too, so a tool
+the user has was skipped as absent. The issue first proposed requiring
+`errors.Is(err, exec.ErrNotFound)` after `exec.LookPath`; that rule would flag correct code, since
+for a bare name Go's `LookPath` returns only `ErrNotFound`, `ErrDot` or a name-validation error
+(a stat failure in a `PATH` directory is passed over), so "not installed" is the whole truth there
+(`project_error_folded_to_absence` records the same).
+
+**What it flags**, in non-test files: a test of "any non-zero exit" (`execx.ExitedNonZero(err)`,
+or `X.Code != 0`, `X.Code > 0`, `X.Code >= 1`, either way round, on a type named `ExitError` or
+`Result`, `ExitCode` alike) whose non-zero path gives the negative answer and not a failure. The
+non-zero path is the body of an `if` or a tagless switch case whose condition holds the test
+(through `&&` and `||`, not under `!`); for a negated test (`!execx.ExitedNonZero(err)` or
+`X.Code == 0`, alone or in an `&&`) it is the `else`, or the statements after the `if` when its
+body ends in a `return`, `continue` or `break`, or, for `X.Code == 0` with neither, the
+fall-through when the body assigns a variable declared before it (the answer set on success
+alone). The path gives the negative answer when its first `return`, `continue` or `break` at its
+own level is a `continue`, a `break`, or a `return` whose error is nil and whose values are not a
+stated default, or when a string constant in it says a thing is absent (the words of
+`project_error_folded_to_absence`, and "not running", "not active", "skip", "skipping",
+"skipped").
+
+It also flags the bare form: an `if` or a tagless switch case on `err != nil` (through `&&` and
+`||`), where `err` is assigned in the file from a call that returns a `Result` beside an error (a
+command run), whose branch says a thing is absent, does not end in a non-nil error `return`, and
+gives `err` to no test of its kind (`ExitedNonZero`, a function named `Is...`, `As`, `AsType`,
+`Absent`; a branch that does is left to the tests inside it).
+
+**Not flagged**: a path whose `return` gives a non-nil error, or a stated default (constants, none
+of them `false`, `0` or `""`: `open`'s tput width 80, `"unknown"`, an exit status); a condition
+that also reads the probe's `Stderr` (the second test that tells the probe's own answer from the
+carrier's); a path with no claim of absence that hands an error, an `ExitError` or a `Result` to a
+call or a `return` before reassigning it (the exit is reported).
+
+**Known limits** (kept as `testdata/exitfold/.../beyondexit`):
+
+- **One exact code** (`Code == 1`) read as absence: left out because the wider check is harder
+  to build without false positives, a decision referred to the owner under Defence Before Fix
+  section 4, not a toolchain gap. A rule flagging every exact code with a negative path is
+  expressible, but it would flag the sound ones (`getent` 2, `podman exists` 1, `git rev-parse --verify` 1 under no wrapper); telling those from a code the carrier shares (sudo and findmnt
+  exit 1 for their own failures) needs each program's exit table. The search's instances
+  (`ftpcamera`'s `firewallHas` and `findMount`, `rclonerc`'s `Mounts`) were fixed by hand.
+
+Under Defence Before Fix clause 3.2, a syntactic rule cannot express the next two:
+
+- A test outside an `if` or a switch case (a returned or assigned boolean), and a tagged switch on
+  the code.
+- A bare `err != nil` read as absence where the run is behind a function that returns the error
+  alone, or the branch claims nothing in words (`project_error_folded_to_absence`'s class
+  covers the worded form of any call).
+- A path that hands the error to a call that does not report it and still answers negative: the
+  rule takes the call for a report, since whether it reports needs the callee's meaning.
+
+**How to fix a violation.** Give the probe an answer no carrier produces: a status of its own
+(`command -v x >/dev/null || exit 3`, where 3 is neither sudo's nor the shell's), or a second test
+the carrier cannot pass (the tool prints nothing on a plain "no", so an exit 1 with empty stderr
+is the answer and one with text is a failure). Return every other exit as an error with its
+stderr. Keep today's message for real absence.
+
+**Next wider rule considered, not built**: any exact exit code compared as an answer
+(`Code == k` with a negative path), for every probe. It would flag the tree's exact-code probes
+whose carrier cannot produce the code (`getent` 2, `podman exists` 1, `git rev-parse --verify`
+1 under no wrapper), and telling them apart needs each program's exit table; that is the toolchain
+gap above, not a missing instance.
+
+- Independent search before the rule (`CLAUDE/DBF/2026-12-22-wrapped-probe-exit-read-as-absence-search.md`):
+  8 findings. The rule catches 5 (`sysupdate` `userTool` and `akmodsBuilding`, `changed`'s
+  `emptyDiffError`, `privatenames`' `publicRepoNames`, and `lightning/watch`'s `flatpak info`,
+  a bare `err != nil` the first form missed, for which the bare form was added); the 3 exact-code
+  ones are the known limit above.
+- Red, fixture: `testdata/exitfold` (the originating shape, a negative constant returned, the
+  negated test with the answer after it, a skipped loop turn, a success test whose answer is set
+  only inside it, a code above zero, `0 != ExitCode`, a switch case, an `||`, a claim that falls
+  through, the cause printed beside the claim, an `else`, a func literal: red; the exit returned as
+  an error, the tput width, `"unknown"`, a warning for faults only, a second test on stderr, the
+  exit handed to the failure recorder, a success test whose other exits are an error, a failure
+  struct carrying the output, a result patched in place, a status constant, a code no carrier
+  produces: clean; the bare form: the tripwire's switch case and an `if` saying "not running": red;
+  a bare error returned as a failure and one read with its stderr: clean).
+- Red, real tree (the rule alone as a `go vet -vettool` over both modules): 4 findings for the
+  first form, 2 in `src-go` (`sysupdate/sysupdate.go:236`, `:255`) and 2 in `src-go/qa`
+  (`changed/ahead.go:40`, `privatenames/publicrepos.go:113`), then 1 more for the bare form,
+  `lightning/watch/tripwire.go:549`.
+- Fixed, each test first (red, then green): `userTool`'s probe answers absence with an exit of
+  its own (`|| exit 3`, `TestAProbeWhoseCarrierFailsIsAFailureNotASkip`); `akmodsBuilding` reads
+  only pgrep's 1 as no match (`TestAPgrepThatCannotLookIsAFailureOfTheWait`); `emptyDiffError`
+  reads only a quiet 1 of `git rev-parse --verify --quiet` as a missing line, and of
+  `git merge-base --is-ancestor` as not an ancestor (`TestARevParseThatFailsIsNotALineAbsentOnOrigin`,
+  `TestAMergeBaseThatFailsIsNotHeadAhead`); `publicRepoNames` reads only `git remote get-url`'s 2
+  as no remote (`TestARemoteGitCannotNameIsAFailureNotNoRemote`); and the exact-code instances
+  the rule cannot see: `firewallHas` and `findMount` read only a quiet exit 1 (`quietNo`,
+  `TestTeardownQueryWhoseCarrierFailsIsNotAbsent`,
+  `TestPreflightMountListingExitOneWithAnErrorIsNotNoMount`) and `rclonerc.Mounts` likewise
+  (`TestMountsNoneAndFailures`, "exit 1 with an error").
+- After: 1 finding over both modules, the frozen `tripwire.go:549` above.

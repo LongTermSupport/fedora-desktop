@@ -35,17 +35,30 @@ func (e *RefusedError) Error() string {
 // gittree confirmed is the top level of its work tree (issue #752: a root inside another
 // checkout was answered for that checkout). It asks for the top level before every command, one more
 // git process each time: the gate asks a handful of questions, about more than one directory.
-type OSGit struct{}
+type OSGit struct {
+	// Runner is the seam; nil is proc.OS.
+	Runner proc.Runner
+}
 
-// Run implements Git.
-func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error) {
-	tree, err := gittree.Open(ctx, proc.OS{}, filepath.EvalSymlinks, dir)
+// Run implements Git. A run the runner cut short is a failure, never a refusal.
+func (g OSGit) Run(ctx context.Context, dir string, args ...string) (string, error) {
+	runner := g.Runner
+	if runner == nil {
+		runner = proc.OS{}
+	}
+	tree, err := gittree.Open(ctx, runner, filepath.EvalSymlinks, dir)
 	if err != nil {
 		return "", err
 	}
-	res, err := proc.OS{}.Run(ctx, tree.Cmd(args...))
+	res, err := runner.Run(ctx, tree.Cmd(args...))
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	if res.TimedOut {
+		return "", fmt.Errorf("git %s did not finish within its bound", strings.Join(args, " "))
+	}
+	if res.Leftover {
+		return "", fmt.Errorf("git %s left a process holding its output open", strings.Join(args, " "))
 	}
 	if res.Code != 0 {
 		return "", &RefusedError{Args: args, Code: res.Code, Stderr: res.Stderr}

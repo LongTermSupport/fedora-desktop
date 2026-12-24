@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
@@ -207,7 +208,7 @@ func Path(ctx context.Context, runner proc.Runner, eval rootpath.Eval, root stri
 	if err != nil {
 		return "", fmt.Errorf("cannot find the QA lock: %w", err)
 	}
-	res, err := runner.Run(ctx, tree.Cmd("rev-parse", "--path-format=absolute", "--git-common-dir"))
+	res, err := judgedrun.Run(ctx, runner, tree.Cmd("rev-parse", "--path-format=absolute", "--git-common-dir"))
 	if err != nil {
 		return "", fmt.Errorf("cannot find the QA lock: git: %w", err)
 	}

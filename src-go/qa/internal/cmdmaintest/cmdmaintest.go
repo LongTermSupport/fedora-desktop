@@ -71,6 +71,12 @@ func Child(t *testing.T, redirect string, run func() int) proc.Result {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if res.TimedOut {
+		t.Fatalf("the child did not finish within its bound\nstderr: %s", res.Stderr)
+	}
+	if res.Leftover {
+		t.Fatalf("the child left a process holding its output open\nstderr: %s", res.Stderr)
+	}
 	stderr, found := strings.CutSuffix(res.Stderr, childMark+strconv.Itoa(res.Code)+"\n")
 	if !found {
 		t.Fatalf("the child did not end through cmdmaintest.Main (no TestMain?): exit %d\nstderr: %s", res.Code, res.Stderr)
