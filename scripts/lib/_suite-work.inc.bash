@@ -28,6 +28,9 @@ suite_work_make() {
     fi
     mkdir -p -- "$base" || return 1
     # find follows no link, so an old symlink is removed and what it points at is not.
-    find "$base" -ignore_readdir_race -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf -- {} + || return 1
+    if ! find "$base" -ignore_readdir_race -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf -- {} +; then
+        echo "suite_work_make: $base holds an entry older than a day that cannot be removed (named above); remove by hand, then run the suite again" >&2
+        return 1
+    fi
     mktemp -d -- "$base/$name.XXXXXX"
 }

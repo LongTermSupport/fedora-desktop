@@ -78,6 +78,18 @@ mkdir -p "$TMPROOT/linked/untracked" && ln -s "$TMPROOT/target" "$TMPROOT/linked
 make "$TMPROOT/linked" test-example
 check "a suite-work that is a symlink is refused" "1 " "$RC $OUT"
 check "  and nothing is removed through it" "yes" "$(exists "$TMPROOT/target/file")"
+# A stand-in rm that refuses fails for every user; an unwritable directory would not stop root.
+mkdir -p "$TMPROOT/bin" "$BASE/stuck.dddddd" && touch -d '25 hours ago' "$BASE/stuck.dddddd" || exit 1
+cat >"$TMPROOT/bin/rm" <<'EOF' || exit 1
+#!/usr/bin/env bash
+echo "rm: cannot remove $*" >&2
+exit 1
+EOF
+chmod +x "$TMPROOT/bin/rm" || exit 1
+PATH="$TMPROOT/bin:$PATH" make "$ROOT" test-example
+check "an old entry that cannot be removed stops the suite, with no path" "1 " "$RC $OUT"
+check "  and names the entry" "1" "$(grep -c 'rm: cannot remove .*/stuck.dddddd' "$TMPROOT/err")"
+check "  and says what to do" "1" "$(grep -c 'remove by hand' "$TMPROOT/err")"
 
 printf '\npassed: %d failed: %d\n' "$passed" "$failed"
 ((failed == 0))
