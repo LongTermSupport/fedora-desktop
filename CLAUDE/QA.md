@@ -4432,7 +4432,10 @@ files it reaches), finds each checkout reference on a non-comment line, `{{ root
 and reports one whose path is not an input `helpers/self_update/affected_plays.play_inputs`
 gives that play and is not named by an UNRESOLVED entry for its line. A reference to a Go module
 root (a directory holding `go.mod`) counts as accounted for when the mapper took it as that
-module's Go builds. The bare checkout root (`chdir: "{{ root_dir }}"`) is not judged. Run by
+module's Go builds. The bare checkout root (`chdir: "{{ root_dir }}"`) is not judged. A lookup
+plugin of this checkout (`lookup('<name>', …)` with `lookup_plugins/<name>.py`) is code a play runs
+without naming its path: the mapper follows it as a helper module, held by
+`tests/helpers/self_update/test_affected_plays.py`. Run by
 `tests/helpers/self_update/test_dropped_input_rule.py` (in `qa-helper-tests.bash`), which proves
 the rule against its fixtures first.
 
