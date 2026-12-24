@@ -78,6 +78,7 @@ gate	git-signing-declared	scripts/test-git-signing-declared.bash	git signing gat
 gate	git-prompt-hardened	scripts/test-git-prompt-hardened.bash	the shell prompt's git ran a program a checkout names	count
 gate	teamchat-play-jinja	scripts/test-teamchat-play-jinja.bash	play-teamchat.yml's LXC templates rendered wrongly by ansible	count
 gate	kickstart-sudo	scripts/test-kickstart-sudo.bash	the kickstart's first-boot sudo outlives first boot, or the passwordless sudo grant is set other than last or other than declared	count
+gate	kickstart-preclone	scripts/test-kickstart-preclone.bash	the kickstart's pre-clone step changed a repository or a file that was already there	count
 gate	colour-emoji-fallback	scripts/test-colour-emoji-fallback.bash	colour emoji fallback tests failed	count
 gate	qa-tool-pin-converges	scripts/test-qa-tool-pin-converges.bash	QA tool pin convergence tests failed	count
 gate	ccy-browser-session-guard	scripts/test-agent-browser-session-guard.bash	ccy browser session guard unit tests failed	count
