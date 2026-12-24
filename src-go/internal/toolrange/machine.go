@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
 )
 
@@ -30,6 +31,10 @@ const (
 	playLockFD = "FEDORA_DESKTOP_PLAY_LOCK_FD=3"
 )
 
+// installPending tells the plays to read a tool's pending entry (helpers/tool_release). A play run
+// by anything else installs only what was confirmed.
+const installPending = "TOOL_VERSIONS_PENDING=1"
+
 // Machine is the real Host: the plays of a checkout, run by run.bash inside a held play lock.
 type Machine struct {
 	Runner execx.Runner
@@ -37,29 +42,45 @@ type Machine struct {
 	Root   string // the checkout
 	Arch   string // as release files are named: amd64, arm64
 	Files  string // what the installed files are under; "" is the real root
+	Home   string // the home of the user the plays install for
 	Stdin  io.Reader
 	Out    io.Writer // what the plays print
 	held   *os.File
 	ready  bool
 }
 
-// owned is how one tool is put on: the play that owns it, and its programs by path, each as its
-// release names the file, without the architecture.
+// owned is how one tool is put on: the play that owns it, and every program of the release that play
+// installs.
 type owned struct {
 	play     string
-	programs map[string]string
+	programs []program
 }
+
+// program is one installed file: its path, relative when it is under the home of the play's user, and
+// the release's name for it without the architecture.
+type program struct{ path, asset string }
 
 func toolOf(tool string) (owned, error) {
 	switch tool {
 	case "ccy":
-		return owned{"playbooks/imports/play-claude-yolo.yml", map[string]string{
-			"/var/local/claude-yolo/claude-yolo": "claude-yolo",
+		return owned{"playbooks/imports/play-claude-yolo.yml", []program{
+			{"/var/local/claude-yolo/claude-yolo", "claude-yolo"},
+			{"/var/local/claude-code/cc-claude", "cc-claude"},
+			{"/var/local/claude-code/cc-project-dir", "cc-project-dir"},
+			{"/var/local/claude-code/cc-token", "cc-token"},
+			{".local/bin/ccy-sessions", "ccy-sessions"},
+			{".local/bin/ccy-teams", "ccy-teams"},
+			{".local/bin/_ccy-network-policy", "ccy-network-policy"},
+			{".local/bin/_ccy-session-screen-watch", "ccy-session-screen-watch"},
+			{".local/bin/_ccy-session-token-failover", "ccy-session-token-failover"},
+			{".local/bin/_ccy-session-usage-snapshot", "ccy-session-usage-snapshot"},
+			{".local/bin/_ccy-ssh-alias", "ccy-ssh-alias"},
+			{".local/bin/_ccy-token-usable", "ccy-token-usable"},
 		}}, nil
 	case "teamchat":
-		return owned{"playbooks/imports/play-teamchat.yml", map[string]string{
-			"/usr/local/sbin/teamchat-admin": "teamchat-admin",
-			"/usr/local/bin/teamchat":        "teamchat",
+		return owned{"playbooks/imports/play-teamchat.yml", []program{
+			{"/usr/local/sbin/teamchat-admin", "teamchat-admin"},
+			{"/usr/local/bin/teamchat", "teamchat"},
 		}}, nil
 	default:
 		return owned{}, fmt.Errorf("%w: no play here installs %q", ErrRow, tool)
@@ -147,7 +168,7 @@ func (m *Machine) Install(ctx context.Context, steps []Step) error {
 		}
 		play := execx.Cmd{
 			Name: "./run.bash", Args: []string{t.play}, Dir: m.Root,
-			Env: []string{"RUN_BASH_OFFER_ISSUE=0"}, Unset: []string{"GOFLAGS", "GOTOOLCHAIN"},
+			Env: []string{"RUN_BASH_OFFER_ISSUE=0", installPending}, Unset: []string{"GOFLAGS", "GOTOOLCHAIN"},
 			Stdin: m.Stdin, Stdout: m.Out, Stderr: m.Out,
 		}
 		if m.held != nil {
@@ -168,10 +189,21 @@ func (m *Machine) Probe(ctx context.Context, tool string, e Entry) error {
 	if err != nil {
 		return err
 	}
-	for path, name := range t.programs {
-		if err := m.isAsset(path, name+"-linux-"+m.Arch, e); err != nil {
-			return err
+	var absent, partly, wrong []error
+	for _, p := range t.programs {
+		err := m.isAsset(p.path, p.asset+"-linux-"+m.Arch, e)
+		if fsx.Absent(err) {
+			absent = append(absent, err)
+			partly = append(partly, fmt.Errorf("%w: only part of it is here: no %s", ErrProbe, p.path))
+		} else if err != nil {
+			wrong = append(wrong, err)
 		}
+	}
+	if len(absent) == len(t.programs) {
+		return errors.Join(absent...) // the tool is not here
+	}
+	if wrong = append(wrong, partly...); len(wrong) > 0 {
+		return errors.Join(wrong...)
 	}
 	if tool == "ccy" {
 		_, err := m.Runner.Run(ctx, execx.Cmd{Name: "/var/local/claude-yolo/claude-yolo", Args: []string{"--version"}})
@@ -191,6 +223,9 @@ func (m *Machine) isAsset(path, asset string, e Entry) error {
 	want, ok := e.Sums[asset]
 	if !ok {
 		return fmt.Errorf("%w: the release lists no %s", ErrProbe, asset)
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(m.Home, path)
 	}
 	got, err := sumOf(filepath.Join(m.Files, path))
 	if err != nil {

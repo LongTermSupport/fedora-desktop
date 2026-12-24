@@ -32,11 +32,15 @@ release   end a hold
 // errUsage is a command line that cannot be run as written.
 var errUsage = errors.New("wrong command line")
 
+// errOff is a verb that would change a host while the plays still install by the pins.
+var errOff = errors.New("tool ranges are not switched on (tool_ranges_enabled in " + RangeFile + "): the plays install the pinned releases")
+
 // App is the tool-versions command. What it did is on stdout; refused releases and errors are on
 // stderr. A failure is exit 1, and so is a RED status; a usage error is exit 64.
 type App struct {
 	Out, Err io.Writer
 	Rows     []Row
+	Off      bool // the ranges are not switched on: only a verb that changes nothing runs
 	Updater  Updater
 	// PlayLock takes the play lock for a verb that changes the host, and returns its release.
 	PlayLock func(context.Context) (func() error, error)
@@ -79,13 +83,16 @@ func (a App) dispatch(ctx context.Context, p *term.Printer, args []string) (err 
 	}
 	verb, rest := args[0], args[1:]
 	if verb != "status" && verb != "check" {
+		if a.Off {
+			return errOff
+		}
 		release, lockErr := a.PlayLock(ctx)
 		if lockErr != nil {
 			return lockErr
 		}
 		defer func() { err = errors.Join(err, release()) }()
 	}
-	l, err := ReadLock(a.Updater.Path)
+	l, err := a.Updater.read(ctx)
 	if err != nil {
 		return err
 	}

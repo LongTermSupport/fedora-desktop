@@ -167,10 +167,10 @@ func TestEveryToolIsTriedAndAnyFailureIsTheExit(t *testing.T) {
 	p := newPair(t)
 	p.rows[1].Follows = "" // two tools of their own
 	p.teamchat.publish(spec{version: "0.1.79"})
-	p.release("0.1.5", "")
+	p.release("0.1.5", "0.1.79")
 	p.run("update", "ccy", "teamchat").want(t, term.ExitOK)
 	p.did = nil
-	p.release("0.1.6", "")
+	p.release("0.1.6", "0.1.79")
 	p.teamchat.publish(spec{version: "0.1.80"})
 	p.fail = "probe ccy 0.1.6"
 	p.run("update").want(t, term.ExitFailure, "ccy 0.1.6", "teamchat 0.1.80: installed")

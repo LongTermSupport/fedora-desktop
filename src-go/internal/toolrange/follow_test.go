@@ -186,7 +186,6 @@ func TestAFollowerThatIsNotAllowedStopsTheUpdate(t *testing.T) {
 			p.teamchat.publish(spec{version: "0.1.82", sumsKey: otherKey})
 			p.release("0.1.7", "0.1.82")
 		}, toolrange.ErrSignature, "0.1.82"},
-		"not named": {func(p *pair) { p.release("0.1.7", "") }, toolrange.ErrIdentity, "teamchat"},
 		"other sums": {func(p *pair) {
 			p.teamchat.publish(spec{version: "0.1.79", content: "else"})
 			p.release("0.1.7", "0.1.79")

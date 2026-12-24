@@ -86,6 +86,7 @@ type spec struct {
 	draft, pre           bool
 	content              string
 	goesWith             string // the teamchat version the JSON manifest names
+	tree                 string // the .version file's third line
 }
 
 func or(s, otherwise string) string {
@@ -107,13 +108,14 @@ func (w *world) publish(s spec) {
 	files := map[string][]byte{"teamchat-linux-amd64": []byte(or(s.content, "binary "+s.version))}
 	if !s.noIdentity {
 		says := "v" + or(s.saysVersion, s.version)
-		files["teamchat-"+tag+".version"] = []byte(says + "\n" + or(s.saysCommit, commit) + "\n")
+		files["teamchat-"+tag+".version"] = []byte(says + "\n" + or(s.saysCommit, commit) + "\n" + s.tree)
 	}
 	with := ""
 	if s.goesWith != "" {
 		with = `,"teamchat":"v` + s.goesWith + `"`
 	}
-	files["ccy-manifest.json"] = []byte(`{"schema":1,"version":"` + s.version + `","commit":"` + commit + `"` + with + `}`)
+	files["ccy-manifest.json"] = []byte(`{"schema":1,"version":"` + s.version + `","commit":"` + commit + `"` + with + `,"container":"2.84.744","go":"1.27.5",` +
+		`"libs":["lib/common.bash"],"commands":[{"asset":"ccc","name":"ccc","class":"user-bin","optional":true}]}`)
 	var sums strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		fmt.Fprintf(&sums, "%s  %s\n", sum(files[name]), name)

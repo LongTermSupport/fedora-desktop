@@ -85,7 +85,8 @@ var (
 // Parse reads the range file. A key it does not know, or a row that is not whole, is refused.
 func Parse(data []byte) ([]Row, error) {
 	var text struct {
-		Tools []rowText `yaml:"tools"`
+		Enabled bool      `yaml:"tool_ranges_enabled"` // SwitchedOn reads it
+		Tools   []rowText `yaml:"tools"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -117,6 +118,17 @@ func Parse(data []byte) ([]Row, error) {
 		}
 	}
 	return out, nil
+}
+
+// SwitchedOn is whether the range file lets a host change by ranges. A file that does not say is off.
+func SwitchedOn(data []byte) (bool, error) {
+	var text struct {
+		Enabled bool `yaml:"tool_ranges_enabled"`
+	}
+	if err := yaml.Unmarshal(data, &text); err != nil {
+		return false, fmt.Errorf("%w: %w", ErrRow, err)
+	}
+	return text.Enabled, nil
 }
 
 func (t rowText) row() (Row, error) {

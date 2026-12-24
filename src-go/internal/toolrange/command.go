@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"runtime"
 
@@ -31,6 +32,7 @@ type Env struct {
 	Getenv      func(string) string
 	InContainer func() bool
 	LockPath    string
+	Files       string // what the installed programs are under; "" is the real root
 	Stdin       io.Reader
 	Out, Err    io.Writer
 }
@@ -71,11 +73,24 @@ func (e Env) fill(app *App) error {
 	if app.Rows, err = Parse(data); err != nil {
 		return fmt.Errorf("%s: %w", RangeFile, err)
 	}
+	on, err := SwitchedOn(data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", RangeFile, err)
+	}
+	app.Off = !on
+	pins, err := ReadPins(root)
+	if err != nil {
+		return err
+	}
+	self, err := user.Current()
+	if err != nil {
+		return err
+	}
 	runner := execx.OS{}
 	tm := term.New()
 	tm.Err = e.Err
-	m := &Machine{Runner: runner, Sudo: sudo.New(runner, tm), Root: root, Arch: runtime.GOARCH, Stdin: e.Stdin, Out: e.Err}
-	app.Updater = Updater{Resolver: Resolver{Source: NewGitHub(), Verifier: SSHVerifier{Runner: runner}}, Host: m, Path: e.LockPath}
+	m := &Machine{Runner: runner, Sudo: sudo.New(runner, tm), Root: root, Arch: runtime.GOARCH, Files: e.Files, Home: self.HomeDir, Stdin: e.Stdin, Out: e.Err}
+	app.Updater = Updater{Resolver: Resolver{Source: NewGitHub(), Verifier: SSHVerifier{Runner: runner}}, Host: m, Path: e.LockPath, Pins: pins}
 	app.PlayLock = m.TakePlayLock
 	return nil
 }

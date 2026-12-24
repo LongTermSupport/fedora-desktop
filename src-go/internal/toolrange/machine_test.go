@@ -58,7 +58,7 @@ func newRig(t *testing.T) *rig {
 	tm := &term.Term{Err: &r.err, IsTerminal: func(any) bool { return false }, Getenv: func(string) string { return "" }}
 	r.m = &toolrange.Machine{
 		Runner: r.fake, Sudo: &sudo.Sudo{Runner: r.fake, Term: tm, Stdout: &r.err},
-		Root: "/checkout", Arch: "amd64", Files: t.TempDir(), Out: &r.err,
+		Root: "/checkout", Arch: "amd64", Files: t.TempDir(), Home: "/home/<user>", Out: &r.err,
 	}
 	return r
 }
@@ -169,7 +169,7 @@ func TestAPlayThatFailsOrIsNotKnownIsAnError(t *testing.T) {
 
 func TestTheProbeOfCcy(t *testing.T) {
 	r := newRig(t)
-	good := r.put(ccyFront, "claude-yolo-linux-amd64", "0.1.73")
+	good := r.putCcy()
 	if err := r.m.Probe(context.Background(), "ccy", good); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestThePlaysRunInsideTheHeldPlayLock(t *testing.T) {
 	}
 	const handed = "FEDORA_DESKTOP_PLAY_LOCK_FD=3"
 	runs := r.ran("./run.bash")
-	if len(runs) != 2 || len(runs[0].ExtraFiles) != 1 || !slices.Contains(runs[0].Env, handed) {
+	if len(runs) != 2 || len(runs[0].ExtraFiles) != 1 || !slices.Contains(runs[0].Env, handed) || !slices.Contains(runs[0].Env, "TOOL_VERSIONS_PENDING=1") {
 		t.Fatalf("%+v", runs)
 	}
 	if len(runs[1].ExtraFiles) != 0 || slices.Contains(runs[1].Env, handed) {
@@ -284,7 +284,7 @@ func TestAProgramThatIsNotTheLockedFileFailsItsProbe(t *testing.T) {
 		"not built for this machine": func(r *rig, _ *toolrange.Entry) { r.m.Arch = "arm64" },
 	} {
 		r := newRig(t)
-		e := r.put(ccyFront, "claude-yolo-linux-amd64", "0.1.73")
+		e := r.putCcy()
 		change(r, &e)
 		if err := r.m.Probe(context.Background(), "ccy", e); err == nil {
 			t.Errorf("%s: no error", name)
