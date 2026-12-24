@@ -14,8 +14,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
 // ExitCode is the status qa-ansible-pause exits with.
