@@ -2547,6 +2547,34 @@ and opens them again, and fails naming the step when it cannot).
 returns success and says nothing), and a play in `playbooks/`. No regex can see the second; the
 tests of the plan's legs (`test_install_deferred.py`) are what pin "not installed is a failure".
 
+### qa-gate-bare-git
+
+**What it is.** A QA gate, `scripts/qa-*.bash`, that runs git with no `-C`, so git judges whatever
+work tree it finds from the current directory.
+
+**Why it is banned.** In a copy of a commit that lies inside another checkout, git finds the other
+checkout. The gate then lists files that are not the copy's, or names a commit the copy does not
+have, and passes or fails for the wrong reason (issue #752).
+
+**How to fix a finding.** Take the root from `checked_top` (`scripts/lib/checked-top.bash`) and give
+it to every git command:
+
+```bash
+root=$(checked_top qa-x) || exit 2
+files=$(git -C "$root" ls-files)
+```
+
+`checked_top` prints the current directory when git says it is a work tree's top level. Otherwise it
+names both directories and returns 2, cannot judge.
+
+**What it does not see.** A `git -C` with a directory nobody checked, git run through a variable or
+by its path, and git handed to another program. `--git-dir`, `GIT_DIR=` and `config --file` are
+clean, since they name what git reads.
+
+**Outside the class.** The git hooks and the libraries they source: git starts a hook at the top
+level of the repository it judges. The Go gates have the same rule, `project_qa_git_tree`
+([GoProjectRules.md](GoProjectRules.md)).
+
 ### go-build-reads-caller-git
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
