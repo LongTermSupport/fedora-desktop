@@ -181,6 +181,10 @@ type cli struct {
 	failed error  // the first write to either stream that failed
 	t      *term.Term
 	root   *sudo.Sudo
+	// rootMu covers Ready's write of the credential's `asked` flag and the struct copies
+	// (rootCopy) that read it. Run and Capture read only fields nothing writes after setup, so
+	// they take no lock; if the kit's Run ever reads mutable state, the root calls here need it.
+	rootMu sync.Mutex
 	sd     *systemd.Systemd
 	rc     *rclonerc.Client
 	opts   options
@@ -289,7 +293,10 @@ func (c *cli) ready(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := c.root.Ready(ctx, rootWhy); err != nil {
+	c.rootMu.Lock()
+	err := c.root.Ready(ctx, rootWhy)
+	c.rootMu.Unlock()
+	if err != nil {
 		return &printed{cause: err}
 	}
 	return nil
@@ -314,13 +321,20 @@ func (c *cli) rootCapture(ctx context.Context, argv ...string) (execx.Result, er
 	return c.root.Capture(ctx, argv...)
 }
 
+// rootCopy is a copy of the root runner to change the streams of, taken while no Ready runs.
+func (c *cli) rootCopy() sudo.Sudo {
+	c.rootMu.Lock()
+	defer c.rootMu.Unlock()
+	return *c.root
+}
+
 // rootWrite writes text to path as root through tee, appending when asked; tee's echo of the
 // text is discarded.
 func (c *cli) rootWrite(ctx context.Context, path, text string, appendTo bool) error {
 	if err := c.ready(ctx); err != nil {
 		return err
 	}
-	s := *c.root
+	s := c.rootCopy()
 	s.Stdin = strings.NewReader(text)
 	s.Stdout = io.Discard
 	var err error

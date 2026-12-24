@@ -584,6 +584,10 @@ pipx install ruff
   pinned one, and the launcher, its libs and the image's build context come from the release's
   tarball, checked the same way. The image is built from the release's commit. The checkout's
   own ccy tree (`files/var/local/claude-yolo/` and its siblings) is not deployed
+- On a host that declares teamchat (`teamchat_teams` or `teamchat_owner_group`), installs the
+  pinned teamchat release's programs (`tasks/teamchat-release-install.yml`, shared with
+  `play-teamchat.yml`): the ccy pin couples teamchat's to its own, and the unattended
+  self-update runs only this play. The host must have had `play-teamchat.yml` run first
 - Installs Go through the `play-golang.yml` it imports, for the commands still built from the
   checkout (`chat-client-info`, `container-images`)
 - Removes the per-container Go caches older launchers kept (`~/.cache/ccy/<container>/go` and
@@ -603,12 +607,15 @@ pipx install ruff
 **Purpose**: `ccc`, Claude Code in a safe container for someone who does not write code\
 **Actions**:
 
-- Builds CCY's image (`tasks/claude-yolo-image.yml`, shared with `play-claude-yolo.yml`) and
-  the `ccc` command, and adds a "Claude" entry to the app grid
+- Builds CCY's image (`tasks/claude-yolo-image.yml`, shared with `play-claude-yolo.yml`),
+  installs the `ccc` command of the same pinned ccy release (sha256-checked, issue #736), and
+  adds a "Claude" entry to the app grid
 - `ccc` is turned off for now: every run says so and exits 1 until fedora-desktop issue #452
   (a session can make the host run code) is fixed
 - `ccc` always works in `~/CCC`, a local git repository with no remote; it mounts only that
   folder and its own Claude state, signs in once into CCY's token pool, and needs no GitHub
+- Inside a `ccc` session the folder's `.git` is read-only, so `git add` and `git commit` fail
+  there; `ccc` commits the changed folder itself when the session ends
 - Core on every install; imports `play-podman.yml`, which is now for every audience
 - Design and the parity with CCY: `CLAUDE/Plan/00233-ccc-claude-code-for-consumers/PLAN.md`
 
@@ -872,7 +879,8 @@ that declares `teamchat_teams` or `teamchat_owner_group`\
 
 - Installs the signed teamchat release that `files/usr/local/share/teamchat/teamchat-release.pin`
   names: each binary for the target's architecture is downloaded and refused unless its sha256
-  is the pinned one; nothing is built
+  is the pinned one; nothing is built. The install is `tasks/teamchat-release-install.yml`,
+  which `play-claude-yolo.yml` imports too
 - Installs the pinned Tuwunel homeserver, the units teamchat-admin prints, and applies each team
   declared in `teamchat_teams`
 - Runs against any inventory host (`teamchat_hosts`); each part runs alone with `--tags`. The
@@ -1672,6 +1680,14 @@ everything it installed.
   down (`ccy-sessions wind-down`: each finishes its turn and compacts while its prompt cache
   is warm, within ten minutes), and reboots. The sessions come back through the boot-time
   restore, and a post-boot unit checks they did.
+- When the commit moves a release pin (`files/usr/local/share/<tool>/*.pin`) that a play off
+  the allowlist reads too (the freeze tools read the ccy pin), or reads a pin that must move
+  with it (`play-teamchat.yml` reads the teamchat pin, which the ccy pin's
+  `ccy_teamchat_version` is held equal to; the element plays build their Lightning commands from
+  the teamchat module `src-go/go.mod` requires at that version), that play does not run
+  unattended. The cycle alerts before its first play (`coupled-pin-skipped`, in the journal
+  and Slack), naming the play and the pin; run that play through the main run to bring the
+  host back to one release.
 - A failed play means no reboot. The host-health report (login snippet and
   `fedora-desktop-health`) shows a cycle that failed, one that has recorded nothing for
   more than three days, and a reboot whose post-boot check never ran. It reads a copy of

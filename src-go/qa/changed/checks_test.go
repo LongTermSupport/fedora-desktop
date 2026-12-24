@@ -693,6 +693,12 @@ func TestAPartialParseIsShownAndLeftToThePatternsGate(t *testing.T) {
 	}
 }
 
+// abnormalReport is semgrep's report on an abnormal exit: in JSON mode the cause is in its errors,
+// and with --quiet nothing else is written (issue #706).
+const abnormalReport = `{"results":[],"errors":[{"level":"error","type":"SemgrepError","message":"Error while loading rules","path":"bash-conventions.yml"}]}`
+
+// Every failure is the check's own failure code 1, never semgrep's status: a status carried on
+// would be judged again by code that is not semgrepreport (project_semgrep_exit_judged).
 func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 	ctx := context.Background()
 	for name, c := range map[string]struct {
@@ -700,7 +706,10 @@ func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 		json  string
 		want  string
 	}{
-		"semgrep itself failed": {proc.Result{Stdout: "boom", Code: 2}, "", "semgrep failed (rc=2)"},
+		"semgrep itself failed": {proc.Result{Stdout: "boom", Code: 2}, "", "semgrep failed (exit 2)"},
+		"semgrep was killed":    {proc.Result{Code: -1}, "", "semgrep was killed by a signal"},
+		"semgrep timed out":     {proc.Result{Stdout: "partial output", Code: -1, TimedOut: true}, "", "partial output"},
+		"issue #706":            {proc.Result{Code: 2}, abnormalReport, "error: bash-conventions.yml: Error while loading rules (SemgrepError)"},
 		"malformed json":        {proc.Result{}, "{not json", "cannot read semgrep's report"},
 		"no report written":     {proc.Result{}, "", "cannot read semgrep's report"},
 	} {
@@ -715,7 +724,7 @@ func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 			}
 		}
 		res, err := lookupCheck("semgrep").run(ctx, s, &checkPlan{items: []string{"a.bash"}})
-		if err != nil || res.code == 0 || !strings.Contains(res.output, c.want) {
+		if err != nil || res.code != 1 || !strings.Contains(res.output, c.want) {
 			t.Errorf("%s: %+v %v", name, res, err)
 		}
 		s.cleanup()
@@ -734,6 +743,66 @@ func TestSemgrepFailuresAreFailuresNotPasses(t *testing.T) {
 	s.cleanup()
 	if _, err := lookupCheck("semgrep").run(ctx, newTestSession(t, clean), &checkPlan{items: []string{"missing.bash"}}); err == nil {
 		t.Fatal("a file that cannot be mirrored is an error")
+	}
+}
+
+// A semgrep a signal killed leaves the runner's -1, which an ordered read (Code >= 2) took for
+// a judged run, so a clean report passed (project_runner_verdict_in_status).
+func TestSemgrepKilledByASignalFailsOverACleanReport(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{"semgrep": {Code: -1}}}
+	s := newTestSession(t, runner)
+	defer s.cleanup()
+	writeFile(t, s.root, "a.bash", ":\n")
+	runner.onRun = func(_ context.Context, cmd proc.Cmd) {
+		if err := os.WriteFile(cmd.Argv[slices.Index(cmd.Argv, "--json-output")+1], []byte(mirrorReport(cmd.Dir, "", "")), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	res, err := lookupCheck("semgrep").run(context.Background(), s, &checkPlan{items: []string{"a.bash"}})
+	if err != nil || res.code == 0 || !strings.Contains(res.output, "semgrep was killed by a signal") {
+		t.Fatalf("a killed semgrep must fail: %+v %v", res, err)
+	}
+}
+
+// Issue #713: semgrep exited 0 but left a process holding its output, which the runner killed.
+// runCmd used to turn that into Code 1, semgrep's "findings", so the check read the clean report
+// and passed. The runner's verdict is the check's failure, judged before semgrep's status.
+func TestSemgrepThatLeftAProcessBehindFailsOverACleanReport(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{"semgrep": {Code: 0, Leftover: true}}}
+	s := newTestSession(t, runner)
+	defer s.cleanup()
+	writeFile(t, s.root, "a.bash", ":\n")
+	runner.onRun = func(_ context.Context, cmd proc.Cmd) {
+		if err := os.WriteFile(cmd.Argv[slices.Index(cmd.Argv, "--json-output")+1], []byte(mirrorReport(cmd.Dir, "", "")), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	res, err := lookupCheck("semgrep").run(context.Background(), s, &checkPlan{items: []string{"a.bash"}})
+	if err != nil || res.code == 0 || !strings.Contains(res.output, "left a process running") {
+		t.Fatalf("a semgrep that left a process behind must fail: %+v %v", res, err)
+	}
+}
+
+// The same verdict reaches ESLint's check, whose status is read by js.Findings.
+func TestESLintThatLeftAProcessBehindFails(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{}}
+	s := newTestSession(t, runner)
+	defer s.cleanup()
+	runner.onRun = func(_ context.Context, cmd proc.Cmd) {
+		runner.replies[cmd.Argv[0]] = proc.Result{Code: 0, Leftover: true}
+	}
+	res, err := lookupCheck("eslint").run(context.Background(), s, &checkPlan{items: []string{"a.js"}})
+	if err != nil || res.code == 0 || !strings.Contains(res.output, "left a process running") {
+		t.Fatalf("an eslint that left a process behind must fail: %+v %v", res, err)
+	}
+}
+
+// A git question whose answer the runner cut short is no answer: the run stops with the cause.
+func TestGitThatLeftAProcessBehindIsAnError(t *testing.T) {
+	s := newTestSession(t, &scriptedRunner{replies: map[string]proc.Result{"git": {Code: 0, Leftover: true}}})
+	defer s.cleanup()
+	if _, err := s.git(context.Background(), "status"); err == nil || !strings.Contains(err.Error(), "left a process running") {
+		t.Fatalf("git leftover read as an answer: %v", err)
 	}
 }
 

@@ -5,16 +5,13 @@
 # A session whose own pane ccy's tmux started has a registry name (the one ccy-sessions lists;
 # ccy_tmux_current_session, never the name of a pane it was merely run from). It is
 # labelled ccy-session=<name>, the host's only map from a session to its container, bus or not.
-# A launch with teams carries the bus: `ccy-teams internal launch-args` decides each team's
-# system (Plan 00209 Task 4.2; a teamchat launch's seats and mounts are its own, LAUNCH-ccy.md)
-# and, on agent-bus, runs membership-init, which writes generation 1 of its desired membership
-# into a directory only the owner's tools write, $XDG_RUNTIME_DIR/ccy/membership/<name>/, and
-# prints it; the container gets it mounted read-only at /run/ccy/membership, relabelled per
-# session on SELinux, and PINGBUS_MEMBERSHIP=/run/ccy/membership. A launch in a plain terminal
-# has no name, so its membership directory is named after its container. A launch on no team
-# (no --teams, or --no-bus) passes PINGBUS_MEMBERSHIP=off, named or not: the image has no v1 kit,
-# so an empty v1 membership would stop the session at start. The entrypoint refuses a launch
-# that states neither.
+# A launch with teams has `ccy-teams internal launch-args` decide each team's system (Plan 00209
+# Task 4.2; a teamchat launch's seats and mounts are its own, LAUNCH-ccy.md). agent-bus (v1) is
+# deactivated (Plan 00282 Task 0.4): the released ccy (0.1.22 on) refuses a launch on a v1 team,
+# so the v1 membership this file still mounts is never written by a release launch. This copy
+# of the launcher is not deployed; hosts run the pinned ccy release. A launch on no team (no
+# --teams, or --no-bus) passes PINGBUS_MEMBERSHIP=off, named or not: the image has no v1 kit.
+# The entrypoint refuses a launch that states neither a membership nor off.
 #
 # Once the container has gone, the launcher's cleanup runs ccy_bus_disconnected (Plan 00194):
 # a session that ended without its goodbye (a closed terminal, podman stop, a crash: the

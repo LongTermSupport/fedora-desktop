@@ -1,0 +1,3 @@
+## 19:50 · decision · —
+
+Task 1.2 follow-up from the review. The rerun hints name --copy first but now also say that with the mount down --push is the way, since --copy's preflight needs the mount and a crash may have taken it away; the verify-failure line stays --copy only, because it runs after a --copy that had the mount. A limit of the same-size rule is stated in the help: a file the mount holds at the right size but with other content is not sent again, and the verify step catches it only if the remote copy differs too. The new tests were run red on the previous code (three failed) and green on the new.

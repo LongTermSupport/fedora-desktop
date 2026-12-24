@@ -17,8 +17,9 @@
 # and fails unless a handshake from Element's sandbox trusts it (tasks/element-team-ca.yml,
 # Plan 00246 SPEC-cross-network X34). Then Lightning (tag agent-bus-lightning, Plan 00254): it
 # installs the Lightning Flatpak, places each https lightning team's CA where Lightning reads it
-# and fails unless a handshake from Lightning's sandbox trusts it (tasks/lightning-team-ca.yml),
-# then writes each lightning team's own instance, settings file and launcher through the Go
+# and fails unless a handshake from Lightning's sandbox trusts it (tasks/lightning-team-ca.yml,
+# which refuses a lightning team with no approved record here and no ca_file on its entry before
+# it removes any CA, issue 766), then writes each lightning team's own instance, settings file and launcher through the Go
 # command agent-bus-lightning (src-go/internal/lightning), and runs that command's diagnostics
 # watchdog as the user service agent-bus-lightning-watch only while a lightning team has
 # lightning_diagnostics true (Plan 00268); a traced team whose entry has lightning_tripwire
@@ -284,6 +285,8 @@
         lightning_team_ca_approved_root: /var/lib/teamchat-status/teams
         lightning_team_ca_admin_root: /var/lib/teamchat-admin
         lightning_team_ca_given: "{{ agent_bus_element_ca_given | selectattr('client', 'equalto', 'lightning') | list }}"
+        # This play gives a CA by base_url and ca_file on the team's own entry.
+        lightning_team_ca_given_var: agent_bus_element_teams
       tags: [agent-bus-lightning]
 
     # Before the per-team command, so every launcher's LIGHTNING_SETTINGS_PRESET names a file.

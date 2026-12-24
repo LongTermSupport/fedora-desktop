@@ -34,6 +34,7 @@ FREEZE_PLAYS = (
 )
 KIT_UI = "src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui"
 CCY_RELEASE_PIN = "files/usr/local/share/ccy/ccy-release.pin"
+TEAMCHAT_RELEASE_PIN = "files/usr/local/share/teamchat/teamchat-release.pin"
 
 
 def _go_list_deps(module: str, command: str) -> list[str]:
@@ -573,6 +574,23 @@ class TestUnresolved(FixtureCase):
                     remote_src: yes
                     src: "{{ downloaded }}"
                     dest: /opt/x
+        """), [])
+
+    def test_a_link_target_is_not_reported(self) -> None:
+        """The file module's `src` is the path a link points at, on the managed host: it never
+        names a checkout file, whatever variable builds it."""
+        self.assertEqual(self._unresolved("""
+            - hosts: desktop
+              tasks:
+                - name: Link a program
+                  ansible.builtin.file:
+                    src: "{{ lib_dir }}/program-{{ digest }}"
+                    dest: /usr/local/bin/program
+                    state: link
+                - file:
+                    src: "{{ digest }}"
+                    dest: /opt/x/current
+                    state: link
         """), [])
 
     def test_a_src_beside_a_remote_src_false_is_still_reported(self) -> None:
@@ -1254,6 +1272,162 @@ class TestDecide(FixtureCase):
             ap.candidate_plays(self.fx.root)
 
 
+class TestCoupledPins(FixtureCase):
+    """A pin an allowlisted play and a play off the list both read: its skipped reader is
+    named with the pin (rule coupled-pin-skipped-silently), so the cycle can say so."""
+
+    PIN = "files/usr/local/share/tool/tool-release.pin"
+
+    def _reader(self, rel: str, src: str) -> str:
+        return self.fx.play(rel, f"""
+            - hosts: desktop
+              tasks:
+                - ansible.builtin.copy:
+                    src: "{ROOT}/{src}"
+        """)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx.file(self.PIN)
+        self.fx.file("files/other/tool")
+        self.allowed = self._reader("playbooks/imports/play-allowed.yml", self.PIN)
+        self.other = self._reader("playbooks/imports/play-other.yml", self.PIN)
+        self.plain = self._reader("playbooks/imports/play-plain.yml", "files/other/tool")
+        self.fx.allow([self.allowed])
+
+    def test_the_skipped_reader_of_a_coupled_pin_is_named_with_it(self) -> None:
+        report = ap.decide(self.fx.root, [self.PIN, "files/other/tool"])
+        self.assertEqual(report.run, [self.allowed])
+        self.assertEqual(report.skipped, [self.other, self.plain])
+        self.assertEqual(report.coupled, [(self.other, self.PIN)])
+
+    def test_a_pin_no_running_play_reads_couples_nothing(self) -> None:
+        self.fx.allow([self.plain])
+        self.assertEqual(ap.decide(self.fx.root, [self.PIN]).coupled, [])
+
+    def test_a_shared_input_that_is_not_a_pin_couples_nothing(self) -> None:
+        self._reader("playbooks/imports/play-other.yml", "files/other/tool")
+        self._reader("playbooks/imports/play-allowed.yml", "files/other/tool")
+        self.assertEqual(ap.decide(self.fx.root, ["files/other/tool"]).coupled, [])
+
+    def test_the_skip_line_names_the_pin(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        code = ap.main(["--repo-root", self.fx.root, "--changed", self.PIN, "files/other/tool"], stdout=out, stderr=err)
+        self.assertEqual(code, ap.EXIT_OK, err.getvalue())
+        self.assertEqual(out.getvalue().splitlines(), [
+            f"RUN {self.allowed}",
+            f"SKIP-NOT-ALLOWED {self.other} coupled-pin {self.PIN}",
+            f"SKIP-NOT-ALLOWED {self.plain}",
+        ])
+
+
+class TestValueCoupledPins(FixtureCase):
+    """Two pins coupled by value, not by a shared reader: tool's pin records other's
+    `other_version` as `tool_other_version` (its own tool's prefix, then the other pin's key,
+    which is named for the other pin's tool),
+    as ccy-release.pin records teamchat-release.pin's teamchat_version as ccy_teamchat_version.
+    The allowlisted play reads only tool's pin and the play off the list only other's, so a
+    bump of both runs the one and skips the other: the skip is named with other's pin."""
+
+    PIN = "files/usr/local/share/tool/tool-release.pin"
+    OTHER_PIN = "files/usr/local/share/other/other-release.pin"
+
+    def _reader(self, rel: str, src: str) -> str:
+        return self.fx.play(rel, f"""
+            - hosts: desktop
+              tasks:
+                - ansible.builtin.copy:
+                    src: "{ROOT}/{src}"
+        """)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx.file(self.PIN, "# tool_other_version: in a comment, not a key\ntool_version: v1\ntool_other_version: v2\n")
+        self.fx.file(self.OTHER_PIN, "other_version: v2\nother_sha256:\n  other_version: nested, not a key\n")
+        self.allowed = self._reader("playbooks/imports/play-allowed.yml", self.PIN)
+        self.other = self._reader("playbooks/imports/play-other.yml", self.OTHER_PIN)
+        self.fx.allow([self.allowed])
+
+    def test_a_key_named_for_its_tool_and_another_pins_key_couples_the_two_pins(self) -> None:
+        self.assertEqual(ap.value_coupled_pins(self.fx.root), [
+            ap.ValueCoupling(self.PIN, "tool_other_version", self.OTHER_PIN, "other_version"),
+        ])
+
+    def test_the_same_key_in_two_pins_or_a_nested_key_couples_nothing(self) -> None:
+        """Two tuwunel.pin files both hold tuwunel_version; neither records the other's. third's
+        pin holds other_version too, but a key not named for its own pin's tool is no pin's own
+        record, so tool_other_version records other's pin alone."""
+        self.fx.file("files/usr/local/share/third/third.pin", "other_version: v2\n  third_other_version: nested\n")
+        self.assertEqual(len(ap.value_coupled_pins(self.fx.root)), 1)
+
+    def test_the_skipped_reader_of_a_value_coupled_pin_is_named_with_it(self) -> None:
+        report = ap.decide(self.fx.root, [self.PIN, self.OTHER_PIN])
+        self.assertEqual((report.run, report.skipped), ([self.allowed], [self.other]))
+        self.assertEqual(report.coupled, [(self.other, self.OTHER_PIN)])
+
+    def test_the_coupling_holds_both_ways(self) -> None:
+        self.fx.allow([self.other])
+        self.assertEqual(ap.decide(self.fx.root, [self.PIN, self.OTHER_PIN]).coupled, [(self.allowed, self.PIN)])
+
+    def test_with_no_running_reader_of_either_pin_nothing_is_coupled(self) -> None:
+        self.assertEqual(ap.decide(self.fx.root, [self.OTHER_PIN]).coupled, [])
+
+    def test_the_skip_line_names_the_value_coupled_pin(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        code = ap.main(["--repo-root", self.fx.root, "--changed", self.PIN, self.OTHER_PIN], stdout=out, stderr=err)
+        self.assertEqual(code, ap.EXIT_OK, err.getvalue())
+        self.assertEqual(out.getvalue().splitlines(), [
+            f"RUN {self.allowed}",
+            f"SKIP-NOT-ALLOWED {self.other} coupled-pin {self.OTHER_PIN}",
+        ])
+
+
+class TestPseudoVersionCoupling(FixtureCase):
+    """A go.mod may require a module at a Go pseudo-version, `vX.Y.Z-<14-digit time>-<12 hex>`,
+    whose hex is the start of the commit it builds. A pin key naming the module that holds that
+    commit in full (ccy-release.pin's ccy_source_commit) holds the same build, so the two are
+    coupled exactly as an equal version is (rule coupled-pin-skipped-silently)."""
+
+    PIN = "files/usr/local/share/ccy/ccy-release.pin"
+    COMMIT = "87839822185f74b0e38a2dfcf9ac356a2c190619"
+    MODULE = "example.com/x/lts-agentic-ccy"
+
+    def _go_mod(self, *requires: str) -> None:
+        self.fx.file("src-go/go.mod", "module example.com/m\n\ngo 1.26.0\n\nrequire (\n"
+                     + "".join(f"\t{r}\n" for r in requires) + ")\n")
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx.file(self.PIN, f"ccy_version: v0.1.0\nccy_source_commit: {self.COMMIT}\n")
+
+    def test_a_pseudo_version_whose_hash_starts_the_pins_commit_is_coupled(self) -> None:
+        for version in (
+            f"v0.0.0-20261201120000-{self.COMMIT[:12]}",
+            f"v0.1.1-0.20261201120000-{self.COMMIT[:12]}",
+            f"v0.2.0-rc.1.0.20261201120000-{self.COMMIT[:12]}",
+        ):
+            with self.subTest(version=version):
+                self._go_mod(f"{self.MODULE} {version}")
+                self.assertEqual(ap.go_module_couplings(self.fx.root), [
+                    ap.GoModuleCoupling(self.PIN, "ccy_source_commit", "src-go/go.mod", self.MODULE, version),
+                ])
+
+    def test_a_pseudo_version_whose_hash_does_not_start_the_commit_couples_nothing(self) -> None:
+        self._go_mod(f"{self.MODULE} v0.0.0-20261201120000-{self.COMMIT[1:13]}")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [])
+
+    def test_an_unrelated_modules_pseudo_version_couples_nothing(self) -> None:
+        """src-go/qa/go.mod requires golang.org/x/telemetry at a pseudo-version; no pin key names
+        telemetry, even when its hash happens to start a pin's commit."""
+        self._go_mod(f"golang.org/x/telemetry v0.0.0-20261010193011-{self.COMMIT[:12]} // indirect")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [])
+
+    def test_a_pseudo_version_is_never_matched_against_a_value_that_is_no_commit(self) -> None:
+        self.fx.file(self.PIN, f"ccy_source_commit: {self.COMMIT[:12]}\n")
+        self._go_mod(f"{self.MODULE} v0.0.0-20261201120000-{self.COMMIT[:12]}")
+        self.assertEqual(ap.go_module_couplings(self.fx.root), [])
+
+
 class TestCli(FixtureCase):
     def _main(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
@@ -1337,6 +1511,14 @@ class TestRealRepo(unittest.TestCase):
         for play in FREEZE_PLAYS:
             self.assertIn(play, changed)
 
+    def test_a_teamchat_release_pin_change_runs_the_claude_play(self) -> None:
+        """Issue #763: a ccy release that moved the teamchat pin left the host's teamchat behind,
+        because only the teamchat play, off the allowlist, installed it. The claude play now
+        installs it through the shared task file, so the unattended cycle runs that play."""
+        report = ap.decide(REPO_ROOT, [TEAMCHAT_RELEASE_PIN])
+        self.assertIn(CLAUDE_PLAY, report.run)
+        self.assertIn("tasks/teamchat-release-install.yml", ap.play_inputs(REPO_ROOT, CLAUDE_PLAY).exact)
+
     def test_a_change_to_the_checkouts_ccy_tree_runs_no_ccy_play(self) -> None:
         """Plan 00270 Task 4.3: the checkout's ccy tree is not deployed."""
         for path in ("files/var/local/claude-yolo/lib/tmux-session.bash", "files/var/local/claude-code/cc"):
@@ -1365,6 +1547,19 @@ class TestRealRepo(unittest.TestCase):
             with self.subTest(play=play):
                 self.assertTrue(ap.affects(inputs, "helpers/gnome/apply_enabled_extensions.py"))
                 self.assertEqual([path for path in ledger_code if ap.affects(inputs, path)], [])
+
+    def test_the_main_run_provisions_teamchat_before_the_claude_play_installs_it(self) -> None:
+        """The claude play installs the pinned teamchat into the group and directories that only
+        the teamchat play creates, and refuses where they are absent; the teamchat play stays
+        after the vpn play, since a team may listen on a WireGuard address."""
+        with open(os.path.join(REPO_ROOT, "playbooks", "playbook-main.yml"), encoding="utf-8") as main:
+            order = [
+                os.path.basename(line.split(":", 1)[1].strip())
+                for line in main
+                if line.lstrip("- ").startswith("import_playbook:")
+            ]
+        self.assertLess(order.index("play-vpn.yml"), order.index("play-teamchat.yml"))
+        self.assertLess(order.index("play-teamchat.yml"), order.index(os.path.basename(CLAUDE_PLAY)))
 
     def test_the_seeded_allowlist_is_the_claude_play(self) -> None:
         self.assertEqual(ap.load_allowlist(REPO_ROOT), [CLAUDE_PLAY])

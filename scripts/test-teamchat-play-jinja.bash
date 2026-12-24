@@ -108,12 +108,12 @@ EOF
 # no case names are never rendered), its LXC input conditions, its two stdin templates, the present
 # phase's failed_when and the held-back task's msg; one block per case, each writing what it
 # rendered to out/<case>.json. A case's inputs are the block's vars.
-if ! build_out=$(python3 - "$work/play.json" "$work/cases.json" "$work/render.yml" "$work/out" <<'PY'
+if ! build_out=$(python3 - "$work/play.json" "$work/cases.json" "$work/render.yml" "$work/out" "$REPO_ROOT" <<'PY'
 import copy
 import json
 import sys
 
-play_path, cases_path, render_path, out_dir = sys.argv[1:]
+play_path, cases_path, render_path, out_dir, repo_root = sys.argv[1:]
 play = json.load(open(play_path))[0]
 fixture = json.load(open(cases_path))
 tasks = {t.get("name"): t for t in play["tasks"]}
@@ -308,7 +308,14 @@ for name, (extra, members) in starts_cases.items():
     })
     blocks.append({"name": f"Case {name}", "vars": case_vars, "block": body})
 
-render = [{"hosts": "localhost", "gather_facts": False, "vars": play["vars"], "tasks": blocks}]
+# The play's vars_files, loaded the way the play loads them, with root_dir the repository root:
+# the play's own root_dir names the config file's directory, which here is the sealed run's.
+vars_files = []
+for ref in play.get("vars_files", []):
+    if not ref.startswith("{{ root_dir }}/"):
+        sys.exit(f"the play's vars_files entry {ref!r} is not under {{{{ root_dir }}}}/")
+    vars_files.append(repo_root + ref[len("{{ root_dir }}"):])
+render = [{"hosts": "localhost", "gather_facts": False, "vars": play["vars"], "vars_files": vars_files, "tasks": blocks}]
 json.dump(render, open(render_path, "w"), indent=1)
 PY
 ); then

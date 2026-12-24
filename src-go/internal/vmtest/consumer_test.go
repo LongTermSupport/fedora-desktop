@@ -27,8 +27,8 @@ func consumerRunning(t *testing.T, attended func(remote string) execx.Result) (*
 func TestConsumerProvision(t *testing.T) {
 	k, r := consumerRunning(t, printing("PLAY RECAP\r\n"+menuPrompt+"\r\n", 0))
 	rc, err := r.provision(context.Background())
-	if err != nil || rc != 0 {
-		t.Fatalf("got %d %v", rc, err)
+	if err != nil || rc != (runEnd{}) {
+		t.Fatalf("got %v %v", rc, err)
 	}
 	if k.count("run.env") != 0 {
 		t.Fatal("a consumer install was handed to the headless session runner")
@@ -118,8 +118,8 @@ func TestConsumerProvisionMenuLacksAPick(t *testing.T) {
 	k, r := consumerRunning(t, printing(strings.ReplaceAll(testMenu, "\n", "\r\n")+menuPrompt, 255))
 	r.s.OptionalPlays = []string{"play-rust-dev.yml"}
 	rc, err := r.provision(context.Background())
-	if err != nil || rc != 1 {
-		t.Fatalf("got %d %v", rc, err)
+	if err != nil || rc != (runEnd{verdict: runEndedByHarness}) {
+		t.Fatalf("got %v %v", rc, err)
 	}
 	if k.count("ssh -tt") != 1 {
 		t.Fatal("the re-run ran after an unanswerable menu")
@@ -134,8 +134,8 @@ func TestConsumerProvisionMenuLacksAPick(t *testing.T) {
 func TestConsumerProvisionFailure(t *testing.T) {
 	k, r := consumerRunning(t, printing("a play failed\r\n", 2))
 	rc, err := r.provision(context.Background())
-	if err != nil || rc != 2 {
-		t.Fatalf("got %d %v", rc, err)
+	if err != nil || rc != (runEnd{status: 2}) {
+		t.Fatalf("got %v %v", rc, err)
 	}
 	if k.count("ssh -tt") != 1 {
 		t.Fatalf("the re-run ran after a failed install: %d attended runs", k.count("ssh -tt"))
@@ -146,8 +146,8 @@ func TestConsumerProvisionFailure(t *testing.T) {
 func TestConsumerProvisionRefusedPrompt(t *testing.T) {
 	k, r := consumerRunning(t, printing("[sudo] password for fedora: ", 255))
 	rc, err := r.provision(context.Background())
-	if err != nil || rc != 1 {
-		t.Fatalf("got %d %v", rc, err)
+	if err != nil || rc != (runEnd{verdict: runEndedByHarness}) {
+		t.Fatalf("got %v %v", rc, err)
 	}
 	if k.count("ssh -tt") != 1 {
 		t.Fatal("the re-run ran after a refused prompt")
@@ -164,8 +164,8 @@ func TestConsumerProvisionUnansweredQuestion(t *testing.T) {
 	k, r := waitingKit(t, "TASK [Prompt for PS1 colour]\r\nEnter Prompt Colour. Must be one of:\r\n  red / redBold\r\n:")
 	r.s.Audience = audienceConsumer
 	rc, err := r.provision(context.Background())
-	if err != nil || rc != 1 {
-		t.Fatalf("got %d %v", rc, err)
+	if err != nil || rc != (runEnd{verdict: runEndedByHarness}) {
+		t.Fatalf("got %v %v", rc, err)
 	}
 	if k.count("ssh -tt") != 1 {
 		t.Fatal("the re-run ran after an unanswered question")
@@ -181,8 +181,8 @@ func TestConsumerProvisionUnansweredQuestion(t *testing.T) {
 func TestConsumerProvisionRefusesTheInstallersPasswordQuestion(t *testing.T) {
 	_, r := consumerRunning(t, printing("i The install needs your login password once.\r\nYour login password (nothing shows as you type): ", 255))
 	rc, err := r.provision(context.Background())
-	if err != nil || rc != 1 {
-		t.Fatalf("got %d %v", rc, err)
+	if err != nil || rc != (runEnd{verdict: runEndedByHarness}) {
+		t.Fatalf("got %v %v", rc, err)
 	}
 	if !strings.Contains(transcriptOf(t, r), "asked \"Your login password") {
 		t.Fatalf("transcript %q", transcriptOf(t, r))

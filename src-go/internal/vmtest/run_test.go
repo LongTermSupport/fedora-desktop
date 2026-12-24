@@ -241,8 +241,10 @@ func TestE38RunBashStatusIsRecorded(t *testing.T) {
 		return execx.Result{}, nil
 	})
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
-	if !strings.Contains(k.read("runs/"+runID+"/transcript.log"), "RUN-BASH-EXIT 124\n") {
-		t.Fatal("the bound's 124 was not recorded")
+	// Issue #713: the bound is the harness's verdict, in a line of its own, never written into
+	// run.bash's exit line as a 124 run.bash could give itself.
+	if got := k.read("runs/" + runID + "/transcript.log"); !strings.Contains(got, "RUN-BASH-ENDED timed-out\n") || strings.Contains(got, "RUN-BASH-EXIT") {
+		t.Fatalf("the bound was not recorded as its own line:\n%s", got)
 	}
 }
 

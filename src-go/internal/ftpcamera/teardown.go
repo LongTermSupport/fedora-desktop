@@ -203,7 +203,7 @@ func (s *session) asyncSummary(ctx context.Context) {
 		for _, f := range t.failed {
 			o.f("  %s%s%s\n", o.r, c.rel(f), o.n)
 		}
-		o.f("%sRun:%s %sftp-camera --push%s %sto ship them.%s\n", o.y, o.n, o.c, o.n, o.y, o.n)
+		o.f("%sRun:%s %sftp-camera --copy%s %sto ship them (it skips what the mount already holds).%s\n", o.y, o.n, o.c, o.n, o.y, o.n)
 	}
 	name := remoteName(s.remote)
 	o.f("\n%sBackground uploads (rclone mount continues after exit):%s\n", o.b, o.n)
@@ -220,5 +220,5 @@ func (s *session) asyncSummary(ctx context.Context) {
 	default:
 		o.f("  %srclone-tail not installed — re-run play-rclone.yml to get it%s\n", o.y, o.n)
 	}
-	o.f("  Verify/retry on remote:%s ftp-camera --push%s %s(--update skips files already uploaded)%s\n", o.c, o.n, o.y, o.n)
+	o.f("  Verify/retry on remote:%s ftp-camera --copy%s %s(skips files the mount already holds at the same size)%s\n", o.c, o.n, o.y, o.n)
 }

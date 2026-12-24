@@ -62,34 +62,41 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# ccy v0.1.69 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
-# ccy release moves to v0.1.69 (files/usr/local/share/ccy/ccy-release.pin; launcher 3.125.23,
-# container 2.84.738). Every ccy command is downloaded against its pinned sha256, the launcher
-# and its libs come from the release tarball, and the image is rebuilt at its first launch. v0.1.69 carries
-# the seat-ledger fix (a seat keeps its work ledger across a restart), and a team seat starts in
-# teamchat's seat output style (its image carries teamchat v0.1.69). It runs ahead of
-# the named plays below that build on it. Report the PLAY RECAP line
-# and what `ccy --version` prints (ccy version 0.1.69).
+# ccy v0.1.75 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
+# ccy release moves to v0.1.75 (files/usr/local/share/ccy/ccy-release.pin; launcher 3.125.26,
+# container 2.84.744). Every ccy command is downloaded against its pinned sha256, the launcher
+# and its libs come from the release tarball, and the image is rebuilt at its first launch. Since v0.1.70 a
+# session's record is kept when its restore or restart fails (so it can be restored again); from
+# v0.1.72 ccy-sessions shows each session's team seats; and the image carries teamchat v0.1.72. One
+# new command is installed, ~/.local/bin/_ccy-session-usage-snapshot; its timer stays off. From this
+# release `ccy-sessions verify-restore` fails a host whose LXC boot unit is off while
+# /var/lib/teamchat-status/lxc-set.json is still there: the teams entry of play-teamchat.yml below
+# removes that file, so it must run before the host next reboots. This entry
+# runs ahead of the named plays below that build on it. Report the PLAY RECAP line
+# and what `ccy --version` prints (ccy version 0.1.75).
 playbooks/imports/play-claude-yolo.yml
 
-# ccy v0.1.69, ccc (no prompt beyond the run's sudo priming), after the entry above: ccc is rebuilt
-# held to the release launcher's required container version, 2.84.738. Report the PLAY RECAP line and whether
-# `ccc --version` runs.
+# ccy v0.1.75, ccc (no prompt beyond the run's sudo priming), after the entry above (issue #736):
+# ccc is no longer built from this checkout; the play installs the pinned release's ccc
+# (ccc-linux-<arch>, downloaded against its pinned sha256) at ~/.local/bin/ccc, after asserting
+# the release launcher requires the container the image was built as, 2.84.744. Report the PLAY
+# RECAP line, that no "Build ... ccc" task ran, what `ccc --version` prints (v0.1.75), and
+# `sha256sum ~/.local/bin/ccc` (the pin's ccc-linux-<arch> line).
 playbooks/imports/play-claude-code-consumer.yml
 
 # Plan 00270 Task 4.3, the plays it needs by name (no run.bash --changed, so a host with updates
 # on hold never runs every changed play). The two entries above ran play-claude-yolo.yml, which moves ccy to the pinned
-# ccy release v0.1.69 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
+# ccy release v0.1.75 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, _ccy-token-usable and _ccy-network-policy are downloaded against their
 # pinned sha256 instead of built (the old ccy-token-usable and ccy-network-policy copies are removed), and the bash launcher, its libs (the one-key agent
 # ssh_agent_filter.py among them), the cc files and the image's build context come from the
 # release tarball, the bash launcher laid down before the image build and any lib/ file the release
-# does not carry removed; the image is rebuilt from the release's commit (container 2.84.738), its
-# teamchat member kit the release's teamchat v0.1.69 binary, plugin and settings.json (modes
+# does not carry removed; the image is rebuilt from the release's commit (container 2.84.744), its
+# teamchat member kit the release's teamchat v0.1.72 binary, plugin and settings.json (modes
 # 755/644, none group- or other-writable).
-# play-claude-code-consumer.yml rebuilds ccc held to the release launcher's required container
-# version, 2.84.738. This entry, play-podman.yml, rebuilds container-images, and the image
-# build's prune then counts project images a 3.x ccy built as older than release 0.1.69: those no
+# play-claude-code-consumer.yml installs the release's ccc, whose required container is the
+# release launcher's, 2.84.744. This entry, play-podman.yml, rebuilds container-images, and the image
+# build's prune then counts project images a 3.x ccy built as older than release 0.1.75: those no
 # container uses are removed, each named on stderr. The two entries after it install podfreeze
 # and lxcfreeze from the same release.
 # From this release (Plan 00282 Task 0.4, the v1 deactivation; sudo with no prompt beyond its priming,
@@ -98,7 +105,7 @@ playbooks/imports/play-claude-code-consumer.yml
 # chooser never offers or takes a v1 team; a launch on no team carries no v1 kit; ccy-teams remove
 # still takes a running v1 team down; the v1 plays are not touched.
 # Report each PLAY RECAP, whether the image build passed, the `removed tag` lines of the prune,
-# what `ccy --version` and `ccy -v` print afterwards (v0.1.69; ccy version 0.1.69 and a Hash), the Dockerfile's version and hash labels (2.84.738), and
+# what `ccy --version` and `ccy -v` print afterwards (v0.1.75; ccy version 0.1.75 and a Hash), the Dockerfile's version and hash labels (2.84.744), and
 # whether `ccc --version` runs.
 playbooks/imports/play-podman.yml
 
@@ -179,22 +186,23 @@ playbooks/imports/optional/common/play-teamchat-element.yml when-hostvar=teamcha
 00254-lightning-default-team-client/acceptance.bash
 
 # Plan 00270 Task 3.3 (sudo, no prompt beyond the run's one sudo priming): the teamchat release
-# pin moves to v0.1.69 (files/usr/local/share/teamchat/teamchat-release.pin). The admin and member parts only: it downloads teamchat and teamchat-admin for
+# pin moves to v0.1.72 (files/usr/local/share/teamchat/teamchat-release.pin). The admin and member parts only: it downloads teamchat and teamchat-admin for
 # this machine's architecture, refuses each unless its sha256 is the pinned one, places them at
 # the homes named by the release's source digest, then swaps /usr/local/sbin/teamchat-admin (the
 # admin tag: the member tag alone leaves that link at the old release), the kit's current link
 # and /usr/local/bin/teamchat. It declares no team and applies none (the teams part is not
 # run). RUN ONLY on a host that has teamchat_owner_group in its host_vars (the play fails
 # without it). Report the PLAY RECAP line, then what `teamchat version` and
-# `teamchat-admin version` print: the digest should be 6fd4d37fa13b82b1fd030c6f9f353fa0bcc9b03c.
+# `teamchat-admin version` print: the digest should be bec2df486ad8c548046ae7e0b646cd45d8b1f191.
 playbooks/imports/play-teamchat.yml --tags admin,member
 
 # The LXC set's status (sudo, no prompt beyond the run's one sudo priming), the teams part of the
 # same play: where no LXC member is declared present, the play now removes
 # /var/lib/teamchat-status/lxc-set.json, the last status the boot unit's verbs left, after the
 # record and boot units are disabled, so a host that retired its LXC seats keeps no stale set
-# status for ccy-sessions verify-restore's next rule to read. Where an LXC member is present,
-# nothing changes. The teams part
+# status. ccy v0.1.75's `ccy-sessions verify-restore` fails such a host while the file is there, so
+# this entry must run before the host next reboots. Where an LXC member is present, nothing changes.
+# The teams part
 # applies the declared teams as every run of the play does. Guarded: it runs only on a host whose
 # host_vars has teamchat_owner_group (the play fails without it). Report the PLAY RECAP line, the
 # status of the task "Remove the LXC Set Status Once No LXC Member Is Present" (ok, changed or
@@ -403,3 +411,18 @@ playbooks/imports/optional/common/play-speech-to-text.yml
 # ONLY where that optional play has run before. Report the PLAY RECAP line(s) and what
 # `container-watch scan` prints.
 changed-plays-containerwatch-coverage
+
+# Plan 00298 Task 3.1 (issue 723), on the host that ran the camera: a read-only SELinux triage
+# of the vsftpd domain. It sets nothing and takes no password (sudo only if it is already
+# passwordless; the audit-log section says so when it is not). Report the whole log it writes
+# under untracked/plan-runs/ (mode, the ftpd booleans, the upload directory labels, the AVC
+# lines with audit2why). Run it once; it is taken out of this list after.
+00298-ftp-camera-polish
+
+# Plan 00298 (issues 720 to 724): the play installs the new ftp-camera build, the inotify-tools
+# package and the launch settings (ftp_camera_launch_*). Run it where the camera host is. Then,
+# for whoever first runs ftp-camera there: start it against the real upload tree and count the
+# "inotify wd:" lines in /proc/<inotifywait pid>/fdinfo/* (the watch runs with -q, which hides
+# inotifywait's own count), against the directories outside photos/ and videos/, to confirm the
+# library under photos/ and videos/ is not watched.
+playbooks/imports/optional/common/play-ftp-camera.yml
