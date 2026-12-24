@@ -55,7 +55,8 @@ task_block() {
         on && /^    # ===/ { exit }
         on { print }' "$PLAY"
 }
-count_in() { grep -cF -- "$1" <<<"$2"; }
+# shellcheck source=scripts/lib/count-in.bash
+source "$REPO_ROOT/scripts/lib/count-in.bash" || exit 1
 
 echo "=== this repository carries no copy of ccy's boot units ==="
 for unit in ccy-sessions-restore.service ccy-sessions-set-going.service.j2 \
@@ -69,8 +70,8 @@ check "no ssh-unlock.conf anywhere under files/" "0" \
         echo "${#found}"
     else echo "error: find could not search $REPO_ROOT/files"; fi)"
 check "the play deploys none of the three units" "0" \
-    "$(grep -cE 'dest: "/home/\{\{ user_login \}\}/\.config/systemd/user/ccy-sessions-(restore|set-going|post-boot)\.service"' "$PLAY")"
-check "and no drop-in for the restore" "0" "$(grep -c 'ccy-sessions-restore.service.d' "$PLAY")"
+    "$(count_in "$PLAY" -E -e 'dest: "/home/\{\{ user_login \}\}/\.config/systemd/user/ccy-sessions-(restore|set-going|post-boot)\.service"')"
+check "and no drop-in for the restore" "0" "$(count_in "$PLAY" -e 'ccy-sessions-restore.service.d')"
 
 echo ""
 echo "=== the play calls the release's verb ==="
@@ -79,19 +80,19 @@ check "one install task exists" "yes" "$(yes_if test -n "$enable")"
 check "it runs ccy-sessions boot-units enable" "yes" \
     "$(yes_if grep -qE "boot-units'?,? *'?enable" <<<"$enable")"
 check "only where the restore is opted in" "1" \
-    "$(count_in "when: ccy_restore_sessions | default(false) | bool" "$enable")"
+    "$(count_in - -F -e "when: ccy_restore_sessions | default(false) | bool" <<<"$enable")"
 check "it passes the passphrase file path only where the unlock applies" "yes" \
     "$(yes_if grep -q -- "--ssh-passphrase-file.*ccy_restore_ssh_passphrase_file.*if ccy_restore_ssh_unlock | bool" <<<"$enable")"
 check "and the compact floor only where host_vars sets one" "yes" \
     "$(yes_if grep -q -- "--compact-floor-tokens.*ccy_restore_compact_floor_tokens.*if ccy_restore_compact_floor_tokens is defined" <<<"$enable")"
-check "it is changed only when the verb says it wrote units" "1" "$(count_in "'units written' in" "$enable")"
+check "it is changed only when the verb says it wrote units" "1" "$(count_in - -F -e "'units written' in" <<<"$enable")"
 disable="$(task_block "Remove The ccy Boot Units Where The Restore Is Not Opted In")"
 check "a remove task exists, running boot-units disable" "yes" \
     "$(yes_if grep -qE "boot-units'?,? *'?disable" <<<"$disable")"
 check "where the restore is not opted in" "1" \
-    "$(count_in "when: not (ccy_restore_sessions | default(false) | bool)" "$disable")"
+    "$(count_in - -F -e "when: not (ccy_restore_sessions | default(false) | bool)" <<<"$disable")"
 check "the play keeps no systemd module task for the restore or post-boot units" "0" \
-    "$(grep -cE '^        name: ccy-sessions-(restore|post-boot)\.service' "$PLAY")"
+    "$(count_in "$PLAY" -E -e '^        name: ccy-sessions-(restore|post-boot)\.service')"
 
 echo ""
 echo "=== the play writes the file before the verb names it ==="
@@ -111,9 +112,9 @@ echo "=== the play still asks the live manager whether the opt-in took ==="
 assert="$(task_block "Assert The Restore Unit's Live State Matches The Opt-In")"
 check "the live-manager check asks about the post-boot unit too" "yes" \
     "$(yes_if grep -qF "or (('ccy-sessions-post-boot.service' in ccy_restore_readback.stdout)" <<<"$assert")"
-check "the play writes no restart declaration file" "0" "$(grep -cE 'restart-vm-(reboot|guests)' "$PLAY")"
+check "the play writes no restart declaration file" "0" "$(count_in "$PLAY" -E -e 'restart-vm-(reboot|guests)')"
 check "play-claude-yolo.yml is the play that writes the passphrase file" "1" \
-    "$(grep -cxF '            dest: "{{ ccy_restore_ssh_passphrase_file }}"' "$PLAY")"
+    "$(count_in "$PLAY" -xF -e '            dest: "{{ ccy_restore_ssh_passphrase_file }}"')"
 
 echo ""
 echo "RESULT: passed: $passed failed: $failed"

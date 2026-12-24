@@ -159,6 +159,7 @@ gate	gshell-nested	scripts/test-gshell-nested.bash	gshell-nested read a failed c
 gate	lan-scan	scripts/test-lan-scan.bash	lan-scan read a failed network command as no interface, an empty subnet or no output	count
 gate	qnap-finder	scripts/test-qnap-finder.bash	qnap-finder read a failed network command as no interface or an empty subnet	count
 gate	probe-status-lib	scripts/test-probe-status-lib.bash	scripts/lib/probe-status.bash read a probe's own failure as its no, or signalled the caller's shell	count
+gate	count-in-lib	scripts/test-count-in-lib.bash	scripts/lib/count-in.bash read a grep that failed as no match	count
 gate	probe-lib	scripts/test-probe-lib.bash	scripts/lib/probe.bash read a probe's own failure as its no	count
 gate	suite-work-lib	scripts/test-suite-work.bash	scripts/lib/_suite-work.inc.bash gave a suite no directory of its own, or cleared the wrong ones	count
 gate	secret-screen-tests	scripts/test-secret-screen.bash	scripts/secret-screen.bash tests failed	count
