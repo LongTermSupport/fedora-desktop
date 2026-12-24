@@ -38,6 +38,14 @@ type App struct {
 	Out, Err io.Writer
 	Rows     []Row
 	Updater  Updater
+	// PlayLock takes the play lock for a verb that changes the host, and returns its release.
+	PlayLock func(context.Context) (func() error, error)
+}
+
+// HelpVerbs is each verb, as the words that name it, so the help detector (internal/helpcheck)
+// asks each one for --help.
+func HelpVerbs() [][]string {
+	return [][]string{{"status"}, {"check"}, {"update"}, {"rollback"}, {"hold"}, {"release"}}
 }
 
 // Run runs one command.
@@ -65,9 +73,16 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 // errRed is a status that is red; its lines have said why.
 var errRed = errors.New("a tool needs somebody")
 
-func (a App) dispatch(ctx context.Context, p *term.Printer, args []string) error {
+func (a App) dispatch(ctx context.Context, p *term.Printer, args []string) (err error) {
 	if len(args) == 0 {
 		return fmt.Errorf("%w: name a command", errUsage)
+	}
+	if slices.Contains([]string{"update", "rollback", "hold", "release"}, args[0]) {
+		release, err := a.PlayLock(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, release()) }()
 	}
 	l, err := ReadLock(a.Updater.Path)
 	if err != nil {
@@ -84,7 +99,7 @@ func (a App) dispatch(ctx context.Context, p *term.Printer, args []string) error
 	case verb == "rollback" && len(rest) == 1:
 		return a.each(l, rest, func(group []Row) error { return a.rollBack(ctx, p, group) })
 	case (verb == "hold" || verb == "release") && len(rest) == 2:
-		return a.hold(p, l, verb, rest[0], rest[1])
+		return a.hold(ctx, p, l, verb, rest[0], rest[1])
 	default:
 		return fmt.Errorf("%w: %q", errUsage, args)
 	}
@@ -98,6 +113,7 @@ func (a App) each(l Lock, names []string, do func([]Row) error) error {
 			return err
 		}
 	}
+	var failed []error // a group that fails does not keep the next from its turn
 	here := func(tool string) bool { return l[tool].here() || slices.Contains(names, tool) }
 	for _, row := range a.Rows {
 		wanted := here(row.Tool) && (len(names) == 0 || slices.Contains(names, row.Tool))
@@ -110,11 +126,9 @@ func (a App) each(l Lock, names []string, do func([]Row) error) error {
 				group = append(group, f)
 			}
 		}
-		if err := do(group); err != nil {
-			return err
-		}
+		failed = append(failed, do(group))
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // leads refuses a name that no change can start from: an unknown tool, or a follower whose leader
@@ -206,7 +220,7 @@ func (a App) rollBack(ctx context.Context, p *term.Printer, group []Row) error {
 	return a.now(p, group...)
 }
 
-func (a App) hold(p *term.Printer, l Lock, verb, tool, version string) error {
+func (a App) hold(ctx context.Context, p *term.Printer, l Lock, verb, tool, version string) error {
 	at := slices.IndexFunc(a.Rows, func(r Row) bool { return r.Tool == tool })
 	if at < 0 {
 		return fmt.Errorf("%w: %q is no tool of the range file", errUsage, tool)
@@ -215,7 +229,10 @@ func (a App) hold(p *term.Printer, l Lock, verb, tool, version string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %q is not a version", errUsage, version)
 	}
+	c := l[tool].Confirmed
 	switch {
+	case verb == "hold" && c != nil && c.Version == v:
+		return fmt.Errorf("%w: %s %s is installed; use rollback, which holds it back too", errUsage, tool, v)
 	case verb == "hold":
 		l[tool] = l[tool].Hold(v)
 	case !slices.Contains(l[tool].Held, v):
@@ -223,7 +240,7 @@ func (a App) hold(p *term.Printer, l Lock, verb, tool, version string) error {
 	default:
 		l[tool] = l[tool].Release(v)
 	}
-	if err := l.Write(a.Updater.Path); err != nil {
+	if err := a.Updater.Host.WriteLock(ctx, a.Updater.Path, l); err != nil {
 		return err
 	}
 	return a.now(p, a.Rows[at])

@@ -179,10 +179,12 @@ then point at a launcher that was never written. A team with `client:` set is no
   replaced asset refused, the locked version with other sums refused, older than the lock refused
   unless the locked version is on `except`.
 - [ ] 🔄 **Task 2.2**: The command: the lock with its key id, the probe, `status`, hold and
-  `rollback`, and the reader of GitHub's releases. Built in `src-go/internal/toolrange`: the reader,
-  the lock, update, rollback and `status`. Not built: the command itself, the play runs and the
-  probes. The command also releases a hold; a hold never lapses by itself. From the review of
-  Task 2.1:
+  `rollback`, and the reader of GitHub's releases. Built: `scripts/tool-versions.bash`
+  (`src-go/internal/toolrange`), its play runs and probes; tested against fake programs only, never
+  run on a host. It refuses to run until `vars/tool-ranges.yml` exists, which waits for Task 1.2's
+  keys. The command also releases a hold; a hold never lapses by itself. Open: a host with
+  `podfreeze` or `lxcfreeze` gets them from their own plays, which an update of ccy does not run.
+  From the review of Task 2.1:
   - `status` is red when the lock's key is no longer listed or the locked release no longer
     verifies, and says so when the lock is above the range.
   - A locked release that no longer verifies: `update` takes nothing older, exits non-zero naming

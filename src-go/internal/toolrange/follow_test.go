@@ -50,6 +50,7 @@ type pair struct {
 	u             toolrange.Updater
 	did           []string
 	fail          string // the step that fails, once
+	inApp, held   bool   // the command is running; it holds the play lock
 }
 
 func (p *pair) step(what string) error {
@@ -67,6 +68,13 @@ func (p *pair) Install(_ context.Context, steps []toolrange.Step) error {
 		what += " " + s.Tool + " " + s.Entry.Version.String()
 	}
 	return p.step(what)
+}
+
+func (p *pair) WriteLock(_ context.Context, path string, l toolrange.Lock) error {
+	if p.inApp && !p.held {
+		p.t.Error("the lock file was written without the play lock")
+	}
+	return l.Write(path)
 }
 
 func (p *pair) Probe(_ context.Context, tool string, e toolrange.Entry) error {

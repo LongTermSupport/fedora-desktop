@@ -26,8 +26,9 @@ type Step struct {
 
 // Host runs the plays that own the tools of steps, once for all of them, and asks an installed
 // tool for its version and self-check. The plays read the lock file: a tool's pending entry when
-// it has one, else its confirmed one.
+// it has one, else its confirmed one. WriteLock replaces that file, which is root's.
 type Host interface {
+	WriteLock(ctx context.Context, path string, l Lock) error
 	Install(ctx context.Context, steps []Step) error
 	Probe(ctx context.Context, tool string, e Entry) error
 }
@@ -121,7 +122,7 @@ func (u Updater) follow(ctx context.Context, lead Candidate, down bool, row Row,
 		return Candidate{}, err
 	}
 	if v.Compare(lock.Version) < 0 && !down && !row.excepts(lock.Version) {
-		return Candidate{}, fmt.Errorf("it goes with %s %s: %w: older than the locked %s", row.Tool, v, ErrNotAllowed, lock.Version)
+		return Candidate{}, fmt.Errorf("it goes with %s %s: %w: older than the locked %s (to step down, put that on the except list of %s)", row.Tool, v, ErrNotAllowed, lock.Version, row.Tool)
 	}
 	c, err := u.Resolver.Exact(ctx, row, v, lock)
 	if err != nil {
@@ -223,7 +224,7 @@ func (u Updater) settled(ctx context.Context) (Lock, error) {
 
 // apply writes l, installs its pending entries and confirms them all, or goes back.
 func (u Updater) apply(ctx context.Context, l Lock) error {
-	if err := l.Write(u.Path); err != nil {
+	if err := u.Host.WriteLock(ctx, u.Path, l); err != nil {
 		return err
 	}
 	tools := l.pending()
@@ -240,7 +241,7 @@ func (u Updater) apply(ctx context.Context, l Lock) error {
 	if len(tools) == 0 {
 		return nil
 	}
-	return l.Write(u.Path)
+	return u.Host.WriteLock(ctx, u.Path, l)
 }
 
 // goBack gives the pending entries up and installs the confirmed ones again, where there are any.
@@ -256,7 +257,7 @@ func (u Updater) goBack(ctx context.Context, l Lock) error {
 		l[tool] = s
 	}
 	if len(again) > 0 {
-		if err := l.Write(u.Path); err != nil {
+		if err := u.Host.WriteLock(ctx, u.Path, l); err != nil {
 			return err
 		}
 		if err := u.put(ctx, l, again); err != nil {
@@ -268,7 +269,7 @@ func (u Updater) goBack(ctx context.Context, l Lock) error {
 		s.Pending = nil
 		l[tool] = s
 	}
-	return l.Write(u.Path)
+	return u.Host.WriteLock(ctx, u.Path, l)
 }
 
 // put installs the pending entries of tools and probes each.

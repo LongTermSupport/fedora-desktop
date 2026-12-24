@@ -44,6 +44,10 @@ func (h *host) Install(_ context.Context, steps []toolrange.Step) error {
 	return h.step("install", steps[0].Entry, h.failInstall)
 }
 
+func (h *host) WriteLock(_ context.Context, path string, l toolrange.Lock) error {
+	return l.Write(path)
+}
+
 func (h *host) Probe(_ context.Context, _ string, e toolrange.Entry) error {
 	return h.step("probe", e, h.failProbe)
 }

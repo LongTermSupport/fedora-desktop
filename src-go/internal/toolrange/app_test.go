@@ -20,7 +20,15 @@ type ran struct {
 func (p *pair) run(args ...string) ran {
 	p.t.Helper()
 	var out, errs bytes.Buffer
-	code := toolrange.App{Out: &out, Err: &errs, Rows: p.rows, Updater: p.u}.Run(context.Background(), args)
+	p.inApp = true
+	code := toolrange.App{Out: &out, Err: &errs, Rows: p.rows, Updater: p.u, PlayLock: func(context.Context) (func() error, error) {
+		p.held = true
+		return func() error { p.held = false; return nil }, nil
+	}}.Run(context.Background(), args)
+	if p.held {
+		p.t.Errorf("%q kept the play lock", args)
+	}
+	p.inApp = false
 	return ran{out: out.String(), err: errs.String(), code: code}
 }
 
@@ -146,6 +154,40 @@ func TestRollbackHoldAndRelease(t *testing.T) {
 	p.run("hold", "ccy", "0.1.6").want(t, term.ExitOK, "holds back 0.1.6")
 	p.want("0.1.5 - - held 0.1.6", "0.1.79 - -")
 	p.run("update").want(t, term.ExitOK, "ccy 0.1.5: up to date")
+}
+
+func TestTheInstalledVersionIsNotHeldBack(t *testing.T) {
+	p := started(t)
+	p.run("hold", "ccy", "0.1.5").want(t, term.ExitUsage, "0.1.5 is installed", "rollback")
+	p.want("0.1.5 - -", "0.1.79 - -")
+}
+
+// One tool that cannot be updated does not keep the others from it.
+func TestEveryToolIsTriedAndAnyFailureIsTheExit(t *testing.T) {
+	p := newPair(t)
+	p.rows[1].Follows = "" // two tools of their own
+	p.teamchat.publish(spec{version: "0.1.79"})
+	p.release("0.1.5", "")
+	p.run("update", "ccy", "teamchat").want(t, term.ExitOK)
+	p.did = nil
+	p.release("0.1.6", "")
+	p.teamchat.publish(spec{version: "0.1.80"})
+	p.fail = "probe ccy 0.1.6"
+	p.run("update").want(t, term.ExitFailure, "ccy 0.1.6", "teamchat 0.1.80: installed")
+	p.did = nil
+	p.want("0.1.5 - -", "0.1.80 - 0.1.79")
+}
+
+func TestAPlayLockThatIsNotTakenChangesNothing(t *testing.T) {
+	p := started(t)
+	var out, errs bytes.Buffer
+	app := toolrange.App{Out: &out, Err: &errs, Rows: p.rows, Updater: p.u, PlayLock: func(context.Context) (func() error, error) {
+		return nil, errPlay
+	}}
+	if code := app.Run(context.Background(), []string{"update"}); code != term.ExitFailure || !strings.Contains(errs.String(), errPlay.Error()) {
+		t.Errorf("exit %d, %q", code, errs.String())
+	}
+	p.want("0.1.5 - -", "0.1.79 - -")
 }
 
 func TestAWrongCommandLineIsRefusedAndChangesNothing(t *testing.T) {

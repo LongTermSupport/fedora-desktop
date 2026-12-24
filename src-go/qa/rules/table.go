@@ -515,6 +515,7 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/stt", group: groupStays},
 	{unit: "cmd/teamchat-lightning", group: groupCcy},
 	{unit: "cmd/tls-trust-check", group: groupStays},
+	{unit: "cmd/tool-versions", group: groupStays},
 	{unit: "cmd/update-only", group: groupStays},
 	{unit: "cmd/vault-list", group: groupStays},
 	{unit: "cmd/vmtest", group: groupStays},
