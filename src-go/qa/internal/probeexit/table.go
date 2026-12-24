@@ -229,7 +229,7 @@ func firstWords(seqs ...[]string) func([]string) bool {
 }
 
 // gitProbe is a git call whose exit is an answer: a ref, a key, a remote, an ancestor, a
-// difference or a tracked path asked about.
+// difference, a tracked path asked about, or a path read at a revision.
 func gitProbe(args []string) bool {
 	rest := skipGitOptions(args)
 	if len(rest) == 0 {
@@ -250,11 +250,19 @@ func gitProbe(args []string) bool {
 	case "diff":
 		return slices.ContainsFunc(tail, func(a string) bool { return a == "--quiet" || a == "--exit-code" })
 	case "cat-file":
-		return slices.Contains(tail, "-e")
+		return slices.Contains(tail, "-e") || namesPathAtRevision(tail)
+	case "show":
+		return namesPathAtRevision(tail)
 	case "ls-files":
 		return slices.Contains(tail, "--error-unmatch")
 	}
 	return false
+}
+
+// namesPathAtRevision is that an operand is a path at a revision or in the index (REV:PATH,
+// :PATH): git's 128 is then "no such path" and its own failure alike.
+func namesPathAtRevision(args []string) bool {
+	return slices.ContainsFunc(operands(args), func(a string) bool { return strings.Contains(a, ":") })
 }
 
 // skipGitOptions drops git's own options before the subcommand.

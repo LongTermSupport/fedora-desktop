@@ -844,6 +844,33 @@ rc=0
 (cd "$m" && bash hooks/pre-commit --ccy-version-only) >"$work/hook.out" 2>&1 || rc=$?
 check "a MERGE_HEAD naming no commit is not a merge" "0 no" "$rc $(has 'CCY version bump required')"
 
+# A base file git cannot read is not a file that is absent there (issue #719): the hook stops,
+# where it once took the script or the image for new and asked for no bump.
+# lose_blob <repo> <path> — remove the object that holds HEAD's copy of the path.
+lose_blob() {
+    local id
+    id=$(git -C "$1" rev-parse "HEAD:$2")
+    rm -f "$1/.git/objects/${id:0:2}/${id:2}"
+}
+m=$(merge_repo)
+printf 'echo changed\n' >>"$m/files/var/local/claude-yolo/claude-yolo"
+git -C "$m" add -A
+lose_blob "$m" files/var/local/claude-yolo/claude-yolo
+rc=0
+(cd "$m" && bash hooks/pre-commit --ccy-version-only) >"$work/hook.out" 2>&1 || rc=$?
+check "a base launcher git cannot read stops the hook" "stopped no" \
+    "$([ "$rc" -eq 0 ] && echo passed || echo stopped) $(has 'New CCY script')"
+
+baseline
+printf '#!/usr/bin/env bash\necho changed\n' >"$ccy/entrypoint.sh"
+printf '# a comment\n' >>"$ccy/Dockerfile"
+git -C "$repo" add -A
+lose_blob "$repo" files/var/local/claude-yolo/Dockerfile
+rc=0
+(cd "$repo" && bash hooks/pre-commit --ccy-version-only) >"$work/hook.out" 2>&1 || rc=$?
+check "a base Dockerfile git cannot read stops the hook" "stopped yes" \
+    "$([ "$rc" -eq 0 ] && echo passed || echo stopped) $(has 'cannot read')"
+
 echo
 printf 'passed: %s  failed: %s\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]
