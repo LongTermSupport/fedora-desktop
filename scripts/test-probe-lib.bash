@@ -74,7 +74,7 @@ case_in 'probe_ok 1 stub 0 "" payload; echo after'
 check "the probe's stdout passes through; the helper adds none" "${RC}:${OUT}" "0:payload
 after"
 
-case_in 'probe_ok 1,3 stub 3 && echo yes || echo "no"; echo after'
+case_in 'if probe_ok 1,3 stub 3; then echo yes; else echo "no"; fi; echo after'
 check "any listed code is a no" "${RC}:${OUT}" "0:no
 after"
 
@@ -100,7 +100,7 @@ check "a probe that cannot start (127) stops the script" "$(stopped)" stopped
 case_in 'if probe_ok 1 stub 2; then echo yes; else echo "no"; fi; echo after'
 check "inside if, a failure still stops" "$(stopped)" stopped
 
-case_in 'probe_ok 1 stub 2 || echo "no"; echo after'
+case_in 'probe_ok 1 stub 2 || answer=no; echo after'
 check "inside ||, a failure still stops" "$(stopped)" stopped
 
 case_in 'probe_ok 1 stub 2 && echo yes; echo after'
@@ -118,26 +118,26 @@ EOF
 check "in a command substitution, a failure stops the whole script" "$(stopped)" stopped
 check "the script's EXIT trap still runs" "$(has "${ERR}" exit-trap-ran)" yes
 
-case_in '( probe_ok 1 stub 2 ) || echo "no"; echo after'
+case_in '( probe_ok 1 stub 2 ) || answer=no; echo after'
 check "in a subshell, a failure stops the whole script" "$(stopped)" stopped
 
-case_in 'probe_ok 1 -e "^thing not found$" stub 1 "thing not found" && echo yes || echo "no"; echo after'
+case_in 'if probe_ok 1 -e "^thing not found$" stub 1 "thing not found"; then echo yes; else echo "no"; fi; echo after'
 check "a no code with the probe's own words is a no" "${RC}:${OUT}" "0:no
 after"
 
-case_in 'probe_ok 1 -e "^thing not found$" stub 1 "sudo: a password is required" || echo "no"; echo after'
+case_in 'probe_ok 1 -e "^thing not found$" stub 1 "sudo: a password is required" || answer=no; echo after'
 check "a no code with a carrier's words stops the script" "$(stopped)" stopped
 check "that message carries the carrier's words" "$(has "${ERR}" "a password is required")" yes
 
-case_in 'probe_ok 1 -e "not found" stub 1 "sudo: sudo: command not found" || echo "no"; echo after'
+case_in 'probe_ok 1 -e "not found" stub 1 "sudo: sudo: command not found" || answer=no; echo after'
 check "the ERE must match the whole stderr, not a part of it" "$(stopped)" stopped
 
-case_in 'probe_ok 1 -e "^$" stub 1 && echo yes || echo "no"; echo after'
+case_in 'if probe_ok 1 -e "^$" stub 1; then echo yes; else echo "no"; fi; echo after'
 check "an ERE of ^\$ takes a silent no code as a no" "${RC}:${OUT}" "0:no
 after"
 
 case_in <<'EOF'
-probe_ok 1 -e "not found" bash -c '[[ $LC_ALL == C ]] || exit 7; echo not found >&2; exit 1' || echo "no"; echo after
+if probe_ok 1 -e "not found" bash -c '[[ $LC_ALL == C ]] || exit 7; echo not found >&2; exit 1'; then echo yes; else echo "no"; fi; echo after
 EOF
 check "the ERE is matched in the C locale" "${RC}:${OUT}" "0:no
 after"
@@ -148,13 +148,13 @@ EOF
 check "probe_capture sets the variable on a yes" "${RC}:${OUT}" "0:rc=0 got=one two"
 
 case_in <<'EOF'
-got=old; probe_capture got 3 stub 3 "" inactive || echo "no got=${got}"; echo after
+got=old; if probe_capture got 3 stub 3 "" inactive; then echo yes; else echo "no got=${got}"; fi; echo after
 EOF
 check "probe_capture sets the variable on a no" "${RC}:${OUT}" "0:no got=inactive
 after"
 
 case_in <<'EOF'
-got=old; probe_capture got 1 stub 2 "" partial || echo "no"; echo "after ${got}"
+got=old; probe_capture got 1 stub 2 "" partial || answer=no; echo "after ${got}"
 EOF
 check "probe_capture stops on a failure" "$(stopped)" stopped
 
