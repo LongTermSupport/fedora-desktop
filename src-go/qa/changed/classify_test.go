@@ -1327,7 +1327,7 @@ func TestAContainerWatchEditRunsTheNoKillGate(t *testing.T) {
 			t.Errorf("%s: %v", f, keys(p))
 		}
 	}
-	for _, f := range []string{"scripts/qa-nokill-containerwatch.bash", "src-go/qa/nokill/rules.go", "src-go/qa/cmd/qa-nokill-containerwatch/main.go"} {
+	for _, f := range []string{"scripts/qa-nokill-containerwatch.bash", "scripts/lib/ccy-test-release-pin.bash", "files/usr/local/share/ccy/ccy-release.pin"} {
 		w := newWorld(t)
 		w.touch(f, "// x")
 		if p := w.classify([]string{f}); !p.has("nokill-containerwatch") {
@@ -1392,16 +1392,16 @@ func TestAChangeToASharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
 	uses := map[string][]string{
 		// every command's main refuses a closed stdout through cmdmain
 		"src-go/qa/internal/cmdmain/cmdmain.go": {
-			"bash", "python", "js", "ansible-syntax-gate", "patterns", "docs", "ansible-patterns", "nokill-containerwatch",
+			"bash", "python", "js", "ansible-syntax-gate", "patterns", "docs", "ansible-patterns",
 			"ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest", "gh-scopes",
 			"deployed-drift", "ready-wait", "stt-rules", "bash-limits", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
 		},
 		"src-go/qa/internal/emit/emit.go": {
-			"nokill-containerwatch", "ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest",
+			"ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest",
 			"ansible-patterns", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
 		},
 		"src-go/qa/internal/rootargs/rootargs.go": {
-			"nokill-containerwatch", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest",
+			"toolchain", "plan-script-logging", "version-pins", "vmtest-manifest",
 			"python", "js", "ansible-syntax-gate", "patterns", "gh-scopes", "docs", "ansible-patterns", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
 		},
 	}

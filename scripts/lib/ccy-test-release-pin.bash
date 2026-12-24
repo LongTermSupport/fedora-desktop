@@ -1,14 +1,19 @@
 # shellcheck shell=bash
-# Sourced by the suites and the gate (qa-lxc-attach-streams.bash) that run a command of the pinned ccy release
-# (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task 4.3), so each fetches it the way the
-# play installs it: the asset of the pinned tag, refused unless its sha256 is the pinned one.
+# Sourced by the suites and the gates (qa-lxc-attach-streams.bash, qa-nokill-containerwatch.bash)
+# that run a command of the pinned ccy release (files/usr/local/share/ccy/ccy-release.pin, Plan
+# 00270 Task 4.3), so each fetches it the way the play installs it: the asset of the pinned tag,
+# refused unless its sha256 is the pinned one.
 #
-# The caller sets RELEASE_PIN to the pin's path before calling ccy_release_init.
+# The caller sets RELEASE_PIN to the pin's path before calling ccy_release_init or
+# exec_release_gate.
 #
 # ccy_release_init — sets RELEASE_TAG (vX.Y.Z), RELEASE_VERSION (X.Y.Z), RELEASE_GOARCH and
 # RELEASE_URL from the pin and this machine; returns 1, saying why, when it cannot.
 # pin_value <key> — a `key: value` line of the pin, at any indent.
 # fetch_pinned <asset> <dest> — the release asset, refused unless its sha256 is the pinned one.
+# exec_release_gate <command> [args...] — runs a QA command of the release in the caller's place,
+# from a cache in the user's home whose copy is checked on every run and fetched again when its
+# sha256 is not the pinned one; exits 2, saying why, when there is no such copy to run.
 pin_value() { awk -v k="$1:" '$1 == k { print $2 }' "$RELEASE_PIN"; }
 
 ccy_release_init() {
@@ -46,4 +51,22 @@ fetch_pinned() {
         echo "FAIL: $1's sha256 is not the pinned $sha" >&2
         return 1
     fi
+}
+
+exec_release_gate() {
+    local asset cache part
+    ccy_release_init || exit 2
+    asset="$1-linux-$RELEASE_GOARCH"
+    shift
+    cache="${XDG_CACHE_HOME:-${HOME:?HOME is not set}/.cache}/fedora-desktop-qa/ccy-release-$RELEASE_VERSION"
+    mkdir -p "$cache" || exit 2
+    if [[ ! -f "$cache/$asset" ]] || ! sha256sum --check --quiet <<<"$(pin_value "$asset")  $cache/$asset"; then
+        part="$(mktemp -p "$cache" ".$asset.XXXXXX")" || exit 2
+        if ! fetch_pinned "$asset" "$part"; then
+            rm -f "$part"
+            exit 2
+        fi
+        chmod 0755 "$part" && mv -f "$part" "$cache/$asset" || exit 2
+    fi
+    exec "$cache/$asset" "$@"
 }
