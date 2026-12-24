@@ -3,7 +3,8 @@
 # refuses a change that adds or modifies a file under a listed tree and names the repository the
 # tree now lives in; deleting a file under one is allowed, and so is a change to one that only
 # removes lines (none added; the owner's Q118). It runs in qa-changed.bash and
-# qa-all.bash. A row is added in the commit that extracts its tree, never ahead of it.
+# qa-all.bash. A row is added in the commit that extracts its tree, never ahead of it,
+# and that commit deletes the tree here: a row for a tree still here fails the package's tests.
 #
 #   tree <TAB> repository
 #
@@ -93,10 +94,5 @@ src-go/qa/lxcattach	github.com/LongTermSupport/lts-agentic-ccy
 src-go/qa/nokill	github.com/LongTermSupport/lts-agentic-ccy
 src-go/qa/cmd/qa-lxc-attach-streams	github.com/LongTermSupport/lts-agentic-ccy
 src-go/qa/cmd/qa-nokill-containerwatch	github.com/LongTermSupport/lts-agentic-ccy
-src-go/qa/discovery	github.com/LongTermSupport/lts-agentic-ccy
-src-go/qa/internal/emit	github.com/LongTermSupport/lts-agentic-ccy
-src-go/qa/internal/rootargs	github.com/LongTermSupport/lts-agentic-ccy
-src-go/qa/internal/rootpath	github.com/LongTermSupport/lts-agentic-ccy
-src-go/qa/internal/cmdmain	github.com/LongTermSupport/lts-agentic-ccy
-src-go/qa/internal/cmdmaintest	github.com/LongTermSupport/lts-agentic-ccy
-src-go/qa/internal/proc	github.com/LongTermSupport/lts-agentic-ccy
+src-go/qa/internal/emit	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/qa/internal/rootargs	github.com/LongTermSupport/lts-agentic-go-kit

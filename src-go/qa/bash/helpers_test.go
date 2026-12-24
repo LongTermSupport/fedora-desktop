@@ -191,6 +191,8 @@ func (f *fakeRun) git(c proc.Cmd) (proc.Result, error) {
 		return proc.Result{Code: f.gitFails, Stderr: "fatal: not a git repository\n"}, nil
 	}
 	switch {
+	case strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel":
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
 	case c.Argv[1] == "symbolic-ref":
 		if f.noOriginHead {
 			return proc.Result{Code: 1}, nil

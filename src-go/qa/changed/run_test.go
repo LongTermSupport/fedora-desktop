@@ -98,6 +98,7 @@ func TestAllChecksPassPrintsTheContractLines(t *testing.T) {
 		"check shell-directives: kept.bash",
 		"check semgrep: kept.bash",
 		"check ready-wait-files: kept.bash",
+		"check go",
 		"check bash-limits",
 		"check argv-leak",
 		"check gh-poll",
@@ -117,6 +118,7 @@ func TestAllChecksPassPrintsTheContractLines(t *testing.T) {
 		"✓ shell-directives: 1 file(s)",
 		"✓ semgrep: 1 file(s)",
 		"✓ ready-wait-files: 1 file(s)",
+		"✓ go: go-qa, both modules (diff mode on a git change)",
 		"✓ bash-limits: whole gate (tooling is Go; allowlist ratchet)",
 		"✓ argv-leak: secret-in-argv rules, 1 changed file(s) (CI runs it whole)",
 		"✓ gh-poll: github-poll-too-often rule, 1 changed file(s) (CI runs it whole)",
@@ -631,6 +633,21 @@ func TestNothingChangedIsExitZeroWithTheNoOpLine(t *testing.T) {
 	}
 	if w.out.String() != "qa-changed: no changed files (vs HEAD, plus untracked) — nothing to check.\n" {
 		t.Fatalf("stdout %q", w.out.String())
+	}
+}
+
+// Issue #713, go-qa-ci's Q2: a leftover through a runCmd call site that is not a check (here the
+// --is-ancestor probe that lets an empty diff pass) fails the run loud. Its 0 alone would have
+// said HEAD adds nothing to its line, and "nothing to check" would have passed.
+func TestALeftoverInTheEmptyDiffProbeFailsLoudNotGreen(t *testing.T) {
+	w := newRunWorld(t)
+	w.protectF44()
+	w.runner.replies["git merge-base --is-ancestor HEAD"] = proc.Result{Code: 0, Leftover: true}
+	if code := w.main(); code == ExitOK {
+		t.Fatalf("exit %d: a leftover probe read as a pass\nstdout %q", code, w.out.String())
+	}
+	if strings.Contains(w.out.String(), "nothing to check") || !strings.Contains(w.errOut.String(), "left a process running") {
+		t.Fatalf("stdout %q stderr %q", w.out.String(), w.errOut.String())
 	}
 }
 

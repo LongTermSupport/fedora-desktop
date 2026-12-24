@@ -15,6 +15,17 @@ the index, not the record.
 
 ---
 
+## 1.42.1 — a program that could not answer is no longer read as "no" (issue #719)
+
+With the network down, `gh auth status` fails as it does with no login, so the install asked for
+a login; it now asks GitHub who is logged in, and stops when GitHub cannot be asked. It stops too
+when the account's SSH keys cannot be listed, instead of uploading a key that may be there
+already, and when `localhost.yml` or the host_vars file cannot be read, instead of writing over
+it. An empty or missing `~/.ssh/id.pub` stops the run, instead of passing for a key the account
+already has. The optional plays' hardware column says `COULD NOT LOOK` where `lspci`, `lsmod` or
+`lsusb` failed, never that the hardware is absent. The advice to choose SSH in the GitHub login is
+one line, no longer a box.
+
 ## 1.42.0 — `NEVER` is now `UNSEEN`: no file found is no evidence either way (issue #711)
 
 A play with no ledger record and none of its deployed files found here was marked `NEVER`

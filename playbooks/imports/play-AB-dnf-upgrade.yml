@@ -214,12 +214,13 @@
         set -eo pipefail
         v="{{ item }}"
         v_escaped="${v//./\\.}"
-        # Direct kernel sub-packages at this version
-        rpm -qa --queryformat '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' \
+        # Direct kernel sub-packages at this version. The listing runs on its own, so a failed
+        # rpm stops the task; only status 1 of grep on that text is "none at this version".
+        installed="$(rpm -qa --queryformat '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' \
           'kernel-core' 'kernel-modules-core' 'kernel-modules' 'kernel-modules-extra' \
           'kernel-devel' 'kernel-devel-matched' 'kernel-tools' 'kernel-tools-libs' \
-          'python3-perf' 2>/dev/null \
-          | grep -E "\-${v_escaped}\." || test $? -eq 1
+          'python3-perf')"
+        grep -E "\-${v_escaped}\." <<<"$installed" || test $? -eq 1
         # Akmod kmods — name pattern: kmod-<anything>-<v>.<arch>-<kmod_ver>
         # rpm -qa with glob matches the package NAME, not NEVRA.
         rpm -qa "kmod-*-${v}.{{ ansible_facts.architecture }}" 2>/dev/null

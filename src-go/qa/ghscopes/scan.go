@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 )
@@ -18,7 +20,7 @@ import (
 // requireSemgrep is that semgrep runs at all; the reason it does not is part of the error.
 func (g *gate) requireSemgrep(ctx context.Context) error {
 	const hint = "semgrep not found: run ./playbooks/imports/play-python.yml (it installs the pinned semgrep; do not install it by hand)"
-	res, err := g.runTool(ctx, versionTimeout, "semgrep", "--version")
+	res, err := g.runTool(ctx, versionTimeout, proc.Cmd{Argv: []string{"semgrep", "--version"}, Dir: g.root})
 	switch {
 	case err != nil:
 		return fmt.Errorf("%s (%w)", hint, err)
@@ -52,7 +54,9 @@ func (g *gate) proveAgainst(ctx context.Context, rel string) (ExitCode, error) {
 	}
 	// The rule's paths: exclude keeps it off its own fixture, so the self-test scans a copy.
 	test := semgrepreport.SelfTest{Rules: g.path(g.spec.ruleFile), Fixture: g.path(rel), Name: rel}
-	err = test.Prove(func(argv []string) (proc.Result, error) { return g.runTool(ctx, semgrepTimeout, argv...) })
+	err = test.Prove(func(argv []string) (proc.Result, error) {
+		return g.runTool(ctx, semgrepTimeout, proc.Cmd{Argv: argv, Dir: g.root})
+	})
 	if fe, ok := errors.AsType[*semgrepreport.FixtureError](err); ok {
 		return ExitFailed, fmt.Errorf("%s failed its fixture (%s):\n    %s", g.spec.ruleName, rel, strings.Join(fe.Problems, "\n    "))
 	}
@@ -109,8 +113,15 @@ func (g *gate) handOver(ctx context.Context, within scope) ([]string, error) {
 }
 
 // listPublished is what git would publish.
+// A root inside another checkout is refused, never listed from that checkout (issue #752).
 func (g *gate) listPublished(ctx context.Context) ([]string, error) {
-	res, err := g.runTool(ctx, gitTimeout, "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	treeCtx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	tree, err := gittree.Open(treeCtx, g.env.Runner, filepath.EvalSymlinks, g.root)
+	if err != nil {
+		return nil, fmt.Errorf("cannot list the files git would publish under .: %w", err)
+	}
+	res, err := g.runTool(ctx, gitTimeout, tree.Cmd("ls-files", "-z", "--cached", "--others", "--exclude-standard"))
 	if err == nil && res.Code != 0 {
 		err = fmt.Errorf("git exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))
 	}
@@ -160,14 +171,15 @@ type semgrepReport struct {
 // semgrep's default ignore list, which skips tests/ and would hide a copy there.
 func (g *gate) scan(ctx context.Context, files []string) (semgrepReport, error) {
 	argv := append([]string{"semgrep", "--config", g.path(g.spec.ruleFile), "--json", "--quiet", "--metrics=off", semgrepreport.TimeoutFlag, "--max-target-bytes=0"}, files...)
-	res, err := g.runTool(ctx, semgrepTimeout, argv...)
+	res, err := g.runTool(ctx, semgrepTimeout, proc.Cmd{Argv: argv, Dir: g.root})
 	if err != nil {
 		return semgrepReport{}, err
 	}
+	if exitErr := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		return semgrepReport{}, exitErr
+	}
 	var rep semgrepReport
 	switch jsonErr := json.Unmarshal([]byte(res.Stdout), &rep); {
-	case res.Code >= 2:
-		return semgrepReport{}, fmt.Errorf("semgrep failed (exit %d)\n%s", res.Code, res.Stderr)
 	case jsonErr != nil:
 		return semgrepReport{}, fmt.Errorf("semgrep failed (exit %d): its output is not a JSON report: %w\n%s", res.Code, jsonErr, res.Stderr)
 	case rep.Paths == nil:

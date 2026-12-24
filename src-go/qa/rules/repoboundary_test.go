@@ -114,6 +114,14 @@ func TestRepoGroupRowsExist(t *testing.T) {
 	}
 }
 
+// internal/hostgit stays with the desktop (issue #490): desktop commands import it, and the ccy
+// repository has its own git seam, so a ccy row would send it to a repository that never reads it.
+func TestHostgitStaysWithTheDesktop(t *testing.T) {
+	if g, ok := groupOf(repoGroups, "internal/hostgit"); !ok || g != groupStays {
+		t.Errorf("internal/hostgit is in group %v (found %v), want %v", g, ok, groupStays)
+	}
+}
+
 // Every teamchatAPI row is a teamchat package directory, once, and says in its package doc that
 // it is teamchat's published API.
 func TestTeamchatAPIRowsArePublishedTeamchatPackages(t *testing.T) {

@@ -75,11 +75,15 @@ render "$REPO_ROOT" "$RENDERED"
 # A placeholder this test does not substitute would reach a host as literal `{{ ... }}`
 # text inside a sourced file. Asserting the rendered form is placeholder-free means a
 # newly introduced variable fails here rather than at every login on the server.
-if grep -q '{{' "$RENDERED"; then
-    check "the rendered snippet has no unsubstituted placeholder" "clean" "$(grep -c '{{' "$RENDERED") left"
-else
-    check "the rendered snippet has no unsubstituted placeholder" "clean" "clean"
-fi
+# grep's 1 is no placeholder left; a rendering grep cannot read is never "clean".
+placeholder_rc=0
+placeholders="$(grep -c -e '{{' -- "$RENDERED")" || placeholder_rc=$?
+case "$placeholder_rc" in
+    0) placeholder_state="$placeholders left" ;;
+    1) placeholder_state="clean" ;;
+    *) placeholder_state="UNREADABLE(grep exit $placeholder_rc on $RENDERED)" ;;
+esac
+check "the rendered snippet has no unsubstituted placeholder" "clean" "$placeholder_state"
 
 # ── the fixtures ─────────────────────────────────────────────────────────────────────
 # A state home per case, because the snippet resolves the document through XDG exactly
@@ -161,7 +165,7 @@ case "$interactive_findings" in
 esac
 check "an interactive shell is shown the finding" "yes" "$got_finding"
 
-# ── once a day in full, then one line (Plan 00136) ───────────────────────────────────
+# ── a short notice once a day, then one line (Plan 00136) ───────────────────────────────────
 # Every tmux pane is a new interactive shell. The second one today gets a reminder that
 # names the on-demand command, not the findings again.
 second_shell="$(source_snippet interactive "$STATE_FINDINGS" "$RENDERED")"
@@ -174,7 +178,7 @@ esac
 check "the second shell's line names fedora-desktop-health" "the reminder" "$got_reminder"
 
 # Changed findings are news, whatever the clock says: rewrite the document and the next
-# shell is shown the new finding in full.
+# shell is shown the notice again, with the new finding.
 CHANGED_TEXT="the wifi firmware is missing for the running kernel"
 make_state findings findings "$CHANGED_TEXT" >/dev/null
 changed_shell="$(source_snippet interactive "$STATE_FINDINGS" "$RENDERED")"
@@ -182,7 +186,7 @@ case "$changed_shell" in
     *"$CHANGED_TEXT"*) got_changed=yes ;;
     *) got_changed="no: [$changed_shell]" ;;
 esac
-check "changed findings are shown in full again the same day" "yes" "$got_changed"
+check "changed findings bring the notice back the same day" "yes" "$got_changed"
 
 check "a clean host says nothing" "" "$(source_snippet interactive "$STATE_CLEAN" "$RENDERED")"
 

@@ -36,11 +36,11 @@
 set -euo pipefail
 
 MODE="shutdown" ENDING="shuts the machine down."
-case "$(basename "$0")" in
+case "${0##*/}" in
 shutdown-with-update) ;;
 reboot-with-update) MODE="reboot" ENDING="reboots." ;;
 *)
-    echo "Error: this script must be invoked as shutdown-with-update or reboot-with-update, not $(basename "$0")" >&2
+    echo "Error: this script must be invoked as shutdown-with-update or reboot-with-update, not ${0##*/}" >&2
     exit 64
     ;;
 esac
@@ -49,21 +49,19 @@ esac
 # never what runs as root. The arguments go as they are: the sudoers rule admits only the
 # lists the parser accepts, and sudo resets the environment and PATH on the way in.
 if [ "$(id -u)" -ne 0 ]; then
-    exec sudo "/usr/local/bin/$(basename "$0")" "$@"
+    exec sudo "/usr/local/bin/${0##*/}" "$@"
 fi
 
 # Ctrl+C: stop, and if the sessions have already been told the machine is going down, tell
 # them it is not. `reboot-cancelled` is the daemon's one withdrawal signal and covers both
 # warning kinds. Sent as the user whose sessions they are.
-SESSIONS_WARNED=false
-COUNTDOWN_PID=""
+SESSIONS_WARNED=false COUNTDOWN_PID=""
 cancel() {
     trap - INT TERM
     if [ -n "$COUNTDOWN_PID" ] && ! kill "$COUNTDOWN_PID"; then
         echo "(the countdown had already ended)"
     fi
-    echo ""
-    echo "${MODE^} cancelled by user."
+    printf '\n%s\n' "${MODE^} cancelled by user."
     # 130, as ccy-sessions exits on the same event. The EXIT trap withdraws the warning.
     exit 130
 }
@@ -97,8 +95,8 @@ refuse() {
 # power action never returns here, or returns 0.
 on_exit() {
     local status=$?
-    if [ "$status" -ne 0 ] && [ "$status" -ne 64 ] && [ "$status" -ne 130 ] && [ "$EXIT_JOURNALLED" = false ]; then
-        journal "$(basename "$0") stopped with exit status $status before the $MODE, so the machine stayed up; the reason was printed where it ran"
+    if [[ ! "$status" =~ ^(0|64|130)$ ]] && [ "$EXIT_JOURNALLED" = false ]; then
+        journal "${0##*/} stopped with exit status $status before the $MODE, so the machine stayed up; the reason was printed where it ran"
     fi
     if [ "$status" -ne 0 ] && [ "$SESSIONS_WARNED" = true ]; then
         echo "The machine is staying up; telling the sessions the $MODE is off." >&2
@@ -113,15 +111,11 @@ trap on_exit EXIT
 
 # A minute, in seconds; the bound on any one ccy-sessions call; and where the profile is
 # recorded. Overridable so a test can drive them; nothing else should ever set them.
-MINUTE_SECONDS="${WITH_UPDATE_MINUTE_SECONDS:-60}"
-SESSIONS_TIMEOUT_SECONDS="${WITH_UPDATE_SESSIONS_TIMEOUT_SECONDS:-120}"
-PROFILE_FILE="${WITH_UPDATE_PROFILE_FILE:-/etc/fedora-desktop/provisioning-profile}"
-AUDIENCE_FILE="${WITH_UPDATE_AUDIENCE_FILE:-/etc/fedora-desktop/install-audience}"
+MINUTE_SECONDS="${WITH_UPDATE_MINUTE_SECONDS:-60}" SESSIONS_TIMEOUT_SECONDS="${WITH_UPDATE_SESSIONS_TIMEOUT_SECONDS:-120}"
+PROFILE_FILE="${WITH_UPDATE_PROFILE_FILE:-/etc/fedora-desktop/provisioning-profile}" AUDIENCE_FILE="${WITH_UPDATE_AUDIENCE_FILE:-/etc/fedora-desktop/install-audience}"
 # sudo's env_reset keeps these from a run it elevated; even so, a minute that is not digits
 # is never handed to $(( )), which would evaluate it as code.
-if ! [[ "$MINUTE_SECONDS" =~ ^[0-9]+$ ]]; then
-    refuse "WITH_UPDATE_MINUTE_SECONDS must be a whole number of seconds; got '$MINUTE_SECONDS'"
-fi
+[[ "$MINUTE_SECONDS" =~ ^[0-9]+$ ]] || refuse "WITH_UPDATE_MINUTE_SECONDS must be a whole number of seconds; got '$MINUTE_SECONDS'"
 
 # ccy-sessions as the user whose sessions they are, and never for longer than the bound: a
 # daemon CLI that hangs inside a container must not hold the machine up all night.
@@ -133,12 +127,8 @@ sessions() {
 # stops a strict run (the EXIT trap withdraws whatever was reached) and is reported and gone
 # past on a desktop.
 warn_sessions() {
-    if sessions notify going-down --minutes "$1"; then
-        return 0
-    fi
-    if [ "$STRICT_SESSIONS" = true ]; then
-        refuse "the sessions could not all be warned of the $MODE (see above), so the machine stays up."
-    fi
+    sessions notify going-down --minutes "$1" && return 0
+    [ "$STRICT_SESSIONS" != true ] || refuse "the sessions could not all be warned of the $MODE (see above), so the machine stays up."
     echo "Warning: the sessions could not all be warned (see above). Going ahead: on a desktop the $MODE always happens." >&2
 }
 
@@ -154,12 +144,9 @@ step_failed() {
 
 # A firmware step exits 2 when there is nothing to do, which is not a failure.
 firmware_step() {
-    local step="$1" status=0
-    shift
-    fwupdmgr "$@" || status=$?
-    if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
-        step_failed "$step"
-    fi
+    local status=0
+    fwupdmgr "${@:2}" || status=$?
+    [[ "$status" =~ ^[02]$ ]] || step_failed "$1"
 }
 
 # A sleep the trap can interrupt: bash runs a handler only after the foreground command
@@ -171,16 +158,13 @@ countdown() {
     COUNTDOWN_PID=""
 }
 
-REBOOT_MINUTES=2
-STRICT_FLAG=false
+REBOOT_MINUTES=2 STRICT_FLAG=false
 while [ $# -gt 0 ]; do
     case "$1" in
     -h | --help)
-        echo "Usage: $(basename "$0") [--in MINUTES] [--strict-sessions]"
-        echo "Updates firmware, dnf packages, Flatpaks, pipx tools and the Rust toolchain, then"
-        echo "warns every running ccy session (default 2 minutes, again at 1) and"
-        echo "$ENDING"
-        printf '%s\n' "" \
+        printf '%s\n' "Usage: ${0##*/} [--in MINUTES] [--strict-sessions]" \
+            "Updates firmware, dnf packages, Flatpaks, pipx tools and the Rust toolchain, then" \
+            "warns every running ccy session (default 2 minutes, again at 1) and" "$ENDING" "" \
             "On a desktop nothing a session does stops it: one that cannot be warned is reported" \
             "and the $MODE goes ahead, past any inhibitor. ccy sessions with no container (still" \
             "at ccy's startup prompts) are left out. cc sessions (claude on the host) are named," \
@@ -211,9 +195,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if [ ! -r "$PROFILE_FILE" ]; then
-    refuse "$PROFILE_FILE is missing, so it is not known whether this is a desktop or a server; playbooks/imports/play-basic-configs.yml deploys it"
-fi
+[ -r "$PROFILE_FILE" ] || refuse "$PROFILE_FILE is missing, so it is not known whether this is a desktop or a server; playbooks/imports/play-basic-configs.yml deploys it"
 PROFILE="$(<"$PROFILE_FILE")"
 case "$PROFILE" in
 desktop) STRICT_SESSIONS="$STRICT_FLAG" ;;
@@ -233,23 +215,21 @@ fi
 # strict run a live session whose project has no daemon CLI is a refusal, and finding that
 # out after twenty minutes of dnf would be the wrong order. The rehearsal is the same notify
 # with --dry-run: it signals nothing, and prints the kind the sessions will actually be sent.
-if [ -z "${SUDO_USER:-}" ]; then
-    refuse "run $(basename "$0") as the desktop user whose sessions are to be warned (it hands itself to sudo), not as root"
-fi
+[ -n "${SUDO_USER:-}" ] || refuse "run ${0##*/} as the desktop user whose sessions are to be warned (it hands itself to sudo), not as root"
 # From a root shell sudo reports SUDO_USER=root, and root has no ccy-sessions: the ccy
 # sessions are the desktop user's. Refused rather than run unwarned — an agent killed
 # mid-step by an unannounced power-off is what the warning exists to prevent.
-if [ "$SUDO_USER" = root ]; then
-    refuse "run $(basename "$0") through sudo from the desktop user whose ccy sessions are to be warned, not from a root shell"
-fi
-# Status captured explicitly: under strict mode a failed getent would otherwise abort
-# with no message at all, two lines before the one that names the problem.
-if ! user_home="$(getent passwd "$SUDO_USER" | cut -d: -f6)" || [ -z "$user_home" ]; then
-    refuse "could not resolve a home directory for $SUDO_USER (getent passwd), so ccy-sessions cannot be found"
-fi
-if [ ! -r "$AUDIENCE_FILE" ]; then
-    refuse "$AUDIENCE_FILE is missing, so it is not known whether ccy is installed; playbooks/imports/play-basic-configs.yml deploys it"
-fi
+[ "$SUDO_USER" != root ] || refuse "run ${0##*/} through sudo from the desktop user whose ccy sessions are to be warned, not from a root shell"
+# getent's status, read: 2 is its "no such user"; any other non-zero is getent failing (bad
+# arguments, an unknown database), which is said with its exit, never as no such user.
+getent_status=0 && passwd_entry="$(getent passwd "$SUDO_USER")" || getent_status=$?
+case "$getent_status" in
+0) user_home="$(cut -d: -f6 <<<"$passwd_entry")" ;;
+2) refuse "$SUDO_USER has no passwd entry (getent passwd exited 2), so ccy-sessions cannot be found" ;;
+*) refuse "getent passwd $SUDO_USER exited $getent_status, so the home directory, and with it ccy-sessions, cannot be found" ;;
+esac
+[ -n "$user_home" ] || refuse "the passwd entry of $SUDO_USER names no home directory, so ccy-sessions cannot be found"
+[ -r "$AUDIENCE_FILE" ] || refuse "$AUDIENCE_FILE is missing, so it is not known whether ccy is installed; playbooks/imports/play-basic-configs.yml deploys it"
 # A consumer install has no ccy or cc (play-claude-yolo.yml ends itself there), so no session
 # can be running and every call to them is /usr/bin/true. Decided by the root-owned record the
 # play wrote, not by what is or is not in the user's home.
@@ -258,14 +238,10 @@ developer) CCY_SESSIONS="$user_home/.local/bin/ccy-sessions" ;;
 consumer) CCY_SESSIONS=/usr/bin/true && echo "A consumer install has no ccy: no ccy sessions to warn." >&2 ;;
 *) refuse "$AUDIENCE_FILE says '$(<"$AUDIENCE_FILE")'; expected developer or consumer. Re-run playbooks/imports/play-basic-configs.yml" ;;
 esac
-if [ ! -x "$CCY_SESSIONS" ]; then
-    refuse "$CCY_SESSIONS is missing; playbooks/imports/play-claude-yolo.yml deploys it"
-fi
+[ -x "$CCY_SESSIONS" ] || refuse "$CCY_SESSIONS is missing; playbooks/imports/play-claude-yolo.yml deploys it"
 echo "Checking that every running ccy session can be warned..."
 if ! sessions notify going-down --minutes "$REBOOT_MINUTES" --dry-run; then
-    if [ "$STRICT_SESSIONS" = true ]; then
-        refuse "not every session can be warned of the $MODE (see above). Nothing was updated and the machine stays up."
-    fi
+    [ "$STRICT_SESSIONS" != true ] || refuse "not every session can be warned of the $MODE (see above). Nothing was updated and the machine stays up."
     echo "Warning: not every session can be warned (see above). Going ahead: on a desktop the update and the $MODE always happen (--strict-sessions refuses instead)." >&2
 fi
 
@@ -277,9 +253,7 @@ firmware_step "firmware update" update -y
 # down, and the failure is journalled for the next boot. A strict run stops, machine up.
 echo "Starting system package updates..."
 if ! dnf -y upgrade; then
-    if [ "$STRICT_SESSIONS" = true ]; then
-        refuse "dnf upgrade failed, so the $MODE is off and the machine stays up."
-    fi
+    [ "$STRICT_SESSIONS" != true ] || refuse "dnf upgrade failed, so the $MODE is off and the machine stays up."
     step_failed "dnf upgrade"
 fi
 
@@ -325,11 +299,9 @@ fi
 # .qa-versions, so upgrade-all skips them. Non-fatal for the same reason as the Flatpak block.
 for tool in "pipx upgrade-all" "rustup update"; do
     echo "Starting ${tool%% *} updates..."
-    if ! sudo -u "$SUDO_USER" -H bash -lc "command -v ${tool%% *} >/dev/null"; then
-        echo "${tool%% *} not installed for $SUDO_USER, skipping."
-    elif ! sudo -u "$SUDO_USER" -H bash -lc "$tool"; then
+    # One login shell looks and updates, so one that cannot start is a failed step, never "not installed".
+    sudo -u "$SUDO_USER" -H bash -lc "if command -v ${tool%% *} >/dev/null; then $tool; else echo '${tool%% *} not installed for $SUDO_USER, skipping.'; fi" ||
         step_failed "$tool"
-    fi
 done
 
 echo "Updates complete. Checking for kernel module builds..."
@@ -337,14 +309,14 @@ echo "Updates complete. Checking for kernel module builds..."
 # match, not `| grep -q`: under pipefail a matched grep exits first and the producer dies of
 # SIGPIPE, which reports the pipeline as failed on exactly the match it was looking for.
 akmods_building() {
-    local status
-    if pgrep -f "[a]kmods" >/dev/null; then
-        return 0
-    fi
+    local found=0 status
+    # Only pgrep's 1 means no such process. A look that failed counts as building: waiting costs
+    # minutes, and going down in the middle of a build costs the module.
+    pgrep -f "[a]kmods" >/dev/null || found=$?
     # `systemctl status` exits non-zero for an inactive unit; the text is still the answer,
     # so the status is read for its output and its exit code is deliberately not a verdict.
     if status="$(systemctl status akmods 2>&1)"; then :; fi
-    [[ "$status" == *"Building"* ]]
+    [[ "$found" != 1 || "$status" == *"Building"* ]]
 }
 if akmods_building; then
     echo "Waiting for akmods to complete kernel module builds... (Press Ctrl+C to cancel)"
@@ -357,7 +329,7 @@ if akmods_building; then
     done
     echo ""
     if [ $count -ge 60 ]; then
-        echo "Warning: akmods took longer than 5 minutes, proceeding anyway"
+        echo "Warning: the kernel module builds were not seen to finish within 5 minutes, proceeding anyway"
     fi
 fi
 

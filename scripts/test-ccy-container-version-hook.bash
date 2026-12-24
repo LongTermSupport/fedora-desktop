@@ -336,7 +336,7 @@ check "a new import into the builder's packages, with the list not regenerated, 
 write_sources
 check "…and passes once the list is regenerated, with the container bumped" "0" "$(hook_status)"
 check "…when the list then takes the newly imported package" "yes" \
-    "$(grep -q -x -F ':(glob)src-go/internal/unrelated/*' "$ccy/image-source-paths" && echo yes || echo no)"
+    "$(yes_no grep -q -x -F -- ':(glob)src-go/internal/unrelated/*' "$ccy/image-source-paths")"
 builder_restore
 startlib_importing
 write_sources
@@ -390,6 +390,22 @@ printf 'unrelated\n' >"$repo/README.txt"
 check "a commit touching no image file is not judged" "0" "$(hook_status)"
 check "…and prints no container check" "no" "$(has 'container version bump requirement')"
 
+# A base Dockerfile git cannot read is not one that is absent (issue #719): the hook stops, where
+# it once took the image for new and let the change pass. The git here fails that one read only.
+mkdir "$work/failing-git"
+cat >"$work/failing-git/git" <<GIT
+#!/usr/bin/env bash
+case "\$*" in
+"show "?*":files/var/local/claude-yolo/Dockerfile") echo "fatal: unable to read" >&2; exit 128 ;;
+esac
+exec "$(command -v git)" "\$@"
+GIT
+chmod 755 "$work/failing-git/git"
+printf '#!/usr/bin/env bash\necho changed\n' >"$ccy/entrypoint.sh"
+check "a base Dockerfile git cannot read stops the hook" "stopped yes" \
+    "$([ "$(PATH="$work/failing-git:$PATH" hook_status)" = 0 ] && echo passed || echo stopped) $(has 'cannot read')"
+baseline
+
 echo "=== the gate covers exactly the repo files the real play puts into the image ==="
 
 # The gate's paths must not drift from what the image actually copies. Read the real play's
@@ -407,6 +423,7 @@ echo "=== the gate covers exactly the repo files the real play puts into the ima
 # Dockerfile's builder stage builds such a file from the commit it is given. A copy from the pinned
 # ccy release's tree (Plan 00270 Task 4.3) is read as the repository file at the same path: the
 # tree is laid out as files/ is here, and the gate judges this checkout's copy until it is deleted.
+# The one file the release keeps elsewhere, its fzf pin, is named in RELEASE_PATHS.
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if ! python3 -B -s - "$REPO_ROOT" "$work/generated-files" >"$work/image-files" 2>"$work/image-files.err" <<'PY'; then
 import json
@@ -426,6 +443,8 @@ READERS = {
     "Find the Docker Build Context's Files and Directories",
 }
 INCLUDES = ("ansible.builtin.include_tasks", "ansible.builtin.import_tasks")
+# A release file whose copy in this checkout has another path: the release's path, then ours.
+RELEASE_PATHS = {"files/var/local/claude-yolo/fzf-pin.yml": "vars/fzf-pin.yml"}
 generated = []
 sources = []
 dockerfile = (root / "files/var/local/claude-yolo/Dockerfile").read_text()
@@ -497,6 +516,8 @@ for task in walk([t for p in play for t in (p.get("pre_tasks") or []) + (p.get("
             src, rel = render(copy["src"], item), dest[len(CONTEXT):]
             # The tree may be named by the src or by the loop item the src takes.
             release = "{{ ccy_release_tree }}/" in json.dumps([copy["src"], item])
+            if release:
+                src = RELEASE_PATHS.get(src, src)
             if (copy.get("remote_src") and not release) or not tracked_under(src):
                 # A file no COPY takes (the release's source-commit) is not image content.
                 if copied(rel):
@@ -567,7 +588,7 @@ done <"$work/image-files"
 # The play stages the release's context, which has no image-source-paths; the checkout's list is
 # still the generator's output, and a change to it by hand is still refused.
 check "the play stages no image source list" no \
-    "$(grep -q -x -F files/var/local/claude-yolo/image-source-paths "$work/image-files" && echo yes || echo no)"
+    "$(yes_no grep -q -x -F -- files/var/local/claude-yolo/image-source-paths "$work/image-files")"
 printf 'drift probe\n' >>"$repo/files/var/local/claude-yolo/image-source-paths"
 check "a change by hand to the checkout's image-source-paths is rejected" "1 yes" "$(hook_status) $(has '[CCY-IMAGE-SOURCES]')"
 git -C "$repo" show "HEAD:files/var/local/claude-yolo/image-source-paths" >"$repo/files/var/local/claude-yolo/image-source-paths"
@@ -692,7 +713,7 @@ vendored="$scan/src-go/vendor/example.org/mod/SECURITY.md"
 echo 0 >"$GATE_RC"
 printf 'Report to %s\n' "$email" >"$vendored"
 check "an address in a vendored Go module passes when qa-go-deps passes" "0" "$(scan_status)"
-check "…and the gate was shown the staged vendored file" "yes" "$(grep -q -F "$email" "$GATE_LOG" && echo yes || echo no)"
+check "…and the gate was shown the staged vendored file" "yes" "$(yes_no grep -q -F -- "$email" "$GATE_LOG")"
 echo 1 >"$GATE_RC"
 check "a vendored change qa-go-deps rejects fails the commit" "1 yes" "$(scan_status) $(has 'qa-go-deps')"
 echo 0 >"$GATE_RC"
@@ -700,7 +721,7 @@ echo 0 >"$GATE_RC"
 git -C "$scan" add -A
 printf 'Report to someone else\n' >"$vendored"
 (cd "$scan" && bash scripts/git-hooks/pre-commit) >"$work/hook.out" 2>&1
-check "the gate judges the staged content, not the working tree" "yes" "$(grep -q -F "$email" "$GATE_LOG" && echo yes || echo no)"
+check "the gate judges the staged content, not the working tree" "yes" "$(yes_no grep -q -F -- "$email" "$GATE_LOG")"
 git -C "$scan" add -A
 git -C "$scan" commit -q --no-verify -m vendored
 : >"$GATE_LOG"
@@ -830,6 +851,31 @@ git -C "$m" add -A
 rc=0
 (cd "$m" && CCY_VERSION_ONLY=1 CCY_PROTECTED_TIP=F44 CCY_BASE=F44 bash hooks/pre-commit) >"$work/hook.out" 2>&1 || rc=$?
 check "an exported version-only name does not skip the secret scan" "1 yes" "$rc $(has 'Email address')"
+
+# A MERGE_HEAD file that names no commit is not a merge (issue #719): the gate judges the staged
+# change alone, so the branch's earlier unbumped library commit is not counted against it.
+m=$(merge_repo)
+git -C "$m" switch -q -c work
+printf 'VALUE=1\n' >"$m/files/var/local/claude-yolo/lib/b.bash"
+git -C "$m" commit -q -a --no-verify -m unbumped
+printf 'notes\n' >"$m/NOTES.txt"
+git -C "$m" add NOTES.txt
+printf 'not a commit\n' >"$(git -C "$m" rev-parse --absolute-git-dir)/MERGE_HEAD"
+rc=0
+(cd "$m" && bash hooks/pre-commit --ccy-version-only) >"$work/hook.out" 2>&1 || rc=$?
+check "a MERGE_HEAD naming no commit is not a merge" "0 no" "$rc $(has 'CCY version bump required')"
+
+# A base file git cannot read is not a file that is absent there (issue #719): the hook stops,
+# where it once took the script for new and asked for no bump.
+m=$(merge_repo)
+printf 'echo changed\n' >>"$m/files/var/local/claude-yolo/claude-yolo"
+git -C "$m" add -A
+lost=$(git -C "$m" rev-parse HEAD:files/var/local/claude-yolo/claude-yolo)
+rm -f "$m/.git/objects/${lost:0:2}/${lost:2}"
+rc=0
+(cd "$m" && bash hooks/pre-commit --ccy-version-only) >"$work/hook.out" 2>&1 || rc=$?
+check "a base launcher git cannot read stops the hook" "stopped no" \
+    "$([ "$rc" -eq 0 ] && echo passed || echo stopped) $(has 'New CCY script')"
 
 echo
 printf 'passed: %s  failed: %s\n' "$passed" "$failed"

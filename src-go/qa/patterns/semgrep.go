@@ -18,7 +18,7 @@ import (
 // requireSemgrep is that semgrep runs at all; the reason it does not is part of the error.
 func (g *gate) requireSemgrep(ctx context.Context) error {
 	const hint = "semgrep not found: run ./playbooks/imports/play-python.yml (it installs the pinned semgrep; do not install it by hand)"
-	res, err := g.runTool(ctx, gitTimeout, g.root, "semgrep", "--version")
+	res, err := g.runTool(ctx, gitTimeout, proc.Cmd{Argv: []string{"semgrep", "--version"}, Dir: g.root})
 	switch {
 	case err != nil:
 		return fmt.Errorf("%s (%w)", hint, err)
@@ -51,7 +51,9 @@ func (g *gate) proveRules(ctx context.Context) error {
 		return fmt.Errorf("%s marks no ruleid line; the self-test proves nothing", fixturePath)
 	}
 	test := semgrepreport.SelfTest{Rules: rules, Fixture: fixture, Name: fixturePath, TempDir: g.env.TempDir}
-	err = test.Prove(func(argv []string) (proc.Result, error) { return g.runTool(ctx, semgrepTimeout, g.root, argv...) })
+	err = test.Prove(func(argv []string) (proc.Result, error) {
+		return g.runTool(ctx, semgrepTimeout, proc.Cmd{Argv: argv, Dir: g.root})
+	})
 	if fe, ok := errors.AsType[*semgrepreport.FixtureError](err); ok {
 		return fmt.Errorf("semgrep rule self-tests failed (see %s)\n    %s", fixturePath, strings.Join(fe.Problems, "\n    "))
 	}
@@ -114,14 +116,17 @@ func (g *gate) scanIn(ctx context.Context, work string, scripts []script) (scanR
 	}
 	// The rules sit beside the mirror and are named relative to it: a config file outside the
 	// scan root makes semgrep prefix every rule id with that file's dotted absolute path.
-	run, err := g.runTool(ctx, semgrepTimeout, mirror, "semgrep", "--config", "../rules.yml", "--json-output", out, "--metrics=off", "--quiet", semgrepreport.TimeoutFlag, "--max-target-bytes=0", ".")
+	run, err := g.runTool(ctx, semgrepTimeout, proc.Cmd{Argv: []string{"semgrep", "--config", "../rules.yml", "--json-output", out, "--metrics=off", "--quiet", semgrepreport.TimeoutFlag, "--max-target-bytes=0", "."}, Dir: mirror})
 	if err != nil {
 		return scanResult{}, err
 	}
-	if run.Code != 0 {
-		return scanResult{}, fmt.Errorf("semgrep failed (exit %d)\n%s", run.Code, run.Stderr)
-	}
 	data, err := os.ReadFile(out)
+	if exitErr := semgrepreport.NonzeroExitError(run.Code, string(data), run.Stderr); exitErr != nil {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return scanResult{}, fmt.Errorf("%w\n  semgrep's report could not be read: %w", exitErr, err)
+		}
+		return scanResult{}, exitErr
+	}
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && len(data) == 0) {
 		return scanResult{}, fmt.Errorf("semgrep produced no JSON output\n%s", run.Stderr)
 	}

@@ -152,7 +152,7 @@ func (r *run) speechToText(ctx context.Context) (string, error) {
 			Stdout: &stdout, Stderr: r.env.Stderr,
 		})
 		if err != nil {
-			return "", r.fail(ctx, fmt.Sprintf("The whisper.cpp server request failed (curl exit %d)", exitCodeOf(err)))
+			return "", r.fail(ctx, "The whisper.cpp server request failed ("+endText(err, "curl exit %d")+")")
 		}
 		return stdout.String(), nil
 	}
@@ -168,9 +168,13 @@ func (r *run) speechToText(ctx context.Context) (string, error) {
 		Name: transcriber, Args: []string{r.wav}, Stdout: &stdout,
 		Env: []string{"WHISPER_LANGUAGE=" + r.language, "WHISPER_MODEL=" + r.model},
 	})
-	if code := exitCodeOf(err); code != 0 {
-		r.logError(ctx, fmt.Sprintf("faster-whisper failed with exit code %d", code))
-		r.panel.notifyState(ctx, stateError, fmt.Sprintf("Transcription failed (code %d)", code), "")
+	if err != nil {
+		msg := "faster-whisper failed: " + err.Error()
+		if code, ok := exited(err); ok {
+			msg = fmt.Sprintf("faster-whisper failed with exit code %d", code)
+		}
+		r.logError(ctx, msg)
+		r.panel.notifyState(ctx, stateError, "Transcription failed ("+endText(err, "code %d")+")", "")
 		return "", errFailed
 	}
 	return stdout.String(), nil
@@ -202,7 +206,7 @@ func (r *run) claude(ctx context.Context, text string) (string, error) {
 	}
 	reason := strings.TrimPrefix(strings.ReplaceAll(stderr.String(), "\n", " "), "_wsi-claude-process: ")
 	if reason == "" {
-		reason = fmt.Sprintf("exit %d, no output", exitCodeOf(err))
+		reason = endText(err, "exit %d, no output")
 	}
 	r.logError(ctx, "Claude: "+reason)
 	if cerr := r.copyText(ctx, selectionClipboard, text, true); cerr != nil {

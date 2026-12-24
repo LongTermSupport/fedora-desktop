@@ -49,14 +49,24 @@ fi
 # that matches zero times or more than once is a hard failure: sourcing the whole file would
 # run the daemon loop, and guessing the cut point would source a different part of it.
 MARKER='^# --- main loop'
-matches="$(grep -c "$MARKER" "$GUARD")"
+# grep's 1 is zero matches (an error below); any other status is grep failing on the guard.
+marker_rc=0
+matches="$(grep -c -e "$MARKER" -- "$GUARD")" || marker_rc=$?
+if [ "$marker_rc" -gt 1 ]; then
+    echo "ERROR: grep could not read $GUARD (exit $marker_rc)" >&2
+    exit 1
+fi
 if [ "$matches" -ne 1 ]; then
     echo "ERROR: the main-loop marker matches $matches lines in $GUARD, expected exactly 1." >&2
     echo "  This test cuts the file there to source the functions without starting the" >&2
     echo "  daemon loop. Restore the marker, or update this test deliberately." >&2
     exit 1
 fi
-CUT_LINE="$(grep -n "$MARKER" "$GUARD" | cut -d: -f1)"
+marker_hit="$(grep -n -e "$MARKER" -- "$GUARD")" || {
+    echo "ERROR: grep could not find the marker it just counted in $GUARD" >&2
+    exit 1
+}
+CUT_LINE="${marker_hit%%:*}"
 
 FUNCS="$(mktemp -t ssh-suspend-guard-funcs.XXXXXX.bash)"
 STUBS="$(mktemp -d -t ssh-suspend-guard-stubs.XXXXXX)"
@@ -84,8 +94,8 @@ if ! PATH="${STUBS}:${PATH}" bash -c 'source "$1"' _ "$FUNCS"; then
 fi
 
 # Sourcing brings the guard's own `set -euo pipefail` into this shell, and that is left
-# alone rather than switched off: every assertion below calls ssh_session_active as an `if`
-# CONDITION, and errexit does not fire on a command in a condition. A deliberately-false
+# alone rather than switched off: every assertion below calls ssh_session_active on the left
+# of `||`, and errexit does not fire there. A deliberately-false
 # case is therefore an answer, not an abort.
 # shellcheck source=/dev/null
 source "$FUNCS"
@@ -103,9 +113,16 @@ is() {
     fi
 }
 
-# active <text> — "yes"/"no", so a failure prints a word rather than an exit status.
+# active <text> — "yes"/"no", so a failure prints a word rather than an exit status. Any status but
+# 0 and 1 is the function failing, never "no session".
 active() {
-    if ssh_session_active "$1"; then echo yes; else echo no; fi
+    local rc=0
+    ssh_session_active "$1" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc" ;;
+    esac
 }
 
 echo "ssh-suspend-guard: session detection"

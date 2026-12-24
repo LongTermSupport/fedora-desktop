@@ -7,11 +7,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/ansible"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
@@ -53,8 +55,12 @@ const gitIgnoredTimeout = 2 * time.Minute
 func gitIgnored(root string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitIgnoredTimeout)
 	defer cancel()
-	argv := append([]string{"git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"}, ansible.SearchDirs...)
-	res, err := judgedrun.Run(ctx, proc.OS{}, proc.Cmd{Argv: argv, Dir: root})
+	tree, err := gittree.Open(ctx, proc.OS{}, filepath.EvalSymlinks, root)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"}, ansible.SearchDirs...)
+	res, err := judgedrun.Run(ctx, proc.OS{}, tree.Cmd(args...))
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files: %w", err)
 	}

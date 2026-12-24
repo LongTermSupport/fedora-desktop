@@ -14,6 +14,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/suitepass"
 )
 
@@ -85,6 +86,7 @@ type session struct {
 	env     Env
 	opts    options
 	root    string
+	tree    *gittree.Tree // nil until openTree; never the zero Tree, which would run in the cwd
 	scripts string
 	timeout time.Duration
 
@@ -96,6 +98,8 @@ type session struct {
 	probe     fileProbe
 
 	plan *plan
+	// added holds the changed files the base does not have, for the names-only rows.
+	added map[string]bool
 	// kinds counts the files each content predicate classified, for the post rules.
 	kinds map[string]int
 
@@ -185,6 +189,10 @@ func (s *session) readListed(name string) error {
 func (s *session) classify(ctx context.Context, files collected) error {
 	s.plan.existing, s.plan.deleted = files.existing, files.deleted
 	s.plan.notes = append(s.plan.notes, files.notes...)
+	s.added = make(map[string]bool, len(files.added))
+	for _, f := range files.added {
+		s.added[f] = true
+	}
 	for _, f := range files.existing {
 		if err := s.classifyFile(ctx, f, false); err != nil {
 			return err
@@ -223,7 +231,7 @@ func (s *session) classify(ctx context.Context, files collected) error {
 
 // applies is whether a rule is evaluated for the file: a deleted file has no content to test.
 func (s *session) applies(r rule, rel string, deleted bool) (bool, error) {
-	if deleted && r.m.contentBased() {
+	if deleted && r.m.contentBased() || r.namesOnly && !deleted && !s.added[rel] {
 		return false, nil
 	}
 	return r.m.matches(rel, s.probe, s.listed)
@@ -332,7 +340,8 @@ func (s *session) apply(ctx context.Context, r rule, rel string, deleted bool) e
 	if r.closure {
 		s.plan.goFiles = append(s.plan.goFiles, rel)
 	}
-	if (r.covered && !deleted) || (deleted && added) {
+	// A walk that no longer finds a file checks nothing of it, so a walked row covers no deleted file.
+	if (r.covered && !deleted) || (deleted && added && !r.walked) {
 		s.plan.covered[rel] = true
 	}
 	return nil

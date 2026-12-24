@@ -48,7 +48,7 @@ jq call), with the exemptions and the ratchet allowlist (%s).
   --remeasure   rewrite every record at the current measure; only when the measurer version
                 in the code is newer than the allowlist's, in the commit that changes it
   --seed        write the first allowlist from the current tree; refuses if it exists
-  --root DIR    the repository root (default: the git top level of the working directory)
+  --root DIR    the repository root (default: the working directory); it must be the top level of its work tree
   --allowlist   the allowlist path relative to the root (default %s)
 `, MaxCodeLines, MaxStmts, MaxFuncs, DefaultAllowlist, DefaultAllowlist)
 
@@ -105,11 +105,7 @@ func (s *session) run(ctx context.Context, cwd string, args []string) int {
 	s.opts = opts
 	root := opts.root
 	if root == "" {
-		top, err := gitRepo{s.git, cwd}.topLevel(ctx)
-		if err != nil {
-			return s.cannotRun(err)
-		}
-		root = top
+		root = cwd
 	}
 	repo, err := os.OpenRoot(root)
 	if err != nil {

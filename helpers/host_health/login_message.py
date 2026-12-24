@@ -9,11 +9,12 @@ terminal, is what a panel menu cannot be. Both deliveries come from
 header sets out: only the delivery was ever profile-specific.
 
 Two modes on top of the plain render, both Plan 00136's. `--once-a-day` is the login
-shell's: the full report the first time a given message is seen on a given day, and a
-one-line reminder naming `fedora-desktop-health` after that, because every tmux pane is
+shell's: a short notice (`short`) the first time a given report is seen on a given day, and
+a one-line reminder naming `fedora-desktop-health` after that, because every tmux pane is
 a new interactive shell and the same wall of findings on each is how a report gets muted.
-`--on-demand` is that command's: it always answers, with a positive sentence on a clean
-host, because silence is the right reply at login and the wrong one to a direct question.
+`--on-demand` is that command's: every finding, the changed plays by name (`by_play`), and a
+positive sentence on a clean host, because silence is the right reply at login and the
+wrong one to a direct question.
 When plays have to run again, the report and the reminder both end with the command that
 runs them, this checkout's own `run.bash --changed` (Plan 00214, issue #110).
 
@@ -51,12 +52,15 @@ import argparse
 import datetime
 import hashlib
 import os
+import pathlib
 import shlex
 import sys
 from typing import TextIO
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.host_health import probe, status_document
-from helpers.play_ledger import freshness, ledger, repo
+from helpers.play_ledger import check_freshness, freshness, ledger, repo
 
 #: The command that prints this report on demand (Plan 00136). Installed by
 #: `play-host-health-login-report.yml` into the user's `~/.local/bin`; the panel builds
@@ -86,6 +90,13 @@ FUTURE_TOLERANCE_DAYS = 1
 _HEADER = "fedora-desktop: this machine needs attention"
 _NOT_CHECKED = "Not checked — these are NOT clean results, nothing is known about them:"
 _RUNS_CHANGED = "every play that changed or failed since it ran here"
+
+#: How many findings the login shell names before it only counts them.
+SHOWN = 3
+#: How much of one finding the login shell shows: about a terminal line.
+SHOWN_WIDTH = 100
+#: How the freshness check words a play that only has to run again.
+_CHANGED = f" — {check_freshness.STATE_LABEL[freshness.STALE]}"
 
 #: The play states `run.bash --changed` runs, as `play_runner.runnable` writes them into
 #: the document.
@@ -247,12 +258,12 @@ def render(document: object, *, now: str, running_kernel: str, command: str = ""
         # follow it. Scoped to what it can actually claim: the ledger, play freshness
         # and installed-vs-pinned all survive a reboot unchanged, so "nothing here
         # describes the running kernel" would be an overclaim about three of the four
-        # sections.
+        # sections. Both kernels come first: the login notice cuts a finding at SHOWN_WIDTH.
         unchecked.insert(
             0,
-            f"these results were collected under kernel {collected_under} and this host "
-            f"is now running {running_kernel}, so the post-boot checks describe a "
-            "different boot and nothing has looked at the kernel you are on",
+            f"collected under kernel {collected_under}, now running {running_kernel}: "
+            "the post-boot checks describe a different boot and nothing has looked at the "
+            "kernel you are on",
         )
 
     if not broken and not unchecked:
@@ -312,22 +323,91 @@ def item_counts(message: str) -> tuple[int, int]:
     a line under the not-checked heading is something nobody looked at, and a reminder
     that folded it into "needs attention" would make the claim the report refuses to.
     """
-    faults = 0
-    unchecked = 0
-    below = False
+    faults, unchecked = _items(message)
+    return len(faults), len(unchecked)
+
+
+def _items(message: str) -> tuple[list[str], list[str]]:
+    """The faults and the unchecked items of a rendered message, without their bullets."""
+    faults: list[str] = []
+    unchecked: list[str] = []
+    group = faults
     for line in message.split("\n"):
         if line.strip() == _NOT_CHECKED:
-            below = True
+            group = unchecked
         elif line.startswith("  - "):
-            if below:
-                unchecked += 1
-            else:
-                faults += 1
+            group.append(line[4:])
     return faults, unchecked
 
 
 def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def _is_play(fault: str) -> bool:
+    return fault.startswith("playbooks/")
+
+
+def _changed_play(fault: str) -> bool:
+    """Whether a finding says only that a play changed since it ran, as `check_freshness`
+    words it: a play to run again, and not one that failed."""
+    return _is_play(fault) and _CHANGED in fault
+
+
+def _play_name(fault: str) -> str:
+    return pathlib.PurePosixPath(fault.partition(" — ")[0]).stem
+
+
+def _notice_line(finding: str) -> str:
+    """One finding on one line, a play under its bare name rather than its path."""
+    if _is_play(finding):
+        finding = f"{_play_name(finding)}: {finding.partition(' — ')[2]}"
+    if len(finding) > SHOWN_WIDTH:
+        finding = f"{finding[:SHOWN_WIDTH - 1].rstrip()}…"
+    return f"  - {finding}"
+
+
+def _changed_count(count: int) -> str:
+    return f"{_plural(count, 'play')} changed since {'it' if count == 1 else 'they'} last ran here"
+
+
+def short(message: str, *, command: str = "") -> str:
+    """The login shell's notice for the full report `message`: the findings that matter most,
+    a count of the rest, and the commands that show and clear them.
+
+    Faults of the machine first, then plays that failed or are gone, then what could not be
+    checked, each cut to one line. A play that only changed since it ran is counted and never
+    named: there are often dozens. So the notice fits one screen whatever the report holds.
+    """
+    faults, unchecked = _items(message)
+    changed = sum(map(_changed_play, faults))
+    ranked = sorted((fault for fault in faults if not _changed_play(fault)), key=_is_play)
+    ranked += [f"not checked: {text}" for text in unchecked]
+    lines = [_HEADER, "", *map(_notice_line, ranked[:SHOWN])]
+    if len(ranked) > SHOWN:
+        lines.append(f"  - and {len(ranked) - SHOWN} more")
+    if changed:
+        lines.append(f"  - {_changed_count(changed)}")
+    lines += ["", f"  See it all:     {ON_DEMAND_COMMAND}"]
+    if command:
+        lines.append(f"  Run the plays:  {command}")
+    return "\n".join(lines)
+
+
+def by_play(message: str) -> str:
+    """The full report with its changed plays gathered under one heading, a name a line.
+
+    Every other line stays as it is. Which files changed is left to `run.bash --changed`,
+    which names them before it asks to run anything, and to the status document.
+    """
+    lines = message.split("\n")
+    changed = [line for line in lines if line.startswith("  - ") and _changed_play(line[4:])]
+    if not changed:
+        return message
+    kept = [line for line in lines if line not in changed]
+    top = 1 + len(_items("\n".join(kept))[0])
+    group = [f"  {_changed_count(len(changed))}:", *(f"    {_play_name(line[4:])}" for line in changed)]
+    return "\n".join([*kept[:top], *group, *kept[top:]])
 
 
 def reminder(message: str, *, command: str = "") -> str:
@@ -340,7 +420,7 @@ def reminder(message: str, *, command: str = "") -> str:
     if unchecked:
         parts.append(_plural(unchecked, "unchecked item"))
     line = (
-        f"fedora-desktop: {' and '.join(parts)} in the health report (shown in full "
+        f"fedora-desktop: {' and '.join(parts)} in the health report (shown "
         f"earlier today) — run {ON_DEMAND_COMMAND} for the details"
     )
     if command:
@@ -385,12 +465,12 @@ def _write_stamp(path: str, *, day: str, digest: str) -> None:
 
 
 def once_a_day(message: str, *, stamp: str, now: str, command: str = "") -> str:
-    """The message in full the first time today, the reminder after that.
+    """The short notice the first time today, the reminder after that.
 
-    Keyed on the message's bytes as well as the day: a document rewritten with different
-    findings is news, whatever the clock says, and the same findings collected again
-    are not. A clean message is returned as is and leaves the stamp alone — there is
-    nothing to be reminded of.
+    Keyed on the full message's bytes as well as the day: a document rewritten with
+    different findings is news, whatever the clock says, though the notice may only count
+    them, and the same findings collected again are not. A clean message is returned as is
+    and leaves the stamp alone — there is nothing to be reminded of.
     """
     if not message:
         return message
@@ -399,7 +479,7 @@ def once_a_day(message: str, *, stamp: str, now: str, command: str = "") -> str:
     if _read_stamp(stamp) == (day, digest):
         return reminder(message, command=command)
     _write_stamp(stamp, day=day, digest=digest)
-    return message
+    return short(message, command=command)
 
 
 def main(
@@ -438,7 +518,7 @@ def main(
     mode.add_argument(
         "--once-a-day",
         action="store_true",
-        help="login shell: the full report once a day per message, a one-line "
+        help="login shell: a short notice once a day per report, a one-line "
         "reminder after that",
     )
     mode.add_argument(
@@ -472,8 +552,8 @@ def main(
         ),
         command=command,
     )
-    if arguments.on_demand and not message:
-        message = clean_statement(document, now=current)
+    if arguments.on_demand:
+        message = by_play(message) if message else clean_statement(document, now=current)
     elif arguments.once_a_day:
         message = once_a_day(
             message,

@@ -33,6 +33,9 @@ type fakeGit struct {
 }
 
 func (f *fakeGit) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	key := strings.Join(c.Argv, " ") + "@" + c.Dir
 	f.asked = append(f.asked, key)
 	res, ok := f.answers[key]

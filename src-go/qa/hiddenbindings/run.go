@@ -23,7 +23,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
 // ExitCode is the status qa-hidden-bindings exits with.

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -147,16 +149,35 @@ func TestLocateRefusesARepositoryWithoutACommit(t *testing.T) {
 	}
 }
 
+// Issue #752: a directory inside another checkout is refused, never given that checkout's HEAD.
+func TestLocateRefusesARootInsideAnotherCheckout(t *testing.T) {
+	outer := t.TempDir()
+	gitIn(t, outer, "init", "-q")
+	gitIn(t, outer, "commit", "-q", "--allow-empty", "-m", "one")
+	inner := filepath.Join(outer, "copy")
+	if err := os.Mkdir(inner, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	var notTop *gittree.NotTopLevelError
+	if _, err := Locate(context.Background(), proc.OS{}, inner); !errors.As(err, &notTop) {
+		t.Fatalf("err = %v, want the root refused as not its work tree's top level", err)
+	}
+}
+
 func TestLocateRefusesADirectoryOutsideGit(t *testing.T) {
 	if _, err := Locate(context.Background(), proc.OS{}, t.TempDir()); err == nil {
 		t.Fatal("located a verdict target outside git")
 	}
 }
 
-// cutRunner answers every git question with a good answer the runner then cut short.
+// cutRunner says its directory is the top level of a work tree, and gives every other git question a
+// good answer the runner then cut short.
 type cutRunner struct{ timedOut, leftover bool }
 
 func (c cutRunner) Run(_ context.Context, cmd proc.Cmd) (proc.Result, error) {
+	if slices.Contains(cmd.Argv, "--show-toplevel") {
+		return proc.Result{Stdout: cmd.Dir + "\n"}, nil
+	}
 	out := strings.Repeat("a", 40) + "\n"
 	if strings.Contains(strings.Join(cmd.Argv, " "), "--git-common-dir") {
 		out = "/repo/.git\n"
@@ -173,7 +194,7 @@ func TestLocateRefusesAGitTheRunnerCutShort(t *testing.T) {
 		"timed out": {cutRunner{timedOut: true}, "did not finish within its bound"},
 		"leftover":  {cutRunner{leftover: true}, "left a process holding its output open"},
 	} {
-		if got, err := Locate(context.Background(), c.runner, "/repo"); err == nil || !strings.Contains(err.Error(), c.want) {
+		if got, err := Locate(context.Background(), c.runner, t.TempDir()); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Fatalf("%s: %+v, %v", name, got, err)
 		}
 	}

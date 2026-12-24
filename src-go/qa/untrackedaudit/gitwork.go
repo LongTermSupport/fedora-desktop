@@ -11,22 +11,37 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
 // gitAsker runs git questions in the repository and answers them as text.
 type gitAsker struct {
 	run  proc.Runner
+	eval rootpath.Eval
 	root string
+	// trees is each directory asked in, opened once as its work tree's top level (issue #752).
+	trees map[string]gittree.Tree
 }
 
 // ask runs git with args in dir ("" is the root); a command that could not start or exited
-// non-zero is an error carrying git's own words.
+// non-zero is an error carrying git's own words. dir must be its work tree's top level (the
+// root, or a worktree git listed): a directory inside another checkout is refused, never
+// answered for that checkout.
 func (g gitAsker) ask(ctx context.Context, dir string, args ...string) (string, error) {
 	if dir == "" {
 		dir = g.root
 	}
-	res, err := g.run.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: dir})
+	tree, opened := g.trees[dir]
+	if !opened {
+		var err error
+		if tree, err = gittree.Open(ctx, g.run, g.eval, dir); err != nil {
+			return "", err
+		}
+		g.trees[dir] = tree
+	}
+	res, err := g.run.Run(ctx, tree.Cmd(args...))
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}

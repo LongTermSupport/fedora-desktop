@@ -16,7 +16,9 @@ execute, and requires the helper Python files the mapper counts as inputs to be 
   the mapper walks) name on a non-comment line, as a dotted `helpers.<pkg>.<module>` (a
   `python3 -m` argv, an `ExecStart=` it writes) or as a rooted path
   `{{ root_dir }}/helpers/<pkg>/<module>.py` (a file it copies). A name or path that is a
-  directory brings every module under it, because the play reaches it whole;
+  directory brings every module under it, because the play reaches it whole. A lookup plugin of
+  the checkout (`lookup_plugins/<name>.py`) runs while the play is templated, so what it imports
+  is an entry too;
 - the closure follows, in each module reached, every `import` and `from ... import` anywhere in
   the module (a function-level import runs too), absolute or relative, and every `helpers.x.y`
   named in a string that is not a docstring (`[sys.executable, "-m", "helpers.vmtest.bridge_run"]`
@@ -60,6 +62,7 @@ _HELPER_LITERAL = re.compile(r"^(helpers/[A-Za-z0-9_./-]+)$")
 #: Any rooted checkout file a YAML line names, and the `src:` lines that only copy one.
 _ROOTED_FILE = re.compile(r"\{\{\s*root_dir\s*\}\}/([A-Za-z0-9_./-]+)")
 _SRC = re.compile(r"^\s*(?:-\s+)?src:")
+_PLUGIN_CALL = re.compile(r"\b(?:lookup|query|q)\(\s*['\"](\w+)['\"]|\bwith_(\w+)\s*:")
 _BASH_HELPER = re.compile(r"\s-m\s+(helpers(?:\.[A-Za-z_][A-Za-z0-9_]*)+)")
 
 
@@ -106,6 +109,10 @@ def entries(repo_root: str, yaml_files: set[str]) -> set[str]:
                 found |= _dotted_modules(repo_root, dotted)
             for match in _ROOTED_HELPER.finditer(line):
                 found |= _path_modules(repo_root, match.group(1) or match.group(2))
+            for call in _PLUGIN_CALL.finditer(line):
+                plugin = f"lookup_plugins/{call.group(1) or call.group(2)}.py"
+                if os.path.isfile(os.path.join(repo_root, plugin)):
+                    found |= imported(repo_root, plugin)
             if not _SRC.match(line):
                 for match in _ROOTED_FILE.finditer(line):
                     found |= _script_runs(repo_root, match.group(1))
@@ -277,6 +284,20 @@ class TestRuleFires(unittest.TestCase):
             # - copy: "{{ root_dir }}/helpers/rec/two.py"
         """)
         self.assertEqual(entries(self.root, {play}), {"helpers/rec/one.py", "helpers/whole/a.py"})
+
+    def test_the_helper_a_lookup_plugin_imports_left_out_is_a_finding(self) -> None:
+        self._file("lookup_plugins/release_of.py", "def run():\n    from helpers.rel import reader\n")
+        self._file("helpers/rel/reader.py")
+        play = self._file("playbooks/imports/play-a.yml", """
+            - hosts: desktop
+              vars:
+                release: "{{ lookup('release_of', 'x') }}"
+                shown: "{{ lookup('env', 'HOME') }}"
+        """)
+        plugin = "lookup_plugins/release_of.py"
+        self.assertEqual(findings(self.root, ap.Inputs(exact={play, plugin})),
+                         ["run by the play, but not counted: helpers/rel/reader.py"])
+        self.assertEqual(findings(self.root, ap.Inputs(exact={play, plugin, "helpers/rel/reader.py"})), [])
 
     def test_the_message_carries_the_rule_id(self) -> None:
         self.assertIn(f"[{RULE_ID}]", _message("p", ["x"]))

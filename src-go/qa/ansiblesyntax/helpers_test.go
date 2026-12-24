@@ -204,6 +204,9 @@ type fakeRun struct {
 }
 
 func (f *fakeRun) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	f.mu.Lock()
 	f.calls = append(f.calls, c.Argv)
 	f.cmds = append(f.cmds, c)

@@ -83,6 +83,10 @@ Defence Before Fix method specification 1.1.0, the cached copy the refresh scrip
   - a `Code` read before the Result is returned whole;
   - a `Code` promoted from an embedded Result.
 - **Fixture at the tip:** 14 findings, clean cases clean.
+- **After the merge of F44:** the rule found two sites that had landed since the sweep, both in
+  `qa/probeexitrules/scan.go`. Neither dropped a verdict: `runTool` judged the run, but two helpers
+  that only passed its Result on stood between it and the reader, and the judging fact does not pass
+  through such a helper. The helpers were removed. The rule was not changed.
 
 ## Independent search
 

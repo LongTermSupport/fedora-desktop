@@ -13,6 +13,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/deployeddrift"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
@@ -63,7 +64,11 @@ func linkedWorktree(root string) (bool, error) {
 func gitOutput(root string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	res, err := judgedrun.Run(ctx, proc.OS{}, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: root})
+	tree, err := gittree.Open(ctx, proc.OS{}, filepath.EvalSymlinks, root)
+	if err != nil {
+		return "", err
+	}
+	res, err := judgedrun.Run(ctx, proc.OS{}, tree.Cmd(args...))
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}

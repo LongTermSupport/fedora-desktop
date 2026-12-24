@@ -4,7 +4,9 @@
 # play, record each outcome, and end with a summary naming every installed and failed play and a
 # non-zero exit when any failed. A play ended by a signal, or by Ctrl-C (Ansible's exit 99),
 # stops at once, after the summary. --rerun's optional part is driven through the real run.bash
-# in scripts/test-run-bash-rerun.bash.
+# in scripts/test-run-bash-rerun.bash. The GitHub issue offer after a failed play is driven at
+# both of its callers (an optional play, and the main play's failure block): a decline goes on,
+# a failure of the issue step itself is reported.
 #
 # The functions under test are extracted out of run.bash with awk and sourced (run.bash itself
 # provisions on load); each is bounded by its `name() {` or `name(){` line and the first `^}`
@@ -43,15 +45,17 @@ yes_if() {
     esac
 }
 
-mkdir -p "$REPO_ROOT/untracked/scratch"
-SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/optional-plays-test.XXXXXX")"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+SCRATCH="$(suite_work_make "$REPO_ROOT" optional-plays-test)" || exit 1
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
 trap 'rm -rf "$SCRATCH"' EXIT
 
 FNS="$SCRATCH/fns.bash"
 : >"$FNS"
-for fn in info success warning error hl_abort fatal confirm run_playbook_with_issue_option \
-    run_playbook optional_summary _parse_number_list show_menu hl_run_optional_playbooks; do
+for fn in info success warning error hl_abort fatal confirm sanitize_error_log create_github_issue \
+    run_playbook_with_issue_option run_playbook optional_summary _parse_number_list show_menu \
+    hl_run_optional_playbooks; do
     awk -v fn="$fn" '($0 == fn "() {" || $0 == fn "(){") {p=1} p {print} p && /^\}/ {exit}' \
         "$RUN_BASH" >>"$FNS"
     if ! grep -qE "^${fn}\(\) ?\{" "$FNS"; then
@@ -59,6 +63,14 @@ for fn in info success warning error hl_abort fatal confirm run_playbook_with_is
         exit 1
     fi
 done
+# The main play's failure handling is top-level code in run.bash: its `if` block, to its `fi`.
+MAIN_FAIL_BLOCK="$SCRATCH/main-failure.bash"
+awk '/^if \[\[ \$main_exit_code -eq 0 \]\]; then$/ {p=1} p {print} p && /^fi$/ {exit}' \
+    "$RUN_BASH" >"$MAIN_FAIL_BLOCK"
+if ! grep -q 'create_github_issue' "$MAIN_FAIL_BLOCK"; then
+    echo "FAIL: could not extract the main play's failure block from run.bash" >&2
+    exit 1
+fi
 
 FAKE_HOME="$SCRATCH/home"
 CHECKOUT="$FAKE_HOME/Projects/fedora-desktop"
@@ -86,13 +98,30 @@ cat >"$BIN/sudo" <<'EOF'
 echo "fake sudo: unexpected call: $*" >&2
 exit 97
 EOF
-chmod 755 "$BIN/ansible-playbook" "$BIN/sudo"
+# git and gh stand-ins for create_github_issue: FAKE_NOT_A_REPO=1 makes the checkout no repository
+# (a real failure of the issue step); gh must never be called, as every case declines or fails first.
+cat >"$BIN/git" <<'EOF'
+#!/usr/bin/env bash
+[ "${FAKE_NOT_A_REPO:-0}" = 1 ] && { echo "fatal: not a git repository" >&2; exit 128; }
+case "$*" in
+    "rev-parse --git-dir") echo .git ;;
+    "branch --show-current") echo test-branch ;;
+    "rev-parse --short HEAD") echo abc1234 ;;
+    *) echo "fake git: unexpected call: $*" >&2; exit 97 ;;
+esac
+EOF
+cat >"$BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "fake gh: unexpected call: $*" >&2
+exit 97
+EOF
+chmod 755 "$BIN/ansible-playbook" "$BIN/sudo" "$BIN/git" "$BIN/gh"
 
 # The child shell: run.bash's options and the globals the functions read, then the case body.
 cat >"$SCRATCH/harness.bash" <<'EOF'
 set -euo pipefail
 IFS=$'\n\t'
-RED="" GREEN="" YELLOW="" CYAN="" BOLD="" NC="" CHECK="ok" CROSS="x" ARROW=">" INFO="i" WARN="!"
+RED="" GREEN="" YELLOW="" CYAN="" BOLD="" NC="" CHECK="ok" CROSS="x" ARROW=">" INFO="i" WARN="!" BUG="bug"
 RUN_BASH_VERSION=test HEADLESS="${HEADLESS:-false}" CONSUMER_BOX=false ASSUME_YES=false
 HL_SUDO_OPTS=() HL_SUDO_PW_FILE="" OPTIONAL_RESULTS=()
 # shellcheck source=/dev/null
@@ -104,7 +133,12 @@ case "$2" in
         ;;
     menu)
         mapfile -t pbs < <(printf '%s\n' playbooks/imports/optional/common/*.yml)
-        show_menu Common "${pbs[@]}"
+        show_menu Common optional "${pbs[@]}"
+        ;;
+    main-failure)
+        main_exit_code=3
+        # shellcheck source=/dev/null
+        source "$MAIN_FAIL_BLOCK"
         ;;
 esac
 optional_summary
@@ -116,7 +150,8 @@ run_case() {
     local input="$1" what="$2"
     shift 2
     : >"$LOG"
-    out="$(printf '%b' "$input" | env HOME="$FAKE_HOME" PATH="$BIN:/usr/bin:/bin" TEST_LOG="$LOG" "$@" \
+    out="$(printf '%b' "$input" | env HOME="$FAKE_HOME" PATH="$BIN:/usr/bin:/bin" TEST_LOG="$LOG" \
+        TMPDIR="$SCRATCH" MAIN_FAIL_BLOCK="$MAIN_FAIL_BLOCK" "$@" \
         bash "$SCRATCH/harness.bash" "$FNS" "$what" 2>&1)"
     rc=$?
 }
@@ -181,6 +216,46 @@ check "says nothing failed" "no" "$(said "failed")"
 run_case 'S\n' menu
 check "nothing chosen: exit 0" "0" "$rc"
 check "no summary is printed" "no" "$(said "what happened")"
+
+# show_menu is a bare statement under set -e: a skip (Q, or end of input) must return 0.
+run_case 'Q\n' menu
+check "Q: exit 0" "0" "$rc"
+check "Q says it skips the rest of the category" "yes" "$(said "Skipping remaining optional installations")"
+check "and the run goes on" "yes" "$(said REACHED-THE-END)"
+check "Q runs nothing" "" "$(plays_run)"
+
+run_case '' menu
+check "end of input: exit 0" "0" "$rc"
+check "says stdin closed" "yes" "$(said "No input (stdin closed)")"
+check "and skips the rest of the category" "yes" "$(said "Skipping remaining optional installations")"
+check "and the run goes on" "yes" "$(said REACHED-THE-END)"
+
+run_case 'W\n' menu
+check "end of input at W: exit 0, the category skipped" "0 yes" "$rc $(said "Skipping remaining optional installations")"
+
+# The issue offer after a failed play. Its paste step reads stdin to the end, so its own
+# "create this GitHub issue?" question meets end of input and takes the default, No: a decline.
+echo "=== the issue offer: a decline is not a failure ==="
+run_case 'A\ny\n' menu FAKE_RC="play-a.yml=4"
+check "an optional play: the decline is said" "yes" "$(said "Issue creation cancelled")"
+check "and no warning that the issue step failed" "no" "$(said "was not created")"
+check "and the plays after it still run" "play-a.yml play-b.yml play-c.yml " "$(plays_run)"
+
+run_case 'A\ny\n' menu FAKE_RC="play-a.yml=4" FAKE_NOT_A_REPO=1
+check "an optional play, the issue step failing: it says why" "yes" "$(said "Not in a git repository")"
+check "and warns the issue was not created" "yes" "$(said "The GitHub issue was not created (status 1)")"
+check "and the plays after it still run" "play-a.yml play-b.yml play-c.yml " "$(plays_run)"
+
+run_case 'y\n' main-failure
+check "the main play: the decline is said" "yes" "$(said "Issue creation cancelled")"
+check "and the continue question is asked" "yes" "$(said "continue with optional playbooks despite")"
+check "and, answered by its default, the run goes on: exit 0" "0 yes" "$rc $(said REACHED-THE-END)"
+
+run_case 'y\n' main-failure FAKE_NOT_A_REPO=1
+check "the main play, the issue step failing: it says why" "yes" "$(said "Not in a git repository")"
+check "and warns the issue was not created" "yes" "$(said "The GitHub issue was not created (status 1)")"
+check "and the continue question is still asked (issue #746)" "yes" "$(said "continue with optional playbooks despite")"
+check "and its answer decides: by its default, the run goes on: exit 0" "0 yes" "$rc $(said REACHED-THE-END)"
 
 echo ""
 echo "RESULT: passed: $passed failed: $failed"

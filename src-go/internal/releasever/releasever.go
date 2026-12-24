@@ -20,6 +20,7 @@
 package releasever
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -77,6 +78,20 @@ type Version struct{ Major, Minor, Patch int }
 // String is <major>.<minor>.<patch>.
 func (v Version) String() string {
 	return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch)
+}
+
+// MarshalText is String, so a version in a JSON file reads as people write it.
+func (v Version) MarshalText() ([]byte, error) { return []byte(v.String()), nil }
+
+// UnmarshalText is ParseVersion.
+func (v *Version) UnmarshalText(text []byte) (err error) {
+	*v, err = ParseVersion(string(text))
+	return err
+}
+
+// Compare is negative when v is older than o, zero when they are the same, positive when newer.
+func (v Version) Compare(o Version) int {
+	return cmp.Or(cmp.Compare(v.Major, o.Major), cmp.Compare(v.Minor, o.Minor), cmp.Compare(v.Patch, o.Patch))
 }
 
 // Release is the next release: its version, the bump that made it, and the subjects of the

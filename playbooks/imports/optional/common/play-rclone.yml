@@ -244,11 +244,17 @@
       ansible.builtin.shell: |
         set -euo pipefail
         mp="{{ item.mountpoint }}"
-        if grep -qE "[[:space:]]${mp}[[:space:]]" /proc/self/mountinfo 2> /dev/null; then
+        # grep: 0 found, 1 not found; any other exit is a mount table it could not read.
+        found=0
+        grep -qE "[[:space:]]${mp}[[:space:]]" /proc/self/mountinfo || found=$?
+        if [ "$found" -eq 0 ]; then
             echo "found in mount table — unmounting"
             fusermount3 -uz "$mp" 2> /dev/null || umount -l "$mp"
-        else
+        elif [ "$found" -eq 1 ]; then
             echo "not in mount table"
+        else
+            echo "could not read /proc/self/mountinfo (grep exit $found)" >&2
+            exit "$found"
         fi
       args:
         executable: /bin/bash

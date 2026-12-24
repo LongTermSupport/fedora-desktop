@@ -85,6 +85,30 @@ func TestCollectGitBaseCoversCommittedChanges(t *testing.T) {
 	}
 }
 
+// A name is new to the base however it got there: a new file, a rename, a copy, or a file that was
+// ignored until now. An edited file is not.
+func TestCollectGitSaysWhichFilesTheBaseLacks(t *testing.T) {
+	dir := scratchRepo(t)
+	writeFile(t, dir, "ignored.bash", ":\n")
+	body, err := os.ReadFile(filepath.Join(dir, "gone.bash"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, dir, "config", "diff.renames", "copies")
+	gitIn(t, dir, "mv", "gone.bash", "moved.bash")
+	writeFile(t, dir, "copied.bash", string(body))
+	gitIn(t, dir, "add", "-f", "ignored.bash", "copied.bash")
+	writeFile(t, dir, "kept.bash", ":\n: more\n")
+	writeFile(t, dir, "new.py", "x = 1\n")
+	got, err := sessionAt(t, dir).collectGit(context.Background(), "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"copied.bash", "ignored.bash", "moved.bash", "new.py"}; !reflect.DeepEqual(got.added, want) {
+		t.Fatalf("added %v, want %v (all: %+v)", got.added, want, got)
+	}
+}
+
 func TestCollectGitFailureIsAnErrorNotAnEmptyList(t *testing.T) {
 	dir := scratchRepo(t)
 	_, err := sessionAt(t, dir).collectGit(context.Background(), "nosuchref")
@@ -118,8 +142,51 @@ func TestCollectGitNotesWhatIsNotARegularFile(t *testing.T) {
 	}
 }
 
+// changingTree is a git whose tree moves between two calls: gone.bash is there for the first diff
+// and deleted for every later one.
+type changingTree struct{ diffs int }
+
+func (c *changingTree) Run(_ context.Context, cmd proc.Cmd) (proc.Result, error) {
+	if cmd.Argv[1] == "rev-parse" {
+		return proc.Result{Stdout: cmd.Dir + "\n"}, nil // the root is its work tree's top level
+	}
+	if cmd.Argv[1] != "diff" {
+		return proc.Result{}, nil
+	}
+	c.diffs++
+	if c.diffs == 1 {
+		return proc.Result{Stdout: "M\x00gone.bash\x00A\x00new.bash\x00"}, nil
+	}
+	return proc.Result{Stdout: "D\x00gone.bash\x00"}, nil
+}
+
+// The lists come from one answer of git, so an edit made meanwhile cannot make them disagree.
+func TestCollectGitTakesEveryListFromOneDiff(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "gone.bash", ":\n")
+	writeFile(t, root, "new.bash", ":\n")
+	git := &changingTree{}
+	s := &session{env: Env{Getenv: noEnv, Umask: keepUmask, Runner: git}, root: root}
+	got, err := s.collectGit(context.Background(), "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := collected{existing: []string{"gone.bash", "new.bash"}, added: []string{"new.bash"}}
+	if git.diffs != 1 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%d diffs, got %+v, want %+v", git.diffs, got, want)
+	}
+}
+
+func TestByStatusRefusesWhatItCannotRead(t *testing.T) {
+	for diff, want := range map[string]string{"M\x00a\x00D\x00": "without a path", "R100\x00a\x00": "unknown status"} {
+		if _, _, _, err := byStatus(diff); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v", diff, err)
+		}
+	}
+}
+
 func TestCollectGitReportsEachGitFailure(t *testing.T) {
-	for _, failing := range []string{"git diff --name-only -z --diff-filter=d", "git diff --name-only -z --diff-filter=D", "git ls-files"} {
+	for _, failing := range []string{"git diff --name-status -z --no-renames", "git ls-files"} {
 		runner := &scriptedRunner{replies: map[string]proc.Result{failing: {Stderr: "fatal: boom", Code: 128}}}
 		s := &session{env: Env{Getenv: noEnv, Umask: keepUmask, Runner: runner}, root: t.TempDir()}
 		if _, err := s.collectGit(context.Background(), "HEAD"); err == nil || !strings.Contains(err.Error(), "fatal: boom") {

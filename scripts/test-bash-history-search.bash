@@ -189,7 +189,9 @@ check "sourcing twice adds the recorder once, after the hooks already there" \
     "probe_status __history_search_record" \
     "$(printf '%s\n' "$recorder_out" | awk '/^PROBE-PC:/ { sub(/^PROBE-PC:/, ""); print }')"
 
-records="$(tr '\0' '\n' <"$state/context" | awk -F'\t' '{ print $2 "|" $3 "|" $4 }')"
+# A context file that cannot be read is UNREADABLE, a record no check expects.
+context="$(tr '\0' '\n' <"$state/context")" || context="UNREADABLE($state/context)"
+records="$(awk -F'\t' '{ print $2 "|" $3 "|" $4 }' <<<"$context")"
 expected_records="0|$WORK_DIR/start|cd $WORK_DIR/A
 0|$WORK_DIR/A|echo one
 1|$WORK_DIR/A|false
@@ -201,7 +203,7 @@ check "each command is filed under the directory it started in, with its status;
         leading-space and HISTIGNORE commands are absent and nothing is recorded twice" \
     "$expected_records" "$records"
 check "every record carries an epoch" "7" \
-    "$(tr '\0' '\n' <"$state/context" | awk -F'\t' '$1 ~ /^[0-9]+$/ && length($1) >= 10' | wc -l)"
+    "$(awk -F'\t' '$1 ~ /^[0-9]+$/ && length($1) >= 10 { n++ } END { print n + 0 }' <<<"$context")"
 check "the context file is private to the user" "600" "$(stat -c %a "$state/context")"
 
 # ── nohist=1 and histclean: the typed line is kept out of history and of the recorder ─────
@@ -210,7 +212,11 @@ check "the context file is private to the user" "600" "$(stat -c %a "$state/cont
 # is a stub: the real one is a Go binary, tested in src-go.
 echo "== nohist=1"
 PROFILE="$REPO_ROOT/files/etc/profile.d/zz_lts-fedora-desktop.bash"
-ignore_line="$(grep -m1 '^export HISTIGNORE=' "$PROFILE")"
+ignore_line="$(awk '/^export HISTIGNORE=/ { print; exit }' "$PROFILE")"
+if [ -z "$ignore_line" ]; then
+    echo "FAIL: $PROFILE has no 'export HISTIGNORE=' line, or could not be read" >&2
+    exit 1
+fi
 printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK_DIR/bin/histclean"
 chmod +x "$WORK_DIR/bin/histclean"
 nohist_home="$WORK_DIR/nohist-home"
@@ -241,10 +247,17 @@ check "lines that start with nohist=1 in any case, and histclean lines, are not 
     "$(printf '%s\n' "$nohist_out" | grep -v -E 'HISTIGNORE|source |shown-' | grep -c -E "^ *[0-9]+  .*(${hidden_re})")"
 check "a misspelt prefix and a prefix not first on the line are recorded (the control)" "4" \
     "$(printf '%s\n' "$nohist_out" | grep -c -E "^ *[0-9]+  [0-9-]+ [0-9:]+  .*${visible_re}")"
+# A history file that cannot be read is UNREADABLE, never a count of 0 hidden lines.
 check "the hidden lines are not in the history file" "0" \
-    "$(grep -v -E 'HISTIGNORE|source |shown-' "$nohist_state/history" | grep -c -E "$hidden_re")"
+    "$(if history_text="$(cat -- "$nohist_state/history")"; then
+        grep -v -E 'HISTIGNORE|source |shown-' <<<"$history_text" | grep -c -E "$hidden_re"
+    else echo "UNREADABLE($nohist_state/history)"; fi)"
+nohist_context="$(tr '\0' '\n' <"$nohist_state/context")" || nohist_context="UNREADABLE($nohist_state/context)"
 check "nor in the Ctrl+R context file; the recorded lines are" "0:4" \
-    "$(tr '\0' '\n' <"$nohist_state/context" | grep -v -E 'HISTIGNORE|source |shown-' | grep -c -E "$hidden_re"):$(tr '\0' '\n' <"$nohist_state/context" | grep -c -E "$visible_re")"
+    "$(awk -v hidden="$hidden_re" -v visible="$visible_re" '
+        $0 !~ /HISTIGNORE|source |shown-/ && $0 ~ hidden { h++ }
+        $0 ~ visible { v++ }
+        END { print h + 0 ":" v + 0 }' <<<"$nohist_context")"
 
 # ── the Ctrl+R function, against a stub fzf ──────────────────────────────────────────
 # The stub records its arguments and answers with the first candidate it was handed, or
@@ -304,7 +317,10 @@ check "Esc leaves the typed line and cursor alone" \
 check "what was typed reaches fzf through its environment" "1" "$(grep -cx 'ENV:secretline' "$WORK_DIR/stub-args")"
 check "the picker's footer names both helpers" "1" \
     "$(grep -c -E '^ARG:--footer=.*nohist=1 .+histclean' "$WORK_DIR/stub-args")"
-check "what was typed appears in none of fzf's arguments" "0" "$(awk '/^ARG:/ && /line/ && /secret/' "$WORK_DIR/stub-args" | wc -l)"
+check "what was typed appears in none of fzf's arguments" "0" \
+    "$(if stub_args="$(cat -- "$WORK_DIR/stub-args")"; then
+        awk '/^ARG:/ && /line/ && /secret/' <<<"$stub_args" | wc -l
+    else echo "UNREADABLE($WORK_DIR/stub-args)"; fi)"
 # Without this bind the environment variable is set and never read: the query would
 # silently stop working while both checks above stayed green.
 check "fzf is told to load its query from that environment variable" "1" \

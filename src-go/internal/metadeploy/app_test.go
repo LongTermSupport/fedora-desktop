@@ -3,6 +3,7 @@ package metadeploy
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -594,9 +595,10 @@ func TestOnlyRunsJustTheNamedEntriesAndRefusesUnknownOnes(t *testing.T) {
 	mustContain(t, "stdout", r.out, "1 entry:", "--list changed nothing")
 }
 
-// A unit that exited 0 but left a process holding its output is a finished unit: the runner says
-// so with exec.ErrWaitDelay, and reporting it as one that could not start would fail a good
-// deploy and skip its acceptance.
+// A unit that exited 0 but left a process holding its output has passed (M7): os/exec returns
+// exec.ErrWaitDelay only for a command that otherwise succeeded, so the 0 is the unit's own
+// status, and a deploy that reopens a desktop application (which inherits the unit's output)
+// is a good deploy whose acceptance must run.
 func TestUnitWithAProcessStillHoldingItsOutputHasPassed(t *testing.T) {
 	tr := newTree(t)
 	dep := tr.script("CLAUDE/Plan/00001-demo/deploy.bash")
@@ -610,6 +612,55 @@ func TestUnitWithAProcessStillHoldingItsOutputHasPassed(t *testing.T) {
 		t.Errorf("exit %d\n%s", r.code, r.out)
 	}
 	mustContain(t, "stdout", r.out, "PASS  00001-demo/deploy.bash", "PASS  00001-demo/acceptance.bash")
+}
+
+// The leftover is not dropped beside the pass: the summary's row says the unit left a process
+// holding its output.
+func TestUnitThatLeftAProcessHoldingItsOutputSaysSoInTheSummary(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml\n")
+	fake := &execx.Fake{}
+	fake.OnError([]string{play}, fmt.Errorf("run demo: %w", exec.ErrWaitDelay))
+	r := tr.exec(fake)
+	if r.code != term.ExitOK {
+		t.Errorf("exit %d\n%s", r.code, r.out)
+	}
+	mustContain(t, "stdout", r.out, "PASS  demo.yml (left a process holding its output)")
+	sum, err := readRegular(filepath.Join(r.captureDir(), "summary.txt"))
+	if err != nil || !strings.Contains(string(sum), "PASS  demo.yml (left a process holding its output)") {
+		t.Errorf("summary.txt = %q, %v", sum, err)
+	}
+}
+
+// The unit's own log says it too, so a reader of the log alone sees why its output may have
+// been cut short.
+func TestUnitThatLeftAProcessHoldingItsOutputSaysSoInItsLog(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml\n")
+	fake := &execx.Fake{}
+	fake.OnError([]string{play}, fmt.Errorf("run demo: %w", exec.ErrWaitDelay))
+	r := tr.exec(fake)
+	log, err := readRegular(filepath.Join(r.captureDir(), "demo.yml.log"))
+	if err != nil || !strings.Contains(string(log), "meta-deploy: demo.yml left a process holding its output") {
+		t.Errorf("demo.yml.log = %q, %v", log, err)
+	}
+}
+
+// A unit that could not start is failed with the reason, not given an exit status of 127 it
+// never had.
+func TestUnitThatCouldNotStartFailsWithTheReason(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml\n")
+	fake := &execx.Fake{}
+	fake.OnError([]string{play}, errors.New("run demo: no such file"))
+	r := tr.exec(fake)
+	if r.code != term.ExitFailure {
+		t.Errorf("exit %d\n%s", r.code, r.out)
+	}
+	mustContain(t, "stdout", r.out, "FAIL  demo.yml (could not start: run demo: no such file)")
 }
 
 func TestListShowsTheNameOnlyTakes(t *testing.T) {

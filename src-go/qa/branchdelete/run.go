@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/branchhygiene"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
@@ -181,10 +182,16 @@ func readCandidates(env Env, file string) ([]string, error) {
 	return names, nil
 }
 
+// askOrigin asks root's origin; a root inside another checkout is refused, never answered with
+// that checkout's origin (issue #752).
 func askOrigin(env Env, root string) (Remote, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	res, err := env.Git.Run(ctx, proc.Cmd{Argv: []string{"git", "ls-remote", "--symref", "origin"}, Dir: root})
+	tree, err := gittree.Open(ctx, env.Git, env.Eval, root)
+	if err != nil {
+		return Remote{}, err
+	}
+	res, err := env.Git.Run(ctx, tree.Cmd("ls-remote", "--symref", "origin"))
 	switch {
 	case err != nil:
 		return Remote{}, fmt.Errorf("git ls-remote: %w", err)

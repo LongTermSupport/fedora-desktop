@@ -19,8 +19,11 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import sys
 from typing import TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.self_update.cycle import ConfigError, read_private
 

@@ -192,6 +192,7 @@ func TestALinkedWorktreeReadsAndWritesOnlyTheCommonDirList(t *testing.T) {
 	}
 	fl := files{listFile: Format([]Term{{SourceMember, "quillworks-old"}})}
 	r := newRig(true, answers, fl, "")
+	r.env.Cwd = "/work/linked"
 	if code := r.run("staged"); code != ExitOK {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}

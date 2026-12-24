@@ -90,7 +90,7 @@ func TestShellFileGetsTheShellChecks(t *testing.T) {
 			t.Errorf("%s: %v", id, p.items(id))
 		}
 	}
-	if !p.has("toolchain") || !p.has("bash-limits") || p.has("ruff") || p.has("docs") || p.has("go") {
+	if !p.has("toolchain") || !p.has("bash-limits") || p.has("ruff") || p.has("docs") || !p.has("go") {
 		t.Fatalf("checks: %v", keys(p))
 	}
 	if len(p.uncovered) != 0 {
@@ -175,8 +175,9 @@ func TestPlaybookAndTaskAndVarsYAML(t *testing.T) {
 		t.Fatalf("a playbook: %v", keys(p))
 	}
 	p = w.classify([]string{"untracked/pb.yml"})
-	// B64: an existing file, skipped or not, runs only the whole gates that cover no file (gitleaks, nested-scratch).
-	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) {
+	// B64: an existing file, skipped or not, runs only the whole gates that cover no file (gitleaks,
+	// nested-scratch), and the Go tests that walk every play's file (B83).
+	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "go", "hooks-path", "nested-scratch"}) {
 		t.Fatalf("an excluded yml: %v", p.skipped)
 	}
 }
@@ -225,7 +226,7 @@ func TestTaskAndVarsYAMLMapToThePlaybooksThatNameThem(t *testing.T) {
 		t.Fatalf("notes: %v", p.notes)
 	}
 	p = w.classify([]string{"other/thing.yml"})
-	if !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
+	if !reflect.DeepEqual(keys(p), []string{"gitleaks", "go", "hooks-path", "nested-scratch"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
 		t.Fatalf("an unmapped yml is named, not dropped: %v %v", keys(p), p.uncovered)
 	}
 }
@@ -296,15 +297,20 @@ func TestSrcGoRoutingIncludingTheLintConfigAndTheNestedModule(t *testing.T) {
 	for _, f := range []string{"src-go/internal/ui/ui.go", "src-go/go.mod", "src-go/.golangci.yml", "src-go/qa/rules/seamexec.go", "src-go/qa/go.mod", "src-go/notes.md"} {
 		w.touch(f, "// x")
 	}
-	p := w.classify([]string{"src-go/internal/ui/ui.go", "src-go/go.mod", "src-go/.golangci.yml", "src-go/qa/rules/seamexec.go", "src-go/qa/go.mod"})
+	files := []string{"src-go/internal/ui/ui.go", "src-go/go.mod", "src-go/.golangci.yml", "src-go/qa/rules/seamexec.go"}
+	p := w.classify(files)
 	if !p.has("go") || len(p.uncovered) != 0 || p.has("bash-limits") || p.has("ansible-patterns") {
 		t.Fatalf("checks %v uncovered %v", keys(p), p.uncovered)
+	}
+	p = w.classify(append(files, "src-go/qa/go.mod"))
+	if !p.has("go") || len(p.uncovered) != 0 || p.has("bash-limits") {
+		t.Fatalf("with the nested module's go.mod: checks %v uncovered %v", keys(p), p.uncovered)
 	}
 	if len(p.goFiles) != 5 {
 		t.Fatalf("the closure list: %v", p.goFiles)
 	}
 	p = w.classify([]string{"src-go/notes.md"})
-	if p.has("go") || !p.has("docs") {
+	if len(p.goFiles) != 0 || !p.has("docs") {
 		t.Fatalf("markdown under src-go is docs: %v", keys(p))
 	}
 	w.touch("src-go/qa/bashlimits/measure.go", "// x")
@@ -607,9 +613,12 @@ func TestASemgrepFileNothingReadsIsUncovered(t *testing.T) {
 	w := newWorld(t)
 	w.touch(".semgrep/unread.yml", "rules: []")
 	w.touch(".semgrep/unread.py", "# x")
-	for _, f := range []string{".semgrep/unread.yml", ".semgrep/unread.py"} {
+	for f, checks := range map[string][]string{
+		".semgrep/unread.yml": {"gitleaks", "go", "hooks-path", "nested-scratch"}, // go: B83, the tree walks
+		".semgrep/unread.py":  {"gitleaks", "go", "hooks-path", "nested-scratch"},
+	} {
 		p := w.classify([]string{f})
-		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) {
+		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), checks) {
 			t.Errorf("%s: uncovered %v skipped %v checks %v", f, p.uncovered, p.skipped, keys(p))
 		}
 	}
@@ -765,8 +774,8 @@ func TestTheHelperTestsGateInputsRouteToTheChecksThatCoverThem(t *testing.T) {
 	}{
 		{"src-go/qa/helpertests/run.go", []string{"go"}, []string{"unit-tests", "bash-syntax"}},
 		{"src-go/qa/cmd/qa-helper-tests/main.go", []string{"go"}, []string{"unit-tests", "bash-syntax"}},
-		{"scripts/qa-helper-tests.bash", []string{"bash-syntax", "shellcheck", "bash-limits"}, []string{"go"}},
-		{"helpers/qa_environment/unittest_counts.py", []string{"ruff", "unit-tests"}, []string{"go"}},
+		{"scripts/qa-helper-tests.bash", []string{"bash-syntax", "shellcheck", "bash-limits", "go"}, nil},
+		{"helpers/qa_environment/unittest_counts.py", []string{"ruff", "unit-tests", "go"}, nil},
 	}
 	for _, c := range cases {
 		w := newWorld(t)
@@ -1327,7 +1336,7 @@ func TestAContainerWatchEditRunsTheNoKillGate(t *testing.T) {
 			t.Errorf("%s: %v", f, keys(p))
 		}
 	}
-	for _, f := range []string{"scripts/qa-nokill-containerwatch.bash", "src-go/qa/nokill/rules.go", "src-go/qa/cmd/qa-nokill-containerwatch/main.go"} {
+	for _, f := range []string{"scripts/qa-nokill-containerwatch.bash", "scripts/lib/ccy-test-release-pin.bash", "files/usr/local/share/ccy/ccy-release.pin"} {
 		w := newWorld(t)
 		w.touch(f, "// x")
 		if p := w.classify([]string{f}); !p.has("nokill-containerwatch") {
@@ -1386,36 +1395,41 @@ func TestAV2EditRunsTheKeepsOffV1Gate(t *testing.T) {
 	}
 }
 
-// The shared command helpers of src-go/qa/internal rerun the gates whose commands are built on
-// them, and a gate that does not use one does not rerun for it.
-func TestAChangeToASharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
-	uses := map[string][]string{
-		// every command's main refuses a closed stdout through cmdmain
-		"src-go/qa/internal/cmdmain/cmdmain.go": {
-			"bash", "python", "js", "ansible-syntax-gate", "patterns", "docs", "ansible-patterns", "nokill-containerwatch",
-			"ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest", "gh-scopes",
-			"deployed-drift", "ready-wait", "stt-rules", "bash-limits", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
-		},
-		"src-go/qa/internal/emit/emit.go": {
-			"nokill-containerwatch", "ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest",
-			"ansible-patterns", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
-		},
-		"src-go/qa/internal/rootargs/rootargs.go": {
-			"nokill-containerwatch", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest",
-			"python", "js", "ansible-syntax-gate", "patterns", "gh-scopes", "docs", "ansible-patterns", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
-		},
+// Every gate command built here refuses a closed stdout through qa/internal/cmdmain, so a change to
+// it reruns them.
+func TestAChangeToTheSharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
+	const file = "src-go/qa/internal/cmdmain/cmdmain.go"
+	w := newWorld(t)
+	w.touch(file, "// x")
+	p := w.classify([]string{file})
+	for _, check := range []string{
+		"bash", "python", "js", "ansible-syntax-gate", "patterns", "docs", "ansible-patterns",
+		"ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest", "gh-scopes",
+		"deployed-drift", "ready-wait", "stt-rules", "bash-limits", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
+	} {
+		if !p.has(check) {
+			t.Errorf("%s does not run %s: %v", file, check, keys(p))
+		}
 	}
-	for file, checks := range uses {
+}
+
+// The kit's emit, rootargs, rootpath and qatrees are in every gate below, and a new version of them
+// reaches this module only as a change of its go.mod and go.sum, so either file reruns those gates.
+func TestAChangeOfTheKitsVersionRunsTheGatesBuiltOnIt(t *testing.T) {
+	for _, file := range []string{"src-go/qa/go.mod", "src-go/qa/go.sum"} {
 		w := newWorld(t)
 		w.touch(file, "// x")
 		p := w.classify([]string{file})
-		for _, check := range checks {
+		for _, check := range []string{
+			"ansible-patterns", "ansible-pause", "ansible-syntax-gate", "arch-pin", "argv-leak", "boot-hold",
+			"command-class", "docs", "extracted-trees", "find-race", "gh-scopes", "go-deps", "go-vuln",
+			"hook-handlers", "js", "notice-stack", "patterns", "place-issued-token", "plan-coherence",
+			"plan-script-logging", "plan-tests", "prompt-git", "python", "seat-number-text", "secret-screen",
+			"teamchat-keeps-off-v1", "temp-exclusive", "toolchain", "version-pins", "vmtest-manifest",
+		} {
 			if !p.has(check) {
 				t.Errorf("%s does not run %s: %v", file, check, keys(p))
 			}
-		}
-		if file != "src-go/qa/internal/cmdmain/cmdmain.go" && p.has("deployed-drift") {
-			t.Errorf("%s runs a gate that does not use it: %v", file, keys(p))
 		}
 	}
 }
@@ -1544,6 +1558,34 @@ func TestTheStatvfsSizeGateRunsForTheFilesItGuards(t *testing.T) {
 	w.touch("docs/x.md", "# x")
 	if p := w.classify([]string{"docs/x.md"}); p.has("statvfs-size") {
 		t.Errorf("a document runs statvfs-size: %v", keys(p))
+	}
+}
+
+// The path-run-import-unbootstrapped gate runs whole for a change to a Python file and for its own
+// rule, fixtures (which it covers), wrapper and Go source; not for a document.
+func TestThePathRunImportGateRunsForTheFilesItGuards(t *testing.T) {
+	w := newWorld(t)
+	own := []string{
+		".semgrep/path-run-import.yml", ".semgrep/path-run-import.py",
+		".semgrep/path-run-import-nomain.py", ".semgrep/path-run-import-bootstrapped.py",
+	}
+	for _, f := range append([]string{
+		"helpers/x/y.py", "CLAUDE/Plan/00001-x/probe.py",
+		"scripts/qa-path-run-import.bash", "src-go/qa/cmd/qa-path-run-import/main.go",
+	}, own...) {
+		w.touch(f, "#!/usr/bin/bash")
+		if p := w.classify([]string{f}); !p.has("path-run-import") {
+			t.Errorf("%s does not run path-run-import: %v", f, keys(p))
+		}
+	}
+	for _, f := range own {
+		if p := w.classify([]string{f}); len(p.uncovered) != 0 {
+			t.Errorf("%s is the gate's own data and covered by it: uncovered %v", f, p.uncovered)
+		}
+	}
+	w.touch("docs/x.md", "# x")
+	if p := w.classify([]string{"docs/x.md"}); p.has("path-run-import") {
+		t.Errorf("a document runs path-run-import: %v", keys(p))
 	}
 }
 

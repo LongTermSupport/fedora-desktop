@@ -2,9 +2,9 @@
 # Docker-in-LXC Wrapper
 # Creates and manages LXC containers for Docker projects with Claude Code integration
 #
-# Version: 1.3.0
+# Version: 1.4.0
 #
-DIL_VERSION="1.3.0"  # A container that stops while its network is awaited is named at once
+DIL_VERSION="1.4.0"  # A probe that fails is never read as its "no" (issue #719)
 
 set -e
 
@@ -118,7 +118,7 @@ EOF
     exit 0
 }
 
-error() {
+fatal() {
     echo "ERROR: $1" >&2
     shift
     for line in "$@"; do
@@ -145,7 +145,7 @@ warn() {
 
 check_git_repo() {
     if [ ! -d .git ]; then
-        error "Not in a git repository root directory" \
+        fatal "Not in a git repository root directory" \
               "" \
               "docker-in-lxc must be run from the root of a git repository." \
               "This ensures the correct project is containerized." \
@@ -158,22 +158,19 @@ check_git_repo() {
               "  3. Run docker-in-lxc from there"
     fi
 
-    # Verify git remote exists
-    if ! git remote get-url origin &>/dev/null; then
-        error "No git remote 'origin' configured" \
-              "" \
-              "docker-in-lxc requires a git remote to identify the project." \
-              "" \
-              "To fix:" \
-              "  git remote add origin <url>"
-    fi
+    # Verify git remote exists. git's "no such remote" is its 2; any other failure is git's own.
+    local said rc=0
+    said=$(git remote get-url origin 2>&1) || rc=$?
+    [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || fatal "git remote get-url origin exited $rc" "git said: $said"
+    [ "$rc" -eq 0 ] || fatal "No git remote 'origin' configured" "" \
+        "docker-in-lxc requires a git remote to identify the project." "" "To fix:" "  git remote add origin <url>"
 
     success "Running from git repository root"
 }
 
 check_docker_project() {
     if [ ! -f "docker-compose.yml" ] && [ ! -f "docker-compose.yaml" ] && [ ! -f "Dockerfile" ]; then
-        error "No Docker configuration found" \
+        fatal "No Docker configuration found" \
               "" \
               "This project doesn't appear to be a Docker project." \
               "docker-in-lxc requires one of:" \
@@ -212,17 +209,21 @@ check_host_configured() {
         remedies+=("$play_lxc")
     fi
 
-    # Check if LXC service is running
-    if ! systemctl is-active --quiet lxc 2>/dev/null; then
+    # Check if LXC service is running. is-active's "not active" is its 3; its own failures are 1.
+    local said rc=0
+    said=$(systemctl is-active --quiet lxc 2>&1) || rc=$?
+    if [ "$rc" -eq 3 ]; then
         errors+=("LXC service is not running")
         remedies+=("$play_lxc")
+    elif [ "$rc" -ne 0 ]; then
+        fatal "systemctl is-active lxc exited $rc" "systemctl said: $said"
     fi
 
     # Kernel modules. `lsmod` failing must not be reported as "not loaded" — that
     # is a claim about the module when the truth is that nothing was checked.
     local lsmod_out
     if ! lsmod_out=$(lsmod 2>&1); then
-        error "Cannot check kernel modules: lsmod could not be run." \
+        fatal "Cannot check kernel modules: lsmod could not be run." \
               "lsmod said: $lsmod_out"
     fi
 
@@ -247,37 +248,40 @@ check_host_configured() {
     # status turned the first into the second, sending the reader to the sysctl
     # value when the real problem was that the key could not be queried at all.
     local key value
+    # A key that is not there is sysctl's 1 with "cannot stat"; every other failure of sysctl is 1 too.
     for key in net.ipv4.ip_forward net.bridge.bridge-nf-call-iptables; do
-        if ! value=$(sysctl -n "$key" 2>&1); then
+        rc=0
+        value=$(LC_ALL=C sysctl -n "$key" 2>&1) || rc=$?
+        if [ "$rc" -eq 1 ] && [[ "$value" == *"cannot stat /proc/sys/"*": No such file or directory" ]]; then
             errors+=("sysctl: could not read $key — sysctl said: $value")
             remedies+=("$play_dil")
+        elif [ "$rc" -ne 0 ]; then
+            fatal "sysctl -n $key exited $rc" "sysctl said: $value"
         elif [ "$value" != "1" ]; then
             errors+=("sysctl: $key is $value, expected 1")
             remedies+=("$play_dil")
         fi
     done
 
-    # Check if lxcbr0 exists
-    if ! ip link show lxcbr0 &>/dev/null; then
+    # Check if lxcbr0 exists. ip's "no such device" is its 1 with these words; 1 is also its usage error.
+    rc=0
+    said=$(LC_ALL=C ip link show lxcbr0 2>&1) || rc=$?
+    if [ "$rc" -eq 1 ] && [[ "$said" == *'Device "lxcbr0" does not exist.'* ]]; then
         errors+=("lxcbr0 bridge does not exist")
         remedies+=("$play_lxc")
+    elif [ "$rc" -ne 0 ]; then
+        fatal "ip link show lxcbr0 exited $rc" "ip said: $said"
     fi
 
     if [ ${#errors[@]} -gt 0 ]; then
         printf '%s\n' "" "═══════════════════════════════════════════════════════════" \
-            "  Host Configuration Errors" "═══════════════════════════════════════════════════════════" "" >&2
-        echo "The host system is not properly configured for Docker-in-LXC." >&2
-        echo "" >&2
-        echo "Issues found:" >&2
-        for err in "${errors[@]}"; do
-            echo "  ✗ $err" >&2
-        done
-        echo "" >&2
-        echo "To fix, run the play(s) that own the settings above:" >&2
-        echo "  cd ~/Projects/fedora-desktop" >&2
+            "  Host Configuration Errors" "═══════════════════════════════════════════════════════════" "" \
+            "The host system is not properly configured for Docker-in-LXC." "" "Issues found:" >&2
+        printf '  ✗ %s\n' "${errors[@]}" >&2
+        printf '%s\n' "" "To fix, run the play(s) that own the settings above:" "  cd ~/Projects/fedora-desktop" >&2
         local play plays
         # Captured first, since a wait "$!" after < <(...) can fail falsely under load (#321).
-        plays=$(printf '%s\n' "${remedies[@]}" | sort -u) || error "the list of plays to run could not be built (sort failed, above)"
+        plays=$(printf '%s\n' "${remedies[@]}" | sort -u) || fatal "the list of plays to run could not be built (sort failed, above)"
         while IFS= read -r play; do
             echo "  ansible-playbook ./$play" >&2
         done <<<"$plays"
@@ -298,13 +302,13 @@ get_container_name() {
     # one with no `origin`, this silently became an empty string and the
     # container name below degraded to a bare "<prefix>-". Every container
     # operation then targeted that malformed name.
-    local git_remote
-    if ! git_remote=$(git remote get-url origin 2>&1); then
-        error "Cannot determine the container name: no 'origin' remote here." \
-              "git said: $git_remote" \
-              "docker-in-lxc names its container after the project's origin remote," \
-              "so it must be run from inside a git repository that has one."
-    fi
+    # git's "no such remote" is its 2; any other failure is git's own and is reported as one.
+    local git_remote rc=0
+    git_remote=$(git remote get-url origin 2>&1) || rc=$?
+    [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || fatal "git remote get-url origin exited $rc" "git said: $git_remote"
+    [ "$rc" -eq 0 ] || fatal "Cannot determine the container name: no 'origin' remote here." \
+        "git said: $git_remote" "docker-in-lxc names its container after the project's origin remote," \
+        "so it must be run from inside a git repository that has one."
 
     # Extract repo name from git remote URL
     # Examples:
@@ -321,23 +325,25 @@ get_container_name() {
 # ==============================================================================
 
 container_exists() {
-    local name="$1"
-    sudo lxc-info -n "$name" &>/dev/null
+    # lxc-info's "no such container" is its 1 with "<name> doesn't exist". sudo's own failures
+    # (and lxc-info's others) are 1 as well, so the words decide; any other failure stops here.
+    local name="$1" said rc=0
+    said=$(LC_ALL=C sudo lxc-info -n "$name" 2>&1 >/dev/null) || rc=$?
+    [ "$rc" -eq 0 ] && return 0
+    [ "$rc" -eq 1 ] && [[ "$said" == *"$name doesn't exist"* ]] && return 1
+    fatal "sudo lxc-info -n $name exited $rc: whether $name exists could not be read" "it said: $said"
 }
 
 container_is_running() {
-    local name="$1"
-    # A predicate: "is it running". An absent container and an lxc-info that
-    # cannot answer both mean "not running" for the caller's purposes, and the
-    # callers act by trying to start it — so a genuine failure surfaces loudly
-    # there rather than being absorbed here.
-    [ "$(sudo lxc-info -n "$name" -s 2>/dev/null | awk '{print $2}')" = "RUNNING" ]  # FAIL-FAST-OK: see above — not-running is the correct answer either way
+    # Every caller has seen the container exist, so a failed state query is a failure, never
+    # "not running".
+    local state
+    state=$(sudo lxc-info -n "$1" -sH) || fatal "sudo lxc-info -n $1 -sH exited $?: the state of $1 could not be read"
+    [ "$state" = "RUNNING" ]
 }
 
 wait_for_container_network() {
-    local name="$1"
-    local max_wait=30
-    local elapsed=0
+    local name="$1" max_wait=30 elapsed=0
 
     info "Waiting for container network..."
 
@@ -348,15 +354,13 @@ wait_for_container_network() {
         local state
         state=$(sudo lxc-info -n "$name" -sH)
         if [ "$state" != "RUNNING" ] && [ "$state" != "STARTING" ]; then
-            error "Container $name stopped while waiting for its network (state: $state)" \
+            fatal "Container $name stopped while waiting for its network (state: $state)" \
                   "Check status: sudo lxc-info -n $name"
         fi
-        # Explicit fallback: lxc-info failing here is EXPECTED while the
-        # container is still booting, and the loop is what handles it. Written
-        # as a bare `local ip=$(...)` the status was masked by `local` anyway —
-        # this says out loud that the failure is the normal case.
+        # A container with no address yet makes lxc-info -iH print nothing and exit 0, so a
+        # failure here is a failure, not "still booting".
         local ip
-        ip=$(sudo lxc-info -n "$name" -iH 2>/dev/null) || ip=""
+        ip=$(sudo lxc-info -n "$name" -iH) || fatal "sudo lxc-info -n $name -iH exited $?: the address could not be read"
         if [ -n "$ip" ] && [ "$ip" != "-" ]; then
             success "Container IP: $ip"
             return 0
@@ -374,8 +378,7 @@ wait_for_container_network() {
 # ==============================================================================
 
 create_container() {
-    local name="$1"
-    local project_dir="$PWD"
+    local name="$1" project_dir="$PWD"
 
     printf '\n%s\n  Creating LXC Container for Docker Project\n%s\n\nContainer: %s\nProject: %s\nFedora: %s\n\n' \
         "═══════════════════════════════════════════════════════════" "═══════════════════════════════════════════════════════════" "$name" "$project_dir" "$FEDORA_VERSION"
@@ -385,12 +388,12 @@ create_container() {
     case "$(uname -m)" in
         x86_64) lxc_arch=amd64 ;;
         aarch64) lxc_arch=arm64 ;;
-        *) error "No Fedora LXC image is published for this architecture: $(uname -m)" ;;
+        *) fatal "No Fedora LXC image is published for this architecture: $(uname -m)" ;;
     esac
 
     # Check if container already exists
     if container_exists "$name"; then
-        error "Container already exists: $name" \
+        fatal "Container already exists: $name" \
               "" \
               "To enter it: docker-in-lxc --enter" \
               "To recreate: docker-in-lxc --destroy && docker-in-lxc --create"
@@ -398,10 +401,8 @@ create_container() {
 
     # Create container
     info "Creating Fedora $FEDORA_VERSION LXC container..."
-    if ! sudo lxc-create -n "$name" -t download -- -d fedora -r "$FEDORA_VERSION" -a "$lxc_arch"; then
-        error "Failed to create LXC container" \
-              "Check LXC logs: sudo journalctl -u lxc -n 50"
-    fi
+    sudo lxc-create -n "$name" -t download -- -d fedora -r "$FEDORA_VERSION" -a "$lxc_arch" \
+        || fatal "Failed to create LXC container" "Check LXC logs: sudo journalctl -u lxc -n 50"
     success "Container created"
 
     # Configure bind mount for project directory
@@ -412,10 +413,7 @@ create_container() {
 
     # Start container
     info "Starting container..."
-    if ! sudo lxc-start -n "$name"; then
-        error "Failed to start container" \
-              "Check status: sudo lxc-info -n $name"
-    fi
+    sudo lxc-start -n "$name" || fatal "Failed to start container" "Check status: sudo lxc-info -n $name"
     success "Container started"
 
     # Wait for network
@@ -427,20 +425,16 @@ create_container() {
 
     # Install Docker and Claude Code using Ansible
     info "Installing Docker and Claude Code inside container..."
-    echo ""
-    echo "This will take a few minutes (installing packages, building container)..."
-    echo ""
+    printf '\n%s\n\n' "This will take a few minutes (installing packages, building container)..."
+
+    # No address is lxc-info printing nothing (a handled case below: it falls back to
+    # lxc-attach); a failed query is not that, so it stops here.
+    local container_ip
+    container_ip=$(sudo lxc-info -n "$name" -iH) || fatal "sudo lxc-info -n $name -iH exited $?: the address could not be read"
 
     # Create temporary Ansible inventory for this container
     local temp_inventory
-    if ! temp_inventory=$(mktemp -d); then
-        error "Could not create a temporary directory for provisioning"
-    fi
-
-    # Absence is a handled case below (it falls back to lxc-attach), so an
-    # explicit empty fallback rather than a masked status.
-    local container_ip
-    container_ip=$(sudo lxc-info -n "$name" -iH 2>/dev/null) || container_ip=""
+    temp_inventory=$(mktemp -d) || fatal "Could not create a temporary directory for provisioning"
 
     if [ -z "$container_ip" ] || [ "$container_ip" = "-" ]; then
         # Fallback: use lxc-attach instead of SSH
@@ -454,23 +448,12 @@ create_container() {
 
     rm -rf "$temp_inventory"
 
-    echo ""
-    echo "═══════════════════════════════════════════════════════════"
+    printf '\n%s\n' "═══════════════════════════════════════════════════════════"
     success "Container created and configured!"
-    echo "═══════════════════════════════════════════════════════════"
-    echo ""
-    echo "Container: $name"
-    echo "Project mounted at: /mnt/project"
-    echo ""
-    echo "To enter the container:"
-    echo "  docker-in-lxc --enter"
-    echo ""
-    echo "Inside the container, use:"
-    echo "  cd /mnt/project"
-    echo "  ccy                          # Start Claude Code"
-    echo "  docker-compose up -d         # Start your application"
-    echo "  docker ps                    # List containers"
-    echo ""
+    printf '%s\n' "═══════════════════════════════════════════════════════════" "" "Container: $name" \
+        "Project mounted at: /mnt/project" "" "To enter the container:" "  docker-in-lxc --enter" "" \
+        "Inside the container, use:" "  cd /mnt/project" "  ccy                          # Start Claude Code" \
+        "  docker-compose up -d         # Start your application" "  docker ps                    # List containers" ""
 }
 
 provision_container_direct() {
@@ -575,15 +558,12 @@ EOFCCY
 enter_container() {
     local name="$1"
 
-    echo ""
-    echo "═══════════════════════════════════════════════════════════"
-    echo "  Entering LXC Container"
-    echo "═══════════════════════════════════════════════════════════"
-    echo ""
+    printf '\n%s\n  Entering LXC Container\n%s\n\n' "═══════════════════════════════════════════════════════════" \
+        "═══════════════════════════════════════════════════════════"
 
     # Check if exists
     if ! container_exists "$name"; then
-        error "Container does not exist: $name" \
+        fatal "Container does not exist: $name" \
               "" \
               "Create it first: docker-in-lxc --create"
     fi
@@ -605,42 +585,32 @@ enter_container() {
     # empty check below is kept — it covers "user picked nothing" — but a real
     # failure now says so instead of being reported as "no token selected".
     local token
-    if ! token=$(select_ccy_token); then
-        error "Token selection failed" \
-              "" \
-              "This is not the same as choosing no token — the selector itself" \
-              "could not run. Check ~/.claude-tokens/ccy/tokens is readable."
-    fi
+    token=$(select_ccy_token) || fatal "Token selection failed" "" \
+        "This is not the same as choosing no token — the selector itself" \
+        "could not run. Check ~/.claude-tokens/ccy/tokens is readable."
 
-    if [ -z "$token" ]; then
-        error "No token selected" \
-              "" \
-              "Create a token with: ccy --create-token"
-    fi
+    [ -n "$token" ] || fatal "No token selected" "" "Create a token with: ccy --create-token"
 
     # Get GitHub token
     info "Getting GitHub token..."
-    local gh_token
-    gh_token=$(gh auth token 2>/dev/null) || gh_token=""
+    # Not logged in is gh's 1 with "no oauth token found"; every other failure of gh is 1 too.
+    local gh_token rc=0
+    gh_token=$(LC_ALL=C gh auth token 2>&1) || rc=$?
+    if [ "$rc" -eq 1 ] && [[ "$gh_token" == *"no oauth token found"* ]]; then
+        gh_token=""
+    elif [ "$rc" -ne 0 ]; then
+        fatal "gh auth token exited $rc" "gh said: $gh_token"
+    fi
 
     if [ -z "$gh_token" ]; then
         warn "No GitHub token available (gh not authenticated)"
         warn "Git push operations may not work inside container"
     fi
 
-    echo ""
-    echo "Entering container: $name"
-    echo ""
-    echo "Available commands:"
-    echo "  ccy              - Start Claude Code (YOLO mode)"
-    echo "  docker ps        - List running containers"
-    echo "  docker-compose   - Manage multi-container apps"
-    echo "  cd /mnt/project  - Your project directory"
-    echo ""
-    echo "Type 'exit' to leave the container"
-    echo ""
-    echo "═══════════════════════════════════════════════════════════"
-    echo ""
+    printf '%s\n' "" "Entering container: $name" "" "Available commands:" \
+        "  ccy              - Start Claude Code (YOLO mode)" "  docker ps        - List running containers" \
+        "  docker-compose   - Manage multi-container apps" "  cd /mnt/project  - Your project directory" "" \
+        "Type 'exit' to leave the container" "" "═══════════════════════════════════════════════════════════" ""
 
     # Attach with environment variables
     sudo lxc-attach -n "$name" \
@@ -658,9 +628,7 @@ enter_container() {
 # ==============================================================================
 
 select_ccy_token() {
-    if [ ! -d "$CCY_TOKEN_DIR" ]; then
-        return 1
-    fi
+    [ -d "$CCY_TOKEN_DIR" ] || return 1
 
     # Get valid tokens
     local valid_tokens=()
@@ -682,11 +650,7 @@ select_ccy_token() {
     done
 
     if [ ${#valid_tokens[@]} -eq 0 ]; then
-        echo "" >&2
-        echo "No valid Claude Code tokens found." >&2
-        echo "" >&2
-        echo "Create one with: ccy --create-token" >&2
-        echo "" >&2
+        printf '%s\n' "" "No valid Claude Code tokens found." "" "Create one with: ccy --create-token" "" >&2
         return 1
     fi
 
@@ -702,9 +666,7 @@ select_ccy_token() {
     # on stdout swallowed it into that capture, so the user was asked to pick
     # from a list they could not see, and the token came back with the entire
     # menu glued to the front of it.
-    echo "" >&2
-    echo "Select Claude Code token:" >&2
-    echo "" >&2
+    printf '%s\n' "" "Select Claude Code token:" "" >&2
 
     for i in "${!valid_tokens[@]}"; do
         local token_file="${valid_tokens[$i]}"
@@ -756,16 +718,13 @@ select_ccy_token() {
 # ==============================================================================
 
 stop_container() {
-    local name="$1"
+    local name="$1" max_wait=30 elapsed=0
 
-    echo ""
-    echo "═══════════════════════════════════════════════════════════"
-    echo "  Stopping LXC Container"
-    echo "═══════════════════════════════════════════════════════════"
-    echo ""
+    printf '\n%s\n  Stopping LXC Container\n%s\n\n' "═══════════════════════════════════════════════════════════" \
+        "═══════════════════════════════════════════════════════════"
 
     if ! container_exists "$name"; then
-        error "Container does not exist: $name"
+        fatal "Container does not exist: $name"
     fi
 
     if ! container_is_running "$name"; then
@@ -777,8 +736,6 @@ stop_container() {
     sudo lxc-stop -n "$name"
 
     # Wait for stop
-    local max_wait=30
-    local elapsed=0
     while container_is_running "$name" && [ $elapsed -lt $max_wait ]; do
         sleep 1
         elapsed=$((elapsed + 1))
@@ -799,18 +756,10 @@ stop_container() {
 destroy_container() {
     local name="$1"
 
-    echo ""
-    echo "═══════════════════════════════════════════════════════════"
-    echo "  Destroy LXC Container"
-    echo "═══════════════════════════════════════════════════════════"
-    echo ""
-    echo "⚠  WARNING: This will permanently delete:"
-    echo "  • Container: $name"
-    echo "  • All data inside the container"
-    echo "  • Docker images and containers"
-    echo ""
-    echo "Your project files are safe (only mounted, not moved)"
-    echo ""
+    printf '\n%s\n  Destroy LXC Container\n%s\n\n' "═══════════════════════════════════════════════════════════" \
+        "═══════════════════════════════════════════════════════════"
+    printf '%s\n' "⚠  WARNING: This will permanently delete:" "  • Container: $name" "  • All data inside the container" \
+        "  • Docker images and containers" "" "Your project files are safe (only mounted, not moved)" ""
 
     # Read the confirmation from the terminal, and treat EOF (Ctrl-D, or no TTY
     # at all) as a decline. Anything other than an exact "yes" cancels, so the
@@ -827,7 +776,7 @@ destroy_container() {
     fi
 
     if ! container_exists "$name"; then
-        error "Container does not exist: $name"
+        fatal "Container does not exist: $name"
     fi
 
     # Stop if running
@@ -852,42 +801,26 @@ destroy_container() {
 show_status() {
     local name="$1"
 
-    echo ""
-    echo "═══════════════════════════════════════════════════════════"
-    echo "  Container Status"
-    echo "═══════════════════════════════════════════════════════════"
-    echo ""
+    printf '\n%s\n  Container Status\n%s\n\n' "═══════════════════════════════════════════════════════════" \
+        "═══════════════════════════════════════════════════════════"
 
     if ! container_exists "$name"; then
-        echo "Container: $name"
-        echo "Status: NOT CREATED"
-        echo ""
-        echo "Create it with: docker-in-lxc --create"
-        echo ""
+        printf '%s\n' "Container: $name" "Status: NOT CREATED" "" "Create it with: docker-in-lxc --create" ""
         return 0
     fi
 
-    echo "Container: $name"
-    echo ""
+    printf '%s\n\n' "Container: $name"
 
     # Get detailed info
     sudo lxc-info -n "$name"
 
-    echo ""
-    echo "Project: $PWD"
-    echo "Mounted at: /mnt/project (inside container)"
-    echo ""
+    printf '%s\n' "" "Project: $PWD" "Mounted at: /mnt/project (inside container)" "" "Commands:"
 
     if container_is_running "$name"; then
-        echo "Commands:"
-        echo "  docker-in-lxc --enter    - Enter container"
-        echo "  docker-in-lxc --stop     - Stop container"
+        printf '%s\n' "  docker-in-lxc --enter    - Enter container" "  docker-in-lxc --stop     - Stop container" ""
     else
-        echo "Commands:"
-        echo "  docker-in-lxc --enter    - Start and enter container"
-        echo "  docker-in-lxc --destroy  - Delete container"
+        printf '%s\n' "  docker-in-lxc --enter    - Start and enter container" "  docker-in-lxc --destroy  - Delete container" ""
     fi
-    echo ""
 }
 
 # ==============================================================================
@@ -903,26 +836,22 @@ main() {
     local command="$1"
     shift
 
-    # Run preflight checks for most commands
-    if [[ "$command" != "--help" ]] && [[ "$command" != "-h" ]]; then
-        check_git_repo
-        check_docker_project
+    # Preflight checks. --help and -h never reach here: show_help exits.
+    check_git_repo
+    check_docker_project
 
-        # Only check host for create (other commands may work even if host has issues)
-        if [[ "$command" = "--create" ]]; then
-            check_host_configured
-        fi
+    # Only check host for create (other commands may work even if host has issues)
+    if [[ "$command" = "--create" ]]; then
+        check_host_configured
     fi
 
-    # get_container_name() calls error(), which exits — but inside `$( )` that
+    # get_container_name() calls fatal(), which exits — but inside `$( )` that
     # exits only the SUBSHELL, so the failure would arrive here as an empty
     # string and every command below would target a malformed container name.
-    # The status must be checked at the call site for the error() to mean
+    # The status must be checked at the call site for the fatal() to mean
     # anything.
     local container_name
-    if ! container_name=$(get_container_name); then
-        exit 1
-    fi
+    container_name=$(get_container_name) || exit 1
 
     case "$command" in
         --create)
@@ -941,9 +870,7 @@ main() {
             show_status "$container_name"
             ;;
         *)
-            echo "ERROR: Unknown command: $command" >&2
-            echo "" >&2
-            echo "Run: docker-in-lxc --help" >&2
+            printf '%s\n' "ERROR: Unknown command: $command" "" "Run: docker-in-lxc --help" >&2
             exit 1
             ;;
     esac

@@ -124,6 +124,10 @@ func newSession(env Env, opts options) (*session, error) {
 
 // run is everything after the command line: collect, classify, plan, preflight, execute.
 func (s *session) run(ctx context.Context) ExitCode {
+	if err := s.openTree(ctx); err != nil {
+		s.errf("ERROR: %v\n", err)
+		return ExitCannotRun
+	}
 	if err := s.forkBase(ctx); err != nil {
 		s.errf("ERROR: %v\n", err)
 		return ExitCannotRun
@@ -625,3 +629,12 @@ type cutShortError struct {
 }
 
 func (e *cutShortError) Error() string { return e.verdict }
+
+// checkFailedOr is a check's answer to runCmd's error: a run the runner cut short fails
+// the check, with the output it wrote and the verdict; any other error is returned.
+func checkFailedOr(res proc.Result, err error) (checkResult, error) {
+	if cut, ok := errors.AsType[*cutShortError](err); ok {
+		return checkResult{output: res.Stdout + cut.Error() + "\n", code: 1}, nil
+	}
+	return checkResult{}, err
+}

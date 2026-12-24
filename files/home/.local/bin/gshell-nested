@@ -2,7 +2,7 @@
 # gshell-nested - Launch nested GNOME Shell for extension testing
 # Automatically calculates window size slightly smaller than current screen
 
-set -e
+set -eo pipefail
 
 # Default: 85% of screen size
 SCALE=0.85
@@ -102,7 +102,8 @@ trap cleanup SIGINT SIGTERM
 
 # Kill any existing nested GNOME Shell sessions (but NOT the main session)
 echo "Checking for existing nested GNOME Shell sessions..."
-NESTED_PIDS=$(ps aux | grep 'gnome-shell --nested --wayland' | grep -v grep | awk '{print $2}')
+# pgrep's 1 is "none running"; any other failure stops here, never reads as none.
+NESTED_PIDS=$(pgrep -f '[g]nome-shell --nested --wayland') || [[ $? -eq 1 ]]
 if [ -n "$NESTED_PIDS" ]; then
     echo "Found existing nested sessions, killing: $NESTED_PIDS"
     # A PID found a moment ago can exit before kill reaches it, so a failure

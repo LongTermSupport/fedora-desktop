@@ -95,6 +95,8 @@ class TestAudit(_CliCase):
                 kind, value = table[login]
                 if kind == "no-token":
                     return _done(args, 1, err=value)
+                if kind == "token-fails":
+                    return _done(args, value[0], err=value[1])
                 return _done(args, 0, out=f"tok-{login}\n")
             if args[:3] == ["gh", "api", "-i"]:
                 token = kwargs["env"]["GH_TOKEN"]
@@ -131,6 +133,24 @@ class TestAudit(_CliCase):
         # Each account is read with its own token: the active gh account is never switched.
         for call in run.call_args_list:
             self.assertNotIn("switch", call.args[0])
+
+    def test_a_token_read_that_fails_otherwise_is_unreadable_not_unauthenticated(self):
+        # The same non-zero from a gh that could not read its own config: reading it
+        # as "not logged in" sent the account to a fresh login it did not need.
+        table = {
+            "erin": ("token-fails", (1, "failed to read configuration: permission denied")),
+            "fred": ("token-fails", (127, "")),
+        }
+        with mock.patch("subprocess.run", side_effect=self._fake_gh(table)):
+            rc, out, _ = self.run_cli(["audit", "--user", "erin", "--user", "fred"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            out.splitlines(),
+            [
+                "SCOPES-UNREADABLE erin failed to read configuration: permission denied",
+                "SCOPES-UNREADABLE fred gh auth token exit 127, no token printed",
+            ],
+        )
 
     def test_the_token_never_reaches_argv_or_stdout(self):
         table = {"alice": ("token", "repo")}

@@ -168,7 +168,8 @@ is history no push can fix, and the range's own bump check judges the end state.
   never the checkout's HEAD). The image's teamchat member kit is not built from this repository:
   the shipped image takes it from the teamchat release the pinned ccy release names (its
   Dockerfile's `ARG TEAMCHAT_VERSION`, the ccy pin's `ccy_teamchat_version`). `teamchat-release.pin`
-  is what `play-teamchat.yml` installs on the hosts (Plan 00270 Task 3.1), held equal to it by
+  is what `tasks/teamchat-release-install.yml` installs on the hosts (Plan 00270 Task 3.1), imported
+  by `play-teamchat.yml` and by `play-claude-yolo.yml` so the unattended self-update moves it, held equal to it by
   [ccy-release-drift](QA.md#ccy-release-drift); this tree's frozen Dockerfile still reads that
   pin, but it builds no shipped image. That stage, and the image's id, change only when that source does (issue 277); the
   Dockerfile hash does not include it. A build argument new on every commit is the rule

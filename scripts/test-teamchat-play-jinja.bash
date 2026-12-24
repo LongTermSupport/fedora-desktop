@@ -108,12 +108,12 @@ EOF
 # no case names are never rendered), its LXC input conditions, its two stdin templates, the present
 # phase's failed_when and the held-back task's msg; one block per case, each writing what it
 # rendered to out/<case>.json. A case's inputs are the block's vars.
-if ! build_out=$(python3 - "$work/play.json" "$work/cases.json" "$work/render.yml" "$work/out" <<'PY'
+if ! build_out=$(python3 - "$work/play.json" "$work/cases.json" "$work/render.yml" "$work/out" "$REPO_ROOT" <<'PY'
 import copy
 import json
 import sys
 
-play_path, cases_path, render_path, out_dir = sys.argv[1:]
+play_path, cases_path, render_path, out_dir, repo_root = sys.argv[1:]
 play = json.load(open(play_path))[0]
 fixture = json.load(open(cases_path))
 tasks = {t.get("name"): t for t in play["tasks"]}
@@ -252,6 +252,25 @@ boot_enabled = task("Enable the LXC Boot Unit While an LXC Member Is Present", "
 if len(starts_conditions) != 1 or not isinstance(print_argv, str):
     sys.exit("the play has no one input condition on teamchat_lxc_seat_restore_starts_containers, or its print argv is not one template")
 
+# The boot unit's last status of the LXC set goes once no LXC member is present, after both unit
+# tasks and in the teams part only, so a host that retired its LXC seats keeps no set status.
+status_name = "Remove the LXC Set Status Once No LXC Member Is Present"
+status_task = task(status_name, "ansible.builtin.file")
+status_file = status_task["ansible.builtin.file"]
+names = [t.get("name") for t in play["tasks"]]
+status_path = status_file.get("path", "").replace("{{ tc_status_root }}", play["vars"]["tc_status_root"])
+if status_file.get("state") != "absent" or status_path != "/var/lib/teamchat-status/lxc-set.json":
+    sys.exit(f"{status_name!r} does not remove /var/lib/teamchat-status/lxc-set.json: {status_file!r}")
+for unit_task in ("Run the LXC Record Unit While an LXC Member Is Present",
+                  "Enable the LXC Boot Unit While an LXC Member Is Present"):
+    if names.index(status_name) < names.index(unit_task):
+        sys.exit(f"{status_name!r} runs before {unit_task!r}")
+# Only the teams part removes it: an always tag would remove it on every tagged run.
+if status_task.get("tags") != ["teams"]:
+    sys.exit(f"{status_name!r} is tagged {status_task.get('tags')!r}, not [teams]")
+if not isinstance(status_task.get("when"), str):
+    sys.exit(f"{status_name!r} has no one when condition")
+
 
 def expression(template):
     if not (template.startswith("{{ ") and template.endswith(" }}")):
@@ -279,7 +298,8 @@ for name, (extra, members) in starts_cases.items():
     }]
     renders = {"failed": f"{reg}_check.failed",
                "record": f"[{expression(record_enabled['enabled'])}, {expression(record_enabled['state'])}]",
-               "boot": expression(boot_enabled["enabled"])}
+               "boot": expression(boot_enabled["enabled"]),
+               "status_removed": status_task["when"]}
     if name != "starts-quoted":
         renders["argv"] = expression(print_argv)
     body.append({
@@ -288,7 +308,14 @@ for name, (extra, members) in starts_cases.items():
     })
     blocks.append({"name": f"Case {name}", "vars": case_vars, "block": body})
 
-render = [{"hosts": "localhost", "gather_facts": False, "vars": play["vars"], "tasks": blocks}]
+# The play's vars_files, loaded the way the play loads them, with root_dir the repository root:
+# the play's own root_dir names the config file's directory, which here is the sealed run's.
+vars_files = []
+for ref in play.get("vars_files", []):
+    if not ref.startswith("{{ root_dir }}/"):
+        sys.exit(f"the play's vars_files entry {ref!r} is not under {{{{ root_dir }}}}/")
+    vars_files.append(repo_root + ref[len("{{ root_dir }}"):])
+render = [{"hosts": "localhost", "gather_facts": False, "vars": play["vars"], "vars_files": vars_files, "tasks": blocks}]
 json.dump(render, open(render_path, "w"), indent=1)
 PY
 ); then
@@ -392,9 +419,11 @@ check "false: the boot unit is printed without it, so it runs only reconcile" \
     "$admin_print, \"--no-container-start\", \"teamchat-lxc-boot.service\"]" "$(field starts-false 'r["argv"]')"
 check "a present member: the record unit is enabled and started" '[true, "started"]' "$(field starts-unset 'r["record"]')"
 check "a present member: the boot unit is enabled" "true" "$(field starts-false 'r["boot"]')"
+check "a present member: the LXC set's status is kept" "false" "$(field starts-unset 'r["status_removed"]')"
 for name in starts-no-member starts-absent-member; do
     check "$name: the record unit is disabled and stopped" '[false, "stopped"]' "$(field "$name" 'r["record"]')"
     check "$name: the boot unit is disabled" "false" "$(field "$name" 'r["boot"]')"
+    check "$name: the LXC set's status is removed" "true" "$(field "$name" 'r["status_removed"]')"
 done
 
 echo "=== playbook-main.yml's import of the play (Plan 00282 Task 1.1) ==="

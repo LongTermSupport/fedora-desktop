@@ -85,7 +85,7 @@ check "the tarball's sum" cccccccccccccccccccccccccccccccccccccccccccccccccccccc
 refuses "an asset the pin does not name is refused" a43_pin_sum "${pin}" bar-linux-arm64
 
 # The name mapping: where play-claude-yolo.yml and tasks/deploy-freeze.yml install each command.
-libmap="$(printf '%s\n' 'ccy-network-policy _ccy-network-policy' 'ccy-token-usable _ccy-token-usable')"
+libmap="$(printf '%s\n' 'ccy-network-policy _ccy-network-policy' 'ccy-token-usable _ccy-token-usable' 'ccy-ssh-alias _ccy-ssh-alias')"
 home='/home/<user>'
 check "the Go front" /var/local/claude-yolo/claude-yolo "$(a43_install_path claude-yolo "${home}" "${libmap}")"
 check "a cc command" /var/local/claude-code/cc-token "$(a43_install_path cc-token "${home}" "${libmap}")"
@@ -94,10 +94,41 @@ check "a lib command takes its mapped name" ${home}/.local/bin/_ccy-network-poli
   "$(a43_install_path ccy-network-policy "${home}" "${libmap}")"
 check "the token failover takes the machine-only name" ${home}/.local/bin/_ccy-session-token-failover \
   "$(a43_install_path ccy-session-token-failover "${home}" "${libmap}")"
+check "the ssh alias takes its mapped name" ${home}/.local/bin/_ccy-ssh-alias \
+  "$(a43_install_path ccy-ssh-alias "${home}" "${libmap}")"
+check "the screen watch takes the machine-only name" ${home}/.local/bin/_ccy-session-screen-watch \
+  "$(a43_install_path ccy-session-screen-watch "${home}" "${libmap}")"
+check "the usage snapshot takes the machine-only name" ${home}/.local/bin/_ccy-session-usage-snapshot \
+  "$(a43_install_path ccy-session-usage-snapshot "${home}" "${libmap}")"
 check "a freeze tool" ${home}/.local/bin/podfreeze "$(a43_install_path podfreeze "${home}" "${libmap}")"
+check "ccc, which play-claude-code-consumer.yml installs" ${home}/.local/bin/ccc "$(a43_install_path ccc "${home}" "${libmap}")"
 refuses "a command with no known install path is refused" a43_install_path brand-new "${home}" "${libmap}"
-if a43_optional lxcfreeze; then check "a freeze tool is optional" yes yes; else check "a freeze tool is optional" yes no; fi
-refuses "ccy-teams is not optional" a43_optional ccy-teams
+refuses "a QA tool has no install path" a43_install_path qa-lxc-attach-streams "${home}" "${libmap}"
+if a43_qa_tool qa-lxc-attach-streams; then check "the attach-streams gate is a QA tool" yes yes; else check "the attach-streams gate is a QA tool" yes no; fi
+if a43_qa_tool qa-nokill-containerwatch; then check "the no-kill gate is a QA tool" yes yes; else check "the no-kill gate is a QA tool" yes no; fi
+refuses "an unlisted qa- command is not a QA tool" a43_qa_tool qa-brand-new
+refuses "ccy-teams is not a QA tool" a43_qa_tool ccy-teams
+refuses "ccc is not a QA tool" a43_qa_tool ccc
+
+# Which commands a host may lack, read from the play that installs each.
+check "a graphical host is a desktop" desktop "$(a43_profile graphical.target)"
+check "any other host is a server" server "$(a43_profile multi-user.target)"
+# a43_profile repeats the plays' own rule, so a change of that rule fails here.
+check "the plays decide the profile the same way" \
+  "provisioning_profile: \"{{ 'desktop' if _systemd_default_target == 'graphical.target' else 'server' }}\"" \
+  "$(grep -E '^provisioning_profile:' "${repoRoot}/environment/localhost/group_vars/desktop.yml")"
+check "a server may lack ccc" \
+  "play-claude-code-consumer.yml has scope gnome and installs nothing on a server host" \
+  "$(a43_why_absent ccc server "${repoRoot}")"
+check "a desktop must have ccc" "" "$(a43_why_absent ccc desktop "${repoRoot}")"
+for profile in desktop server; do
+  check "a ${profile} must have ccy-teams" "" "$(a43_why_absent ccy-teams "${profile}" "${repoRoot}")"
+  check "a ${profile} may lack a freeze tool" \
+    "its optional play play-lxcfreeze.yml has not run on this host" \
+    "$(a43_why_absent lxcfreeze "${profile}" "${repoRoot}")"
+done
+refuses "an unknown profile is refused" a43_why_absent ccc laptop "${repoRoot}"
+refuses "a play that cannot be read is refused" a43_why_absent ccc server "${tmp}"
 
 # The checkout test: an installed path that resolves into a checkout's trees is refused.
 check "an install path outside the checkout" "" "$(a43_in_checkout /var/local/claude-yolo/lib/common.bash ${home}/fedora-desktop)"
@@ -114,8 +145,19 @@ for arch in amd64 arm64; do
   [[ -n "${assets}" ]] || { printf 'FAIL the real pin has no %s asset\n' "${arch}"; failures=$((failures + 1)); }
   while read -r command sum; do
     [[ "${sum}" =~ ^[0-9a-f]{64}$ ]] || { printf 'FAIL %s-linux-%s: sha256 %q\n' "${command}" "${arch}" "${sum}"; failures=$((failures + 1)); }
-    if path="$(a43_install_path "${command}" "${home}" "${realMap}" 2>&1)"; then
+    if a43_qa_tool "${command}"; then
+      printf 'ok   the real pin: %s-linux-%s is a QA tool, fetched per run, never installed\n' "${command}" "${arch}"
+    elif path="$(a43_install_path "${command}" "${home}" "${realMap}" 2>&1)"; then
       printf 'ok   the real pin: %s-linux-%s installs as %s\n' "${command}" "${arch}" "${path}"
+      play="$(a43_install_play "${command}")"
+      # The variable each install import is given, whole line: a comment or a task about the
+      # command does not count.
+      if grep -q -E "^        (ccy_command_name|freeze_tool): ${command}\$" "${repoRoot}/${play}"; then
+        printf 'ok   the real pin: %s installs %s\n' "${play##*/}" "${command}"
+      else
+        printf 'FAIL the real pin: %s is said to install %s and has no install import for it\n' "${play}" "${command}"
+        failures=$((failures + 1))
+      fi
     else
       printf 'FAIL the real pin: %s-linux-%s has no install path: %s\n' "${command}" "${arch}" "${path}"
       failures=$((failures + 1))

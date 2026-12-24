@@ -323,6 +323,20 @@ func TestSelfTestCannotRunWithoutAReport(t *testing.T) {
 	}
 }
 
+// Issue #706: a report with errors and no paths (semgrep could not load the rules) is no report,
+// but its errors are the cause, and they are shown.
+func TestSelfTestWithoutAReportNamesTheErrorsSemgrepGave(t *testing.T) {
+	w := newSelfTestWorld(t, fixtureText)
+	w.reply = func(string) proc.Result {
+		return proc.Result{Code: 2, Stdout: `{"results":[],"errors":[{"level":"error","type":"SemgrepError","message":"Error while loading rules","path":"rules.yml"}]}`}
+	}
+	err := w.prove(t)
+	var ff *FixtureError
+	if err == nil || errors.As(err, &ff) || !strings.Contains(err.Error(), "error: rules.yml: Error while loading rules (SemgrepError)") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestSelfTestCannotRunOnAFailedExit(t *testing.T) {
 	w := newSelfTestWorld(t, fixtureText)
 	w.reply = func(p string) proc.Result {
@@ -359,6 +373,25 @@ func TestSelfTestCannotRunOnARunTheRunnerCutShort(t *testing.T) {
 				t.Fatalf("err = %v", err)
 			}
 		})
+	}
+}
+
+// A report that decodes with no errors does not make a nonzero status a pass, and the status is
+// judged by NonzeroExitError, which names a kill by a signal as one (project_semgrep_exit_judged).
+func TestSelfTestJudgesAFailedExitThroughTheJudge(t *testing.T) {
+	for code, want := range map[int]string{2: "semgrep failed (exit 2)", -1: "semgrep was killed by a signal"} {
+		w := newSelfTestWorld(t, fixtureText)
+		w.reply = func(p string) proc.Result {
+			res := report(t, p, expected())
+			res.Code = code
+			res.Stderr = "the cause on stderr"
+			return res
+		}
+		err := w.prove(t)
+		var ff *FixtureError
+		if err == nil || errors.As(err, &ff) || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "the cause on stderr") {
+			t.Errorf("exit %d: err = %v", code, err)
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
@@ -176,6 +177,17 @@ func TestP5AClaudeFailureSaysWhyAndSavesNothing(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	k.wantStderr("Claude post-processing failed: context deadline exceeded")
+	k.noResult()
+
+	// A helper a signal killed gave no exit status either: the kill is the reason (issue #713's
+	// class), never "exit -1".
+	k = newKit(t)
+	k.last("Hello world")
+	k.run.OnError([]string{filepath.Join(k.bin, "_wsi-claude-process")}, &execx.ExitError{Name: "_wsi-claude-process", Code: -1, Signal: syscall.SIGKILL})
+	if code := k.exec("--style", "natural"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	k.wantStderr("Claude post-processing failed: _wsi-claude-process killed by SIGKILL")
 	k.noResult()
 }
 

@@ -79,10 +79,10 @@ def discovery_inc_source() -> Path:
 
 class PlaceLaptopSeat(unittest.TestCase):
     def setUp(self) -> None:
-        # Under untracked/, not the system temp directory: it is this repository's scratch place.
-        scratch = REPO / "untracked" / "scratch"
-        scratch.mkdir(parents=True, exist_ok=True)
-        self.tmp = Path(tempfile.mkdtemp(prefix="test-lhs-", dir=scratch)).resolve()
+        # Where this repository's tests work: scripts/lib/_suite-work.inc.bash clears it by age.
+        work = REPO / "untracked" / "suite-work"
+        work.mkdir(parents=True, exist_ok=True)
+        self.tmp = Path(tempfile.mkdtemp(prefix="test-lhs-", dir=work)).resolve()
         self.addCleanup(shutil.rmtree, self.tmp)
         self.parent = self.tmp / "parent"
         self.repo = self.parent / "this-checkout"

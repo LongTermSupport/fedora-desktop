@@ -201,6 +201,9 @@ type fakeRun struct {
 }
 
 func (f *fakeRun) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	f.calls = append(f.calls, c.Argv)
 	if c.Argv[0] != "git" {
 		return proc.Result{}, errors.New("unexpected program " + c.Argv[0])

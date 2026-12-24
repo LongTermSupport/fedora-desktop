@@ -10,9 +10,6 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// procPkg is the qa module's process runner, whose Result carries the runner's verdicts.
-const procPkg = "qa/internal/proc"
-
 const runnerVerdictMessage = "a run's exit status read without both runner verdicts: a run the runner cut short (TimedOut, Leftover) is taken for the command's own exit (project_runner_verdict_dropped); treat res.TimedOut and res.Leftover as a failure of the command before reading res.Code"
 
 // RunnerVerdictDropped flags an exit status of the qa runner read without its two verdicts.

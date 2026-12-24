@@ -37,8 +37,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/judgedrun"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
 // FileName is the lock file in the git common directory.
@@ -186,7 +188,7 @@ type Taker func(ctx context.Context, root string, noWait bool) (release func() e
 // on stderr.
 func OSTaker(command string, stderr io.Writer) Taker {
 	return func(ctx context.Context, root string, noWait bool) (func() error, error) {
-		path, err := Path(ctx, proc.OS{}, root)
+		path, err := Path(ctx, proc.OS{}, filepath.EvalSymlinks, root)
 		if err != nil {
 			return nil, err
 		}
@@ -200,8 +202,13 @@ func OSTaker(command string, stderr io.Writer) Taker {
 
 // Path is the shared lock of the checkout at root: FileName in the repository's git common
 // directory, absolute.
-func Path(ctx context.Context, runner proc.Runner, root string) (string, error) {
-	res, err := judgedrun.Run(ctx, runner, proc.Cmd{Argv: []string{"git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"}})
+// A root inside another checkout is refused: its lock would be that checkout's (issue #752).
+func Path(ctx context.Context, runner proc.Runner, eval rootpath.Eval, root string) (string, error) {
+	tree, err := gittree.Open(ctx, runner, eval, root)
+	if err != nil {
+		return "", fmt.Errorf("cannot find the QA lock: %w", err)
+	}
+	res, err := judgedrun.Run(ctx, runner, tree.Cmd("rev-parse", "--path-format=absolute", "--git-common-dir"))
 	if err != nil {
 		return "", fmt.Errorf("cannot find the QA lock: git: %w", err)
 	}

@@ -515,12 +515,12 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 - Installs Podman (rootless, daemonless)
 - Installs podman-compose for compose-file workflows
 - Default engine for CCY and all new container work
-- Imports `play-golang.yml`, builds `container-images`, and installs `container-images-prune.timer`, the daily prune of the podman store (see [Containerization Guide](containerization.md#the-daily-prune-of-the-podman-store))
+- Installs `container-images` from the pinned ccy release, and `container-images-prune.timer`, the daily prune of the podman store (see [Containerization Guide](containerization.md#the-daily-prune-of-the-podman-store))
 - See [Containerization Guide](containerization.md) for Podman vs Docker role split
 
 ### play-golang.yml
 
-**Purpose**: Go toolchain, imported by `play-python.yml`, `play-claude-yolo.yml` and `play-podman.yml` (not optional)
+**Purpose**: Go toolchain, imported by `play-python.yml` and `play-claude-yolo.yml` (not optional)
 
 - Golang compiler and standard tools from DNF repositories
 - Fails below `golang_min_version`, which `vars/golang.yml` holds
@@ -584,10 +584,18 @@ pipx install ruff
   pinned one, and the launcher, its libs and the image's build context come from the release's
   tarball, checked the same way. The image is built from the release's commit. The checkout's
   own ccy tree (`files/var/local/claude-yolo/` and its siblings) is not deployed
-- Installs Go through the `play-golang.yml` it imports, for the commands still built from the
-  checkout (`chat-client-info`, `container-images`)
+- On a host that declares teamchat (`teamchat_teams` or `teamchat_owner_group`), installs the
+  pinned teamchat release's programs (`tasks/teamchat-release-install.yml`, shared with
+  `play-teamchat.yml`): the ccy pin couples teamchat's to its own, and the unattended
+  self-update runs only this play. The host must have had `play-teamchat.yml` run first
+- Installs Go through the `play-golang.yml` it imports, for the command still built from the
+  checkout (`chat-client-info`)
 - Removes the per-container Go caches older launchers kept (`~/.cache/ccy/<container>/go` and
   its lock); a link there is refused rather than followed
+- Removes what the retired `claude-browser` left, its image only while `/opt/claude-browser` is
+  still there to show whose image it is. A `claude-browser:latest` image without that directory
+  stays, and so does a distrobox container called `playwright-tests`: nothing on the host shows
+  who made either (rule `container-removed-by-name`)
 - **CCY (YOLO Mode)**: General-purpose development container with browser automation built in
 - Unified token management
 - Custom Dockerfile support per project
@@ -603,12 +611,15 @@ pipx install ruff
 **Purpose**: `ccc`, Claude Code in a safe container for someone who does not write code\
 **Actions**:
 
-- Builds CCY's image (`tasks/claude-yolo-image.yml`, shared with `play-claude-yolo.yml`) and
-  the `ccc` command, and adds a "Claude" entry to the app grid
+- Builds CCY's image (`tasks/claude-yolo-image.yml`, shared with `play-claude-yolo.yml`),
+  installs the `ccc` command of the same pinned ccy release (sha256-checked, issue #736), and
+  adds a "Claude" entry to the app grid
 - `ccc` is turned off for now: every run says so and exits 1 until fedora-desktop issue #452
   (a session can make the host run code) is fixed
 - `ccc` always works in `~/CCC`, a local git repository with no remote; it mounts only that
   folder and its own Claude state, signs in once into CCY's token pool, and needs no GitHub
+- Inside a `ccc` session the folder's `.git` is read-only, so `git add` and `git commit` fail
+  there; `ccc` commits the changed folder itself when the session ends
 - Core on every install; imports `play-podman.yml`, which is now for every audience
 - Design and the parity with CCY: `CLAUDE/Plan/00233-ccc-claude-code-for-consumers/PLAN.md`
 
@@ -872,7 +883,8 @@ that declares `teamchat_teams` or `teamchat_owner_group`\
 
 - Installs the signed teamchat release that `files/usr/local/share/teamchat/teamchat-release.pin`
   names: each binary for the target's architecture is downloaded and refused unless its sha256
-  is the pinned one; nothing is built
+  is the pinned one; nothing is built. The install is `tasks/teamchat-release-install.yml`,
+  which `play-claude-yolo.yml` imports too
 - Installs the pinned Tuwunel homeserver, the units teamchat-admin prints, and applies each team
   declared in `teamchat_teams`
 - Runs against any inventory host (`teamchat_hosts`); each part runs alone with `--tags`. The
@@ -962,7 +974,9 @@ Element Desktop for watching an agent team bus (Plan 00161):
 #### play-claude-devtools.yml
 
 Claude DevTools (ccdt) — retired. The play now only removes what its old install made: the
-`ccdt` command, its shell alias, the `claude-devtools` image and `/opt/claude-devtools`.
+`ccdt` command, its shell alias, `/opt/claude-devtools`, and the `claude-devtools` image while
+that directory is still there to show whose image it is. Where the directory has already gone,
+the image stays.
 
 #### play-clean-paste.yml
 
@@ -1162,15 +1176,18 @@ below):
 collector left at the next interactive shell, locally or over SSH, and
 `~/.local/bin/fedora-desktop-health` prints the whole report on demand:
 
-- **In full once a day, then one line.** Every tmux pane and terminal tab is a new
+- **A short notice once a day, then one line.** Every tmux pane and terminal tab is a new
   interactive shell, and the same wall of findings on each is how a report gets muted. The
-  snippet prints the full report the first time a given message is seen on a given day and
-  a one-line reminder naming `fedora-desktop-health` after that, and the checkout's
-  `run.bash --changed` too when plays have to run again. Changed findings are shown
-  in full again at once. The stamp lives beside the status document; if it cannot be
-  written the report prints in full, which costs noise rather than a finding
-- **`fedora-desktop-health` always answers.** A clean host gets a sentence saying so and
-  when the status was collected, because silence is the right reply at login and the wrong
+  snippet prints a notice of at most ten lines the first time a given report is seen on a
+  given day: the three findings that matter most, a count of the rest and of the plays that
+  changed since they ran, and the commands that show and clear them. After that it prints a
+  one-line reminder naming `fedora-desktop-health`, and the checkout's `run.bash --changed`
+  too when plays have to run again. A report with different findings is shown again at
+  once. The stamp lives beside the status document; if it cannot be written the notice
+  prints again, which costs noise rather than a finding
+- **`fedora-desktop-health` always answers**, with every finding and the changed plays by name
+  (`run.bash --changed` says which files changed, before it asks to run them). A clean host
+  gets a sentence saying so and when the status was collected, because silence is the right reply at login and the wrong
   one to a direct question. `--hold` waits for Enter before exiting, which is how the panel
   opens it in a terminal window that would otherwise close with it
 - **`fedora-desktop-health --run-play <playbooks/...yml>` runs one play instead**, which
@@ -1672,6 +1689,14 @@ everything it installed.
   down (`ccy-sessions wind-down`: each finishes its turn and compacts while its prompt cache
   is warm, within ten minutes), and reboots. The sessions come back through the boot-time
   restore, and a post-boot unit checks they did.
+- When the commit moves a release pin (`files/usr/local/share/<tool>/*.pin`) that a play off
+  the allowlist reads too (the freeze tools read the ccy pin), or reads a pin that must move
+  with it (`play-teamchat.yml` reads the teamchat pin, which the ccy pin's
+  `ccy_teamchat_version` is held equal to; the element plays build their Lightning commands from
+  the teamchat module `src-go/go.mod` requires at that version), that play does not run
+  unattended. The cycle alerts before its first play (`coupled-pin-skipped`, in the journal
+  and Slack), naming the play and the pin; run that play through the main run to bring the
+  host back to one release.
 - A failed play means no reboot. The host-health report (login snippet and
   `fedora-desktop-health`) shows a cycle that failed, one that has recorded nothing for
   more than three days, and a reboot whose post-boot check never ran. It reads a copy of

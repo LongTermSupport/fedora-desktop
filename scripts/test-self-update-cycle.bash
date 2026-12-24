@@ -62,9 +62,14 @@ check() {
 # every home, and the cycle refuses code search paths under the user's home. So the scratch
 # tree must be outside the home too. A checkout under ~/ (a desktop, a CI runner) would put
 # it there, so it lives in the system temp directory instead.
+passwd_row="$(getent passwd "$(id -un)")" || {
+    echo "FAIL: this user's home could not be looked up, so whether the scratch tree is under it is unknown" >&2
+    exit 1
+}
+user_home="$(cut -d: -f6 <<<"$passwd_row")"
 SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/self-update-cycle-test.XXXXXX")"
 case "$SCRATCH/" in
-    "$(getent passwd "$(id -un)" | cut -d: -f6)"/*)
+    "$user_home"/*)
         echo "FAIL: the scratch tree $SCRATCH is under this user's home; set TMPDIR outside it" >&2
         rm -rf "$SCRATCH"
         exit 1
@@ -84,7 +89,7 @@ git init -q "$PROBE"
 # A probe that made no commit proves nothing, so that is a failure too, not a pass: git
 # config naming a missing signing key fails the commit, and an absent HEAD has no gpgsig.
 if ! git -C "$PROBE" -c user.name=Probe -c user.email="$PRINCIPAL" commit -q --allow-empty -m probe ||
-    ! git -C "$PROBE" rev-parse -q --verify HEAD >/dev/null; then
+    ! git -C "$PROBE" log -1 --format=%H >/dev/null; then
     echo "FAIL: the isolation probe could not make a commit, so whether this machine's git" >&2
     echo "      config reaches the fixtures is unknown (see git's error above)" >&2
     exit 1
@@ -282,7 +287,8 @@ cycle() {
         FAKE_LOG="$LOG" FAKE_ENV_LOG="$ENV_LOG" XDG_RUNTIME_DIR="$RUNTIME" "$TOOL" "$@" >"$OUT" 2>"$ERR"
     RC=$?
 }
-calls() { cat "$LOG"; }
+# A log that cannot be read is an error line, never "calls nothing".
+calls() { if ! cat -- "$LOG"; then echo "error: cannot read $LOG"; fi; }
 PLAYED="play --headless $PLAY become=correct horse vault=vault words lock-fd-open=yes lock-held=yes"
 has() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
 yes_no() {
@@ -478,11 +484,12 @@ wait "$PROXY_PID" 2>/dev/null
 check "an announced result with slack configured exits as the cycle decided (23)" "23" "$RC"
 check "the root process tried to deliver it to the webhook's host" "CONNECT hooks.slack.com:443" "$(cat "$PROXY_LOG")"
 check "the failed delivery is journalled" "yes" "$(says 'the alert could not be delivered: slack: not delivered' "$ERR")"
-check "the failed delivery is recorded" "yes" "$(grep -q '^slack: not delivered' <<<"$(result_key alert)" && echo yes || echo no)"
+check "the failed delivery is recorded" "yes" "$([[ "$(result_key alert)" == "slack: not delivered"* ]] && echo yes || echo no)"
 check "and published for the host-health report" "$(result_key alert)" "$(published_key alert)"
 check "the outcome is still the cycle's own" "verify-failed" "$(result_key outcome)"
-check "the webhook's secret path is in no output or record" "no" \
-    "$(grep -q 'EXAMPLE/EXAMPLE' <<<"$(cat "$OUT" "$ERR" "$STATE/last-result" "$PUBLISHED/result")" && echo yes || echo no)"
+# Each file on its own: a file that cannot be read is an error, never "not in it".
+check "the webhook's secret path is in no output or record" "no no no no" \
+    "$(says 'EXAMPLE/EXAMPLE' "$OUT") $(says 'EXAMPLE/EXAMPLE' "$ERR") $(says 'EXAMPLE/EXAMPLE' "$STATE/last-result") $(says 'EXAMPLE/EXAMPLE' "$PUBLISHED/result")"
 rm -f "$WEBHOOK_FILE" "$STATE/last-result" "$PUBLISHED/result" "$STATE/owed-verify"
 write_config ""
 
@@ -516,8 +523,8 @@ check "and the check stays owed" "yes" "$(has "$STATE/owed-verify")"
 cycle verify
 check "a passed restore check exits 0" "0" "$RC"
 check "and clears the verify unit's failed state (#88)" \
-    "ccy-sessions verify-restore --wait 1500|systemctl reset-failed fedora-desktop-self-update-verify.service" \
-    "$(calls | paste -sd '|')"
+    $'ccy-sessions verify-restore --wait 1500\nsystemctl reset-failed fedora-desktop-self-update-verify.service' \
+    "$(calls)"
 check "a passed restore check is recorded as deployed" "deployed" "$(result_key outcome)"
 
 write_owed "an-earlier-boot"
@@ -788,8 +795,17 @@ chmod 644 "$ETC/self-update.allowed_signers"
 echo "tampered" >"$WORK/README"
 git_work add -A
 git_work commit -q -S -m "signed, then altered"
-TAMPERED="$(git -C "$WORK" cat-file commit HEAD | awk '{ sub(/signed, then altered/, "altered after signing"); print }' |
-    git -C "$WORK" hash-object -t commit -w --stdin)"
+# Each step stops the test on its own failure: an empty object pushed would delete main, not
+# offer the gate a tampered commit.
+if ! SIGNED_COMMIT="$(git -C "$WORK" cat-file commit HEAD)"; then
+    echo "FAIL: could not read the signed commit to tamper with" >&2
+    exit 1
+fi
+if ! TAMPERED="$(awk '{ sub(/signed, then altered/, "altered after signing"); print }' <<<"$SIGNED_COMMIT" |
+    git -C "$WORK" hash-object -t commit -w --stdin)"; then
+    echo "FAIL: could not write the tampered commit" >&2
+    exit 1
+fi
 git_work push -q origin "$TAMPERED:refs/heads/main"
 cycle run
 check "a tampered signed commit refuses the cycle (20)" "20" "$RC"
@@ -832,7 +848,7 @@ check "no release tag: the cycle is refused (20), though the branch tip is signe
 check "and nothing is called" "" "$(calls)"
 check "and nothing moved" "$START" "$(git -C "$CLONE" rev-parse HEAD)"
 check "and it is recorded as refused, naming the cause" "refused" "$(result_key outcome)"
-check "and the record says why" "yes" "$(grep -q 'no release tag' <<<"$(result_key detail)" && echo yes || echo no)"
+check "and the record says why" "yes" "$([[ "$(result_key detail)" == *"no release tag"* ]] && echo yes || echo no)"
 check "and it is alerted" "yes" "$(says 'ALERT refused' "$ERR")"
 
 RELEASE_ONE="$(release_commit one)"
@@ -890,7 +906,7 @@ check "a lightweight newest tag refuses the cycle (20)" "20" "$RC"
 check "and nothing is called" "" "$(calls)"
 check "and nothing moved, no older release is tried" "$TEN" "$(git -C "$CLONE" rev-parse HEAD)"
 check "and the record names the tag and the check that failed" "yes" \
-    "$(grep -q "release tag $FED.11.0 is refused: it is a commit reference" <<<"$(result_key detail)" && echo yes || echo no)"
+    "$([[ "$(result_key detail)" == *"release tag $FED.11.0 is refused: it is a commit reference"* ]] && echo yes || echo no)"
 check "and the journal names the tag" "yes" "$(says "release tag $FED.11.0 is refused" "$ERR")"
 # The owner withdraws the lightweight tag and releases the same commit properly. The clone
 # prunes the withdrawn name, so it is not mistaken for a tag that moved.
@@ -909,7 +925,7 @@ cycle run
 check "a release tag moved upstream refuses the cycle (20)" "20" "$RC"
 check "and nothing moved" "$ELEVEN" "$(git -C "$CLONE" rev-parse HEAD)"
 check "and the local tag was not forced" "$ELEVEN" "$(git -C "$CLONE" rev-parse "$FED.12.0^{commit}")"
-check "and the record says it was moved" "yes" "$(grep -q 'moved upstream' <<<"$(result_key detail)" && echo yes || echo no)"
+check "and the record says it was moved" "yes" "$([[ "$(result_key detail)" == *"moved upstream"* ]] && echo yes || echo no)"
 
 # The branch channel is the explicit opt-in: it follows the tip and names no release.
 write_config "" branch "$REL_BRANCH"
@@ -939,7 +955,7 @@ fresh_clone "$REL_BRANCH"
     --principal "$PRINCIPAL") >"$OUT" 2>"$ERR"
 check "the tags anchor succeeds" "0" "$?"
 check "and lands on the newest release, not the unsigned tip above it" "$TWELVE" "$(git -C "$CLONE" rev-parse HEAD)"
-check "and names it" "SELF-UPDATE-TAG $FED.12.0" "$(grep '^SELF-UPDATE-TAG' "$OUT")"
+check "and names it" "SELF-UPDATE-TAG $FED.12.0" "$(awk '/^SELF-UPDATE-TAG/' "$OUT")"
 
 # A play re-run on an existing clone that is ahead of the release must not discard anything:
 # only a clone the run has just made may be moved back.

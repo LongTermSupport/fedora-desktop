@@ -46,14 +46,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/branchhygiene"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
 )
 
 // ExitCode is the command's status.
@@ -107,6 +109,9 @@ type Env struct {
 	Runner         proc.Runner
 	Cwd            string
 	ReadFile       func(path string) ([]byte, error)
+
+	// tree is the work tree git finds from Cwd, found once per decision (issue #752).
+	tree *gittree.Tree
 }
 
 type options struct {
@@ -201,6 +206,7 @@ func (o options) validate() error {
 }
 
 func decide(ctx context.Context, o options, env Env) (scope, error) {
+	env.tree = &gittree.Tree{}
 	if o.event == eventPullRequest {
 		if strings.HasPrefix(o.prHead, ReleasePrefix) {
 			return noBase("the release pull request from " + o.prHead), nil
@@ -348,7 +354,19 @@ func containsCommit(ctx context.Context, env Env, sha string) (bool, error) {
 func git(ctx context.Context, env Env, args ...string) (proc.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
-	res, err := env.Runner.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: env.Cwd})
+	if env.tree == nil {
+		return proc.Result{}, errors.New("git asked outside a decision: no work tree to ask in")
+	}
+	// CI runs this at the top level of the checkout it judges, opened at the first question, so a
+	// decision that needs no git asks none.
+	if env.tree.Top() == "" {
+		tree, err := gittree.Open(ctx, env.Runner, filepath.EvalSymlinks, env.Cwd)
+		if err != nil {
+			return proc.Result{}, err
+		}
+		*env.tree = tree
+	}
+	res, err := env.Runner.Run(ctx, env.tree.Cmd(args...))
 	switch {
 	case err != nil:
 		return res, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)

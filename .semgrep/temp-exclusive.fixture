@@ -105,3 +105,38 @@ ExecStop=/usr/bin/bash -c '\
     printf x >"$$1.tmp.$$"; \
     # ruleid: temp-not-exclusive
     mv -f -- "$$1.tmp.$$" "$$1"' x %t/notice
+
+# --- suite-dir-in-scratch (issue #787): the suites as they were ---
+
+# ruleid: suite-dir-in-scratch
+SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/single-play-test.XXXXXX")"
+
+# ruleid: suite-dir-in-scratch
+SCRATCH_ROOT="${CD_TEST_SCRATCH_ROOT:-$REPO_ROOT/untracked/scratch}"
+mkdir -p "$SCRATCH_ROOT"
+SCRATCH="$(mktemp -d "$SCRATCH_ROOT/collect-diagnostics-test.XXXXXX")"
+
+# ruleid: suite-dir-in-scratch
+work="$REPO_ROOT/untracked/scratch/test-ccy-build-failure-prompt.$$"
+mkdir -p "$work"
+
+# ruleid: suite-dir-in-scratch
+mkdir -p "$ROOT/untracked/scratch/case-1"
+
+# ruleid: suite-dir-in-scratch
+dir=$(mktemp -d -p "$ROOT/untracked/scratch" case.XXXXXX)
+
+# ok: suite-dir-in-scratch
+SCRATCH="$(suite_work_make "$REPO_ROOT" single-play-test)" || exit 1
+
+# A path that is only named, and a file written there, make no directory.
+# ok: suite-dir-in-scratch
+script="$REPO_ROOT/untracked/scratch/rescue.bash"
+bash "$script" --help
+
+# ok: suite-dir-in-scratch
+printf 'token = "%s"\n' "$value" >"$REPO/untracked/scratch.txt"
+
+# A comment that quotes the call is not the call.
+# ok: suite-dir-in-scratch
+# the suite used to run: mktemp -d "$REPO_ROOT/untracked/scratch/y.XXXXXX"

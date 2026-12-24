@@ -485,7 +485,14 @@
       # change.
       ansible.builtin.shell: |
         set -euo pipefail
-        if ! rpm -q --quiet --whatprovides 'dnf-command(config-manager)'; then
+        # rpm exits 1 for "no package provides" and for its own failures alike: only those words install.
+        rc=0
+        provider="$(LC_ALL=C rpm -q --whatprovides 'dnf-command(config-manager)' 2>&1)" || rc=$?
+        if [ "$rc" -ne 0 ]; then
+          if [ "$rc" -ne 1 ] || [[ "$provider" != "no package provides"* ]]; then
+            echo "rpm -q --whatprovides failed (exit $rc): $provider" >&2
+            exit 1
+          fi
           dnf -y install 'dnf-command(config-manager)'
           echo GH-REPO-CHANGED
         fi

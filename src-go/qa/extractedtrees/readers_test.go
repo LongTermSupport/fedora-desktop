@@ -144,28 +144,9 @@ var notReaderFiles = []string{"scripts/qa-routing.tsv", "src-go/qa/extractedtree
 // fails, so the list cannot outlive what it excuses.
 type mention struct {
 	reader, frozen, why string
-	// voidIn are files that, by naming the frozen file, would make the reader open it: the
-	// mention is then a read.
-	voidIn []string
 }
 
-// routingTable routes a change to a path to the checks that judge it; a row's content check opens
-// the file.
-const routingTable = "scripts/qa-routing.tsv"
-
 var mentions = []mention{
-	{
-		reader: "playbooks/imports/play-podman.yml", frozen: "src-go/internal/containerimages/prune.go",
-		why: "a comment naming where the state directory is defined",
-	},
-	{
-		reader: "files/var/local/claude-yolo/lib/network-management.bash", frozen: "src-go/internal/checkoutpin/composeargs.go",
-		why: "a comment citing the Go rule this code agrees with",
-	},
-	{
-		reader: "helpers/pingbus/colours.py", frozen: "src-go/internal/pingbus/statusline/colour.go",
-		why: "a docstring naming the Go copy; the equality test is in the frozen tree",
-	},
 	{
 		reader: "src-go/internal/matrixclientguards/guards_test.go", frozen: "src-go/internal/matrixclients/clients.json",
 		why: "a key in the set of files the hand-named check skips, and error text; the test's real read of the list " +
@@ -173,49 +154,11 @@ var mentions = []mention{
 	},
 }
 
-// classifyMentions are the frozen paths qa/changed's classify tests write into a temporary tree
-// (newWorld's root is t.TempDir()) to route them; none is opened in this checkout.
-var classifyMentions = []string{
-	"src-go/qa/internal/proc/proc.go",
-	"src-go/qa/discovery/list.go",
-	"src-go/qa/discovery/run.go",
-	"src-go/qa/discovery/shebang.go",
-	"src-go/qa/nokill/rules.go",
-	"src-go/qa/cmd/qa-nokill-containerwatch/main.go",
-	"src-go/qa/internal/cmdmain/cmdmain.go",
-	"src-go/qa/internal/emit/emit.go",
-	"src-go/qa/internal/rootargs/rootargs.go",
-}
-
-func init() {
-	for _, f := range classifyMentions {
-		mentions = append(mentions, mention{
-			reader: "src-go/qa/changed/classify_test.go", frozen: f,
-			why: "a path written into the test's temporary tree and routed; never opened here",
-		})
-	}
-	mentions = append(mentions, mention{
-		reader: "src-go/qa/changed/realtree_test.go", frozen: "src-go/qa/discovery/run.go",
-		why:    "routed over the real tree, which reads only the routing table while no row of it opens this file",
-		voidIn: []string{routingTable},
+// excused is whether a listed mention excuses reader naming frozen.
+func excused(reader, frozen string) bool {
+	return slices.ContainsFunc(mentions, func(m mention) bool {
+		return m.reader == reader && m.frozen == frozen
 	})
-}
-
-// excused is whether a listed mention excuses reader naming frozen: never when a file in its
-// voidIn names the frozen file (text holds each such file's content).
-func excused(reader, frozen string, text map[string][]byte) bool {
-	for _, m := range mentions {
-		if m.reader != reader || m.frozen != frozen {
-			continue
-		}
-		for _, v := range m.voidIn {
-			if frozenPathPattern(frozen).Match(text[v]) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
 }
 
 // A path held in a named constant and read later is a read: the constant spells the path, so the
@@ -225,22 +168,8 @@ func TestAPathHeldInAConstantAndReadLaterIsARead(t *testing.T) {
 	if !frozenPathPattern("src-go/internal/lightning/lightning.go").MatchString(src) {
 		t.Fatal("the constant's path was not matched")
 	}
-	if excused("CLAUDE/Plan/x/acceptance.py", "src-go/internal/lightning/lightning.go", nil) {
+	if excused("CLAUDE/Plan/x/acceptance.py", "src-go/internal/lightning/lightning.go") {
 		t.Fatal("an unlisted reader was excused")
-	}
-}
-
-// The real tree's routing test is a mention only while the routing table has no row naming the
-// frozen file: such a row's content check opens it, and the mention becomes a read.
-func TestARoutingRowNamingTheFileMakesTheMentionARead(t *testing.T) {
-	reader, frozen := "src-go/qa/changed/realtree_test.go", "src-go/qa/discovery/run.go"
-	clean := map[string][]byte{routingTable: []byte("first\tsrc-go/*\tgo\n")}
-	if !excused(reader, frozen, clean) {
-		t.Fatal("green: the mention was not excused with no routing row naming the file")
-	}
-	routed := map[string][]byte{routingTable: []byte("first\tsrc-go/qa/discovery/run.go\tcomments\n")}
-	if excused(reader, frozen, routed) {
-		t.Fatal("red: a routing row naming the file left the mention excused")
 	}
 }
 
@@ -263,9 +192,9 @@ func isReader(rel string) bool {
 // refuses it). Such a file moves to a home this repository owns first, with every reader.
 //
 // A path match cannot see two kinds of read, which Plan 00270 holds instead: a read through an
-// import of a frozen package (matrixclients' go:embed list, Task 4.6; the imported qa trees), and
-// a walk of a whole directory that names no file under it (qa/changed's realtree test of every
-// Go reader of a routed file).
+// import of a frozen package (matrixclients' go:embed list, Task 4.6), and a walk of a whole
+// directory that names no file under it (qa/changed's realtree test of every Go reader of a
+// routed file).
 func TestNoRunTimeReaderReadsDataUnderAFrozenTree(t *testing.T) {
 	table, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(TablePath)))
 	if err != nil {
@@ -288,7 +217,6 @@ func TestNoRunTimeReaderReadsDataUnderAFrozenTree(t *testing.T) {
 	for i, d := range data {
 		patterns[i] = frozenPathPattern(d)
 	}
-	voids := voidTexts(t)
 	found := map[[2]string]bool{}
 	for _, r := range readers {
 		text, readErr := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(r)))
@@ -302,7 +230,7 @@ func TestNoRunTimeReaderReadsDataUnderAFrozenTree(t *testing.T) {
 				continue
 			}
 			found[[2]string{r, d}] = true
-			if !excused(r, d, voids) {
+			if !excused(r, d) {
 				t.Errorf("%s reads %s, which is under a tree moved to its own repository (%s): move the file to a home this repository owns, with every reader (issue #677)", r, d, TablePath)
 			}
 		}
@@ -313,20 +241,4 @@ func TestNoRunTimeReaderReadsDataUnderAFrozenTree(t *testing.T) {
 		}
 	}
 	t.Logf("%d data files under frozen trees, %d reader files searched, %d mentions excused", len(data), len(readers), len(mentions))
-}
-
-// voidTexts is the content of every file a mention's voidIn names, read from the checkout.
-func voidTexts(t *testing.T) map[string][]byte {
-	t.Helper()
-	out := map[string][]byte{}
-	for _, m := range mentions {
-		for _, v := range m.voidIn {
-			body, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(v)))
-			if err != nil {
-				t.Fatalf("%s: %v", v, err)
-			}
-			out[v] = body
-		}
-	}
-	return out
 }

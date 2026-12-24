@@ -3,6 +3,7 @@ package bashlimits
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,13 +32,6 @@ func TestListFilesDropsDuplicates(t *testing.T) {
 	}
 	if _, err := (gitRepo{fakeGit{}, "."}).listFiles(context.Background()); err == nil {
 		t.Fatal("a failed ls-files was not an error")
-	}
-}
-
-func TestTopLevel(t *testing.T) {
-	got, err := gitRepo{fakeGit{"rev-parse --show-toplevel": "/srv/x\n"}, "."}.topLevel(context.Background())
-	if err != nil || got != "/srv/x" {
-		t.Fatalf("got %q, %v", got, err)
 	}
 }
 
@@ -84,26 +78,37 @@ func TestMergeBaseWithDefault(t *testing.T) {
 
 func TestOSGitSeparatesRefusalFromFailure(t *testing.T) {
 	ctx := context.Background()
-	_, err := OSGit{}.Run(ctx, t.TempDir(), "rev-parse", "--is-inside-work-tree")
+	root := t.TempDir()
+	gitIn(t, root, "init", "-q")
+	_, err := OSGit{}.Run(ctx, root, "rev-parse", "--verify", "--quiet", "no-such-ref^{commit}")
 	var refused *RefusedError
 	if !errors.As(err, &refused) || !strings.Contains(refused.Error(), "rev-parse") {
-		t.Fatalf("outside a repository: %v", err)
+		t.Fatalf("a refusal in a work tree: %v", err)
+	}
+	// Outside a work tree the directory is refused before git runs the command (issue #752).
+	_, err = OSGit{}.Run(ctx, t.TempDir(), "--version")
+	if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal || !strings.Contains(err.Error(), "not a git repository") {
+		t.Fatalf("outside a work tree: %v, %v", err, refusal)
 	}
 	_, err = OSGit{}.Run(ctx, "/no/such/directory", "status")
 	if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal {
 		t.Fatalf("a missing directory is not a refusal: %v, %v", err, refusal)
 	}
-	out, err := OSGit{}.Run(ctx, t.TempDir(), "--version")
+	out, err := OSGit{}.Run(ctx, root, "--version")
 	if err != nil || !strings.HasPrefix(out, "git version") {
 		t.Fatalf("got %q, %v", out, err)
 	}
 }
 
-// cutRunner is a runner whose every run exits 0 with output, then is cut short as given.
+// cutRunner says its directory is the top level of a work tree; every other run exits 0 with
+// output, then is cut short as given.
 type cutRunner struct{ timedOut, leftover bool }
 
-func (c cutRunner) Run(context.Context, proc.Cmd) (proc.Result, error) {
-	return proc.Result{Stdout: "/repo\n", TimedOut: c.timedOut, Leftover: c.leftover}, nil
+func (c cutRunner) Run(_ context.Context, cmd proc.Cmd) (proc.Result, error) {
+	if slices.Contains(cmd.Argv, "--show-toplevel") {
+		return proc.Result{Stdout: cmd.Dir + "\n"}, nil
+	}
+	return proc.Result{Stdout: "a.bash\n", TimedOut: c.timedOut, Leftover: c.leftover}, nil
 }
 
 func TestOSGitFailsARunTheRunnerCutShort(t *testing.T) {
@@ -115,11 +120,11 @@ func TestOSGitFailsARunTheRunnerCutShort(t *testing.T) {
 		"leftover":  {cutRunner{leftover: true}, "left a process holding its output open"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			out, err := OSGit{Runner: c.runner}.Run(context.Background(), "/repo", "rev-parse", "--show-toplevel")
+			out, err := OSGit{Runner: c.runner}.Run(context.Background(), t.TempDir(), "ls-files")
 			if refusal, isRefusal := errors.AsType[*RefusedError](err); err == nil || isRefusal || out != "" {
 				t.Fatalf("got %q, %v (refusal %v)", out, err, refusal)
 			}
-			if !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "git rev-parse") {
+			if !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "git ls-files") {
 				t.Fatalf("the error does not name the command and its verdict: %v", err)
 			}
 		})

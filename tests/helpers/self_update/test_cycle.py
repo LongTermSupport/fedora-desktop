@@ -47,6 +47,8 @@ class FakeHost:
         self.update_result = cycle.UpdateResult(rc=0, old=OLD, new=NEW, target=None, nothing=None)
         self.report = Report(run=[PLAY], skipped=[], unresolved=[])
         self.report_error: str | None = None
+        #: The mapper's answer for a change to every release pin, which a first cycle asks.
+        self.pin_report = Report(run=[PLAY], skipped=[], unresolved=[])
         self.allowed = [PLAY]
         self.play_rc: dict[str, int] = {}
         self.notify_rc: dict[str, int] = {}
@@ -86,6 +88,10 @@ class FakeHost:
         if self.report_error is not None:
             raise ValueError(self.report_error)
         return self.report
+
+    def every_pin_plays(self) -> Report:
+        self.calls.append("every_pin_plays")
+        return self.pin_report
 
     def allowlist(self) -> list[str]:
         self.calls.append("allowlist")
@@ -293,9 +299,11 @@ class TestPlayEnvironment(unittest.TestCase):
 
     def test_the_clones_own_plugins_and_roles_still_load(self) -> None:
         # The env beats the clone's ansible.cfg, so it must name what that file names:
-        # callback_plugins = ./callback_plugins (the play ledger) and roles_path = ./roles/vendor.
+        # callback_plugins = ./callback_plugins (the play ledger), lookup_plugins = ./lookup_plugins
+        # (the release a play installs) and roles_path = ./roles/vendor.
         env = self.env()
         self.assertIn(f"{self.CLONE}/callback_plugins", env["ANSIBLE_CALLBACK_PLUGINS"].split(":"))
+        self.assertIn(f"{self.CLONE}/lookup_plugins", env["ANSIBLE_LOOKUP_PLUGINS"].split(":"))
         self.assertEqual(env["ANSIBLE_ROLES_PATH"], f"{self.CLONE}/roles/vendor")
 
     def test_the_users_python_site_packages_are_not_imported(self) -> None:
@@ -914,6 +922,110 @@ class TestCancelOnSignal(unittest.TestCase):
         with self.assertRaises(cycle.Cancelled), cycle._cancel_on_signal():
             os.kill(os.getpid(), signal.SIGTERM)
         self.assertIs(signal.getsignal(signal.SIGTERM), before)
+
+
+FREEZE = "playbooks/imports/optional/common/play-podfreeze.yml"
+CCY_PIN = "files/usr/local/share/ccy/ccy-release.pin"
+
+
+class TestCoupledPinSkip(CycleCase):
+    """A pin the allowlisted play moves that a skipped play reads too leaves two releases on the
+    host; the cycle says so, naming the play and the pin, and leaves that play to the main run
+    (rule coupled-pin-skipped-silently)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.state.write_deployed(OLD)
+        self.host.report = Report(run=[PLAY], skipped=[FREEZE], unresolved=[], coupled=[(FREEZE, CCY_PIN)])
+
+    def test_it_is_announced_before_the_first_play_naming_the_play_and_the_pin(self) -> None:
+        code, _, err = self.run_cycle()
+        self.assertEqual(code, cycle.EXIT_OK, "the allowlisted play still runs and the cycle reboots")
+        self.assertLess(self.host.calls.index("alert coupled-pin-skipped"), self.host.calls.index(f"play {PLAY}"))
+        sent = self.host.alerts_sent[0]
+        self.assertEqual((sent["phase"], sent["outcome"]), ("plan", "coupled-pin-skipped"))
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", sent["detail"])
+        self.assertIn("main run", sent["detail"])
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", err)
+        self.assertNotIn(f"play {FREEZE}", self.host.calls, "the allowlist is not widened")
+        self.assertIn("reboot", self.host.calls)
+
+    def test_a_lost_alert_is_recorded_and_the_cycle_goes_on(self) -> None:
+        self.host.alert_failures = ["slack: HTTP 500"]
+        code, _, err = self.run_cycle()
+        self.assertEqual(code, cycle.EXIT_OK)
+        self.assertIn("slack: HTTP 500", err)
+        self.assertIn(f"play {PLAY}", self.host.calls)
+
+    def test_a_dry_run_names_it_and_announces_nothing(self) -> None:
+        code, out, _ = self.run_cycle(dry_run=True)
+        self.assertEqual(code, cycle.EXIT_OK)
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", out.splitlines())
+        self.assertEqual(self.host.alerts_sent, [])
+
+    def test_a_skip_that_is_not_coupled_announces_nothing(self) -> None:
+        self.host.report = Report(run=[PLAY], skipped=[FREEZE], unresolved=[])
+        self.run_cycle()
+        self.assertEqual(self.host.alerts_sent, [])
+
+    def test_the_deployed_record_still_names_the_skipped_play_and_pin(self) -> None:
+        """The deployed result replaces the in-progress one, so it says again what the host
+        still holds two releases of, until the main run runs the skipped play."""
+        self.run_cycle()
+        self.host.boot = "boot-2"
+        self.verify()
+        self.assertEqual(self.result()["outcome"], "deployed")
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", self.result()["detail"])
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", self.host.alerts_sent[-1]["detail"])
+        self.assertIn("main run", self.result()["detail"])
+
+    def test_a_deploy_with_no_coupled_skip_says_only_that_the_sessions_run(self) -> None:
+        self.host.report = Report(run=[PLAY], skipped=[FREEZE], unresolved=[])
+        self.run_cycle()
+        self.host.boot = "boot-2"
+        self.verify()
+        self.assertEqual(self.result()["detail"], "every restored session is running")
+
+
+class TestFirstCycleCoupledPinSkip(CycleCase):
+    """A first cycle (no deployed record) runs every allowlisted play at HEAD's pins, so every
+    play off the list that reads a pin one of them reads is skipped with the pin moved: the
+    whole coupled set is announced, the mapper's answer for a change to every pin (rule
+    coupled-pin-skipped-silently)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.host.pin_report = Report(run=[PLAY], skipped=[FREEZE], unresolved=[], coupled=[(FREEZE, CCY_PIN)])
+
+    def test_it_is_journalled_and_alerted_before_the_first_play(self) -> None:
+        code, _, err = self.run_cycle()
+        self.assertEqual(code, cycle.EXIT_OK)
+        self.assertIn("every_pin_plays", self.host.calls)
+        self.assertNotIn(f"changed_plays {OLD[:1]}..{NEW[:1]}", self.host.calls)
+        self.assertLess(self.host.calls.index("alert coupled-pin-skipped"), self.host.calls.index(f"play {PLAY}"))
+        sent = self.host.alerts_sent[0]
+        self.assertEqual((sent["phase"], sent["outcome"]), ("plan", "coupled-pin-skipped"))
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", sent["detail"])
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", err)
+        self.assertNotIn(f"play {FREEZE}", self.host.calls, "the allowlist is not widened")
+
+    def test_the_deployed_record_repeats_it(self) -> None:
+        self.run_cycle()
+        self.host.boot = "boot-2"
+        self.verify()
+        self.assertEqual(self.result()["outcome"], "deployed")
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", self.result()["detail"])
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", self.host.alerts_sent[-1]["detail"])
+
+    def test_a_dry_run_names_it(self) -> None:
+        code, out, _ = self.run_cycle(dry_run=True)
+        self.assertEqual(code, cycle.EXIT_OK)
+        self.assertIn(f"SKIP-NOT-ALLOWED {FREEZE} coupled-pin {CCY_PIN}", out.splitlines())
+
+    def test_a_first_cycle_with_no_coupled_skip_announces_nothing(self) -> None:
+        self.host.pin_report = Report(run=[PLAY], skipped=[FREEZE], unresolved=[])
+        self.run_cycle()
+        self.assertEqual(self.host.alerts_sent, [])
 
 
 class TestDryRun(CycleCase):

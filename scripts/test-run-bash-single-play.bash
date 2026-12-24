@@ -45,8 +45,9 @@ for tool in flock python3 git go; do
     fi
 done
 
-mkdir -p "$REPO_ROOT/untracked/scratch"
-SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/single-play-test.XXXXXX")"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+SCRATCH="$(suite_work_make "$REPO_ROOT" single-play-test)" || exit 1
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
 cleanup() { rm -rf "$SCRATCH"; }
 trap cleanup EXIT
@@ -133,7 +134,14 @@ cat >"$FAKE_HOME/.local/bin/ansible-playbook" <<'EOF'
             # Any copy of the password while the play runs, in the three places run.bash
             # could write one (its temporary files, the home, the runtime directory): a
             # same-uid process could read it from there.
-            printf 'tmp-copies: %s\n' "$(grep -rlF -- "$secret" "$TMPDIR" "$HOME" "$XDG_RUNTIME_DIR" | wc -l)"
+            # grep's 1 is no copy; 2 (a file or directory it could not read) is no answer.
+            copies_rc=0
+            copies="$(grep -rlF -- "$secret" "$TMPDIR" "$HOME" "$XDG_RUNTIME_DIR")" || copies_rc=$?
+            case "$copies_rc" in
+            0) printf 'tmp-copies: %s\n' "$(grep -c '' <<<"$copies")" ;;
+            1) printf 'tmp-copies: 0\n' ;;
+            *) printf 'tmp-copies: unknown, grep exit %s\n' "$copies_rc" ;;
+            esac
         fi
         prev="$a"
     done
@@ -183,19 +191,29 @@ run_play() {
         bash "$CHECKOUT/run.bash" "$@" 2>&1)"
     rc=$?
 }
-calls() { if [ -f "$LOG" ]; then cat "$LOG"; fi; }
-ran() { calls | grep -c '^argv:'; }
+# from_log <grep options and -e patterns...> — the matching lines of the fake's log. grep's 1 is
+# no such line; any other failure (a log it cannot read) prints an error line, which no check
+# expects, so a log that could not be read never passes as "the play never ran".
+from_log() {
+    local got rc=0
+    got="$(grep "$@" -- "$LOG")" || rc=$?
+    case "$rc" in
+    0 | 1) printf '%s\n' "$got" ;;
+    *) echo "error: exit $rc from grep on $LOG" ;;
+    esac
+}
+ran() { from_log -c -e '^argv:'; }
 GO_BUILD_CACHE="$(go env GOCACHE)"
 
 echo "=== --headless <play>: an unattended play on a NOPASSWD box ==="
 run_play FAKE_NOPASSWD=1 -- --headless "$PLAY" -e some=var
 check "exits 0" "0" "$rc"
 check "runs the play once" "1" "$(ran)"
-check "with no become flag (NOPASSWD)" "0" "$(calls | grep -c -- '--become-password-file')"
+check "with no become flag (NOPASSWD)" "0" "$(from_log -c -e '--become-password-file')"
 check "forwards the ansible-playbook arguments" "yes" "$(yes_if grep -q -- 'argv: .*play-fixture.yml -e some=var$' "$LOG")"
-check "stdin is closed (/dev/null)" "stdin: /dev/null" "$(calls | grep '^stdin:')"
+check "stdin is closed (/dev/null)" "stdin: /dev/null" "$(from_log -e '^stdin:')"
 check "finds ansible-playbook in ~/.local/bin although PATH lacked it" "1" "$(ran)"
-check "holds the play lock while the play runs" "lock: held" "$(calls | grep '^lock:')"
+check "holds the play lock while the play runs" "lock: held" "$(from_log -e '^lock:')"
 check "says the preflight was sudo-only" "yes" "$(yes_if grep -q 'Unattended play preflight OK.*sudo=NOPASSWD:ALL' <<<"$out")"
 check "the lock is free again afterwards" "yes" "$(yes_if flock -n "$LOCK" true)"
 check "and names the last holder" "yes" "$(yes_if grep -q "what=run.bash $PLAY" "$LOCK")"
@@ -216,9 +234,9 @@ out="$(env -u FEDORA_DESKTOP_PLAY_LOCK_FD HOME="$FAKE_HOME" PATH="$BIN:/usr/bin:
     bash "$CHECKOUT/run.bash" --headless "$PLAY" </dev/null 3<"$PW" 2>&1)"
 rc=$?
 check "exits 0" "0" "$rc"
-check "Ansible gets the password through --become-password-file" "become: correct horse" "$(calls | grep '^become:')"
-check "through a pipe, not a file" "become-kind: fifo" "$(calls | grep '^become-kind:')"
-check "and no copy of it is in TMPDIR, HOME or XDG_RUNTIME_DIR while the play runs" "tmp-copies: 0" "$(calls | grep '^tmp-copies:')"
+check "Ansible gets the password through --become-password-file" "become: correct horse" "$(from_log -e '^become:')"
+check "through a pipe, not a file" "become-kind: fifo" "$(from_log -e '^become-kind:')"
+check "and no copy of it is in TMPDIR, HOME or XDG_RUNTIME_DIR while the play runs" "tmp-copies: 0" "$(from_log -e '^tmp-copies:')"
 check "says the password route was proven" "yes" "$(yes_if grep -q 'sudo=password' <<<"$out")"
 
 # The descriptor must be READ, never reopened by its /dev/fd path. On the host the caller
@@ -240,7 +258,7 @@ os.execvp("bash", ["bash", *sys.argv[1:]])
 ' "$CHECKOUT/run.bash" --headless "$PLAY" </dev/null 2>&1)"
 rc=$?
 check "a descriptor whose path cannot be reopened: exits 0" "0" "$rc"
-check "and Ansible still gets the password" "become: correct horse" "$(calls | grep '^become:')"
+check "and Ansible still gets the password" "become: correct horse" "$(from_log -e '^become:')"
 
 run_play FAKE_NOPASSWD=0 FAKE_SUDO_PASSWORD='right' RUN_BASH_SUDO_PASSWORD_FILE="$PW" -- --headless "$PLAY"
 check "a wrong password refuses the run" "1" "$rc"
@@ -270,7 +288,7 @@ check "the interactive single play is refused the same way" "75" "$rc"
 
 run_play FAKE_NOPASSWD=1 FEDORA_DESKTOP_PLAY_LOCK_FD=8 -- --headless "$PLAY"
 check "a holder that delegates its descriptor lets the child run" "0" "$rc"
-check "and the lock stays held throughout" "lock: held" "$(calls | grep '^lock:')"
+check "and the lock stays held throughout" "lock: held" "$(from_log -e '^lock:')"
 exec 8>&-
 
 run_play FAKE_NOPASSWD=1 FEDORA_DESKTOP_PLAY_LOCK_FD=9 -- --headless "$PLAY"
@@ -280,9 +298,9 @@ check "and runs nothing" "0" "$(ran)"
 echo "=== the interactive single play, lock free, is unchanged ==="
 run_play FAKE_NOPASSWD=1 PATH="$FAKE_HOME/.local/bin:$BIN:/usr/bin:/bin" -- --interactive "$PLAY"
 check "exits 0" "0" "$rc"
-check "runs the play bare on NOPASSWD" "0" "$(calls | grep -c -- '--become-password-file')"
+check "runs the play bare on NOPASSWD" "0" "$(from_log -c -e '--become-password-file')"
 check "prints no unattended banner" "no" "$(yes_if grep -q 'Unattended play preflight' <<<"$out")"
-check "holds the lock while it runs" "lock: held" "$(calls | grep '^lock:')"
+check "holds the lock while it runs" "lock: held" "$(from_log -e '^lock:')"
 
 echo "=== an attended failing play in a batch (RUN_BASH_OFFER_ISSUE=0) ==="
 run_play FAKE_NOPASSWD=1 FAKE_PLAY_RC=4 RUN_BASH_OFFER_ISSUE=0 \
@@ -299,7 +317,7 @@ run_play FAKE_NOPASSWD=1 PATH="$SYSTEM_BIN:$BIN:/usr/bin:/bin" \
     RUN_BASH_ANSIBLE_PLAYBOOK="$SYSTEM_BIN/ansible-playbook" -- --headless "$PLAY"
 check "a pinned ansible-playbook that PATH resolves to runs" "0" "$rc"
 check "and it is the pinned one, not the pipx one in ~/.local/bin" \
-    "binary: $SYSTEM_BIN/ansible-playbook" "$(calls | grep '^binary:')"
+    "binary: $SYSTEM_BIN/ansible-playbook" "$(from_log -e '^binary:')"
 run_play FAKE_NOPASSWD=1 RUN_BASH_ANSIBLE_PLAYBOOK="$SYSTEM_BIN/ansible-playbook" -- --headless "$PLAY"
 check "a pinned ansible-playbook that PATH does not resolve to is refused" "1" "$rc"
 check "and runs nothing" "0" "$(ran)"

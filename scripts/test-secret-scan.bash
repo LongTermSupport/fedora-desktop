@@ -402,7 +402,7 @@ fi
 "${as_reader[@]}" bash "${UNREAD_DIR}/scan.bash" "${UNREAD_DIR}/secret-scan.bash" "${UNREAD_DL}" \
     >"${TMPROOT}/unread.out" 2>"${TMPROOT}/unread.err"
 unread_rc=$?
-if [[ "${unread_rc}" -eq 1 ]] && grep -q 'cannot be read' "${TMPROOT}/unread.err"; then
+if [[ "${unread_rc}" -eq 1 ]] && [[ "$(<"${TMPROOT}/unread.err")" == *'cannot be read'* ]]; then
     printf 'PASS: an unreadable denylist fails the scan and is named\n'
     PASSED=$((PASSED + 1))
 else
@@ -424,7 +424,7 @@ git -C "${WT_MAIN}" worktree add -q "${TMPROOT}/wt-linked"
 printf 'user_name: zebrafinch\n' >"${WT_HOST_DIR}/localhost.yml"
 wt_rc=0
 hook_build_private_denylist "${TMPROOT}/wt-linked" "${TMPROOT}/wt.tsv" || wt_rc=$?
-if [[ "${wt_rc}" -eq 0 ]] && grep -qx $'user_name\tzebrafinch' "${TMPROOT}/wt.tsv"; then
+if [[ "${wt_rc}" -eq 0 && $'\n'"$(<"${TMPROOT}/wt.tsv")"$'\n' == *$'\nuser_name\tzebrafinch\n'* ]]; then
     printf 'PASS: a linked worktree builds the denylist from its main checkout\n'
     PASSED=$((PASSED + 1))
 else
@@ -515,8 +515,15 @@ assert_merge_verdict() {
     GIT_DIR="${HOOK_REPO}/.git" GIT_WORK_TREE="${HOOK_REPO}" bash "${MERGE_HOOK}" >"${MERGE_OUT}" 2>&1 || rc=$?
     if [[ "${want}" == pass && "${rc}" -eq 0 ]]; then
         ok=1
-    elif [[ "${want}" == refuse && "${rc}" -eq 1 ]] && ! grep -q 'landed.txt' "${MERGE_OUT}"; then
-        ok=1
+    elif [[ "${want}" == refuse && "${rc}" -eq 1 ]]; then
+        # grep's 1 (landed.txt not named) is the refusal wanted; an output it cannot read is no verdict.
+        local named_rc=0
+        grep -q 'landed.txt' "${MERGE_OUT}" || named_rc=$?
+        case "${named_rc}" in
+            0) ;;
+            1) ok=1 ;;
+            *) printf 'FAIL: merge-scan-rescans-parent-content: cannot read %s (grep exit %s)\n' "${MERGE_OUT}" "${named_rc}" ;;
+        esac
     fi
     if [[ -n "${ok}" ]]; then
         printf 'PASS: merge-scan-rescans-parent-content: %s\n' "${label}"
@@ -545,7 +552,7 @@ assert_commit_msg_verdict() {
     local want="$1" text="$2" reason="${3:-}" rc=0 gave=1
     printf '%s\n' "${text}" >"${HOOK_REPO}/msg-probe.txt"
     (cd "${HOOK_REPO}" && bash scripts/git-hooks/commit-msg msg-probe.txt) >"${TMPROOT}/hook.out" 2>&1 || rc=$?
-    if [[ -n "${reason}" ]] && ! grep -qF -- "${reason}" "${TMPROOT}/hook.out"; then
+    if [[ -n "${reason}" ]] && [[ "$(<"${TMPROOT}/hook.out")" != *"${reason}"* ]]; then
         gave=0
     fi
     if { [[ "${want}" == pass && "${rc}" -eq 0 ]] || [[ "${want}" == refuse && "${rc}" -ne 0 && "${gave}" -eq 1 ]]; }; then
@@ -595,7 +602,7 @@ assert_hook_refuses_failed_scan() {
     local hook="$1" rc=0
     shift
     (cd "${HOOK_REPO}" && bash "scripts/git-hooks/${hook}" "$@") >"${TMPROOT}/hook.out" 2>&1 || rc=$?
-    if [[ "${rc}" -ne 0 ]] && grep -q 'forced failure' "${TMPROOT}/hook.out"; then
+    if [[ "${rc}" -ne 0 && "$(<"${TMPROOT}/hook.out")" == *'forced failure'* ]]; then
         printf 'PASS: %s refuses when the private-identifier scan cannot run\n' "${hook}"
         PASSED=$((PASSED + 1))
     else
@@ -610,7 +617,7 @@ assert_hook_refuses_failed_scan commit-msg msg.txt
 #
 # A structural assertion, because the behaviour above is only reached through this call and
 # a future edit could silently drop the flag.
-if grep -q 'grep -qwF' "${LIB}"; then
+if [[ "$(<"${LIB}")" == *'grep -qwF'* ]]; then
     printf 'PASS: the matcher uses word-boundary fixed-string matching\n'
     PASSED=$((PASSED + 1))
 else

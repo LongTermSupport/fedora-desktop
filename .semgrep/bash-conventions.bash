@@ -55,7 +55,7 @@ result=$(load_preference 2>/dev/null || echo "")
 # ruleid: bash-error-hiding-pipe-echo
 some_cmd with args || echo "command WITH arguments"
 
-# ruleid: bash-error-hiding-pipe-echo, ccy-host-git-unhardened
+# ruleid: bash-error-hiding-pipe-echo, ccy-host-git-unhardened, qa-gate-bare-git
 tracked_files=$(git ls-files "$ccy_dir" 2>/dev/null || echo "")
 
 # ruleid: bash-error-hiding-pipe-echo
@@ -178,7 +178,7 @@ token_user=$(gh api user --jq .login 2>/dev/null)
 # ruleid: bash-capture-discards-status
 local mtime=$(stat -c %Y "$file" 2>/dev/null)
 
-# ruleid: bash-capture-discards-status
+# ruleid: bash-capture-discards-status, qa-gate-bare-git
 export BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
 
 # A trailing comment is NOT a justification. The rule's regex once anchored `$`
@@ -633,6 +633,17 @@ work=$(mktemp -d "$REPO_ROOT/untracked/scratch/askpass-test.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
 
+# The shared helper makes the directory in the checkout too (issue #787), so it needs the ceiling.
+# ruleid: bash-test-scratch-inside-checkout
+SCRATCH="$(suite_work_make "$REPO_ROOT" registry-test)" || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+mkdir -p "$SCRATCH/home"
+mkdir -p "$SCRATCH/bin"
+
+# ok: bash-test-scratch-inside-checkout
+SCRATCH="$(suite_work_make "$REPO_ROOT" registry-test)" || exit 1
+export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
+
 # A directory outside the checkout has no enclosing repository to read.
 # ok: bash-test-scratch-inside-checkout
 SCRATCH="$(mktemp -d)"
@@ -772,7 +783,7 @@ done < <(find "$dir" -type f \
     -name '*.yml' -print0)
 wait "$!"
 # ok: bash-loop-procsub-unchecked
-done < <(git ls-files --others -z)
+done < <(git -C "$root" ls-files --others -z)
 # A comment between the reader and its wait changes nothing.
 wait "$!" || exit 1
 # ok: bash-loop-procsub-unchecked
@@ -888,17 +899,17 @@ fixture_compose_words() {
 # --- ccy-host-git-unhardened ---
 fixture_git_unhardened() {
     local tracked
-    # ruleid: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     if ! tracked=$(git ls-files "$ccy_dir" 2>&1); then
         return 1
     fi
-    # ruleid: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     if git check-ignore -q "$file"; then
         return 0
     fi
-    # ruleid: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     git -c core.fsmonitor=false status --porcelain
-    # ruleid: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     tracked=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
     # ruleid: ccy-host-git-unhardened
     tracked=$(git --git-dir="$PWD/.git/." -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
@@ -910,7 +921,7 @@ fixture_git_unhardened() {
     GIT_DIR="$repo/.git" GIT_WORK_TREE="$repo" git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$repo" ls-files -z
     # ok: ccy-host-git-unhardened
     GIT_DIR="$repo/.git" GIT_COMMON_DIR="$repo/.git/." GIT_WORK_TREE="$repo" git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$repo" ls-files -z
-    # ruleid: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     LANG=C git status --porcelain
     # ok: ccy-host-git-unhardened
     url=$(git -C "$repo_path" config --get remote.origin.url 2>&1)
@@ -1483,32 +1494,32 @@ stamped_from_nothing() {
 # plan-git-repo-in-checkout: a finding of this rule on an unmarked line fails the self-test.
 
 scratch="${PLAN_RUN_DIR}/scratch-repo"
-# ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+# ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
 git init -q "${scratch}"
 repo_in_the_run_directory() {
-    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
     git -c init.defaultBranch=main init -q -- "${dir}/project" || return 1
     # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
     git -C "${CONNECT_DIR}" init -q || return 1
-    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
     if ! git clone --quiet --bare --filter=tree:0 --no-tags "${url}" "${scratch}"; then
         return 2
     fi
     # ruleid: plan-git-repo-in-checkout
     plan_gather_leg "worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${wtRoot}/a" "${ref}"
-    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
     out="$(git init --quiet "${PLAN_RUN_DIR}/x" 2>&1)"
     # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
     mkdir -p "${d}" && git -C "${d}" submodule add "${url}" vendor/x
-    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
     git clone --quiet "${REPO_URL}" "${CLONE}"
-    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
     git init -q "${scratch}" # a comment naming PLAN_GIT_TMP is not the path
 }
 repo_under_the_temp_directory() {
-    # ruleid: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     git init -q "${PLAN_GIT_TMP}/scratch-repo"
-    # ruleid: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     git -c init.defaultBranch=main init -q -- "${PLAN_GIT_TMP}/fake-signing/$1" || return 1
     # ruleid: ccy-host-git-unhardened
     git -C "${PLAN_GIT_TMP}/connect" init -q || return 1
@@ -1527,29 +1538,29 @@ repo_under_the_temp_directory() {
 }
 repo_kept_between_runs_in_the_checkout() {
     if [[ ! -d "${mirror}" ]]; then
-        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
         git init --quiet --bare "${mirror}" || return 1
     fi
     if [[ -e "${CLONE}" ]]; then
         return 0
     else
         mkdir -p "${SPLIT_DIR}"
-        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+        # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
         git clone --quiet "${REPO_URL}" "${CLONE}"
     fi
 }
 repo_kept_between_runs_in_the_cache() {
     if [[ ! -d "${mirror}" ]]; then
-        # ruleid: ccy-host-git-unhardened
+        # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
         git init --quiet --bare "$(plan_git_cache lightning-lts.git)" || return 1
     fi
-    # ruleid: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     git clone --quiet "${REPO_URL}" "$(plan_git_cache "${REPO_NAME}")"
-    # ruleid: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     if ! dest="$(plan_git_cache "${REPO_NAME}")" || ! git clone --quiet "${REPO_URL}" "${dest}"; then
         return 1
     fi
-    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
     git clone --quiet "${REPO_URL}" "${dest}"
 }
 quoted_git_is_not_read() {
@@ -1582,4 +1593,76 @@ split_the_run_log() {
     # tee /dev/fd/3 once split the log here
     # ok: console-reopened-by-path
     diff <(sort a) /dev/fd/0 <b
+}
+
+# --- read-failure-judged-after-the-read ---
+
+wait_for_the_log() {
+    rc=0
+    # ruleid: read-failure-judged-after-the-read
+    grep -q READY "$events/log" 2>/dev/null || rc=$?
+    case "$rc" in
+    0) return 0 ;;
+    1) ;;
+    *)
+        if [ -e "$events/log" ]; then
+            return 1
+        fi
+        ;;
+    esac
+}
+
+take_the_answer() {
+    # ruleid: read-failure-judged-after-the-read
+    if ! answer=$(cat "$answer_file" 2>/dev/null); then
+        [[ ! -f "$answer_file" ]] || return 1
+    fi
+}
+
+wait_for_the_log_in_order() {
+    if [ -e "$events/log" ]; then
+        rc=0
+        # ok: read-failure-judged-after-the-read
+        grep -q READY "$events/log" || rc=$?
+    fi
+}
+
+another_file_is_tested() {
+    # ok: read-failure-judged-after-the-read
+    pid=$(cat "$pidfile" 2>/dev/null) || pid=""
+    [ -e "$socket" ] || return 1
+}
+
+first_reader() {
+    # ok: read-failure-judged-after-the-read
+    cat "$answer_file" 2>/dev/null
+}
+
+second_reader() {
+    [ -e "$answer_file" ] && return 0
+}
+
+# --- qa-gate-bare-git ---
+# A line marked for ccy-host-git-unhardened alone below is clean for this rule.
+fixture_qa_gate_bare_git() {
+    # ruleid: qa-gate-bare-git
+    cd "$(git rev-parse --show-toplevel)" || exit 2
+    # ruleid: qa-gate-bare-git
+    wc -c < <(git ls-files -z)
+    # ruleid: qa-gate-bare-git
+    echo "at $(git rev-parse HEAD)"
+    # ruleid: qa-gate-bare-git, ccy-host-git-unhardened
+    LC_ALL=C git --no-pager log -1
+    # ok: qa-gate-bare-git
+    root=$(checked_top qa-x) || exit 2
+    # ruleid: ccy-host-git-unhardened
+    files=$(git -C "$root" ls-files)
+    # ruleid: ccy-host-git-unhardened
+    git --git-dir="$common" rev-parse HEAD
+    # ok: qa-gate-bare-git
+    git config --file "$scratch/config" user.name x
+    # ok: qa-gate-bare-git
+    echo "not in a git work tree (git status will not work); git ls-files needs one"
+    # ok: qa-gate-bare-git
+    # git ls-files here would list the enclosing checkout
 }

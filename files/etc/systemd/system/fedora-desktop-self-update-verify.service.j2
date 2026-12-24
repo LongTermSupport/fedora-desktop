@@ -4,10 +4,10 @@ Description=Check the ccy sessions came back after a self-update reboot (Plan 00
 Documentation=file:///usr/local/sbin/fedora-desktop-self-update
 # The sessions are restored by ccy-sessions-restore.service in the USER's manager, and a
 # system unit cannot order itself against a user unit directly. user@UID.service is the
-# system unit that runs that manager; it reports ready once the user manager has finished
-# starting default.target, which is where the restore oneshot runs. Ordering after it
-# means the restore has at least been attempted. The panes it starts may still be
-# launching, which is what the entry point's `verify-restore --wait` is for.
+# system unit that runs that manager; it reports ready at the user manager's basic.target,
+# before default.target, which is where the restore oneshot runs. Ordering after it means
+# only that the manager is up: the restore may not have started. Waiting for it, and for the
+# panes it starts, is what the entry point's `verify-restore --wait` is for.
 Wants=user@{{ self_update_user_uid }}.service
 # After multi-user.target too, the target that wants this unit: the check waits up to 25
 # minutes for the sessions, and boot must be complete while it waits (fedora-desktop#263).

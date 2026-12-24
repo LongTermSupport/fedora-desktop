@@ -31,11 +31,14 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import pathlib
 import shlex
 import subprocess
 import sys
 from collections.abc import Callable
 from typing import TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.host_health import (
     handoff,

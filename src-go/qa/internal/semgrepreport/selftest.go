@@ -157,6 +157,9 @@ func (s SelfTest) judge(res proc.Result, copyPath string, marks annotations) err
 	}
 	rep, err := Decode(res.Stdout)
 	if err != nil {
+		if exitErr := ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+			return fmt.Errorf("semgrep gave no report on %s (exit %d):\n%s", s.Name, res.Code, name(exitErr.Error()))
+		}
 		return fmt.Errorf("semgrep gave no report on %s (exit %d): %w\n%s", s.Name, res.Code, err, name(strings.TrimSpace(res.Stderr)))
 	}
 	if len(rep.Errors) > 0 {
@@ -170,8 +173,8 @@ func (s SelfTest) judge(res proc.Result, copyPath string, marks annotations) err
 		}
 		return &FixtureError{Fixture: s.Name, Problems: problems}
 	}
-	if res.Code != 0 {
-		return fmt.Errorf("semgrep exited %d on %s:\n%s", res.Code, s.Name, name(strings.TrimSpace(res.Stderr)))
+	if exitErr := NonzeroExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		return fmt.Errorf("semgrep on %s:\n%s", s.Name, name(exitErr.Error()))
 	}
 	if err := rep.Judge("fixture", []string{copyPath}); err != nil {
 		return &FixtureError{Fixture: s.Name, Problems: []string{name(err.Error())}}

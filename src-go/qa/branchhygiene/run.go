@@ -14,10 +14,11 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
 // ExitCode is the status qa-branch-hygiene exits with.
@@ -126,10 +127,10 @@ func ReadPolicy(readFile func(path string) ([]byte, error), root string) (Policy
 
 // git runs one git command; a start failure or a run the runner cut short is an error, the exit
 // code is the caller's to read.
-func git(env Env, root string, args ...string) (proc.Result, error) {
+func git(env Env, tree gittree.Tree, args ...string) (proc.Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	res, err := env.Git.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: root})
+	res, err := env.Git.Run(ctx, tree.Cmd(args...))
 	if err != nil {
 		return res, fmt.Errorf("git %s: %w", args[0], err)
 	}
@@ -144,16 +145,23 @@ func git(env Env, root string, args ...string) (proc.Result, error) {
 
 // readBranches is every remote branch of origin with its last commit time and whether it is
 // merged into origin/<default>.
+// A root inside another checkout is refused, never judged by that checkout's branches (issue #752).
 func readBranches(env Env, root string) ([]Branch, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	defer cancel()
+	tree, err := gittree.Open(ctx, env.Git, env.Eval, root)
+	if err != nil {
+		return nil, err
+	}
 	base := "refs/remotes/origin/" + defaultBranch
-	res, err := git(env, root, "rev-parse", "--verify", "--quiet", base+"^{commit}")
+	res, err := git(env, tree, "rev-parse", "--verify", "--quiet", base+"^{commit}")
 	if err != nil {
 		return nil, err
 	}
 	if res.Code != 0 {
 		return nil, fmt.Errorf("origin/%s does not exist here; fetch with full history first", defaultBranch)
 	}
-	res, err = git(env, root, "for-each-ref", "--format=%(refname:lstrip=3)%09%(committerdate:unix)", "refs/remotes/origin")
+	res, err = git(env, tree, "for-each-ref", "--format=%(refname:lstrip=3)%09%(committerdate:unix)", "refs/remotes/origin")
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +180,7 @@ func readBranches(env Env, root string) ([]Branch, error) {
 		if b.Name == "HEAD" {
 			continue
 		}
-		if b.Merged, err = isMerged(env, root, b.Name, base); err != nil {
+		if b.Merged, err = isMerged(env, tree, b.Name, base); err != nil {
 			return nil, err
 		}
 		branches = append(branches, b)
@@ -193,8 +201,8 @@ func parseRef(line string) (Branch, error) {
 }
 
 // isMerged is whether the branch tip is an ancestor of base: git exits 0 for yes, 1 for no.
-func isMerged(env Env, root, name, base string) (bool, error) {
-	res, err := git(env, root, "merge-base", "--is-ancestor", "refs/remotes/origin/"+name, base)
+func isMerged(env Env, tree gittree.Tree, name, base string) (bool, error) {
+	res, err := git(env, tree, "merge-base", "--is-ancestor", "refs/remotes/origin/"+name, base)
 	if err != nil {
 		return false, err
 	}

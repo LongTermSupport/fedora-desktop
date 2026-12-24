@@ -32,8 +32,6 @@
 - import_playbook: imports/play-lxc-install-config.yml
 - import_playbook: imports/play-podman.yml
 - import_playbook: imports/play-python.yml
-# Deploys both launchers, host cc and container ccy: cc runs on ccy's lib.
-- import_playbook: imports/play-claude-yolo.yml
 # ccc, Claude Code in rootless podman in ~/CCC, for every install (a consumer gets no ccy).
 - import_playbook: imports/play-claude-code-consumer.yml
 - import_playbook: imports/play-comms.yml
@@ -50,6 +48,10 @@
 # skipped whole, and a host that declares teams without the group is refused by the play.
 - import_playbook: imports/play-teamchat.yml
   when: teamchat_teams is defined or teamchat_owner_group is defined
+# Deploys both launchers, host cc and container ccy: cc runs on ccy's lib. After play-teamchat.yml:
+# on a host that declares teamchat it installs the pinned teamchat into the owner group and
+# directories that play makes, and refuses where they are absent.
+- import_playbook: imports/play-claude-yolo.yml
 - import_playbook: imports/play-gsettings.yml
 - import_playbook: imports/play-ZZ-repo-cleanup.yml
 # Last, so revoking passwordless sudo strands no later become task (see the play).

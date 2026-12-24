@@ -16,6 +16,8 @@ import pathlib
 import re
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.stdin_text import stdin_text
 
 PLACEHOLDER_RE = re.compile(r"@([A-Z][A-Z0-9_]*)@")

@@ -119,7 +119,7 @@ func TestACommandTheRunnerCutShortIsExitTwo(t *testing.T) {
 		want string
 	}{
 		"timed out": {proc.Result{TimedOut: true}, "true did not finish within its bound"},
-		"leftover":  {proc.Result{Leftover: true}, "true left a process holding its output open"},
+		"leftover":  {proc.Result{Leftover: true}, "true left a process holding its output, which was killed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := &recordingTaker{}

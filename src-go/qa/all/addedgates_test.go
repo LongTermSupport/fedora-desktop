@@ -38,6 +38,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"ccy-container-limits", "Defence Before Fix, the ccy pids limit: every container ccy runs is started with a bounded --pids-limit from CCY_PIDS_LIMIT, never the engine's default, and its own suite proves it"},
 	{"git-prompt-hardened", "Plan 00266 review 4: the shell prompt's git runs no program a checkout names, and its own suite proves it"},
 	{"host-prompt-git-unhardened", "Plan 00266 review 4, Defence Before Fix: no shell prompt is given a git that is not hardened"},
+	{"path-run-import-unbootstrapped", "issue #708, Defence Before Fix: no Python file with a __main__ block imports this repository's helpers or tests package before putting the checkout root on sys.path"},
 	{"statvfs-block-size", "Plan 00290, issue #657, Defence Before Fix: no Python sizes a statvfs block count by anything but the fragment size f_frsize"},
 	{"exit-count-read-as-code", "Plan 00286 Task 3.2, Defence Before Fix: no Python hands rpm a list of arguments and reads its exit status, a count of the failures, as a fixed code"},
 	{"repeated-notice-stacks", "issue #565, Defence Before Fix: no unit started again and again sends a new desktop notice each run instead of replacing the last"},
@@ -69,6 +70,18 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"ccy-token-failover-play", "Plan 00280 Task 1.2: the play installs the release's failover command with its timer, and retires the old names only behind a switch that defaults off"},
 	{"shutdown-with-update", "Plan 00270 Task 4.4: shutdown-with-update's cases, which lived in the retired ccy-sessions-reboot suite, under fakes with a recording ccy-sessions stand-in"},
 	{"ccy-restore-unlock-wiring", "Plan 00270 Task 4.4: the play's restore unlock-file wiring, which lived in the retired ccy-restore-askpass suite"},
+	{"gshell-nested", "issue #719, Defence Before Fix: gshell-nested stops when a command it reads an answer from fails, and its own suite proves it"},
+	{"lan-scan", "issue #719, Defence Before Fix: lan-scan stops when a command it reads the network from fails, and its own suite proves it"},
+	{"qnap-finder", "issue #719, Defence Before Fix: qnap-finder stops when the command it reads the network from fails, and its own suite proves it"},
+	{"probe-status-lib", "issue #719, Defence Before Fix: scripts/lib/probe-status.bash tells a probe's no from its failure without signalling $$, and its own suite proves it"},
+	{"probe-lib", "issue #719, Defence Before Fix: scripts/lib/probe.bash tells a probe's no from its failure, and its own suite proves it"},
+	{"suite-work-lib", "issue #787, Defence Before Fix: scripts/lib/_suite-work.inc.bash gives a suite its own directory outside untracked/scratch, and its own suite proves it"},
+	{"docker-in-lxc", "issue #719, Defence Before Fix: docker-in-lxc had no suite, and read a failed probe as its answer; its own suite proves each probe's no is told from its failure"},
+	{"rdt", "issue #719, Defence Before Fix: rdt had no suite, and read a failed firewall-cmd or systemctl probe as its no (#754: off said OFF with a rule open); its own suite proves each probe's no is told from its failure"},
+	{"collect-diagnostics", "issue #719, Defence Before Fix: collect-diagnostics had no suite, and its grep for a probe's clean words matched the header quoting them, so every failure read as clean; its own suite proves only the probe's own output makes a failure clean"},
+	{"ssh-key-helpers", "issue #719, Defence Before Fix: ssh-agent-start, ssh-keys-rekey and ssh-with-agent.bash had no suite, and read an agent that could not be reached as empty and a key that could not be read as no key; its own suite proves each no is told from its failure"},
+	{"run-bash-probes", "issue #719, Defence Before Fix: run.bash read a gh, lspci, lsmod or lsusb that failed as its no; its own suite proves each no is told from its failure"},
+	{"setup-netinstall-boot", "issue #719, Defence Before Fix: setup-netinstall-boot.bash had no suite, and read a mountpoint or btrfs that failed as its no before touching a disk; its own suite proves each no is told from its failure"},
 }
 
 func isAddedAfterPort(name string) bool {
@@ -111,6 +124,10 @@ func withoutAddedGates(stdout string) string {
 // are what the bash printed over the table it had, so the replay puts each row back where it
 // stood (before the row named by before, in list order) and answers it as the capture did.
 var retiredAfterPort = []struct{ row, before, reason string }{
+	{
+		"gate\tccy-relabel-preflight\tscripts/test-ccy-relabel-preflight.bash\tccy relabel-preflight tests failed\tcount",
+		"agent-mailbox-watch", "Plan 00270: ccy's repository carries it (internal/ccylaunch/relabelpreflight_test.go and internal/engine/relabel_test.go)",
+	},
 	// The ccy suites below drove code deleted with its trees (Plan 00270 Task 4.4).
 	{
 		"gate\tccy-token-mode\tscripts/test-ccy-token-mode.bash\tccy token-mode unit tests failed\tcount",

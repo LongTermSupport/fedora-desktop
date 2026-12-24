@@ -49,6 +49,16 @@ check() {
         echo "  FAIL: $label → '$got' (wanted '$want')"
     fi
 }
+# count_in <file> <pattern>: the number of lines that match, or UNREADABLE, which no check expects,
+# when grep fails.
+count_in() {
+    local n rc=0
+    n="$(grep -c -e "$2" -- "$1")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s\n' "$n" ;;
+        *) printf 'UNREADABLE(grep exit %s on %s)\n' "$rc" "$1" ;;
+    esac
+}
 
 # limits [value|-] — ccy_container_limits in a fresh shell with CCY_PIDS_LIMIT set to the value
 # ("-" leaves it unset): its status and the limit it settled on, as "<rc> <limit>".
@@ -126,7 +136,7 @@ check "a slice unit that cannot be read is refused, naming it" "1|1" "$(
     source "$LIB"
     unset CCY_MEMORY_MAX
     ccy_memory_limit "$work/meminfo" "$work/no-such-unit" 2>"$work/err" >/dev/null
-    printf '%s|%s' "$?" "$(grep -c "could not read $work/no-such-unit" "$work/err")"
+    printf '%s|%s' "$?" "$(count_in "$work/err" "could not read $work/no-such-unit")"
 )"
 printf 'MemFree: 1 kB\n' >"$work/nototal"
 printf '[Slice]\nMemoryMax=49152M\n' >"$work/slice"
@@ -139,7 +149,7 @@ for meminfo in "$work/nototal" "$work/no-such-meminfo"; do
         unset CCY_MEMORY_MAX
         rc=0
         out=$(ccy_memory_limit "$meminfo" "$work/slice" 2>"$work/err") || rc=$?
-        printf '%s %s %s' "$rc" "$out" "$(grep -c "WARNING: could not read MemTotal from $meminfo" "$work/err")"
+        printf '%s %s %s' "$rc" "$out" "$(count_in "$work/err" "WARNING: could not read MemTotal from $meminfo")"
     )"
 done
 check "  an override under the floor is still raised to it" "0 2048" "$(
@@ -195,7 +205,7 @@ check "no slice unit: refused, naming the play" "1|1" "$(
     # shellcheck source-path=SCRIPTDIR source=../files/var/local/claude-yolo/lib/container-limits.bash
     source "$LIB"
     CCY_MEMORY_MAX=4g XDG_CONFIG_HOME="$work/none" ccy_container_limits 2>"$work/err"
-    printf '%s|%s' "$?" "$(grep -c "agents.slice is not installed ($work/none/systemd/user/agents.slice is missing).*Deploy it with playbooks/imports/play-claude-yolo.yml" "$work/err")"
+    printf '%s|%s' "$?" "$(count_in "$work/err" "agents.slice is not installed ($work/none/systemd/user/agents.slice is missing).*Deploy it with playbooks/imports/play-claude-yolo.yml")"
 )"
 
 check "with no XDG_CONFIG_HOME, the unit is looked for under HOME/.config" "0|1" "$(
@@ -228,7 +238,7 @@ if [ -f "$SLICE_TEMPLATE" ]; then
 fi
 check "the unit caps the slice at the max, and throttles 1 GiB below it" \
     "[Unit]|Description=ccy containers, capped together (docs/ccy.md, Container limits)|[Slice]|MemoryMax=49152M|MemoryHigh=48128M" \
-    "$(grep -v -e '^#' -e '^$' <<<"$rendered" | paste -sd '|')"
+    "$(awk '!/^(#|$)/ { printf "%s%s", sep, $0; sep = "|" }' <<<"$rendered")"
 check "the unit sets nothing for systemd-oomd" "0" "$(grep -c '^ManagedOOM' <<<"$rendered")"
 check "the template holds no other placeholder" "0" "$(grep -c '{{' <<<"$rendered")"
 # The slice's max is a lone container's default cap (the launcher reads it). The play gets it
@@ -273,7 +283,7 @@ echo "=== the user manager: no memory-pressure kill ==="
 OOMD_DROPIN_NAME=50-no-memory-pressure-kill.conf
 OOMD_DROPIN="$REPO_ROOT/files/etc/systemd/system/user@.service.d/$OOMD_DROPIN_NAME"
 check "the drop-in sets user@.service's ManagedOOMMemoryPressure to auto" "[Service]|ManagedOOMMemoryPressure=auto" \
-    "$(grep -v -e '^#' -e '^$' "$OOMD_DROPIN" 2>/dev/null | paste -sd '|')"
+    "$(awk '!/^(#|$)/ { printf "%s%s", sep, $0; sep = "|" }' "$OOMD_DROPIN")"
 check "it is read after Fedora's 10-oomd-user-service-defaults.conf, so it wins" "yes" \
     "$(LC_ALL=C; [[ "$OOMD_DROPIN_NAME" > 10-oomd-user-service-defaults.conf ]] && echo yes || echo no)"
 TWEAKS="$REPO_ROOT/playbooks/imports/play-systemd-user-tweaks.yml"
@@ -290,7 +300,7 @@ echo "=== the user manager's slices: no memory-pressure kill over ccy containers
 # The play turns it off on the manager's root slice, agents.slice and every agents-*.slice.
 SLICE_DROPIN="$REPO_ROOT/files/home/.config/systemd/user/agents.slice.d/$OOMD_DROPIN_NAME"
 check "the slice drop-in sets ManagedOOMMemoryPressure to auto" "[Slice]|ManagedOOMMemoryPressure=auto" \
-    "$(grep -v -e '^#' -e '^$' "$SLICE_DROPIN" 2>/dev/null | paste -sd '|')"
+    "$(awk '!/^(#|$)/ { printf "%s%s", sep, $0; sep = "|" }' "$SLICE_DROPIN")"
 check "it is read after Fedora's 10-oomd-per-slice-defaults.conf, so it wins" "yes" \
     "$(LC_ALL=C; [[ "$OOMD_DROPIN_NAME" > 10-oomd-per-slice-defaults.conf ]] && echo yes || echo no)"
 check "the play installs it for the root slice, agents.slice and every agents-*.slice, and no other" "1" \

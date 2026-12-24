@@ -25,6 +25,9 @@ type fakeGit struct {
 }
 
 func (f *fakeGit) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	res, err := f.answer(ctx, c)
 	res.TimedOut = f.cut == "timeout"
 	res.Leftover = f.cut == "leftover"

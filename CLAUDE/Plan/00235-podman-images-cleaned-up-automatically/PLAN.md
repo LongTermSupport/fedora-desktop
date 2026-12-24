@@ -117,16 +117,17 @@ Detail of every task: [PHASE-4.md](PHASE-4.md).
     Review fixes: the subgid range is read by login or uid, as subgid(5) keys it
     (`TestScanReadsTheSubgidRangeByLoginOrUid`); a scan of the old format is refused; the UniFi
     play's orphan check and Plan 00062's triage test the gid side too
-  - [ ] 🚫 **4.7h-ccy** (issue #563, DBF, open, the owner's call): the same class outside this
-    plan's code. ccy's relabel preflight (`relabel_foreign_owner_args` in
-    `files/var/local/claude-yolo/lib/common-pure.bash`, `engine.ForeignOwnerArgs` in
-    `src-go/internal/engine/relabel.go`) reads the uid map only, so a workspace entry with a
-    mapped uid but an unmapped gid still blocks the `:z` relabel. Its fix and the blocking
-    semgrep rule `find-owner-uid-only` are on branch `fix563` at e9bfa717c (red, not landed):
-    the hooks-daemon secret guard denies every path under the procfs self link, so the gid map
-    cannot be named in code
-    ([hooks-daemon issue 450](https://github.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/issues/450)).
-    Until then the class has no blocking detector and this instance stays open.
+  - [ ] ⏳ **4.7h-ccy** (issue #563, DBF): the same class in ccy's relabel
+    preflight, which read the uid map only, so a workspace entry with a mapped uid but an
+    unmapped gid still blocks the `:z` relabel. The code is ccy's and is fixed there
+    (lts-agentic-ccy#287, released in v0.1.77); the pin is at v0.1.85, so a host has the fix once
+    the first entry of `meta-deploy.list` has run there.
+    The preflight's suite is ccy's too, so its copy here is deleted (Plan 00270 Task 4.4).
+    Root problem: a check that asks who owns a file by its uid alone passes a file only whose
+    gid is unmapped. What stops it coming back: the semgrep rule `find-owner-uid-only`
+    (`scripts/qa-find-race.bash`), blocking and clean on this tree. It leaves out its own
+    fixture and the plan records, as the rule beside it does: the owner agreed that a new blocking
+    rule may skip its own examples and the old plan records.
   - [ ] ⬜ **4.7i** (issue #563): a host-side check that the scan and `podman system check`
     name the same layers (needs the check's output format from the reporter's evidence)
 - [x] ✅ **Task 4.8**: `tasks/podman-store-ownership-probe.yml` holds the timer off while

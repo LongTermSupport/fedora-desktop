@@ -46,8 +46,9 @@ for tool in flock python3; do
     fi
 done
 
-mkdir -p "$REPO_ROOT/untracked/scratch"
-SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/changed-plays-test.XXXXXX")"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+SCRATCH="$(suite_work_make "$REPO_ROOT" changed-plays-test)" || exit 1
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
 cleanup() { rm -rf "$SCRATCH"; }
 trap cleanup EXIT
@@ -149,20 +150,36 @@ run_changed() {
         bash "$CHECKOUT/run.bash" "$@" 2>"${STDERR_TO:-/dev/stdout}")"
     rc=$?
 }
-calls() { if [ -f "$LOG" ]; then cat "$LOG"; fi; }
-plays_run() { calls | awk '/^play: / { printf "%s ", $2 }'; }
+# The log's readers: grep's 1 is no such line, and a log that cannot be read is an error line,
+# which no check expects, never "nothing ran" (run_changed makes the log before every run).
+from_log() {
+    local got rc=0
+    got="$(grep "$@" -- "$LOG")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s\n' "$got" ;;
+        *) echo "error: exit $rc from grep on $LOG" ;;
+    esac
+}
+plays_run() {
+    local log
+    if ! log="$(cat -- "$LOG")"; then
+        echo "error: cannot read $LOG"
+        return
+    fi
+    awk '/^play: / { printf "%s ", $2 }' <<<"$log"
+}
 
 echo "=== two changed plays, confirmed ==="
 printf 'RUN %s\nRUN %s\n' "$A" "$B" >"$MARKERS"
 run_changed 'y\n' -- --changed
 check "exits 0" "0" "$rc"
-check "asks the judge once, about this checkout" "1" "$(calls | grep -c "^judge: --repo-root $CHECKOUT$")"
+check "asks the judge once, about this checkout" "1" "$(from_log -c -e "^judge: --repo-root $CHECKOUT$")"
 check "runs both, in the judge's order" "play-a.yml play-b.yml " "$(plays_run)"
-check "each under the play lock" "2" "$(calls | grep -c 'lock=held')"
+check "each under the play lock" "2" "$(from_log -c -e 'lock=held')"
 check "lists them before asking" "yes" "$(yes_if grep -q "$A" <<<"$out")"
 check "and says it finished" "yes" "$(yes_if grep -q 'All 2 changed play(s) ran' <<<"$out")"
 check "asks the checkout gate once, about this checkout, before the question" "gate: checkout-gate $CHECKOUT --changed" \
-    "$(calls | grep '^gate: ')"
+    "$(from_log -e '^gate: ')"
 
 echo "=== the checkout gate (R78) ==="
 run_changed 'y\n' TEST_GATE_RC=1 -- --changed
@@ -171,7 +188,7 @@ check "and runs nothing" "" "$(plays_run)"
 check "nor asks to" "no" "$(yes_if grep -q 'Run them now' <<<"$out")"
 check "and passes on the gate's words" "yes" "$(yes_if grep -q 'stand-in gate' <<<"$out")"
 run_changed 'y\n' -- --changed --force
-check "--force reaches the gate, with the words run.bash was given" "gate: checkout-gate --force $CHECKOUT --changed --force" "$(calls | grep '^gate: ')"
+check "--force reaches the gate, with the words run.bash was given" "gate: checkout-gate --force $CHECKOUT --changed --force" "$(from_log -e '^gate: ')"
 check "and the plays run" "play-a.yml play-b.yml " "$(plays_run)"
 
 echo "=== declined ==="
@@ -209,7 +226,7 @@ run_changed '' -- --changed
 check "exits 0" "0" "$rc"
 check "runs nothing" "" "$(plays_run)"
 check "says nothing changed" "yes" "$(yes_if grep -q 'No play has changed since it last ran here' <<<"$out")"
-check "with nothing to run, no gate (and no fetch)" "" "$(calls | grep '^gate: ')"
+check "with nothing to run, no gate (and no fetch)" "" "$(from_log -e '^gate: ')"
 
 echo "=== plays the judge cannot follow, and plays that are gone ==="
 printf 'UNRESOLVED %s %s:12: {{ root_dir }}/vars/x.yml\nGONE %s\nRUN %s\n' "$B" "$B" "$C" "$A" >"$MARKERS"
@@ -221,8 +238,8 @@ check "names the play it cannot judge, and the reference" "yes" \
 check "names the play that is gone" "yes" "$(yes_if grep -q "$C" <<<"$out")"
 printf 'UNRESOLVED %s %s:12: ref\n' "$B" "$B" >"$MARKERS"
 run_changed '' -- --changed
-check "with only those, nothing runs and it still names them" "yes" \
-    "$([ -z "$(plays_run)" ] && grep -q "$B" <<<"$out" && echo yes || echo no)"
+check "with only those, nothing runs and it still names them" " yes" \
+    "$(plays_run) $(yes_if grep -q -- "$B" <<<"$out")"
 
 echo "=== plays with no ledger record that show no run here (issue #323) ==="
 printf 'UNSEEN %s\nUNSEEN %s\nUNJUDGED %s\nRUN %s\n' "$B" "$C" "$D" "$A" >"$MARKERS"
@@ -240,8 +257,8 @@ check "both lists are on stdout, beside the gone and cannot-tell lines" "2" \
     "$(grep -c "have no ledger record here" <<<"$out")"
 printf 'UNSEEN %s\nUNJUDGED %s\n' "$B" "$D" >"$MARKERS"
 run_changed '' -- --changed
-check "with only those, nothing runs and it still names them" "yes" \
-    "$([ -z "$(plays_run)" ] && grep -q "play-b.yml" <<<"$out" && grep -q "play-d.yml" <<<"$out" && echo yes || echo no)"
+check "with only those, nothing runs and it still names them" " yes yes" \
+    "$(plays_run) $(yes_if grep -q "play-b.yml" <<<"$out") $(yes_if grep -q "play-d.yml" <<<"$out")"
 
 echo "=== the judge cannot answer ==="
 printf 'RUN %s\n' "$A" >"$MARKERS"
@@ -281,7 +298,7 @@ check "headless by auto-detect (no TTY, a RUN_BASH_* set): exits 0" "0" "$rc"
 check "and runs both" "play-a.yml play-b.yml " "$(plays_run)"
 run_changed '' FAKE_SUDO_PW=s3cret RUN_BASH_SUDO_PASSWORD_FILE="$SCRATCH/sudo-pw" -- --changed --yes --headless
 check "a sudo password file: exits 0" "0" "$rc"
-check "and every play gets it as its become password" "2" "$(calls | grep -c 'pwfile=s3cret$')"
+check "and every play gets it as its become password" "2" "$(from_log -c -e 'pwfile=s3cret$')"
 run_changed '' -- --optional-only --headless
 check "headless --optional-only: the unattended-play preflight too" "yes" "$(yes_if grep -q 'Unattended play preflight OK' <<<"$out")"
 check "asking for no provisioning input" "no" "$(yes_if grep -q 'RUN_BASH_USER_EMAIL' <<<"$out")"

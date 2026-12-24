@@ -2,6 +2,7 @@ package changed
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -228,6 +229,9 @@ var goMentionsOnly = map[[2]string]string{
 	{"qa/cmd/qa-exit-count", "tools/good.py"}:                                    "written into a scratch tree by the test",
 	{"qa/cmd/qa-statvfs-size", "tools/bad.py"}:                                   "written into a scratch tree by the test",
 	{"qa/cmd/qa-statvfs-size", "tools/good.py"}:                                  "written into a scratch tree by the test",
+	{"qa/cmd/qa-path-run-import", "tools/bad.py"}:                                "written into a scratch tree by the test",
+	{"qa/cmd/qa-path-run-import", "tools/nomain.py"}:                             "written into a scratch tree by the test",
+	{"qa/cmd/qa-path-run-import", "tools/bootstrapped.py"}:                       "written into a scratch tree by the test",
 	{"qa/internal/semgrepreport", "helpers/pingbus/cli.py"}:                      "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/stdin_text.py"}:            "an exclude-glob sample",
 	{"qa/internal/semgrepreport", "helpers/stdin_text/sub/deeper.py"}:            "an exclude-glob sample",
@@ -265,6 +269,8 @@ var goMentionsOnly = map[[2]string]string{
 // path the row matches (a string literal holding the path, a Join of literals building it, or a
 // directory above the row's files) is named on the row, unless the row runs the whole gate. A path
 // built from a variable or at run time is not seen here; the row's comment names such a reader.
+// A walked row matches whole trees for the packages that walk them, so a package that names one of
+// its files is judged file by file instead (TestEveryPackageThatNamesAWalkedFileRunsForIt).
 func TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow(t *testing.T) {
 	r, err := loadRouting(filepath.Join(realScripts, "qa-routing.tsv"))
 	if err != nil {
@@ -272,7 +278,7 @@ func TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow(t *testing.T) {
 	}
 	mentions := goPathMentions(t, "../..")
 	for _, rl := range r.also {
-		if len(rl.goPackages) == 0 {
+		if len(rl.goPackages) == 0 || rl.walked {
 			continue
 		}
 		var missing []string
@@ -446,50 +452,56 @@ func TestTheRealRoutingCoversEveryHelperTestsGateInput(t *testing.T) {
 // Every file under .semgrep/ is read by the gate or suite listed here; a change to one must run
 // it, and none may be called covered when nothing checked it (SPEC-qa-changed B33).
 var semgrepReaders = map[string]string{
-	".semgrep/bash-conventions.yml":       "check:patterns",
-	".semgrep/bash-conventions.bash":      "check:patterns",
-	".semgrep/gh-scopes.yml":              "check:gh-scopes",
-	".semgrep/gh-scopes.fixture":          "check:gh-scopes",
-	".semgrep/ready-wait.yml":             "check:ready-wait",
-	".semgrep/ready-wait.py":              "check:ready-wait",
-	".semgrep/ready-wait.bash":            "check:ready-wait",
-	".semgrep/speech-to-text.yml":         "check:stt-rules",
-	".semgrep/speech-to-text.js":          "check:stt-rules",
-	".semgrep/speech-to-text.py":          "check:stt-rules",
-	".semgrep/hook-handlers.yml":          "check:hook-handler-rules",
-	".semgrep/hook-handlers.py":           "check:hook-handler-rules",
-	".semgrep/lxc-attach-streams.bash":    "check:lxc-attach-streams",
-	".semgrep/find-race.yml":              "check:find-race",
-	".semgrep/find-race.fixture":          "check:find-race",
-	".semgrep/arch-pin.yml":               "check:arch-pin",
-	".semgrep/arch-pin.fixture":           "check:arch-pin",
-	".semgrep/argv-leak.yml":              "check:argv-leak",
-	".semgrep/argv-leak.fixture.yml":      "check:argv-leak",
-	".semgrep/place-issued-token.yml":     "check:place-issued-token",
-	".semgrep/place-issued-token.fixture": "check:place-issued-token",
-	".semgrep/boot-hold.yml":              "check:boot-hold",
-	".semgrep/boot-hold.fixture":          "check:boot-hold",
-	".semgrep/gh-poll.yml":                "check:gh-poll",
-	".semgrep/gh-poll.fixture":            "check:gh-poll",
-	".semgrep/secret-screen.yml":          "check:secret-screen",
-	".semgrep/secret-screen.bash":         "check:secret-screen",
-	".semgrep/secret-screen.py":           "check:secret-screen",
-	".semgrep/secret-screen.fixture.yml":  "check:secret-screen",
-	".semgrep/temp-exclusive.yml":         "check:temp-exclusive",
-	".semgrep/temp-exclusive.fixture":     "check:temp-exclusive",
-	".semgrep/temp-exclusive.py":          "check:temp-exclusive",
-	".semgrep/prompt-git.yml":             "check:prompt-git",
-	".semgrep/prompt-git.fixture":         "check:prompt-git",
-	".semgrep/notice-stack.yml":           "check:notice-stack",
-	".semgrep/notice-stack.fixture":       "check:notice-stack",
-	".semgrep/exit-count.yml":             "check:exit-count",
-	".semgrep/exit-count.py":              "check:exit-count",
-	".semgrep/statvfs-size.yml":           "check:statvfs-size",
-	".semgrep/statvfs-size.py":            "check:statvfs-size",
-	".semgrep/walk-open.yml":              "check:walk-open",
-	".semgrep/walk-open.py":               "check:walk-open",
-	".semgrep/stdin-wait.yml":             "check:stdin-wait",
-	".semgrep/stdin-wait.py":              "check:stdin-wait",
+	".semgrep/bash-conventions.yml":            "check:patterns",
+	".semgrep/bash-conventions.bash":           "check:patterns",
+	".semgrep/gh-scopes.yml":                   "check:gh-scopes",
+	".semgrep/gh-scopes.fixture":               "check:gh-scopes",
+	".semgrep/ready-wait.yml":                  "check:ready-wait",
+	".semgrep/ready-wait.py":                   "check:ready-wait",
+	".semgrep/ready-wait.bash":                 "check:ready-wait",
+	".semgrep/speech-to-text.yml":              "check:stt-rules",
+	".semgrep/speech-to-text.js":               "check:stt-rules",
+	".semgrep/speech-to-text.py":               "check:stt-rules",
+	".semgrep/hook-handlers.yml":               "check:hook-handler-rules",
+	".semgrep/hook-handlers.py":                "check:hook-handler-rules",
+	".semgrep/lxc-attach-streams.bash":         "check:lxc-attach-streams",
+	".semgrep/find-race.yml":                   "check:find-race",
+	".semgrep/find-race.fixture":               "check:find-race",
+	".semgrep/arch-pin.yml":                    "check:arch-pin",
+	".semgrep/arch-pin.fixture":                "check:arch-pin",
+	".semgrep/argv-leak.yml":                   "check:argv-leak",
+	".semgrep/argv-leak.fixture.yml":           "check:argv-leak",
+	".semgrep/place-issued-token.yml":          "check:place-issued-token",
+	".semgrep/place-issued-token.fixture":      "check:place-issued-token",
+	".semgrep/boot-hold.yml":                   "check:boot-hold",
+	".semgrep/boot-hold.fixture":               "check:boot-hold",
+	".semgrep/gh-poll.yml":                     "check:gh-poll",
+	".semgrep/gh-poll.fixture":                 "check:gh-poll",
+	".semgrep/secret-screen.yml":               "check:secret-screen",
+	".semgrep/secret-screen.bash":              "check:secret-screen",
+	".semgrep/secret-screen.py":                "check:secret-screen",
+	".semgrep/secret-screen.fixture.yml":       "check:secret-screen",
+	".semgrep/temp-exclusive.yml":              "check:temp-exclusive",
+	".semgrep/temp-exclusive.fixture":          "check:temp-exclusive",
+	".semgrep/temp-exclusive.py":               "check:temp-exclusive",
+	".semgrep/prompt-git.yml":                  "check:prompt-git",
+	".semgrep/prompt-git.fixture":              "check:prompt-git",
+	".semgrep/notice-stack.yml":                "check:notice-stack",
+	".semgrep/notice-stack.fixture":            "check:notice-stack",
+	".semgrep/exit-count.yml":                  "check:exit-count",
+	".semgrep/exit-count.py":                   "check:exit-count",
+	".semgrep/statvfs-size.yml":                "check:statvfs-size",
+	".semgrep/statvfs-size.py":                 "check:statvfs-size",
+	".semgrep/path-run-import.yml":             "check:path-run-import",
+	".semgrep/path-run-import.py":              "check:path-run-import",
+	".semgrep/path-run-import-nomain.py":       "check:path-run-import",
+	".semgrep/path-run-import-bootstrapped.py": "check:path-run-import",
+	".semgrep/walk-open.yml":                   "check:walk-open",
+	".semgrep/walk-open.py":                    "check:walk-open",
+	".semgrep/stdin-wait.yml":                  "check:stdin-wait",
+	".semgrep/stdin-wait.py":                   "check:stdin-wait",
+	".semgrep/probe-exit.yml":                  "check:go",
+	".semgrep/probe-exit.py":                   "check:go",
 }
 
 func TestEverySemgrepFileRoutesToTheGateThatReadsIt(t *testing.T) {
@@ -508,7 +520,8 @@ func TestEverySemgrepFileRoutesToTheGateThatReadsIt(t *testing.T) {
 }
 
 // publishedUnder lists the files under dir that git would publish (tracked, or untracked and not
-// ignored), the scope every gate uses, so a gitignored __pycache__ is not "in the tree".
+// ignored), the scope every gate uses, so a gitignored __pycache__ is not "in the tree". A tracked
+// file deleted and not yet staged is still in git's index, and is left out: there is nothing to read.
 func publishedUnder(t *testing.T, root, dir string) []string {
 	t.Helper()
 	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{
@@ -520,14 +533,20 @@ func publishedUnder(t *testing.T, root, dir string) []string {
 	}
 	var out []string
 	for f := range strings.SplitSeq(res.Stdout, "\x00") {
-		if f != "" {
-			out = append(out, f)
+		if f == "" {
+			continue
 		}
+		if _, err := os.Lstat(filepath.Join(root, f)); errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, f)
 	}
 	return out
 }
 
-func TestPublishedUnderSkipsIgnoredFilesButCatchesNewUntrackedOnes(t *testing.T) {
+func TestPublishedUnderSkipsIgnoredAndDeletedFilesButCatchesNewUntrackedOnes(t *testing.T) {
 	repo := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
@@ -539,7 +558,11 @@ func TestPublishedUnderSkipsIgnoredFilesButCatchesNewUntrackedOnes(t *testing.T)
 	git("init", "-q")
 	writeFile(t, repo, ".gitignore", "__pycache__/\n")
 	writeFile(t, repo, ".semgrep/tracked.yml", "x")
-	git("add", ".gitignore", ".semgrep/tracked.yml")
+	writeFile(t, repo, ".semgrep/deleted.yml", "x")
+	git("add", ".gitignore", ".semgrep/tracked.yml", ".semgrep/deleted.yml")
+	if err := os.Remove(filepath.Join(repo, ".semgrep/deleted.yml")); err != nil {
+		t.Fatal(err)
+	}
 	writeFile(t, repo, ".semgrep/__pycache__/x.pyc", "x")
 	writeFile(t, repo, ".semgrep/new-untracked.yml", "x")
 	got := publishedUnder(t, repo, ".semgrep")

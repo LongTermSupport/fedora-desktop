@@ -21,6 +21,9 @@ type fakeGit struct {
 func (f *fakeGit) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 	f.t.Helper()
 	key := strings.Join(c.Argv, " ")
+	if key == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
 	if c.Stdin != nil {
 		data, err := io.ReadAll(c.Stdin)
 		if err != nil {

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -17,11 +18,47 @@ import (
 // to check but may still owe a whole gate), and one note per git-listed path that is neither.
 type collected struct {
 	existing, deleted, notes []string
+	// added are the existing files the base does not have, a renamed file's new name among them.
+	added []string
+}
+
+// sessionRunner runs a command as the session does, isolated, so the top-level question is asked
+// under the same environment as every other git command.
+type sessionRunner struct{ s *session }
+
+func (r sessionRunner) Run(ctx context.Context, cmd proc.Cmd) (proc.Result, error) {
+	return r.s.runCmd(ctx, cmd)
+}
+
+// openTree opens the root as its work tree's top level, once per session: a root inside another
+// checkout is refused, never diffed as that checkout (issue #752).
+func (s *session) openTree(ctx context.Context) error {
+	if s.tree != nil {
+		return nil
+	}
+	tree, err := gittree.Open(ctx, sessionRunner{s}, filepath.EvalSymlinks, s.root)
+	if err != nil {
+		return fmt.Errorf("cannot list changed files: %w", err)
+	}
+	s.tree = &tree
+	return nil
+}
+
+// gitCmd is git with args in the root's work tree, opened first if it is not yet.
+func (s *session) gitCmd(ctx context.Context, args ...string) (proc.Cmd, error) {
+	if err := s.openTree(ctx); err != nil {
+		return proc.Cmd{}, err
+	}
+	return s.tree.Cmd(args...), nil
 }
 
 // git runs git in the root and returns its standard output, failing on any non-zero status.
 func (s *session) git(ctx context.Context, args ...string) (string, error) {
-	res, err := s.runCmd(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: s.root})
+	cmd, err := s.gitCmd(ctx, args...)
+	if err != nil {
+		return "", err
+	}
+	res, err := s.runCmd(ctx, cmd)
 	if err != nil {
 		return "", err
 	}
@@ -53,7 +90,11 @@ func (s *session) forkBase(ctx context.Context) error {
 	fail := func(err error) error { return fmt.Errorf("cannot list changed files vs %s: %w", ref, err) }
 	// merge-base first: its refusal of a bad ref names the ref, and its exit 1 with nothing said
 	// is the one answer for a ref that shares no commit with HEAD.
-	res, err := s.runCmd(ctx, proc.Cmd{Argv: []string{"git", "merge-base", ref, "HEAD"}, Dir: s.root})
+	cmd, err := s.gitCmd(ctx, "merge-base", ref, "HEAD")
+	if err != nil {
+		return fail(err)
+	}
+	res, err := s.runCmd(ctx, cmd)
 	if err != nil {
 		return fail(err)
 	}
@@ -89,11 +130,13 @@ func (s *session) collectGit(ctx context.Context, base string) (collected, error
 	fail := func(err error) (collected, error) {
 		return collected{}, fmt.Errorf("cannot list changed files vs %s: %w", base, err)
 	}
-	present, err := s.git(ctx, "diff", "--name-only", "-z", "--diff-filter=d", base, "--")
+	// One diff gives every file with its status, so an edit made while this runs cannot put a file in
+	// one list and not in another. Without renames, a renamed file is one deleted and one added.
+	diff, err := s.git(ctx, "diff", "--name-status", "-z", "--no-renames", base, "--")
 	if err != nil {
 		return fail(err)
 	}
-	removed, err := s.git(ctx, "diff", "--name-only", "-z", "--diff-filter=D", base, "--")
+	present, removed, created, err := byStatus(diff)
 	if err != nil {
 		return fail(err)
 	}
@@ -101,7 +144,9 @@ func (s *session) collectGit(ctx context.Context, base string) (collected, error
 	if err != nil {
 		return fail(err)
 	}
-	names := nulList(present + "\x00" + untracked)
+	loose := nulList(untracked)
+	fresh := slices.Concat(created, loose)
+	names := slices.Concat(present, loose)
 	slices.Sort(names)
 	var out collected
 	for _, name := range slices.Compact(names) {
@@ -111,18 +156,43 @@ func (s *session) collectGit(ctx context.Context, base string) (collected, error
 		}
 		if regular {
 			out.existing = append(out.existing, name)
+			if slices.Contains(fresh, name) {
+				out.added = append(out.added, name)
+			}
 		} else {
 			out.notes = append(out.notes, name+": not a regular file (a directory, submodule or dangling link), not checked")
 		}
 	}
-	gone := nulList(removed)
-	slices.Sort(gone)
-	for _, name := range slices.Compact(gone) {
+	slices.Sort(removed)
+	for _, name := range slices.Compact(removed) {
 		if !slices.Contains(out.existing, name) {
 			out.deleted = append(out.deleted, name)
 		}
 	}
 	return out, nil
+}
+
+// byStatus splits git's --name-status -z output (a status, then its path) into the files that are
+// there, those of them the base lacks, and the deleted ones.
+func byStatus(diff string) (present, removed, created []string, err error) {
+	fields := nulList(diff)
+	if len(fields)%2 != 0 {
+		return nil, nil, nil, fmt.Errorf("git diff --name-status gave a status without a path: %q", fields[len(fields)-1])
+	}
+	for pair := range slices.Chunk(fields, 2) {
+		switch status, name := pair[0], pair[1]; status {
+		case "D":
+			removed = append(removed, name)
+		case "A":
+			created = append(created, name)
+			present = append(present, name)
+		case "M", "T", "U":
+			present = append(present, name)
+		default:
+			return nil, nil, nil, fmt.Errorf("git diff --name-status gave %s an unknown status %q", name, status)
+		}
+	}
+	return present, removed, created, nil
 }
 
 // isRegular is whether path is a regular file, following symlinks; a path that is not there is

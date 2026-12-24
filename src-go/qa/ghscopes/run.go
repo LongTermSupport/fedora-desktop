@@ -28,8 +28,8 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
 // ExitCode is the status qa-gh-scopes exits with.
@@ -115,7 +115,7 @@ var GHScopes = Spec{
 	stillScansFiles: ccyProjectFiles,
 }
 
-// FindRace is the find-race-negated-stat-test gate (issue #152).
+// FindRace is the find-race-negated-stat-test gate (issue #152), and find-owner-uid-only's.
 var FindRace = Spec{
 	short:           "find-race",
 	ruleFile:        ".semgrep/find-race.yml",
@@ -125,6 +125,8 @@ var FindRace = Spec{
 	usage:           findRaceUsageText,
 	stillScans:      []string{semgrepTree},
 	stillScansFiles: ccyProjectFiles,
+	// Issue #563.
+	ownRules: []ownRule{{name: "find-owner-uid-only", finding: "judge a file's owner by its uid and never its gid"}},
 }
 
 // ArchPin is the arch-pinned-artefact gate (Plan 00243).
@@ -217,6 +219,8 @@ var TempExclusive = Spec{
 	finding:         "create a temporary without an exclusive create and rename it into place",
 	usage:           tempExclusiveUsageText,
 	stillScansFiles: ccyProjectFiles,
+	// Issue #787: the same two languages, another class of working directory.
+	ownRules: []ownRule{{name: "suite-dir-in-scratch", finding: "make a test's directory in untracked/scratch"}},
 }
 
 // PromptGit is the host-prompt-git-unhardened gate (Plan 00266 review 4, issue #445): no shell
@@ -277,9 +281,10 @@ Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
 
 const findRaceUsageText = `usage: qa-find-race [--root DIR] [--scripts DIR] [-- FILE...]
 
-Applies the semgrep rule in .semgrep/find-race.yml (find -ignore_readdir_race with a negated
-stat test, which matches an entry that vanished during the walk) to every file git would
-publish, after proving the rule against its fixture.
+Applies the semgrep rules in .semgrep/find-race.yml (find -ignore_readdir_race with a negated
+stat test, which matches an entry that vanished during the walk; and a find that judges a file's
+owner by its uid and never its gid) to every file git would publish, after proving the rules
+against their fixture.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
@@ -387,8 +392,9 @@ const tempExclusiveUsageText = `usage: qa-temp-exclusive [--root DIR] [--scripts
 
 Applies the semgrep rules in .semgrep/temp-exclusive.yml (a temporary created without an
 exclusive create, under a name such as <file>.tmp.<pid>, and renamed into place, so a link
-planted at the name is followed: shell and Python) to every file git would publish, after
-proving the rules against their fixtures, one per language.
+planted at the name is followed; a test's directory made in untracked/scratch: shell and
+Python) to every file git would publish, after proving the rules against their fixtures, one
+per language.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
@@ -561,18 +567,18 @@ func (g *gate) run() (ExitCode, error) {
 
 // runTool runs one process with a time limit. A command that could not start or timed out is an
 // error; one that ran and exited non-zero is a Result.
-func (g *gate) runTool(ctx context.Context, limit time.Duration, argv ...string) (proc.Result, error) {
+func (g *gate) runTool(ctx context.Context, limit time.Duration, cmd proc.Cmd) (proc.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: argv, Dir: g.root})
+	res, err := g.env.Runner.Run(ctx, cmd)
 	if err != nil {
-		return res, fmt.Errorf("%s: %w", argv[0], err)
+		return res, fmt.Errorf("%s: %w", cmd.Argv[0], err)
 	}
 	if res.TimedOut {
-		return res, fmt.Errorf("%s did not finish within %s", argv[0], limit)
+		return res, fmt.Errorf("%s did not finish within %s", cmd.Argv[0], limit)
 	}
 	if res.Leftover {
-		return res, fmt.Errorf("%s left a process holding its output open", argv[0])
+		return res, fmt.Errorf("%s left a process holding its output open", cmd.Argv[0])
 	}
 	return res, nil
 }

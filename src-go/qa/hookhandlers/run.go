@@ -54,10 +54,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
 // ExitCode is the status qa-hook-handlers exits with.
@@ -251,7 +252,12 @@ func (g *gate) daemonDir() (string, error) {
 	if ownIsDir {
 		return own, nil
 	}
-	common, err := g.ask([]string{"git", "-C", g.root, "rev-parse", "--path-format=absolute", "--git-common-dir"}, "git cannot say where the main checkout is")
+	const why = "git cannot say where the main checkout is"
+	tree, err := g.openTree(why)
+	if err != nil {
+		return "", err
+	}
+	common, err := g.askCmd(tree.Cmd("rev-parse", "--path-format=absolute", "--git-common-dir"), why)
 	if err != nil {
 		return "", err
 	}
@@ -315,9 +321,27 @@ func (g *gate) pytestDir(base string) (string, error) {
 // ask runs a question and returns its one line of answer; anything else is a cannotRunError
 // that starts with why.
 func (g *gate) ask(argv []string, why string) (string, error) {
+	return g.askCmd(proc.Cmd{Argv: argv, Dir: g.root}, why)
+}
+
+// openTree is the root as its work tree's top level: a root inside another checkout is refused,
+// never sent to that checkout's daemon (issue #752).
+func (g *gate) openTree(why string) (gittree.Tree, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
-	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: argv, Dir: g.root})
+	tree, err := gittree.Open(ctx, g.env.Runner, g.env.Resolve, g.root)
+	if err != nil {
+		return gittree.Tree{}, fmt.Errorf("%s: %w", why, err)
+	}
+	return tree, nil
+}
+
+// askCmd is ask for a command already built (a git command, by its Tree).
+func (g *gate) askCmd(cmd proc.Cmd, why string) (string, error) {
+	argv := cmd.Argv
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
+	res, err := g.env.Runner.Run(ctx, cmd)
 	switch {
 	case err != nil:
 		return "", cannot("%s (%s could not start: %v)", why, argv[0], err)

@@ -321,8 +321,11 @@ func semgrepScanned(t *testing.T, root, ruleFile string, files []string) map[str
 	t.Helper()
 	argv := append([]string{"semgrep", "--config", filepath.Join(root, ruleFile), "--json", "--quiet", "--metrics=off", semgrepreport.TimeoutFlag, "--max-target-bytes=0"}, files...)
 	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{Argv: argv, Dir: root})
-	if err != nil || res.Code >= 2 || res.TimedOut || res.Leftover {
-		t.Fatalf("semgrep over %s: %v exit %d\n%s", ruleFile, err, res.Code, res.Stderr)
+	if err != nil || res.TimedOut || res.Leftover {
+		t.Fatalf("semgrep over %s did not finish (timed out %t, left a process %t): %v\n%s", ruleFile, res.TimedOut, res.Leftover, err, res.Stderr)
+	}
+	if exitErr := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		t.Fatalf("semgrep over %s: %v", ruleFile, exitErr)
 	}
 	var rep struct {
 		Paths *struct {
@@ -360,7 +363,8 @@ func readButJudgedUnread(files []string, scanned map[string]bool, reads func(str
 // tree paths standing for every include and exclude glob of the file, and every file it scans
 // must be one the reader says it reads. A machine without semgrep fails here; CI installs it
 // (.github/workflows/qa.yml, "Install QA tooling"). The control (a reader that reads nothing)
-// shows the comparison can go red.
+// shows the comparison can go red. What it judges is which paths semgrep opens: of the tree's files
+// only the names matter, and of the rule files the content, which their own rows route here.
 func TestTheRuleGateReaderAgreesWithRealSemgrep(t *testing.T) {
 	root, err := filepath.Abs("../../..")
 	if err != nil {

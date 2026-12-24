@@ -216,9 +216,16 @@ check "no browser flow is started" "" "$REFRESHES"
 contains "names every missing scope at once" "repo,workflow" "$OUT"
 
 echo "== run.bash: the first login asks for every scope"
-login_line="$(grep -nE '^[[:space:]]*if ! gh auth login' "$RUN_BASH" | grep -v -- '--with-token')"
+login_line="$(awk '/^[[:space:]]*if ! gh auth login/ && !/--with-token/ { print NR ":" $0 }' "$RUN_BASH")"
 contains "the interactive gh auth login carries --scopes" "--scopes" "$login_line"
-check "no private scope table remains (ghCheckTokenPermission)" "" "$(grep -n 'ghCheckTokenPermission' "$RUN_BASH")"
+# grep's 1 is no such line; a run.bash grep cannot read is an UNREADABLE line, never "".
+check "no private scope table remains (ghCheckTokenPermission)" "" \
+    "$(table_rc=0
+    table_lines="$(grep -n -e 'ghCheckTokenPermission' -- "$RUN_BASH")" || table_rc=$?
+    case "$table_rc" in
+        0 | 1) printf '%s' "$table_lines" ;;
+        *) printf 'UNREADABLE(grep exit %s on %s)' "$table_rc" "$RUN_BASH" ;;
+    esac)"
 
 echo "== run.bash: where the scope list comes from"
 fake_home="$work/home-with-checkout"
