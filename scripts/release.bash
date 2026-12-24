@@ -34,9 +34,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/probe.bash"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=lib/checked-top.bash
 source "$(dirname "${BASH_SOURCE[0]}")/lib/checked-top.bash"
-# In a copy inside another checkout git would commit and tag there, so such a copy is refused.
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
-top="$(checked_top release.bash)" || exit 1
 
 usage() {
     cat >&2 <<'USAGE'
@@ -70,6 +67,10 @@ for arg in "$@"; do
         *) positional+=("${arg}") ;;
     esac
 done
+
+# In a copy inside another checkout git would commit and tag there, so such a copy is refused.
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+top="$(checked_top release.bash)" || exit 1
 
 step="${positional[0]:-}"
 argument="${positional[1]:-}"

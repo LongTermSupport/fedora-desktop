@@ -24,6 +24,8 @@ const changelogFile = "CHANGELOG.md"
 const usage = `usage: release-plan decide  --branch F<major>
        release-plan prepare --branch F<major> --version <major>.<minor>.<patch>
        release-plan notes   --version <major>.<minor>.<patch> --commit <full sha>
+
+Run it in the top directory of the checkout; anywhere else is refused.
 `
 
 // AppGit is the questions the app asks git: Decide's, and a file as committed at a ref.

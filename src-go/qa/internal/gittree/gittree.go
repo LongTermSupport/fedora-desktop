@@ -7,12 +7,17 @@
 // a commit placed inside another checkout, or a directory below a work tree's top. A gate
 // given no root opens the directory it runs in, for the same reason: a hook and CI start it at the
 // top, and anywhere else the tree git finds may be another checkout's.
+// With GIT_DIR or GIT_WORK_TREE set git calls any directory the top level, and it sets GIT_DIR itself for
+// a hook in a linked worktree. Open then asks again without them and refuses when git finds another
+// repository.
 // Only a Tree builds a command, so no gate asks git about a root nobody checked.
 package gittree
 
 import (
 	"context"
 	"fmt"
+	"os"
+	"slices"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
@@ -44,6 +49,9 @@ func Open(ctx context.Context, run proc.Runner, eval rootpath.Eval, root string)
 	if err != nil {
 		return Tree{}, err
 	}
+	if err := sameWithoutEnv(ctx, run, root); err != nil {
+		return Tree{}, err
+	}
 	if top == root {
 		return Tree{top: root}, nil
 	}
@@ -63,23 +71,50 @@ func Open(ctx context.Context, run proc.Runner, eval rootpath.Eval, root string)
 
 // topLevel asks git, in dir, for the top level of its work tree.
 func topLevel(ctx context.Context, run proc.Runner, dir string) (string, error) {
-	res, err := run.Run(ctx, proc.Cmd{Argv: []string{program, "rev-parse", "--show-toplevel"}, Dir: dir})
+	return ask(ctx, run, dir, program, "rev-parse", "--show-toplevel")
+}
+
+// sameWithoutEnv refuses a root for which the environment names another repository than the one git
+// finds there by itself.
+func sameWithoutEnv(ctx context.Context, run proc.Runner, root string) error {
+	if os.Getenv("GIT_DIR") == "" && os.Getenv("GIT_WORK_TREE") == "" {
+		return nil
+	}
+	where := []string{program, "rev-parse", "--show-toplevel", "--absolute-git-dir"}
+	named, err := ask(ctx, run, root, where...)
 	if err != nil {
-		return "", fmt.Errorf("git rev-parse --show-toplevel in %s: %w", dir, err)
+		return err
+	}
+	found, err := ask(ctx, run, root, slices.Concat([]string{"env", "-u", "GIT_DIR", "-u", "GIT_WORK_TREE"}, where)...)
+	if err != nil {
+		return fmt.Errorf("GIT_DIR or GIT_WORK_TREE is set, and without them: %w", err)
+	}
+	if named != found {
+		return fmt.Errorf("GIT_DIR or GIT_WORK_TREE names another repository than the one at %s: git would answer for that one, so the gate cannot judge this root", root)
+	}
+	return nil
+}
+
+// ask runs one question of git's in dir and returns the answer, which must be there.
+func ask(ctx context.Context, run proc.Runner, dir string, argv ...string) (string, error) {
+	what := strings.Join(argv, " ") + " in " + dir
+	res, err := run.Run(ctx, proc.Cmd{Argv: argv, Dir: dir})
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", what, err)
 	}
 	switch {
 	case res.TimedOut:
-		return "", fmt.Errorf("git rev-parse --show-toplevel in %s timed out", dir)
+		return "", fmt.Errorf("%s timed out", what)
 	case res.Leftover:
-		return "", fmt.Errorf("git rev-parse --show-toplevel in %s left a process holding its output", dir)
+		return "", fmt.Errorf("%s left a process holding its output", what)
 	case res.Code != 0:
-		return "", fmt.Errorf("git rev-parse --show-toplevel in %s exited %d: %s", dir, res.Code, strings.TrimSpace(res.Stderr))
+		return "", fmt.Errorf("%s exited %d: %s", what, res.Code, strings.TrimSpace(res.Stderr))
 	}
-	top := strings.TrimSpace(res.Stdout)
-	if top == "" {
-		return "", fmt.Errorf("git rev-parse --show-toplevel in %s printed no top level", dir)
+	answer := strings.TrimSpace(res.Stdout)
+	if answer == "" {
+		return "", fmt.Errorf("%s printed no top level", what)
 	}
-	return top, nil
+	return answer, nil
 }
 
 // Top is the root as the gate gave it.
