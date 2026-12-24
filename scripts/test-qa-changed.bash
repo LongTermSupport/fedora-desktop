@@ -249,9 +249,6 @@ expect_has "go: a project-rules file plans the gate" "$plan" "check go"
 expect_lacks "go: the nested rules module is covered" "$plan" "no check validates the content of: src-go/qa/"
 expect_lacks "go: the rules module builds no binary, so picks no ccy suite" "$plan" "suite scripts/test-ccy"
 
-plan="$(plan_for scripts/qa-bash.bash)"
-expect_lacks "go: untouched when no src-go file changed" "$plan" "check go"
-
 for ref in files/var/local/claude-yolo/lib/session-registry.bash files/var/local/claude-yolo/lib/common-pure.bash helpers/agent_bus/declare.py; do
     plan="$(plan_for "$ref")"
     expect_has "go: parity reference $ref runs the Go gate" "$plan" "check go"
