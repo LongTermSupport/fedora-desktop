@@ -50,7 +50,10 @@ go build -C "$ROOT/src-go/qa" -buildvcs=false -o "$GO_TOOL_BIN_DIR/reportdriver"
 for module in src-go src-go/qa; do
     found="$(go -C "$ROOT/$module" vet -vettool="$GO_TOOL_BIN_DIR/reportdriver" -json ./... 2> "$GO_TOOL_BIN_DIR/err")" ||
         { cat "$GO_TOOL_BIN_DIR/err" >&2; exit 2; }
-    if [[ "$found" == *'"message"'* ]]; then
+    if [[ "$found" == *'"error":'* ]]; then # an analyzer that failed: go vet -json exits 0 on it
+        printf '✗ go: a reporting rule did not run, in %s:\n%s\n' "$module" "$found" >&2
+        exit 2
+    elif [[ "$found" == *'"message":'* ]]; then
         printf '⚠ go: rules that report and do not block yet, in %s:\n%s\n' "$module" "$found"
     fi
 done
