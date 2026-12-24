@@ -205,8 +205,11 @@ func (g *gate) scanPython(ctx context.Context, py []string) ([]finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !semgrepreport.Judged(res.Code) || strings.TrimSpace(res.Stdout) == "" {
-		return nil, fmt.Errorf("semgrep failed on the Python files (exit %d):\n%s", res.Code, strings.TrimSpace(res.Stderr))
+	if exitErr := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		return nil, fmt.Errorf("semgrep failed on the Python files:\n%w", exitErr)
+	}
+	if strings.TrimSpace(res.Stdout) == "" {
+		return nil, fmt.Errorf("semgrep wrote no report on the Python files (exit %d):\n%s", res.Code, strings.TrimSpace(res.Stderr))
 	}
 	report, err := semgrepreport.Decode(res.Stdout)
 	if err != nil {

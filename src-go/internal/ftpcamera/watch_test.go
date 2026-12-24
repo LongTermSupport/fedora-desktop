@@ -3,6 +3,7 @@ package ftpcamera
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -58,8 +59,10 @@ func (k *kit) uploadLines(ups []upl) []string {
 	return lines
 }
 
-// Issue 721: the session's uploads come from the upload tree, so a log that is silent, rotated
-// or unreadable does not stop one.
+// Issue 721: the session's uploads come from the upload tree, so a log that says nothing, as a
+// rotated one does until its next line, does not stop one. Rotation itself is tail -F's to
+// follow and is not tested here: only a real tail rotates a file. A log follower that fails
+// ends the session, loudly (TestLogLineTooLongStopsTheFollower).
 func TestUploadIsSortedFromTheWatchWithAnEmptyLog(t *testing.T) {
 	k := serverKit(t)
 	k.env["UPLOAD_STABLE_SECS"] = "10"
@@ -165,4 +168,28 @@ func TestResendDuringTheWindowRestartsTheWait(t *testing.T) {
 	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
 	// The window of the first close ended at 10 s, the resend's at 15 s.
 	k.wantOut("  [09:30:15] sort  A.JPG  → photos/2026/10/15/JPG/\n")
+}
+
+// The watch is not placed on the library: the pattern is held as a literal, and matched
+// against the paths it must and must not exclude.
+func TestWatchExcludesTheLibraryOnly(t *testing.T) {
+	const upload = "/srv/ftp-camera"
+	args := watchArgs(upload)
+	if got, want := args[len(args)-3:], []string{"--exclude", "^/srv/ftp-camera/(photos|videos)($|/)", upload}; !slicesEqual(got, want) {
+		t.Fatalf("watch args end %q, want %q", got, want)
+	}
+	re := regexp.MustCompile(args[len(args)-2])
+	for path, want := range map[string]bool{
+		upload + "/photos":                      true,
+		upload + "/photos/2026/10/15/JPG/A.JPG": true,
+		upload + "/videos/2026/10/15/MP4/V.MP4": true,
+		upload + "/A.JPG":                       false,
+		upload + "/photos-old/A.JPG":            false,
+		upload + "/sub/photos/A.JPG":            false,
+		"/srv/ftp-camera2/photos/A.JPG":         false,
+	} {
+		if re.MatchString(path) != want {
+			t.Errorf("%s: excluded %v, want %v", path, !want, want)
+		}
+	}
 }

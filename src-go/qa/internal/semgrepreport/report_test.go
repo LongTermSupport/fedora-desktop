@@ -14,10 +14,10 @@ import (
 // semgrep exits 0 for no findings and 1 for findings; anything else, the runner's -1 for a
 // command a signal killed included, is a run that did not reach a judgement (issue #713: an
 // ordered read, Code >= 2, took the kill's -1 for a judged run).
-func TestJudgedIsSemgrepsOwnZeroOrOneOnly(t *testing.T) {
+func TestOnlySemgrepsOwnZeroOrOneIsAJudgedRun(t *testing.T) {
 	for code, want := range map[int]bool{-1: false, 0: true, 1: true, 2: false, 7: false, 137: false} {
-		if got := Judged(code); got != want {
-			t.Errorf("Judged(%d) = %v, want %v", code, got, want)
+		if err := ExitError(code, "", ""); (err == nil) != want {
+			t.Errorf("ExitError(%d) = %v, want a judged run: %v", code, err, want)
 		}
 	}
 }

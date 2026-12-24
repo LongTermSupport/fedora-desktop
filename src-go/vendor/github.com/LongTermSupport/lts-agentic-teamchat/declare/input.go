@@ -150,6 +150,9 @@ func (t Team) members() []proto.Member {
 	if len(t.Nicknames) > 0 {
 		members = append(members, proto.M(keyNicknames, nicknamesValue(t.Nicknames)))
 	}
+	if len(t.ReceiptSenders) > 0 {
+		members = append(members, proto.M(keyReceiptSenders, receiptSendersValue(t.ReceiptSenders)))
+	}
 	members = append(members, proto.M(keyTrust, t.Trust.Encode()))
 	if t.Colour != "" {
 		members = append(members, proto.M(keyColour, proto.Str(t.Colour)))
@@ -200,7 +203,7 @@ func DecodeTeamFile(raw []byte) (Team, error) {
 	if err = fileVersion(n); err != nil {
 		return Team{}, err
 	}
-	f, err := n.object(teamFileKeys, keyCoordinator, keyStandbys, keyDuties, keyPolicy, keyModels, keyNicknames, keyColour, keyCarriedFrom)
+	f, err := n.object(teamFileKeys, keyCoordinator, keyStandbys, keyDuties, keyPolicy, keyModels, keyNicknames, keyReceiptSenders, keyColour, keyCarriedFrom)
 	if err != nil {
 		return Team{}, err
 	}

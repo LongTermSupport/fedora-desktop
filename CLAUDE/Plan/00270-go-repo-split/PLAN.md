@@ -299,8 +299,9 @@ Task detail, status notes and the repository-boundary decision are in
     whose `VERSION`, `source-commit` or Dockerfile `ARG GO_VERSION` is not the pin's
     (`ccy_version`, `ccy_source_commit`, `ccy_image_go`); the launcher, libs, cc files and the
     image's build context come from it, and the image builds from the release's commit.
-    `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release),
-    `container-images` (`play-podman.yml` builds it too) and `ccc`. `ssh_agent_filter.py` comes
+    `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release)
+    and `container-images` (`play-podman.yml` builds it too); `ccc` comes from the release
+    (`play-claude-code-consumer.yml`, issue #736, unit P1 below). `ssh_agent_filter.py` comes
     from the release's `lib/` (its `__pycache__` is not installed). The play lays the bash
     launcher (`claude-yolo.bash`) down before the image build, so a failed build cannot leave the
     old launcher under the new front, removes any deployed `lib/` file the pinned release does not
@@ -408,8 +409,13 @@ Task detail, status notes and the repository-boundary decision are in
     seats"; the release's own file is not read here) for the Lightning test image
     (lightning-lts#48). Considered and dropped: a
     per-seat override directory read by cc-run, made unnecessary by that answer.
-  - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
-    (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
+  - [x] ✅ Unit P1, `cmd/ccc` and `internal/ccc` (issue #736): `play-claude-code-consumer.yml`
+    installs the release's `ccc` (`ccc-linux-<arch>` in the pin, from ccy v0.1.69) and asserts
+    the release launcher requires the container the image is built as; both trees are deleted.
+    `keyrelay`, `checkoutpin` and `compactwindow`, which only `ccc` imported, wait with unit L.
+    `acceptance-43.bash` checks `~/.local/bin/ccc` against the pin.
+  - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `container-images`
+    (P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
   - [ ] ⬜ Unit O, the dead `files/opt/claude-yolo/` copy outside `optional/agent-bus/`: its
     docs, `skills/browsing` and `optional/child-claude`. `tasks/claude-yolo-image.yml` copies

@@ -99,10 +99,12 @@ check "the ssh alias takes its mapped name" ${home}/.local/bin/_ccy-ssh-alias \
 check "the screen watch takes the machine-only name" ${home}/.local/bin/_ccy-session-screen-watch \
   "$(a43_install_path ccy-session-screen-watch "${home}" "${libmap}")"
 check "a freeze tool" ${home}/.local/bin/podfreeze "$(a43_install_path podfreeze "${home}" "${libmap}")"
+check "ccc, which play-claude-code-consumer.yml installs" ${home}/.local/bin/ccc "$(a43_install_path ccc "${home}" "${libmap}")"
 refuses "a command with no known install path is refused" a43_install_path brand-new "${home}" "${libmap}"
 refuses "a QA tool has no install path" a43_install_path qa-lxc-attach-streams "${home}" "${libmap}"
 if a43_qa_tool qa-lxc-attach-streams; then check "the attach-streams gate is a QA tool" yes yes; else check "the attach-streams gate is a QA tool" yes no; fi
 refuses "ccy-teams is not a QA tool" a43_qa_tool ccy-teams
+refuses "ccc is not a QA tool" a43_qa_tool ccc
 if a43_optional lxcfreeze; then check "a freeze tool is optional" yes yes; else check "a freeze tool is optional" yes no; fi
 refuses "ccy-teams is not optional" a43_optional ccy-teams
 

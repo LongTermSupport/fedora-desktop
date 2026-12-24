@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -90,7 +91,7 @@ func TestDefaultSession(t *testing.T) {
 		"sudo -n firewall-cmd --add-service=ftp --quiet",
 		"sudo -n firewall-cmd --add-port=30000-30100/tcp --quiet",
 		tailPrefix,
-		"inotifywait -m -r -q -e create,modify,close_write,moved_to --format %T|%e|%w%f --timefmt %s --exclude "+strings.Join(watchArgs(k.upload)[len(watchFlags)+1:], " "),
+		"inotifywait -m -r -q -e create,modify,close_write,moved_to --format %T|%e|%w%f --timefmt %s --exclude ^"+regexp.QuoteMeta(k.upload)+"/(photos|videos)($|/) "+k.upload,
 		// Teardown.
 		"sudo -n systemctl stop vsftpd",
 		"sudo -n rm -rf /run/systemd/system/vsftpd.service.d /run/vsftpd-camera.conf",

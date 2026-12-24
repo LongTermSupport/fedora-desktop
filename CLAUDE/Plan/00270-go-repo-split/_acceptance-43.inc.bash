@@ -83,7 +83,8 @@ a43_pin_sum() {
 # a43_install_path COMMAND HOME LIBMAP: where the plays install a release command.
 # playbooks/imports/play-claude-yolo.yml puts the front in /var/local/claude-yolo, the cc
 # commands in /var/local/claude-code and the user's commands in HOME/.local/bin;
-# tasks/deploy-freeze.yml puts podfreeze and lxcfreeze in HOME/.local/bin. LIBMAP is the pin's
+# tasks/deploy-freeze.yml puts podfreeze and lxcfreeze in HOME/.local/bin, and
+# playbooks/imports/play-claude-code-consumer.yml puts ccc there. LIBMAP is the pin's
 # ccy_lib_commands as `release-name installed-name` lines: a command the libs call by another
 # name is installed under that name. ccy-session-token-failover is installed as
 # _ccy-session-token-failover, and ccy-session-screen-watch as _ccy-session-screen-watch, by the
@@ -95,7 +96,7 @@ a43_install_path() {
     claude-yolo) printf '/var/local/claude-yolo/claude-yolo\n' ;;
     cc-project-dir | cc-claude | cc-token) printf '/var/local/claude-code/%s\n' "${command}" ;;
     ccy-session-token-failover | ccy-session-screen-watch) printf '%s/.local/bin/_%s\n' "${home}" "${command}" ;;
-    ccy-sessions | ccy-teams | ccy-token-usable | ccy-network-policy | ccy-ssh-alias | podfreeze | lxcfreeze)
+    ccy-sessions | ccy-teams | ccy-token-usable | ccy-network-policy | ccy-ssh-alias | ccc | podfreeze | lxcfreeze)
       name="${command}"
       while read -r release installed; do
         [[ "${release}" == "${command}" ]] && name="${installed}"

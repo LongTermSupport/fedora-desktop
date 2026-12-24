@@ -42,13 +42,13 @@ Facts to re-verify when a slice starts: the modes and flags are in `args.go` (`-
 
 ### Phase 4: review
 
-- [ ] ⬜ **Task 4.1**: the `qa-reviewer` agent, then the QA reviewer's review of the whole plan.
+- [ ] ⬜ **Task 4.1**: the `qa-reviewer` agent, then the QA reviewer's review of the whole plan. First read done on the landed 1.1 to 2.2 work: its findings are fixed (the recovery hints, the launch keys in the play, the `--exclude` literal test, `usage.txt`, the play summary, `SPEC-ftp-camera.md`, the play queued). Left for the last read, after 3.1: the log-rotation test (the follower's own `tail -F` rotates it; only a real tail can be tested) and the two nit tests that prove less than they claim. Host check for the first run: start `ftp-camera` against the real upload tree, then count the `inotify wd:` lines in `/proc/<inotifywait pid>/fdinfo/*` (the watch runs with `-q`, which hides inotifywait's own "Watches established" line) and compare with the number of directories outside `photos/` and `videos/`, to confirm the library is not watched.
 
 ## Success Criteria
 
 - [ ] Each of #720 to #724 is closed by a landed change with its test, or by a ruling recorded here.
 - [ ] A default launch with the default config asks once and runs the async copy with hotspot and viewer off.
-- [ ] A test that rotates the log mid-session still sees every upload.
+- [ ] A session sees every upload with the log silent or rotated: the uploads come from the watch of the upload tree, tested with an empty log (a real tail rotates the log; no test can).
 
 ## Delivery & Milestones
 

@@ -23,11 +23,6 @@ import (
 // 5 s default), which is why no gate uses it (project_semgrep_test_runner, issue 206).
 const TimeoutFlag = "--timeout=120"
 
-// Judged is whether semgrep's exit status says it ran to a judgement: 0, no findings, or 1,
-// findings. Every other status, the -1 the runner leaves for a command a signal killed among
-// them, is a run that did not judge (project_runner_verdict_in_status).
-func Judged(code int) bool { return code == 0 || code == 1 }
-
 // Result is one match of a rule.
 type Result struct {
 	CheckID string `json:"check_id"`
@@ -58,6 +53,7 @@ type Report struct {
 // Error is one error semgrep reports: a file it could not parse (in full or in part), a rule that
 // timed out on it, or another fault that kept a rule from running.
 type Error struct {
+	Level   string    `json:"level"`
 	Type    ErrorType `json:"type"`
 	Path    string    `json:"path"`
 	Message string    `json:"message"`

@@ -31,6 +31,9 @@ type Summary struct {
 	Answered int
 	Closed   int
 	Reports  []ReportFact
+	// QuestionsUnknown is set by a caller that could not read the thread index: Text then says the
+	// open questions are not known, in place of the none-open line and the counts.
+	QuestionsUnknown bool
 }
 
 // BuildSummary folds the thread index's questions and the reports read into a Summary at nowMs. It
@@ -69,10 +72,13 @@ func (x *QuestionIndex) Questions() []IndexedQuestion {
 	return out
 }
 
-// Text is the skeleton as plain lines. A part with nothing in it says so, so an empty summary is
-// never read as a full one.
-func (s Summary) Text() string {
-	var b strings.Builder
+// writeQuestions writes the open questions and the counts of the others, or the line that says the
+// questions are not known.
+func (s Summary) writeQuestions(b *strings.Builder) {
+	if s.QuestionsUnknown {
+		b.WriteString("the open questions are not known: the questions room is not read yet\n")
+		return
+	}
 	if len(s.Open) == 0 {
 		b.WriteString("no question is open\n")
 	}
@@ -84,6 +90,13 @@ func (s Summary) Text() string {
 		b.WriteString("\n")
 	}
 	b.WriteString(strconv.Itoa(s.Answered) + " answered, " + strconv.Itoa(s.Closed) + " closed\n")
+}
+
+// Text is the skeleton as plain lines. A part with nothing in it says so, so an empty summary is
+// never read as a full one.
+func (s Summary) Text() string {
+	var b strings.Builder
+	s.writeQuestions(&b)
 	if len(s.Reports) == 0 {
 		b.WriteString("no report is known\n")
 	}

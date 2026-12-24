@@ -81,7 +81,7 @@ var commandOwners = map[string][]string{
 	"busctl":       {systemdPkg, "internal/wsimedia"},
 	"git":          {"internal/gitx"},
 	"ps":           {sessprobePkg},
-	"podman":       {sessprobePkg, podfreezePkg, reclaimPkg, "internal/ccc", netpolicyPkg},
+	"podman":       {sessprobePkg, podfreezePkg, reclaimPkg, netpolicyPkg},
 	"docker":       {sessprobePkg, reclaimPkg, netpolicyPkg},
 	"lxc-ls":       {lxcfreezePkg, lxccmdPkg},
 	"lxc-info":     {lxcfreezePkg, lxccmdPkg},
@@ -468,7 +468,7 @@ func perPass(run func(*analysis.Pass)) func(*analysis.Pass) (any, error) {
 
 // All is every rule, in the order the driver registers them.
 func All() []*analysis.Analyzer {
-	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam, StatfsBlockSize, SemgrepCheckID, RunnerVerdictInStatus}
+	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam, StatfsBlockSize, SemgrepCheckID, SemgrepExitJudged, RunnerVerdictInStatus}
 }
 
 // repoGroups is each src-go package's group for project_repo_boundary (Plan 00270, INVENTORY.md):
@@ -478,7 +478,6 @@ func All() []*analysis.Analyzer {
 var repoGroups = []repoUnit{
 	{unit: "cmd/agent-bus-lightning", group: groupCcy},
 	{unit: "cmd/bash-history-pick", group: groupStays},
-	{unit: "cmd/ccc", group: groupCcy},
 	{unit: "cmd/ccy-start-claude", group: groupCcy},
 	{unit: "cmd/chat-client-info", group: groupStays},
 	{unit: "cmd/checkout-gate", group: groupStays},
@@ -522,7 +521,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/bootfloor", group: groupStays},
 	{unit: "internal/boottime", group: groupCcy},
 	{unit: "internal/bus", group: groupStaysV1},
-	{unit: "internal/ccc", group: groupCcy},
 	{unit: "internal/incontainer", group: groupStays},
 	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
@@ -607,7 +605,6 @@ const (
 	// The edges of a package that stays into a package that leaves (Task 1.6), each cut by Task
 	// 1.2: the package moves to the group it belongs to, or is published in ccyAPI with its reason.
 	taskMatrixClients = "Plan 00270 Task 1.6: matrixclients is regrouped to stays or published (Task 4.6)"
-	taskHostgit       = "Plan 00270 Task 1.6: hostgit is stays' (its ccy importer, ccc, moves to ccy's repository and uses ccy's ccygit there, Task 4.1)"
 	taskDesktopenv    = "Plan 00270 Task 1.6: desktopenv is regrouped to stays or published"
 	taskCcyTreeTests  = "Plan 00270 Task 1.6: the tests that read ccy's trees move to ccy's repository (Task 4.3)"
 )
@@ -621,7 +618,6 @@ var repoBoundaryEdges = []repoEdge{
 	{from: "cmd/chat-client-info", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/chatclientinfo", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/matrixclientguards", to: "internal/matrixclients", task: taskMatrixClients},
-	{from: "internal/ccc", to: "internal/hostgit", task: taskHostgit},
 	{from: "internal/open", to: "internal/desktopenv", task: taskDesktopenv},
 	{from: "internal/checkoutguards", to: "internal/lightning", task: taskCcyTreeTests},
 	{from: "internal/checkoutguards", to: "internal/playlock", task: taskCcyTreeTests},

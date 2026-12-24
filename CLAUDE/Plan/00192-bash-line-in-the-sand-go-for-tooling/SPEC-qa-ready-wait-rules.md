@@ -72,8 +72,10 @@ starts: `git ls-files` (through `qa/discovery`) and `semgrep`.
 ### The Python half
 
 - R10. With one or more Python files, `semgrep --metrics=off --disable-version-check --config <rules> --no-rewrite-rule-ids --scan-unknown-extensions --json --timeout=120 --quiet <files>` runs in the root (`--timeout=120` is `semgrepreport.TimeoutFlag`: semgrep's 5 s default is wall time, and a loaded host turns a clean file into a Timeout error). An exit
-  of 2 or more, or an empty report, is exit 2 `ERROR: semgrep failed on the Python files (exit N):`
-  and its stderr.
+  other than 0 or 1 is exit 2 `ERROR: semgrep failed on the Python files:` and
+  `semgrepreport.ExitError`'s account of it: the status, each entry of the report's `errors` (or
+  the report as written when it is not one) and stderr (issue #706). An empty report is exit 2
+  `ERROR: semgrep wrote no report on the Python files (exit N):` and its stderr.
 - R11. Any entry in the report's `errors` is exit 2 `ERROR: semgrep could not parse some Python files, so the rule did not run on them:` and one `    <path>: <message>` line each.
 - R12. A file handed over that is not in the report's `paths.scanned` is exit 2
   `ERROR: semgrep did not scan Python files it was handed:` with the files listed. A report

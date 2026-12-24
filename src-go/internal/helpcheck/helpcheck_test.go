@@ -36,7 +36,6 @@ type command struct {
 var commands = map[string]command{
 	"agent-bus-lightning":    {verbs: lightning.HelpVerbs()},
 	"bash-history-pick":      {},
-	"ccc":                    {notOurs: "turned off (issue #452): every run refuses until it comes back"},
 	"ccy-start-claude":       {notOurs: "the ccy container's entrypoint: its arguments are claude's own"},
 	"chat-client-info":       {},
 	"checkout-gate":          {},

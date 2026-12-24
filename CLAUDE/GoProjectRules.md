@@ -141,8 +141,9 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_group_kill_seam`           | process-group or session control outside the runner: a `syscall.Kill` of a negated pid, `SysProcAttr`'s `Setpgid`, `Setsid`, `Pgid`, `Setctty` or `Foreground`, `syscall.Setpgid`/`Setsid`, so a command started in a group of its own outlives a timeout that kills one group                                              | none in `src-go`; the runner (`qa/internal/proc`) was the instance: qa-changed's 30-minute timeout left go-qa running because `qa-lock` had started it in a group of its own (issue #610)                                                                                    |
 | `project_desktop_launch_caller_env` | an `execx.Cmd` that starts a desktop application (`gio launch`/`open`, `xdg-open`, `gtk-launch`, `flatpak run`) without `CleanEnv: true`, so the application gets its caller's environment, an agent's when a deploy or an agent starts it                                                                                  | teamchat-lightning's reopen: the instance carried the agent's `CLAUDE_CODE_MESSAGING_TOKEN` and lacked the session's `QT_IM_MODULE` and `XDG_SESSION_*` (issue #587)                                                                                                         |
 | `project_statfs_block_size`         | a statfs block count (`Blocks`, `Bfree`, `Bavail` of a `Statfs_t`) multiplied, divided or shifted by something other than the fragment size `Frsize` (`Bsize`, a block-size constant, a size passed in), so a byte count is wrong wherever `f_bsize` and `f_frsize` differ                                                  | the speech-to-text recorder's `freeKB` multiplied `Bavail` by `Bsize` for its 10 MiB free-space check (issue #657)                                                                                                                                                           |
-| `project_runner_verdict_in_status`  | a process runner's own verdict about a run (a leftover process, a timeout, a kill, a start failure, the harness ending it) written into the child's exit status, or a status a kill leaves at -1 compared by order, so a caller reading the status with the tool's own meaning takes the runner's failure for a non-failure | issue #713: `qa-changed`'s runCmd turned a leftover semgrep run into Code 1, semgrep's "findings", and a clean report passed                                                                                                                                                 |
 | `project_semgrep_check_id`          | semgrep's raw `check_id` read anywhere but `semgrepreport.Result.Rule`, so a finding's rule is named by the dotted directory of the `--config` path as well (a checkout path, different on every machine and invocation)                                                                                                    | `qa-changed`'s semgrep check printed `home.runner.work.fedora-desktop.fedora-desktop..semgrep.<rule>` in CI (issue #646), and six more readers in `src-go/qa`                                                                                                                |
+| `project_runner_verdict_in_status`  | a process runner's own verdict about a run (a leftover process, a timeout, a kill, a start failure, the harness ending it) written into the child's exit status, or a status a kill leaves at -1 compared by order, so a caller reading the status with the tool's own meaning takes the runner's failure for a non-failure | issue #713: `qa-changed`'s runCmd turned a leftover semgrep run into Code 1, semgrep's "findings", and a clean report passed                                                                                                                                                 |
+| `project_semgrep_exit_judged`       | a function that runs semgrep in JSON mode and judges the run's exit status itself, so an abnormal exit is reported by its status and stderr while the cause, which semgrep wrote into the report's `errors`, is dropped                                                                                                     | `qa-changed`'s argv-leak gate (`ghscopes`) printed only `semgrep failed (exit 2)` (issue #706), and the `patterns`, `readywait`, `sttrules` and `changed` semgrep runs                                                                                                       |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -6043,3 +6044,116 @@ gap above, not a missing instance.
   `TestPreflightMountListingExitOneWithAnErrorIsNotNoMount`) and `rclonerc.Mounts` likewise
   (`TestMountsNoneAndFailures`, "exit 1 with an error").
 - After: 1 finding over both modules, the frozen `tripwire.go:549` above.
+
+### project_semgrep_exit_judged
+
+**What it is about.** In JSON mode (`--json`, or `--json-output <file>`) semgrep writes the
+cause of an abnormal exit (2 or more: a rule it cannot load, a target it cannot read, an
+internal fault) into the report's `errors` array, on stdout or in the file, and with `--quiet`
+stderr is usually empty. A gate that judges the exit status itself and prints the status and
+stderr reports a failure with no cause.
+
+**Why it exists.** Issue #706: `qa-changed`'s argv-leak gate (`ghscopes`' `scan`, the
+`res.Code >= 2` branch) failed once with the bare line `semgrep failed (exit 2)` and passed when
+rerun unchanged, leaving nothing to diagnose. The other semgrep runs in `src-go/qa` had the same
+shape: `patterns` (any nonzero status, report in a `--json-output` file never read on that
+path), `readywait` and `sttrules` (status 2 or more, stderr only), and `changed`'s semgrep check
+(status 2 or more, the merged output only, the report file unread).
+
+**What it flags**, in test files and in package `semgrepreport` too: in code that runs semgrep in
+JSON mode, every use of the `Code` field of `qa/internal/proc`'s `Result` other than as an
+argument to `semgrepreport.ExitError` or `NonzeroExitError` (by object; any other `semgrepreport`
+function, a local helper there included, is flagged) or to `fmt.Errorf`. The field is judged by
+itself, so a status read through a struct that embeds a `Result` is one too. Code that runs
+semgrep in JSON mode is a function declaration, or a function literal a package-level declaration
+holds, that holds a string constant whose base name is `semgrep` (`/usr/bin/semgrep` included) and
+a constant `"--json"`, `"--json-output"` or `"--json-output=<file>"`, itself or in the initialiser
+of a package-level variable it names, of its own package or of another (by an exported object
+fact). So a comparison (either side, through a pointer or parentheses, in a
+tagless switch's case too), a switch on the status, a copy into a variable, a write to it, the
+status handed to any other function (a local helper that compares it, `slices.Contains` over the
+passing statuses, `t.Fatalf`), an index or map lookup keyed by it, a composite literal's field
+and a return are all flagged, after the judge has failed the run and under its `TimedOut` too (see
+below). Not flagged: an argument to `fmt.Errorf`, semgrep in text mode (`--version`), another
+program, and a `Code` field of another type. A constant path ending in `/semgrep` is read as the
+program even where it names a directory, so beside a JSON flag it would be a false report (none in
+the tree). **Not caught**: a run whose argv is built in one function and whose result is judged in another (the cross-function rule
+over `go/analysis` facts is the next wider rule, not built; referred to the owner in
+`CLAUDE/DBF/2026-12-19-semgrep-exit-judged.md`), a program name or flag computed at run time, a
+status read through another type than `proc.Result`, a status rewritten by a runner wrapper that
+never names semgrep (issue #713), and a semgrep run by a program in another language (none
+exists: every `scripts/qa-*.bash` naming semgrep runs a Go tool). The by-name scope follows
+`project_semgrep_test_runner`'s.
+
+**Why `fmt.Errorf` is allowed** (the clause 3.3 Part B sentence): it formats the status into an
+error and decides nothing, and its result is an error, which no comparison can read the status
+back out of, so an abnormal exit cannot pass and the report's errors cannot be dropped there.
+Confirmed by reading every such call in a scope: `ghscopes/scan.go`, `sttrules/scan.go`,
+`readywait/scan.go` and `semgrepreport/selftest.go` format the status only after the judge
+returned or beside its error. A composite literal's field and a call's argument in general are
+not allowed: the value reaches code that judges it outside the judge (`changed`'s check result).
+
+**Why nothing is allowed after the judge** (review 3 W12, W13): a status carried in a literal once
+the judge has failed the run, or under the run's `TimedOut`, can still be compared, stand beside
+no error at all, or belong to a second run, and `TimedOut` says that the deadline passed, not that
+it ended the command. No sentence is true of every such literal, so none is excused. A check that
+must carry a code carries one of its own, as `changed`'s semgrep check does.
+
+**How to fix a violation.** Pass the status, the report (stdout, or the `--json-output` file's
+contents) and stderr to `semgrepreport.ExitError` (nil for 0 and 1), or to
+`semgrepreport.NonzeroExitError` for a gate that takes exit 1 as a failure too
+(`SPEC-qa-patterns` B6). Either names the status (or a kill by a signal, the runner's -1), each
+entry of the report's `errors` with its level, path, line, message and kind, the report as
+written (cut at 4 KiB) when it is not one, and stderr.
+
+- Search (every `"semgrep"` argv constant and every `--json` flag in Go, every `semgrep` mention
+  in `scripts/`, `helpers/`, `files/` and workflows): six JSON-mode runs, all in `src-go/qa`:
+  `changed`, `ghscopes`, `patterns`, `readywait`, `sttrules` and `semgrepreport`'s self-test; no
+  bash, Python or workflow runs semgrep.
+- Red, fixture: `testdata/semgrepexit` (a `>= 2` comparison printing stderr, the status on the
+  right, a `--json-output` file in either form, a switch on the status, a copy by definition and
+  by declaration, through a pointer and parentheses in a tagless switch: 6 findings; the status
+  handed to `ExitError` and carried in a literal, semgrep `--version`, git, another type's `Code`,
+  the owner's own comparison: clean).
+- Red, real tree: 5 findings in `src-go/qa` (`changed/checks.go`, `ghscopes/scan.go`,
+  `patterns/semgrep.go`, `readywait/scan.go`, `sttrules/scan.go`), 0 in `src-go`. The self-test
+  is in the owner and not judged; it printed the report's errors but lost them when the report
+  had no `paths` (fixed too).
+- Green: `semgrepreport.ExitError` and `NonzeroExitError` (`exit_test.go`), every run moved onto
+  them, each with a test whose fake semgrep exits 2 with empty stderr and a report holding one
+  error, which the message must name (`ghscopes` `TestASemgrepFailureNamesTheErrorsOfItsReport`
+  and `patterns` `TestP11ASemgrepFailureNamesTheErrorsOfItsReport`, red before the fix on the
+  missing error line; `readywait` and `sttrules`
+  `TestASemgrepFailureNamesTheErrorsOfItsReport`, `changed` `TestSemgrepFailuresAreFailuresNotPasses`
+  case "issue #706", and `semgrepreport` `TestSelfTestWithoutAReportNamesTheErrorsSemgrepGave`,
+  written with the fix); 0 findings over both modules.
+- Widened after the conformance review (`CLAUDE/DBF/2026-12-19-semgrep-exit-judged-review.md`,
+  W1, W2) and the independent search (`-search.md` beside it): the forms above, each a `// want`
+  case in `testdata/semgrepexit` (`badexit/widened.go`, `badexit/bad_test.go`, the owner's
+  `selfJudged`). Red, real tree, at commit `e182c847c`: 4 findings in `src-go/qa`
+  (`changed/checks.go:676` and `:684`, the raw status carried in a check result;
+  `changed/rulegate_test.go:324-325`, a test running real `semgrep --json --quiet` and judging
+  `res.Code >= 2`), 0 in `src-go`. Green: the check result carries its own failure code 1
+  (`TestSemgrepFailuresAreFailuresNotPasses`, now exact and with a timed-out case, red before the
+  fix), the test judges through `ExitError`, and the self-test's last status check (a report
+  with no errors and a nonzero status; cross-function, so not caught) judges through
+  `NonzeroExitError` (`TestSelfTestJudgesAFailedExitThroughTheJudge`, red before the fix); 0
+  findings over both modules.
+- Narrowed after the second review (`-review-2.md`, W7): the `changed/checks.go:676` and `:684`
+  findings were the settled-literal shape above, which carries no hazard. Red: three `goodexit`
+  cases of that shape with no `want`, flagged at commit `ff512505c`; `badexit/branches.go` holds
+  its neighbours (a comparison in the judged branch, another result's judgement, the passed and
+  else branches, `!res.TimedOut`), each a `want` case. Green: the narrowed rule; `carried()`'s
+  `TimedOut` literal lost its `want`. The check result keeps carrying its own failure code 1.
+- W8: the allowance was any `semgrepreport` function, so a local helper there was silent. Red: the
+  fixture owner's `probed()` judging `!probePassed(r.Code)`, a `want` case, silent at commit
+  `d2b9b483e`. Green: only the two judges, matched by object.
+- Strict directions held (round 2): `badexit/branches.go` adds the literal under a held judge
+  error compared `== nil` and the literal in a function literal inside a judged body, each a
+  `want` case, green against the narrowed rule (the else-branch literal was already a case).
+- The narrowing dropped and the reach widened after the third review (`-review-3.md`, W9 to W13).
+  Red at commit `bf6aad58b`: 14 `want` cases silent, in `badexit/settled.go` (the literals the
+  narrowing excused), `badexit/reached.go` (the embedding struct, the constant path, the other
+  package's argv) and `badexit/widened.go` (`TimedOut`). Green: the narrowing is gone, `Code` is
+  matched by its field object, the program by its base name, and an exported variable's argv words
+  travel as an object fact; 0 findings over both modules.

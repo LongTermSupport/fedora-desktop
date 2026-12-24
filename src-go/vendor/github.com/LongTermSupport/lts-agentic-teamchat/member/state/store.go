@@ -385,6 +385,10 @@ type Ping struct {
 	DueMS    int64    `json:"due_ms"`
 	Answered []int    `json:"answered"`
 	Reported []int    `json:"reported"`
+	// Coordinator is the user id of the team's coordinator when the ping was sent, one of To.
+	// Release N decodes and checks it and never writes it: DecodeStore forgets it and nothing
+	// sets it. The write is release N+1's (Plan 00002, Task 2.3).
+	Coordinator string `json:"coordinator,omitempty"`
 }
 
 // Sending is a send whose transaction id is chosen and whose answer has not arrived, with what
@@ -410,6 +414,8 @@ type SendingPing struct {
 	Verb string   `json:"verb"`
 	Ref  *string  `json:"ref"`
 	To   []string `json:"to"`
+	// Coordinator is the same optional key as Ping's, with the same rule and the same release.
+	Coordinator string `json:"coordinator,omitempty"`
 	// TimeoutMS is ack_timeout_s or halt_ack_timeout_s at the charge.
 	TimeoutMS int64 `json:"timeout_ms"`
 }
@@ -467,7 +473,21 @@ func DecodeStore(data []byte) (Store, error) {
 	if err := decodeStrict(storeFile, data, MaxStore, &s, func(c *rules) { s.check(c) }); err != nil {
 		return Store{}, err
 	}
+	s.forgetCoordinators()
 	return s, nil
+}
+
+// forgetCoordinators drops the optional coordinator keys once they have passed their rule: release
+// N reads them and never writes them, so a store N rewrites carries none. Release N+1 removes it.
+func (s *Store) forgetCoordinators() {
+	for i := range s.Outbox.Pings {
+		s.Outbox.Pings[i].Coordinator = ""
+	}
+	for i := range s.Outbox.Sending {
+		if s.Outbox.Sending[i].Ping != nil {
+			s.Outbox.Sending[i].Ping.Coordinator = ""
+		}
+	}
 }
 
 func (s *Sync) check(c *rules) {
@@ -597,6 +617,7 @@ func (p *SendingPing) check(c *rules, server string) {
 	c.need(ref && rule.Ref != proto.Forbidden || p.Ref == nil && rule.Ref != proto.Required, "a send in flight's ref is not as its verb needs")
 	c.need(len(p.To) >= 1 && len(p.To) <= MaxPingTargets && distinct(p.To) && !slices.ContainsFunc(p.To, func(id string) bool { return !validUser(id, server) }),
 		fmt.Sprintf("a send in flight's ping is not to 1 to %d distinct users of the team's server", MaxPingTargets))
+	c.need(p.Coordinator == "" || slices.Contains(p.To, p.Coordinator), "a send in flight's ping names a coordinator that is not one of its targets")
 }
 
 // validVerb is a verb exactly for an item "ping", and then one of A 8.1's (n3d-D30).
@@ -617,6 +638,7 @@ func (p *Ping) check(c *rules, server string) {
 	for _, id := range p.To {
 		c.need(validUser(id, server), "a ping's target is not a user of the team's server")
 	}
+	c.need(p.Coordinator == "" || slices.Contains(p.To, p.Coordinator), "a ping names a coordinator that is not one of its targets")
 	c.need(indexes(p.Answered, len(p.To)) && indexes(p.Reported, len(p.To)), "a ping's answered or reported are not ascending indexes into to")
 }
 
