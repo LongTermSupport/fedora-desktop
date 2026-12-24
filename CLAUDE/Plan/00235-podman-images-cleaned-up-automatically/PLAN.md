@@ -117,12 +117,15 @@ Detail of every task: [PHASE-4.md](PHASE-4.md).
     Review fixes: the subgid range is read by login or uid, as subgid(5) keys it
     (`TestScanReadsTheSubgidRangeByLoginOrUid`); a scan of the old format is refused; the UniFi
     play's orphan check and Plan 00062's triage test the gid side too
-  - [ ] ⏳ **4.7h-ccy** (issue #563, DBF): the same class in ccy's relabel preflight, which read
-    the uid map only, so a workspace entry with a mapped uid but an unmapped gid still blocks the
-    `:z` relabel. The code is ccy's and is fixed there (lts-agentic-ccy#287); it reaches a host
-    with the first pinned ccy release that holds it. The class is blocked here by the semgrep
-    rule `find-owner-uid-only` (`scripts/qa-find-race.bash`), clean on this tree. The preflight's
-    suite is ccy's too, so its copy here is deleted (Plan 00270 Task 4.4)
+  - [ ] 🚫 **4.7h-ccy** (issue #563, DBF, open, the owner's call): the same class in ccy's relabel
+    preflight, which read the uid map only, so a workspace entry with a mapped uid but an
+    unmapped gid still blocks the `:z` relabel. The code is ccy's and is fixed there
+    (lts-agentic-ccy#287); it reaches a host with the first pinned ccy release that holds it.
+    The preflight's suite is ccy's too, so its copy here is deleted (Plan 00270 Task 4.4).
+    The blocking semgrep rule `find-owner-uid-only` is written, proven on its fixture and clean
+    on this tree, but not in force: it must leave out its own fixture and the plan records, and
+    an exclusion in a blocking rule is the owner's decision. It is in this branch's history
+    (c55291d16, its last scope in 1c3116f2a). Until then the class has no blocking detector.
   - [ ] ⬜ **4.7i** (issue #563): a host-side check that the scan and `podman system check`
     name the same layers (needs the check's output format from the reporter's evidence)
 - [x] ✅ **Task 4.8**: `tasks/podman-store-ownership-probe.yml` holds the timer off while

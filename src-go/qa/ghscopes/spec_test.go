@@ -66,19 +66,6 @@ func TestAFindRaceFindingIsNamedAndCountedInItsOwnWords(t *testing.T) {
 		"find-race-negated-stat-test: 1 line(s) in 1 file(s) run find -ignore_readdir_race with a negated stat test. See CLAUDE/QA.md \"find-race-negated-stat-test\".\n")
 }
 
-// The uid-only owner test is a class of its own beside the race (issue #563).
-func TestAFindOwnerFindingIsNamedAndCountedApartFromTheRace(t *testing.T) {
-	w := findRaceWorld(t, map[string]string{"tasks/probe.yml": "x\n"})
-	w.run.scan = func(files []string) string {
-		return reportOf(scannable(files), []ruleHit{{"find-owner-uid-only", "tasks/probe.yml", 7}})
-	}
-	got := w.mainSpec(FindRace)
-	wantExit(t, got, ExitFailed)
-	wantIn(t, "stdout", got.stdout,
-		"tasks/probe.yml:7  find-owner-uid-only\n",
-		"find-owner-uid-only: 1 line(s) in 1 file(s) judge a file's owner by its uid and never its gid. See CLAUDE/QA.md \"find-owner-uid-only\".\n")
-}
-
 func TestAFindRaceRuleThatFailsItsFixtureNamesTheFindRaceFiles(t *testing.T) {
 	w := findRaceWorld(t, nil)
 	w.run.test = selftestfake.Missing

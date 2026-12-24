@@ -1,6 +1,5 @@
 # Fixture for .semgrep/find-race.yml (the gate's self-test). Each "ruleid" line marks the line below it
-# as the start of a finding; each "ok" line marks the line below it as clean. A match no line
-# marks fails the self-test, so a line marked for one rule alone is clean for the other.
+# as the start of a finding; each "ok" line marks the line below it as clean.
 
 # The issue #152 probe, as an Ansible argv list.
 - name: Find a File in the Store Owned Outside the Range
@@ -24,7 +23,7 @@
       - -print
       - -quit
 
-# ruleid: find-race-negated-stat-test, find-owner-uid-only
+# ruleid: find-race-negated-stat-test
 find "$store" -xdev -ignore_readdir_race ! -uid 0 ! -uid "$user" -print -quit
 
 # ruleid: find-race-negated-stat-test
@@ -44,7 +43,7 @@ find "$dir" -xdev -ignore_readdir_race \
     -type f \
     ! -size 0 -print
 
-# ruleid: find-race-negated-stat-test, find-owner-uid-only
+# ruleid: find-race-negated-stat-test
 subprocess.run(["find", root, "-ignore_readdir_race", "!", "-uid", str(uid), "-print"], check=True)
 
 # ruleid: find-race-negated-stat-test
@@ -52,10 +51,10 @@ out = subprocess.run(["find", root, "-ignore_readdir_race",
                       "-not", "-mtime", "-1", "-print"], check=True)
 
 # The option after the test: find warns that it belongs first, and the guard is still missing.
-# ruleid: find-race-negated-stat-test, find-owner-uid-only
+# ruleid: find-race-negated-stat-test
 find "$dir" ! -uid 0 -ignore_readdir_race -print
 
-# ruleid: find-owner-uid-only
+# ok: find-race-negated-stat-test
 find "$store" -xdev -ignore_readdir_race -links +0 ! -uid 0 ! -uid "$user" -print -quit
 
 # ok: find-race-negated-stat-test
@@ -64,13 +63,13 @@ find "$dir" -ignore_readdir_race -links +0 -not -perm -u+w -print
 # ok: find-race-negated-stat-test
 find "$dir" -ignore_readdir_race ! -name '*.keep' -print
 
-# ruleid: find-owner-uid-only
+# ok: find-race-negated-stat-test
 find "$dir" -ignore_readdir_race -uid 0 -print
 
-# ruleid: find-owner-uid-only
+# ok: find-race-negated-stat-test
 find "$dir" -ignore_readdir_race ! -name '*.keep' -uid 0 -print
 
-# ruleid: find-owner-uid-only
+# ok: find-race-negated-stat-test
 find "$dir" ! -uid 0 -print
 
 # The guarded probe, as an Ansible argv list.
@@ -111,73 +110,8 @@ test ! -s "$file" && echo empty >&2
       - "0"
 
 # A -links test that is not the guard does not guard.
-# ruleid: find-race-negated-stat-test, find-owner-uid-only
+# ruleid: find-race-negated-stat-test
 find "$dir" -ignore_readdir_race -links 1 ! -uid 0 -print
 
-# ruleid: find-owner-uid-only
+# ok: find-race-negated-stat-test
 subprocess.run(["find", root, "-ignore_readdir_race", "-links", "+0", "!", "-uid", str(uid)], check=True)
-
-# --- find-owner-uid-only (issue #563) ---
-
-# The F44 store ownership probe: -uid tests only.
-- name: Find a File in the Store Owned Outside the Range
-  ansible.builtin.command:
-    argv:
-      # ruleid: find-owner-uid-only
-      - find
-      - "{{ store }}/overlay"
-      - -links
-      - "+0"
-      - "!"
-      - -uid
-      - "0"
-      - -print
-      - -quit
-  register: probe
-
-# ruleid: find-owner-uid-only
-find "$dir" ! -uid 0 ! \( -uid +99999 -uid -165536 \) -print -quit
-
-# ruleid: find-owner-uid-only
-find "$dir" -xdev \
-    -nouser -print
-
-# ruleid: find-owner-uid-only
-subprocess.run(["find", root, "!", "-uid", str(uid)], check=True)
-
-# The gid side tested too.
-- name: Find a File Owned Outside the Ranges
-  ansible.builtin.command:
-    argv:
-      # ok: find-owner-uid-only
-      - find
-      - "{{ store }}/overlay"
-      - (
-      - "!"
-      - -uid
-      - "0"
-      - -o
-      - "!"
-      - -gid
-      - "0"
-      - )
-      - -print
-  register: probe
-
-# ok: find-owner-uid-only
-find "$dir" \( ! -uid 0 -o ! -gid 0 \) -print
-
-# ok: find-owner-uid-only
-find "$dir" -nouser -o -nogroup -print
-
-# ok: find-owner-uid-only
-find "$dir" ! -user root -o -perm /022 -print
-
-# Prose naming the test is not a find.
-# ok: find-owner-uid-only
-# find's -uid +N is "greater than N"
-
-# A -uid in a later command is not this find's.
-# ok: find-owner-uid-only
-find "$dir" -name x -print
-stat -c %g "$f" && echo -uid
