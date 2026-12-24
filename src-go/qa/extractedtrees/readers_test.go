@@ -159,10 +159,6 @@ var mentions = []mention{
 		why: "a comment naming where the state directory is defined",
 	},
 	{
-		reader: "files/var/local/claude-yolo/lib/network-management.bash", frozen: "src-go/internal/checkoutpin/composeargs.go",
-		why: "a comment citing the Go rule this code agrees with",
-	},
-	{
 		reader: "src-go/internal/matrixclientguards/guards_test.go", frozen: "src-go/internal/matrixclients/clients.json",
 		why: "a key in the set of files the hand-named check skips, and error text; the test's real read of the list " +
 			"is through the matrixclients import (go:embed), which no path match sees: Plan 00270 Task 4.6",

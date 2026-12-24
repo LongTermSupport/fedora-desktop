@@ -46,11 +46,10 @@
 # Order is the contract. The src-go row precedes the YAML row so src-go/.golangci.yml runs the
 # Go gate; a Python script with a shell word in its shebang is Python because @py precedes @sh.
 #
-# The Go tests execute these files as parity references, so a change to one must run the Go gate:
-# lib/common-pure.bash and lib/session-registry.bash are sourced by Go tests.
-# ccy-image-writable-kit (src-go/qa/toolchain) reads the Dockerfile's archive
-# unpacking and mode checks.
-also	files/var/local/claude-yolo/claude-yolo,files/var/local/claude-yolo/lib/*.bash,files/var/local/claude-yolo/Dockerfile	go	-	internal/ccylimits,internal/registry,internal/restore,internal/screen,qa/toolchain,qa/commandclass,qa/extractedtrees
+# The Go tests read these files, so a change to one must run the Go gate: internal/ccylimits reads
+# lib/container-limits.bash, and ccy-image-writable-kit (src-go/qa/toolchain) the Dockerfile's
+# archive unpacking and mode checks.
+also	files/var/local/claude-yolo/claude-yolo,files/var/local/claude-yolo/lib/*.bash,files/var/local/claude-yolo/Dockerfile	go	-	internal/ccylimits,qa/toolchain,qa/commandclass,qa/extractedtrees
 # The Go tests run the Python bus as their oracle, and it imports across these trees: declare.py's
 # parity (internal/bus/declare), the seat parity over
 # cli.py (internal/bus/seat), the status line's golden bundle
@@ -263,12 +262,10 @@ also	tasks/ccy-release-command.yml	go	-	qa/ansible,qa/commandclass
 # internal/nvidiastatus names play-nvidia.yml in its report.
 also	tasks/nvidia-boot-image.yml,playbooks/imports/optional/hardware-specific/play-nvidia.yml,playbooks/imports/optional/hardware-specific/play-nvidia-boot-image.yml	go	-	internal/nvidiastatus,qa/ansible
 also	playbooks/imports/play-agent-bus-v1-removal.yml,playbooks/imports/optional/common/play-teamchat-element.yml	go	-	internal/checkoutguards
-also	.claude/ccy/.gitignore	go	-	internal/checkoutpin
 also	playbooks/imports/play-teamchat.yml,tasks/teamchat-release-install.yml	go	-	internal/installplay,internal/toolrange,qa/toolchain
 also	vars/teamchat-release.yml	go	-	internal/installplay
 also	playbooks/imports/play-git-hooks-security.yml,vars/teamchat-arch.yml,files/usr/local/share/teamchat/tuwunel.pin,src-go/vendor/modules.txt	go	-	internal/installplay
 also	vars/lightning-team-defaults.json	go	-	internal/installplay,qa/teamchatseparate
-also	src-go/internal/screen/testdata/picker-80.txt	go	-	internal/restore
 also	src-go/qa/bash/run.go	go	-	qa/all
 also	src-go/qa/bash/shellcheck.go,scripts/go-binary-suites.tsv	go	-	qa/changed
 also	vars/version-pins.yml	go	-	qa/changed,qa/cmd/qa-version-pins

@@ -112,6 +112,10 @@ func withoutAddedGates(stdout string) string {
 // are what the bash printed over the table it had, so the replay puts each row back where it
 // stood (before the row named by before, in list order) and answers it as the capture did.
 var retiredAfterPort = []struct{ row, before, reason string }{
+	{
+		"gate\tccy-relabel-preflight\tscripts/test-ccy-relabel-preflight.bash\tccy relabel-preflight tests failed\tcount",
+		"agent-mailbox-watch", "Plan 00270: ccy's repository carries it (internal/ccylaunch/relabelpreflight_test.go and internal/engine/relabel_test.go)",
+	},
 	// The ccy suites below drove code deleted with its trees (Plan 00270 Task 4.4).
 	{
 		"gate\tccy-token-mode\tscripts/test-ccy-token-mode.bash\tccy token-mode unit tests failed\tcount",
