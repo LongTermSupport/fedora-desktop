@@ -330,7 +330,9 @@ Task detail, status notes and the repository-boundary decision are in
     and aarch64, both on F44). The old checkout path is removed only after that, by a plain
     deletion commit of its own, as Task 2.6's was for the kit.
     The acceptance is [acceptance-43.bash](acceptance-43.bash), queued in `meta-deploy.list` to
-    run once per architecture; restore across a reboot is a separate owner step.
+    run once per architecture; restore across a reboot is a separate owner step. The reboot proof
+    waits for a day the owner is at the machine. Its commands, what to decide first and the
+    rollback are in the estate's private runbook.
   - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
     `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with that deletion,
     because the trees they judge leave this repository then.
@@ -442,7 +444,7 @@ Task detail, status notes and the repository-boundary decision are in
     requires them, the imports switch and the copies are deleted. `qa/lxcattach` and `qa/nokill` are deleted: each gate runs ccy's pinned release
     command, `qa-lxc-attach-streams` with `--trees` (v0.1.44) and `qa-nokill-containerwatch`
     (v0.1.75). `bashlimits` is exported from go-qa-ci.
-- [ ] 🔄 **Task 4.5**: The seven wrong rows, `qa/internal/{emit,rootargs,rootpath,cmdmain,cmdmaintest,proc}`
+- [x] ✅ **Task 4.5**: The seven wrong rows, `qa/internal/{emit,rootargs,rootpath,cmdmain,cmdmaintest,proc}`
   and `qa/discovery` (the owner's yes, Q187).
   - Root problem: they were listed as moved to ccy while this repository still ran them, and no
     release holds this repository's code in a form it can import
@@ -450,11 +452,11 @@ Task detail, status notes and the repository-boundary decision are in
   - Done: the five trees still here lose their rows. `emit` and `rootargs` have since moved to
     `lts-agentic-go-kit` and are deleted here, so their rows stay and name the kit.
   - What stops it coming back: `TestNoTreeStillHereIsNewlyFrozen` (`src-go/qa/extractedtrees`)
-    fails on a row for a tree this checkout still holds, but for the thirteen whose handover is
+    fails on a row for a tree this checkout still holds, but for those whose handover is
     under way, and on a name in that list once its tree or row is gone. That no name is added to
     the list is a review rule, not a check: test and list are one file, so a change that adds a
     name can change the check too. A reviewer refuses it without the owner's yes.
-  - Open: landing. Unit Q can then start: the kit's v0.9.0 holds `qakit/proc`, `cmdmain`,
+  - Unit Q can start: the kit's v0.9.0 holds `qakit/proc`, `cmdmain`,
     `cmdmaintest` and `discovery`, additions only over the v0.8.0 required here.
 - [ ] ⬜ **Task 4.6**: Move `matrixclients`' live readers onto ccy. ccy v0.1.62's public
   `matrixclients` package holds this repository's code plus `AppIDs`

@@ -239,6 +239,13 @@ class TestInputs(FixtureCase):
         """)
         self.assertTrue(ap.affects(ap.play_inputs(self.fx.root, play), "lookup_plugins/release_of.py"))
 
+    def test_a_lookup_name_may_hold_a_digit_or_a_capital(self) -> None:
+        self.fx.file("lookup_plugins/Pin_v2.py", "X = 1\n")
+        for text in ("vars: {x: \"{{ lookup('Pin_v2') }}\"}", "tasks: [{debug: }]\n  with_Pin_v2: [x]"):
+            with self.subTest(text=text):
+                play = self.fx.play("playbooks/imports/play-a.yml", f"- hosts: desktop\n  {text}\n")
+                self.assertTrue(ap.affects(ap.play_inputs(self.fx.root, play), "lookup_plugins/Pin_v2.py"))
+
     def test_a_lookup_ansible_ships_is_no_input(self) -> None:
         self.fx.file("lookup_plugins/other.py", "X = 1\n")
         play = self.fx.play("playbooks/imports/play-a.yml", """

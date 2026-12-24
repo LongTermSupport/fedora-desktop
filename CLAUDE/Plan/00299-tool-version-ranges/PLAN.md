@@ -195,12 +195,12 @@ then point at a launcher that was never written. A team with `client:` set is no
     not a refusal.
   - The reader follows every page of the release list, takes the signed bytes of a tag exactly as
     git signed them (a fixture made by `git tag -s` proves it), and refuses a lightweight tag.
-- [ ] 🔄 **Task 2.3**: The plays and `tasks/` files read the lock, behind one switch,
+- [x] ✅ **Task 2.3**: The plays and `tasks/` files read the lock, behind one switch,
   `tool_ranges_enabled` in `vars/tool-ranges.yml`: off while it is `false` or that file does not
   exist, as today. Off, every play reads today's pins and makes no lock; tests cover both states.
   It is turned on only when Task 1.2 is done and the owner has said yes. Then a host with no lock
   gets its first one from today's pin, if the installed files are the pinned ones, so the
-  change-over moves no version. Built; open is the review, and CI on the landing.
+  change-over moves no version.
   - The plays name the pin in `lookup('tool_release', …)`, so what finds a play's inputs still
     sees it. The reader is an input of those plays too.
   - Only an update's own play run reads a pending entry.
