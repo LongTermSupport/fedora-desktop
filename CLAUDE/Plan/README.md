@@ -40,7 +40,7 @@ Use these Unicode icons in plan documents:
 
 - [00297-laptop-disk-upkeep](00297-laptop-disk-upkeep/) - In Progress. Two ways a btrfs laptop fills its disk, put under the playbooks with a warning floor and no automatic deletion: a monthly btrfs balance and scrub (warn below 50 GiB unallocated), and the logs (journald persistent and capped, rsyslog off unless `host_vars` keeps it). The rclone cache item was dropped by the owner (Q161: the cache is left alone). The `/boot` headroom item is a separate unit.
 
-- [00299-tool-version-ranges](00299-tool-version-ranges/) - Not Started, draft for review (issue #666). Our own tools (ccy, teamchat) follow a version range held here, with an exact lock on each host, so a minor tool release reaches a host with no fedora-desktop release.
+- [00299-tool-version-ranges](00299-tool-version-ranges/) - In Progress, design reviewed (issue #666). Our own tools (ccy, teamchat) follow a version range held here, with an exact lock on each host, so a minor tool release reaches a host with no fedora-desktop release.
 
 - [00298-ftp-camera-polish](00298-ftp-camera-polish/) - In Progress. One polish pass on ftp-camera over issues #720 to #724: async-copy default launch, a session that survives log rotation, no file handled while still written, recovery through the mount, and the SELinux denials.
 
