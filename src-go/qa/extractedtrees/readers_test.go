@@ -163,10 +163,6 @@ var mentions = []mention{
 		why: "a comment citing the Go rule this code agrees with",
 	},
 	{
-		reader: "helpers/pingbus/colours.py", frozen: "src-go/internal/pingbus/statusline/colour.go",
-		why: "a docstring naming the Go copy; the equality test is in the frozen tree",
-	},
-	{
 		reader: "src-go/internal/matrixclientguards/guards_test.go", frozen: "src-go/internal/matrixclients/clients.json",
 		why: "a key in the set of files the hand-named check skips, and error text; the test's real read of the list " +
 			"is through the matrixclients import (go:embed), which no path match sees: Plan 00270 Task 4.6",

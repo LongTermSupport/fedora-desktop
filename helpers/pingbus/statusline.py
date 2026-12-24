@@ -64,9 +64,8 @@ from typing import TextIO
 from helpers.stdin_text import stdin_text
 
 COMMAND = "pingbus status-line"
-#: The Go port of this command (src-go/cmd/pingbus-status-line, Plan 00213), which the member
-#: kit and a seated session run; this module is its parity oracle. A settings file naming
-#: either is passed over.
+#: The Go port of this command, which the member kit's settings and a seated session name. Its
+#: source is in ccy's repository. A settings file naming either is passed over.
 KIT_COMMAND = "pingbus-status-line"
 #: Set for the inner status line, so a settings file that names this command cannot loop.
 INNER_VAR = "PINGBUS_STATUS_LINE_INNER"

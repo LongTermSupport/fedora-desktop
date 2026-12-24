@@ -57,7 +57,7 @@ also	files/var/local/claude-yolo/claude-yolo,files/var/local/claude-yolo/lib/*.b
 # (SPEC-status-line.md 8), and the
 # VM-test manifest gate's real validator, which imports stdin_text.
 # The paths are built from pieces, so the readers are named here.
-also	helpers/pingbus/*.py,helpers/agent_bus/*.py,helpers/agent_bus_lxc/*.py,helpers/stdin_text/*.py	go	-	internal/bus/declare,internal/bus/seat,internal/pingbus/statusline/...,qa/cmd/qa-vmtest-manifest,qa/extractedtrees
+also	helpers/pingbus/*.py,helpers/agent_bus/*.py,helpers/agent_bus_lxc/*.py,helpers/stdin_text/*.py	go	-	internal/bus/declare,internal/bus/seat,qa/cmd/qa-vmtest-manifest,qa/extractedtrees
 # The play lock's parity test (internal/checkoutguards) runs lock.py as a module, so it is named here.
 also	helpers/play_lock/*.py	go	-	internal/checkoutguards
 # The fake homeserver replays the recorded real-Tuwunel captures.

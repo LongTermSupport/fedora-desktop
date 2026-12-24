@@ -14,7 +14,6 @@ github.com/LongTermSupport/lts-agentic-go-kit/systemd
 github.com/LongTermSupport/lts-agentic-go-kit/term
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/fifotest
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck
-github.com/LongTermSupport/lts-agentic-go-kit/testkit/procend
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn
 github.com/LongTermSupport/lts-agentic-go-kit/testkit/unitsandbox
 github.com/LongTermSupport/lts-agentic-go-kit/ttyecho

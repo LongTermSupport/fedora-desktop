@@ -56,7 +56,6 @@ var commands = map[string]command{
 	"nord":                   {verbs: nord.HelpVerbs()},
 	"nvidia-status":          {},
 	"open":                   {},
-	"pingbus-status-line":    {},
 	"rclone-cache-status":    {},
 	"rclone-tail":            {},
 	"reclaim":                {verbs: reclaim.HelpVerbs()},

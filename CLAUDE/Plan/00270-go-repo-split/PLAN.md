@@ -390,10 +390,10 @@ Task detail, status notes and the repository-boundary decision are in
       halves are unchanged.
     - Checks: the report's Checks section has the `qa-changed` results, each environment-only
       failure named with its reason; the full gate is judged by CI on the landing merge.
-    - Open (owner): the four frozen trees `checkoutpin`, `matrixclients`, `pingbus/statusline`
-      and `playlock` stay. `matrixclients` and `playlock` are released public packages of ccy
-      v0.1.30, but every importer a move must edit (`lightning`, `statusline`,
-      `containerimages`) is itself frozen; `checkoutpin` and `statusline` have no release
+    - Open (owner): the three frozen trees `checkoutpin`, `matrixclients` and `playlock` stay
+      (`pingbus/statusline`, the fourth, is deleted: Plan 00282 Task 4.1). `matrixclients` and
+      `playlock` are released public packages of ccy v0.1.30, but every importer a move must edit
+      (`lightning`, `containerimages`) is itself frozen; `checkoutpin` has no release
       (`internal/` in ccy). Their dead symbols keep go-qa red (deadcode: five; golangci: `darkBackgrounds`). Statusline's test files that
       read `internal/teams` are deleted whole.
     - Plans 00194, 00161 (slice M2) and 00203: their host legs that read ccy-teams' session
@@ -443,8 +443,8 @@ Task detail, status notes and the repository-boundary decision are in
   (it reads the frozen `clients.json` at run time through `matrixclients.Load()`, whose
   `//go:embed clients.json` the #677 path detector cannot see: a read, recorded here),
   and the copy under `src-go/internal/matrixclients` and its row are deleted in that commit. The
-  frozen importers (`lightning`, `pingbus/statusline`) go with their own trees, so the deletion
-  waits on them or takes them along (the 4.4 open item). Size: one go.mod require, three
+  frozen importer left (`lightning`) goes with its own tree, so the deletion
+  waits on it or takes it along (the 4.4 open item). Size: one go.mod require, three
   importers, one tree deleted. It is the same step as Unit M's "once `src-go/go.mod` requires the
   ccy module".
   - End state, one copy of the client list: today there are three, held to the same bytes by

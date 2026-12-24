@@ -320,11 +320,6 @@ var dynamicNames = []allowance{
 // the route round the argv the runner shows. fn is "func" or "Type.method".
 var shellStrings = []allowance{
 	{
-		pkg:    "internal/pingbus/statusline",
-		fn:     "runInner",
-		reason: "the statusLine command of the session's settings, which Claude Code itself runs as /bin/sh -c (Plan 00213 SPEC-status-line.md S9); the status line runs it the same way",
-	},
-	{
 		pkg:    "internal/teamchat/member/statusline",
 		fn:     "deps.runInner",
 		reason: "the session's own statusLine command, which Claude Code runs as /bin/sh -c; teamchat status-line wraps it the same way (Plan 00209 B 2.9, SPEC-n3 SL1)",
@@ -502,7 +497,6 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/nord", group: groupStays},
 	{unit: "cmd/nvidia-status", group: groupStays},
 	{unit: "cmd/open", group: groupStays},
-	{unit: "cmd/pingbus-status-line", group: groupStaysV1},
 	{unit: "cmd/disk-triage", group: groupStays},
 	{unit: "cmd/rclone-cache-status", group: groupStays},
 	{unit: "cmd/rclone-tail", group: groupStays},
@@ -562,7 +556,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/nord", group: groupStays},
 	{unit: "internal/nvidiastatus", group: groupStays},
 	{unit: "internal/open", group: groupStays},
-	{unit: "internal/pingbus", group: groupStaysV1},
 	{unit: "internal/playlock", group: groupCcy},
 	{unit: "internal/promptfetch", group: groupStays},
 	{unit: "internal/promptgit", group: groupStays},
@@ -628,7 +621,6 @@ var repoBoundaryEdges = []repoEdge{
 	{from: "cmd/chat-client-info", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/chatclientinfo", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/matrixclientguards", to: "internal/matrixclients", task: taskMatrixClients},
-	{from: "internal/pingbus/statusline", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/ccc", to: "internal/hostgit", task: taskHostgit},
 	{from: "internal/open", to: "internal/desktopenv", task: taskDesktopenv},
 	{from: "internal/checkoutguards", to: "internal/lightning", task: taskCcyTreeTests},

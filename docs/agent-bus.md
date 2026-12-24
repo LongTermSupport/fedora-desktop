@@ -1040,9 +1040,9 @@ team's admin passes it to every member as room state, and each member's status l
 at its next refresh. A member whose pingbus predates the colour never receives it and keeps
 its old one-colour status line, unharmed. A colour file that cannot be read gives the automatic colour, the mark
 `(colour?)` and one stderr line. The member kit's `settings.json`
-makes `pingbus-status-line` the status line command (a Go binary that starts in milliseconds,
-built into the kit and the ccy image by the plays; `pingbus status-line` is the same command in
-Python, kept as its reference), and settings given on the command line
+makes `pingbus-status-line` the status line command (a Go binary an earlier play put in the kit;
+no play builds it any more and its source is gone from this repository; `pingbus status-line` is
+the same command in Python), and settings given on the command line
 outrank the project's, so it applies in a checkout that has never heard of the bus. It runs
 the status line the checkout or your user settings already set (a hooks daemon's, for
 example) and adds the segment on rows of its own below it, so nothing you had is lost. Claude
