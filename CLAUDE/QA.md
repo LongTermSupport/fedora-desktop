@@ -4534,7 +4534,8 @@ deploys on purpose).
 **What it is.** A host play whose helper Python inputs are not exactly the helper modules it
 runs. The rule computes, with its own code (`ast`), the modules a play can execute: the modules
 its YAML files name as `helpers.<pkg>.<module>` or as a rooted `{{ root_dir }}/helpers/...` path
-(a directory is every module in it), and the modules a bash script the play runs (a rooted path
+(a directory is every module in it), what a lookup plugin of the checkout that they call imports,
+and the modules a bash script the play runs (a rooted path
 off a `src:` line) runs with `python3 -m`, then, transitively, every `import` and `from ... import`
 anywhere in each module (relative ones too), every `helpers.x.y` and every `helpers/...` checkout
 path a non-docstring string in it names (a child's `-m` argv, a directory a module packages). A
