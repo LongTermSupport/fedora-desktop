@@ -32,6 +32,8 @@ type Entry struct {
 	Commit  string             `json:"commit"`
 	KeyID   string             `json:"key"`
 	Sums    map[string]string  `json:"sums"`
+	// With is the version of each following tool this one goes with.
+	With map[string]releasever.Version `json:"with,omitempty"`
 }
 
 // State is one tool on this host. Its methods return the next state and write nothing.

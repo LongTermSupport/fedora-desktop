@@ -71,13 +71,8 @@ func faults(row Row, e Entry, v Verifier) ([]string, error) {
 			wrong = append(wrong, "its key is no longer listed")
 		}
 	}
-	switch {
-	case e.Version.Compare(row.Range.Low) < 0:
-		wrong = append(wrong, "below the range "+row.Range.String())
-	case !row.Range.Holds(e.Version):
-		wrong = append(wrong, "above the range "+row.Range.String())
-	case row.excepts(e.Version):
-		wrong = append(wrong, "on the except list")
+	if why := outside(row, e.Version); why != "" {
+		wrong = append(wrong, why)
 	}
 	return wrong, nil
 }

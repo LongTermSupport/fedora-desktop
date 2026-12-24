@@ -161,13 +161,16 @@ installs from it.
 
 ### Phase 2: build, test first
 
-- [ ] ⬜ **Task 2.1**: The range file and the resolver: range rules, draft and pre-release refused,
+- [x] ✅ **Task 2.1**: The range file and the resolver: range rules, draft and pre-release refused,
   bad or missing signature refused, an unknown key refused, sums signed by the tag key refused, a tag
   signed by the release key refused, a version or commit that is missing or does not match refused,
   replaced asset refused, the locked version with other sums refused, older than the lock refused
   unless the locked version is on `except`.
-- [ ] ⬜ **Task 2.2**: The command: the lock with its key id, the probe, `status`, hold and
-  `rollback`, and the reader of GitHub's releases. From the review of Task 2.1:
+- [ ] 🔄 **Task 2.2**: The command: the lock with its key id, the probe, `status`, hold and
+  `rollback`, and the reader of GitHub's releases. Built in `src-go/internal/toolrange`: the reader,
+  the lock, update, rollback and `status`. Not built: the command itself, the play runs and the
+  probes. The command also releases a hold; a hold never lapses by itself. From the review of
+  Task 2.1:
   - `status` is red when the lock's key is no longer listed or the locked release no longer
     verifies, and says so when the lock is above the range.
   - A locked release that no longer verifies: `update` takes nothing older, exits non-zero naming

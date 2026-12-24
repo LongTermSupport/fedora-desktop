@@ -85,6 +85,7 @@ type spec struct {
 	noIdentity           bool
 	draft, pre           bool
 	content              string
+	goesWith             string // the teamchat version the JSON manifest names
 }
 
 func or(s, otherwise string) string {
@@ -99,7 +100,7 @@ func sum(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// publish adds a teamchat-shaped release.
+// publish adds a release with an identity file of each shape: teamchat's two lines, ccy's JSON.
 func (w *world) publish(s spec) {
 	tag := "v" + s.version
 	commit := or(s.commit, commitA)
@@ -108,6 +109,11 @@ func (w *world) publish(s spec) {
 		says := "v" + or(s.saysVersion, s.version)
 		files["teamchat-"+tag+".version"] = []byte(says + "\n" + or(s.saysCommit, commit) + "\n")
 	}
+	with := ""
+	if s.goesWith != "" {
+		with = `,"teamchat":"v` + s.goesWith + `"`
+	}
+	files["ccy-manifest.json"] = []byte(`{"schema":1,"version":"` + s.version + `","commit":"` + commit + `"` + with + `}`)
 	var sums strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		fmt.Fprintf(&sums, "%s  %s\n", sum(files[name]), name)

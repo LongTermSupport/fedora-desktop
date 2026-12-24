@@ -3,6 +3,7 @@ package toolrange_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,8 +36,12 @@ func (h *host) step(what string, e toolrange.Entry, fail []string) error {
 	return nil
 }
 
-func (h *host) Install(_ context.Context, _ string, e toolrange.Entry) error {
-	return h.step("install", e, h.failInstall)
+func (h *host) Install(_ context.Context, steps []toolrange.Step) error {
+	h.t.Helper()
+	if len(steps) != 1 || steps[0].Tool != "teamchat" {
+		h.t.Fatalf("asked to install %+v", steps)
+	}
+	return h.step("install", steps[0].Entry, h.failInstall)
 }
 
 func (h *host) Probe(_ context.Context, _ string, e toolrange.Entry) error {
@@ -148,13 +153,14 @@ func TestAFailedFirstInstallLeavesNoEntry(t *testing.T) {
 // A run cut short left 0.1.80 pending, perhaps half installed. The confirmed version goes back on
 // before anything else is tried.
 func TestARunCutShortIsSettledFirst(t *testing.T) {
-	for name, act := range map[string]func(toolrange.Updater) error{
+	acts := map[string]func(toolrange.Updater) error{
 		"update": func(u toolrange.Updater) error {
 			_, err := u.Update(context.Background(), row(t, "^0.1.72"))
 			return err
 		},
 		"rollback": func(u toolrange.Updater) error { return u.RollBack(context.Background(), row(t, "^0.1.72")) },
-	} {
+	}
+	for _, name := range slices.Sorted(maps.Keys(acts)) {
 		w := newWorld()
 		w.publish(spec{version: "0.1.79"})
 		h, u := on(t, w, "0.1.79")
@@ -167,7 +173,7 @@ func TestARunCutShortIsSettledFirst(t *testing.T) {
 		if err := l.Write(h.path); err != nil {
 			t.Fatal(err)
 		}
-		if err := act(u); err != nil {
+		if err := acts[name](u); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		h.want("0.1.79 - -", "install 0.1.79 (0.1.79 0.1.79 -)", "probe 0.1.79 (0.1.79 0.1.79 -)")
@@ -235,14 +241,16 @@ func TestARefusedRunLeavesTheHostAlone(t *testing.T) {
 // A first lock made from the pin names some of the files. They are compared; the signed entry then
 // takes its place, with nothing installed.
 func TestAnEntryFromThePinIsReplacedByTheSignedOne(t *testing.T) {
-	for name, tc := range map[string]struct {
+	cases := map[string]struct {
 		file, sum string
 		want      error
 	}{
 		"the same file":   {"teamchat-linux-amd64", sum([]byte("binary 0.1.79")), nil},
 		"another file":    {"teamchat-linux-amd64", sum([]byte("else")), toolrange.ErrResummed},
 		"not in the sums": {"teamchat-linux-riscv", sum([]byte("binary 0.1.79")), toolrange.ErrResummed},
-	} {
+	}
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		tc := cases[name]
 		w := newWorld()
 		w.publish(spec{version: "0.1.79"})
 		h, u := on(t, w, "")

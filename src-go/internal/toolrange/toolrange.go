@@ -14,6 +14,9 @@
 //     fetch that failed is no verdict on a release: it ends the run.
 //   - T5: nothing older than the locked version is taken, unless that version is on the except
 //     list. The locked version published again with other sums ends the run.
+//   - T6: a tool that follows another takes the version the other's verified manifest names, and
+//     no other. That version is held to the tool's own range, keys and holds; when it fails, the
+//     run ends and neither tool changes.
 package toolrange
 
 import (
@@ -200,6 +203,54 @@ func (r Resolver) Resolve(ctx context.Context, row Row, lock *Locked) (Result, e
 		out.Refused = append(out.Refused, Refusal{Version: v, Err: err})
 	}
 	return out, fmt.Errorf("%w: %s %s", ErrNone, row.Tool, row.Range)
+}
+
+// Exact is release v of row, for a tool whose version another tool's release names (T6). It may be
+// older than the locked one.
+func (r Resolver) Exact(ctx context.Context, row Row, v releasever.Version, lock *Locked) (Candidate, error) {
+	r.Source = readOnce{Source: r.Source, files: map[string]func() ([]byte, error){}}
+	wrong := outside(row, v)
+	if v != lock.Version && slices.Contains(lock.Held, v) {
+		wrong = "held back on this host"
+	}
+	if wrong != "" {
+		return Candidate{}, fmt.Errorf("%w: %s", ErrNotAllowed, wrong)
+	}
+	if err := r.lockedUnchanged(ctx, row, []releasever.Version{v}, lock); err != nil {
+		return Candidate{}, err
+	}
+	return r.inspect(ctx, row, v)
+}
+
+// outside is why the range row holds v out, or "".
+func outside(row Row, v releasever.Version) string {
+	switch {
+	case v.Compare(row.Range.Low) < 0:
+		return "below the range " + row.Range.String()
+	case !row.Range.Holds(v):
+		return "above the range " + row.Range.String()
+	case row.excepts(v):
+		return "on the except list"
+	default:
+		return ""
+	}
+}
+
+// names is the version of tool that c's manifest says it goes with, written with or without a v.
+func (c Candidate) names(tool string) (releasever.Version, error) {
+	var manifest map[string]any
+	if err := json.Unmarshal(c.Identity, &manifest); err != nil {
+		return releasever.Version{}, fmt.Errorf("%w: its manifest is not JSON: %w", ErrIdentity, err)
+	}
+	text, ok := manifest[tool].(string)
+	if !ok {
+		return releasever.Version{}, fmt.Errorf("%w: its manifest names no %s version", ErrIdentity, tool)
+	}
+	v, err := releasever.ParseVersion(strings.TrimPrefix(text, "v"))
+	if err != nil {
+		return releasever.Version{}, fmt.Errorf("%w: its manifest names %s %q: %w", ErrIdentity, tool, text, err)
+	}
+	return v, nil
 }
 
 // lockedUnchanged is T5's second half, asked before anything newer is looked at.

@@ -57,6 +57,8 @@ type Row struct {
 	// Identity is the signed file that names the version and the commit; {tag} is the tag.
 	Identity             string
 	ReleaseKeys, TagKeys []string
+	// Follows is the tool whose manifest names this one's version; "" is a tool of its own.
+	Follows string
 }
 
 func (r Row) excepts(v releasever.Version) bool { return slices.Contains(r.Except, v) }
@@ -69,6 +71,7 @@ type rowText struct {
 	Identity    string   `yaml:"identity"`
 	ReleaseKeys []string `yaml:"release_keys"`
 	TagKeys     []string `yaml:"tag_keys"`
+	Follows     string   `yaml:"follows"`
 }
 
 var (
@@ -105,11 +108,19 @@ func Parse(data []byte) ([]Row, error) {
 		seen[row.Tool] = true
 		out = append(out, row)
 	}
+	for _, r := range out {
+		leads := func(l Row) bool {
+			return l.Tool == r.Follows && l.Follows == "" && strings.HasSuffix(l.Identity, ".json")
+		}
+		if r.Follows != "" && !slices.ContainsFunc(out, leads) {
+			return nil, fmt.Errorf("%w: tool %q follows %q, which is no tool with a JSON manifest and a version of its own", ErrRow, r.Tool, r.Follows)
+		}
+	}
 	return out, nil
 }
 
 func (t rowText) row() (Row, error) {
-	r := Row{Tool: t.Tool, Repo: t.Repo, Identity: t.Identity, ReleaseKeys: t.ReleaseKeys, TagKeys: t.TagKeys}
+	r := Row{Tool: t.Tool, Repo: t.Repo, Identity: t.Identity, ReleaseKeys: t.ReleaseKeys, TagKeys: t.TagKeys, Follows: t.Follows}
 	switch {
 	case t.Tool == "":
 		return Row{}, fmt.Errorf("%w: no name", ErrRow)
