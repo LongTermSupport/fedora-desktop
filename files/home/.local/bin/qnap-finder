@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -e
+set -eo pipefail
 
 # qnap-finder — find QNAP NAS devices on the local network
 # Deployed by: playbooks/imports/optional/common/play-network-tools.yml
@@ -21,18 +21,21 @@ NC='\033[0m'
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
+# The awk programs read to the end rather than exit at the first match: an early exit could
+# end ip with SIGPIPE, which pipefail would report as ip's failure.
 get_default_interface() {
-    ip -4 route show default | awk '{print $5; exit}'
+    ip -4 route show default | awk 'NR == 1 {print $5}'
 }
 
 get_subnet() {
     local iface
-    iface=$(get_default_interface)
+    # Inside $(), where errexit does not reach: a failed ip stops here, never reads as no interface.
+    iface=$(get_default_interface) || exit
     if [ -z "$iface" ]; then
         echo "ERROR: No default network interface found" >&2
         exit 1
     fi
-    ip -4 addr show dev "$iface" | awk '/inet / {print $2; exit}'
+    ip -4 addr show dev "$iface" | awk '/inet / && !found++ {print $2}'
 }
 
 is_qnap_mac() {
@@ -75,7 +78,9 @@ probe_qnap() {
             local html
             if html=$(curl -sSkS --max-time 3 "https://${ip}/" 2>/dev/null); then
                 # Check if it looks like QNAP (QTS, QuTS, QNAP in page)
-                if echo "$html" | grep -qiE 'qnap|qts|quts'; then
+                # A here-string, not echo |: grep -q leaving a large page unread would end echo
+                # with SIGPIPE, which pipefail would read as "not QNAP".
+                if grep -qiE 'qnap|qts|quts' <<<"$html"; then
                     QNAP_URL="https://${ip}/"
                     QNAP_MODEL=$(echo "$html" | grep -ioP '(?<=<title>)[^<]+' | head -1)
                     return 0

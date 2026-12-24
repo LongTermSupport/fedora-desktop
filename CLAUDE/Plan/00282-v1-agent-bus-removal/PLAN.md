@@ -243,8 +243,9 @@ and run before anything is deleted (review section 6, item 3).
   `remove-v1-acceptance.bash` (with a coverage line) drive it.
   - Built, not run: `playbooks/imports/play-agent-bus-v1-removal.yml` (syntax-checked), with
     `remove-v1.bash` (`--purge-state` sets the purge switch, off by default and gated on Task 0.3)
-    and `remove-v1-acceptance.bash` (nine checks, a coverage line, and a refusal probe that
-    injects a declared team, a team.json record and a failed unit as extra vars). They are not named `deploy.bash` and `acceptance.bash` on purpose:
+    and `remove-v1-acceptance.bash` (eleven checks and a coverage line: eight on the host, then
+    three refusal probes that inject a declared team, a team.json record and a failed unit as
+    extra vars). They are not named `deploy.bash` and `acceptance.bash` on purpose:
     this plan folder is in the `meta-deploy.list` queue for its triage, and the queue runs a
     folder's `deploy.bash` and `acceptance.bash` on every host, which would run the removal.
     Whoever queues the removal adds a separate entry or renames the two once Task 1.2 and each

@@ -50,6 +50,54 @@ check() {
     fi
 }
 
+# The readers of a file below tell grep's "no line" (1) from grep failing (2 and over: a file it
+# cannot read, a bad pattern). A failure gives UNREADABLE, which no check expects, so a log that
+# could not be read never passes as "nothing there".
+# select_in <file> <grep options and -e patterns...> — the matching lines in SELECTED (empty when
+# none) and status 0; on a failure, UNREADABLE in SELECTED and status 2.
+select_in() {
+    local file="$1" rc=0
+    shift
+    SELECTED="$(grep "$@" -- "$file")" || rc=$?
+    case "$rc" in
+    0 | 1) return 0 ;;
+    *)
+        SELECTED="UNREADABLE(grep exit $rc on $file)"
+        return 2
+        ;;
+    esac
+}
+# read_or_die <file> <grep args...> — select_in for a read the test cannot go on without.
+read_or_die() {
+    select_in "$@" || {
+        echo "FAIL: $SELECTED" >&2
+        exit 1
+    }
+}
+# count_among <text> <grep options and -e patterns...> — how many of its lines match; 0 for no text.
+count_among() {
+    local text="$1"
+    shift
+    if [ -z "$text" ]; then echo 0; else grep -c "$@" <<<"$text"; fi
+}
+# count_in <file> <grep args...> — how many lines of the file match, or UNREADABLE.
+count_in() {
+    select_in "$@" || {
+        printf '%s\n' "$SELECTED"
+        return
+    }
+    count_among "$SELECTED" -e ''
+}
+# entries_in <dir> — how many entries are under it, or UNREADABLE when find fails.
+entries_in() {
+    local got
+    if ! got="$(find "$1" -mindepth 1)"; then
+        printf 'UNREADABLE(find on %s)\n' "$1"
+        return
+    fi
+    count_among "$got" -e ''
+}
+
 mkdir -p "$REPO_ROOT/untracked/scratch"
 SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/token-handoff-test.XXXXXX")"
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
@@ -61,10 +109,12 @@ TOKEN="handoff-test-token-$$-not-a-real-one"
 echo "=== the launcher's entry point ==="
 # The call the launcher wraps a session with, and whether it loads the hand-off library.
 ENTRY_CALL=" \"\$PROJECT_NAME\" \"\$CCY_LAUNCHER_PATH\" \"\$@\" || exit 1"
-ENTRY="$(grep -F -- "$ENTRY_CALL" "$LAUNCHER" | awk '{ print $1 }')"
+read_or_die "$LAUNCHER" -F -e "$ENTRY_CALL"
+ENTRY="$(awk '{ print $1 }' <<<"$SELECTED")"
 check "the launcher has one terminal-insulation entry point" "1" "$(grep -c . <<<"$ENTRY")"
 LIBS=(common-pure session-registry tmux-session)
-if grep -qE '^CCY_LIBS=\((.* )?token-handoff( |\))' "$LAUNCHER"; then
+read_or_die "$LAUNCHER" -E -e '^CCY_LIBS=\((.* )?token-handoff( |\))'
+if [ -n "$SELECTED" ]; then
     LIBS=(token-handoff "${LIBS[@]}")
 fi
 check "the launcher loads lib/token-handoff.bash" "yes" \
@@ -72,8 +122,10 @@ check "the launcher loads lib/token-handoff.bash" "yes" \
 # The outer launcher's EXIT trap does not survive its exec of tmux attach-session, so the
 # inner launcher must take the file before anything that can end it: the first library it
 # sources, ahead of common.bash and of the check that every library is present.
-first_source="$(grep -nE "^source \"\\\$SCRIPT_DIR/lib/" "$LAUNCHER" | head -n 1)"
-presence_check="$(grep -nF 'Required library not found' "$LAUNCHER" | head -n 1 | cut -d: -f1)"
+read_or_die "$LAUNCHER" -n -m1 -E -e "^source \"\\\$SCRIPT_DIR/lib/"
+first_source="$SELECTED"
+read_or_die "$LAUNCHER" -n -m1 -F -e 'Required library not found'
+presence_check="${SELECTED%%:*}"
 check "and sources it first, before common.bash and the library presence check" "yes" \
     "$( [[ "$first_source" == *lib/token-handoff.bash* ]] && [ "${first_source%%:*}" -lt "${presence_check:-0}" ] \
         && echo yes || echo no)"
@@ -153,7 +205,14 @@ printf 'INNER GH_TOKEN=%s HANDOFF=%s CHILD=%s\n' "${GH_TOKEN-unset}" "${CCY_GH_T
     "$(bash -c 'printf %s "${GH_TOKEN-unset}/${CCY_GH_TOKEN_HANDOFF-unset}"')"
 printf 'PANEPIDS %s\n' "${CCY_PIDS_LIMIT-unset}"
 printf 'HOSTVARS %s\n' "${CCY_TEAMS_HOST_VARS-unset}"
-printf 'RECORD %s\n' "$(grep -h -E '^(name|fresh-if-no-conversation)=' "$CCY_STATE_DIR"/sessions/* | tr '\n' ' ')"
+# grep's 1 is no such line; a record it cannot read is UNREADABLE, which no check expects.
+rc=0
+record="$(grep -h -E '^(name|fresh-if-no-conversation)=' "$CCY_STATE_DIR"/sessions/*)" || rc=$?
+case "$rc" in
+0 | 1) ;;
+*) record="UNREADABLE(grep exit $rc)" ;;
+esac
+printf 'RECORD %s\n' "$(tr '\n' ' ' <<<"$record")"
 EOF
 # The outer launcher: the libraries, the caller's token as the launcher holds it after its
 # first line (a plain variable), then the entry point.
@@ -194,10 +253,25 @@ drive() {
         OUT="$(cd "$PROJ" && "${env[@]}" bash "$DRIVER" "$ENTRY" </dev/null 2>&1)"
     fi
 }
-line() { grep -m1 "^$1" "$T_LOG"; }
-argv_leaks() { grep '^ARGV' "$T_LOG" | grep -cF -- "$TOKEN"; }
-env_lines_given() { grep '^ENV' "$T_LOG" | grep -vc '^ENV GH_TOKEN=unset HANDOFF=unset$'; }
-left_in_runtime() { find "$RUNTIME" -mindepth 1 | grep -c .; }
+line() {
+    select_in "$T_LOG" -m1 -e "^$1"
+    printf '%s\n' "$SELECTED"
+}
+argv_leaks() {
+    select_in "$T_LOG" -e '^ARGV' || {
+        printf '%s\n' "$SELECTED"
+        return
+    }
+    count_among "$SELECTED" -F -e "$TOKEN"
+}
+env_lines_given() {
+    select_in "$T_LOG" -e '^ENV' || {
+        printf '%s\n' "$SELECTED"
+        return
+    }
+    count_among "$SELECTED" -v -e '^ENV GH_TOKEN=unset HANDOFF=unset$'
+}
+left_in_runtime() { entries_in "$RUNTIME"; }
 
 echo ""
 echo "=== a new session: the inner launcher gets the caller's token, tmux does not ==="
@@ -248,7 +322,8 @@ echo "=== the pids limit reaches the inner launcher on the pane's command, not t
 rm -f "$T_STATE"
 drive terminal "" 32768
 check "the inner launcher has the outer launcher's limit" "PANEPIDS 32768" "$(line PANEPIDS)"
-check "no tmux call has it in its environment" "0" "$(grep '^TMUXPIDS' "$T_LOG" | grep -vc ' unset$')"
+select_in "$T_LOG" -e '^TMUXPIDS'
+check "no tmux call has it in its environment" "0" "$(count_among "$SELECTED" -v -e ' unset$')"
 rm -f "$T_STATE"
 T_PIDS_EXPORT=1 drive terminal "" 8192
 check "exported, the inner launcher still has it" "PANEPIDS 8192" "$(line PANEPIDS)"
@@ -311,7 +386,13 @@ EOF
     grep -E '^ +ccy_token_handoff_insulate ' "$LAUNCHER"
     # Reached only in the pane (no terminal there, so no insulation): what it was started as.
     cat <<'EOF'
-printf 'RAN %s FRONTVAR=%s\n' "$(grep -h '^launcher=' "$CCY_STATE_DIR"/sessions/*)" "${CCY_LAUNCHER_FRONT-unset}"
+rc=0
+launcher="$(grep -h '^launcher=' "$CCY_STATE_DIR"/sessions/*)" || rc=$?
+case "$rc" in
+0 | 1) ;;
+*) launcher="UNREADABLE(grep exit $rc)" ;;
+esac
+printf 'RAN %s FRONTVAR=%s\n' "$launcher" "${CCY_LAUNCHER_FRONT-unset}"
 EOF
 } >"$INSTALL/claude-yolo.bash"
 cat >"$INSTALL/claude-yolo" <<'EOF'
@@ -320,7 +401,13 @@ for lib in $T_LIBS; do
     # shellcheck source=/dev/null
     source "$T_LIB/$lib.bash" || exit 1
 done
-printf 'FRONT %s FRONTVAR=%s\n' "$(grep -h '^launcher=' "$CCY_STATE_DIR"/sessions/*)" "${CCY_LAUNCHER_FRONT-unset}"
+rc=0
+launcher="$(grep -h '^launcher=' "$CCY_STATE_DIR"/sessions/*)" || rc=$?
+case "$rc" in
+0 | 1) ;;
+*) launcher="UNREADABLE(grep exit $rc)" ;;
+esac
+printf 'FRONT %s FRONTVAR=%s\n' "$launcher" "${CCY_LAUNCHER_FRONT-unset}"
 EOF
 printf '#!/usr/bin/env bash\n' >"$INSTALL/not-executable"
 chmod 755 "$INSTALL/claude-yolo" "$INSTALL/claude-yolo.bash"
@@ -335,8 +422,20 @@ started_as() {
         XDG_RUNTIME_DIR="$RUNTIME" CCY_STATE_DIR="$SCRATCH/front-state" ${1+CCY_LAUNCHER_FRONT="$1"} \
         script -qec "bash $(printf '%q' "$INSTALL/claude-yolo.bash")" /dev/null </dev/null 2>&1)"
 }
-pane_runs() { grep '^ARGV.* new-session ' "$T_LOG" | grep -cF -- "ccy-tmux $1 --no-ssh"; }
-front_given() { grep '^TMUXFRONT' "$T_LOG" | grep -vc '^TMUXFRONT unset$'; }
+pane_runs() {
+    select_in "$T_LOG" -e '^ARGV.* new-session ' || {
+        printf '%s\n' "$SELECTED"
+        return
+    }
+    count_among "$SELECTED" -F -e "ccy-tmux $1 --no-ssh"
+}
+front_given() {
+    select_in "$T_LOG" -e '^TMUXFRONT' || {
+        printf '%s\n' "$SELECTED"
+        return
+    }
+    count_among "$SELECTED" -v -e '^TMUXFRONT unset$'
+}
 started_as "$INSTALL/claude-yolo"
 check "started by the front: the record's launcher is the front" \
     "FRONT launcher=$INSTALL/claude-yolo FRONTVAR=unset" "$(line FRONT)"
@@ -347,7 +446,7 @@ started_as
 check "run directly: the record's launcher is claude-yolo.bash" \
     "RAN launcher=$INSTALL/claude-yolo.bash FRONTVAR=unset" "$(line RAN)"
 check "  and the pane runs claude-yolo.bash, never the front" "1 0" \
-    "$(pane_runs "$INSTALL/claude-yolo.bash") $(grep -c '^FRONT' "$T_LOG")"
+    "$(pane_runs "$INSTALL/claude-yolo.bash") $(count_in "$T_LOG" -e '^FRONT')"
 for bad in claude-yolo "$INSTALL/not-executable" "$INSTALL" /usr/bin/env; do
     started_as "$bad"
     check "CCY_LAUNCHER_FRONT=${bad#"$SCRATCH"/} (not the sibling front): the launcher names itself" \
@@ -364,9 +463,12 @@ echo "=== a runtime directory that is not there fails the launch, starting nothi
 OUT="$(cd "$PROJ" && env -u TMUX -u TMUX_PANE PATH="$BIN:$PATH" XDG_RUNTIME_DIR="$SCRATCH/no-such-run" \
     CCY_STATE_DIR="$SCRATCH/state" T_CALLER_TOKEN="$TOKEN" \
     script -qec "bash $(printf '%q' "$DRIVER") $ENTRY" /dev/null </dev/null 2>&1)"
-check "the entry point fails" "rc=1" "$(grep -o 'RETURNED rc=[0-9]*' "$T_LOG" | cut -d' ' -f2)"
+check "the entry point fails" "RETURNED rc=1" "$(
+    select_in "$T_LOG" -o -e 'RETURNED rc=[0-9]*'
+    printf '%s\n' "$SELECTED"
+)"
 check "saying where it could not write" "yes" \
-    "$(grep -qF "$SCRATCH/no-such-run" <<<"$OUT" && echo yes || echo no)"
+    "$([[ "$OUT" == *"$SCRATCH/no-such-run"* ]] && echo yes || echo no)"
 check "and no session was started" "0" "$(grep -c '^ARGV.* new-session ' "$T_LOG")"
 
 echo ""
@@ -502,7 +604,7 @@ out="$(cd "$PROJ" && env -u GH_TOKEN XDG_RUNTIME_DIR="$RUNTIME" TMPDIR="$ALT_TMP
     bash "$T_INNER" 2>&1)"
 check "  is taken by a launcher whose environment has a runtime directory" \
     "INNER GH_TOKEN=$TOKEN HANDOFF=unset CHILD=unset/unset" "$(grep -m1 '^INNER' <<<"$out")"
-check "  and it and its directory are gone" "0" "$(find "$ALT_TMP" -mindepth 1 | grep -c .)"
+check "  and it and its directory are gone" "0" "$(entries_in "$ALT_TMP")"
 f="$(handoff GoodOn 700 600)"
 out="$(take "$f")"
 check "a hand-off file the launcher made is taken" \
@@ -571,15 +673,18 @@ printf '%s %s\n' "$GH_SHAPED" "$CLAUDE_SHAPED" >"$DEBUG_TMP/shaped"
     T_CALLER_TOKEN="$TOKEN" bash "$SCRATCH/debug-driver.bash" >"$DEBUG_TMP/out" 2>&1)
 DEBUG_LOG_FILE="$DEBUG_TMP/no-name-written"
 [ ! -f "$DEBUG_TMP/name" ] || DEBUG_LOG_FILE="$(cat "$DEBUG_TMP/name")"
+# The log is written by a tee the driver left behind: wait for its last line, while the file is
+# not there yet (grep's 2) or not finished (1).
 for _ in $(seq 50); do
-    grep -qs 'DEBUG-DRIVER-END' "$DEBUG_LOG_FILE" && break
+    [ "$(count_in "$DEBUG_LOG_FILE" -e 'DEBUG-DRIVER-END' 2>/dev/null)" = 1 ] && break
     sleep 0.1
 done
-check "the debug log was written" "yes" "$(grep -qs 'DEBUG-DRIVER-END' "$DEBUG_LOG_FILE" && echo yes || echo no)"
-check "  and traced the hand-off" "yes" "$(grep -qs 'ccy_token_handoff_take' "$DEBUG_LOG_FILE" && echo yes || echo no)"
-check "  holding no hand-off token" "0" "$(grep -csF -- "$TOKEN" "$DEBUG_LOG_FILE")"
-check "  no GitHub-shaped token" "0" "$(grep -csF -- "$GH_SHAPED" "$DEBUG_LOG_FILE")"
-check "  no Claude-shaped token" "0" "$(grep -csF -- "$CLAUDE_SHAPED" "$DEBUG_LOG_FILE")"
+check "the debug log was written" "1" "$(count_in "$DEBUG_LOG_FILE" -e 'DEBUG-DRIVER-END')"
+check "  and traced the hand-off" "yes" \
+    "$(n="$(count_in "$DEBUG_LOG_FILE" -e 'ccy_token_handoff_take')"; [[ "$n" =~ ^[1-9][0-9]*$ ]] && echo yes || echo "no: $n")"
+check "  holding no hand-off token" "0" "$(count_in "$DEBUG_LOG_FILE" -F -e "$TOKEN")"
+check "  no GitHub-shaped token" "0" "$(count_in "$DEBUG_LOG_FILE" -F -e "$GH_SHAPED")"
+check "  no Claude-shaped token" "0" "$(count_in "$DEBUG_LOG_FILE" -F -e "$CLAUDE_SHAPED")"
 check "  readable only by its owner" "600" "$(stat -c %a "$DEBUG_LOG_FILE" 2>&1)"
 find "$RUNTIME" -mindepth 1 -delete
 
@@ -618,10 +723,24 @@ EOF
 read -r SELF_GUARD <<'EOF'
 [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]
 EOF
+# other_fixed_name_uses — the launcher's lines naming the front that are neither a question nor
+# the self guard, or UNREADABLE.
+other_fixed_name_uses() {
+    local not_questions
+    select_in "$LAUNCHER" -F -e "$FIXED_NAME" || {
+        printf '%s\n' "$SELECTED"
+        return
+    }
+    [ -n "$SELECTED" ] || {
+        echo 0
+        return
+    }
+    not_questions="$(grep -vE -e "$FRONT_QUESTION" <<<"$SELECTED")"
+    count_among "$not_questions" -v -F -e "$SELF_GUARD"
+}
 FRONT_QUESTIONS=(-e "$FIXED_NAME --read-launch-config " -e "$FIXED_NAME --check-network " -e "$FIXED_NAME --claude-versions ")
 check "the launcher gives both modes, and the restart, the launch's own program; no fixed name" "2 1 0" \
-    "$(grep -cF -- "$FRONT_ARG" "$LAUNCHER") $(grep -cF -- "$RELAUNCH" "$LAUNCHER") \
-$(grep -F -- "$FIXED_NAME" "$LAUNCHER" | grep -vE -- "$FRONT_QUESTION" | grep -cvF -- "$SELF_GUARD")"
+    "$(count_in "$LAUNCHER" -F -e "$FRONT_ARG") $(count_in "$LAUNCHER" -F -e "$RELAUNCH") $(other_fixed_name_uses)"
 check "  the launcher refuses to be its own front, at a refused flag and before the first question" "2" \
     "$(grep -cF -- "$SELF_GUARD" "$LAUNCHER")"
 check "  the front is named only for its three questions, once each" "3" \

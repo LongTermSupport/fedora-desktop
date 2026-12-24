@@ -70,6 +70,14 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"ccy-token-failover-play", "Plan 00280 Task 1.2: the play installs the release's failover command with its timer, and retires the old names only behind a switch that defaults off"},
 	{"shutdown-with-update", "Plan 00270 Task 4.4: shutdown-with-update's cases, which lived in the retired ccy-sessions-reboot suite, under fakes with a recording ccy-sessions stand-in"},
 	{"ccy-restore-unlock-wiring", "Plan 00270 Task 4.4: the play's restore unlock-file wiring, which lived in the retired ccy-restore-askpass suite"},
+	{"gshell-nested", "issue #719, Defence Before Fix: gshell-nested stops when a command it reads an answer from fails, and its own suite proves it"},
+	{"lan-scan", "issue #719, Defence Before Fix: lan-scan stops when a command it reads the network from fails, and its own suite proves it"},
+	{"qnap-finder", "issue #719, Defence Before Fix: qnap-finder stops when the command it reads the network from fails, and its own suite proves it"},
+	{"probe-status-lib", "issue #719, Defence Before Fix: scripts/lib/probe-status.bash tells a probe's no from its failure without signalling $$, and its own suite proves it"},
+	{"probe-lib", "issue #719, Defence Before Fix: scripts/lib/probe.bash tells a probe's no from its failure, and its own suite proves it"},
+	{"docker-in-lxc", "issue #719, Defence Before Fix: docker-in-lxc had no suite, and read a failed probe as its answer; its own suite proves each probe's no is told from its failure"},
+	{"rdt", "issue #719, Defence Before Fix: rdt had no suite, and read a failed firewall-cmd or systemctl probe as its no (#754: off said OFF with a rule open); its own suite proves each probe's no is told from its failure"},
+	{"collect-diagnostics", "issue #719, Defence Before Fix: collect-diagnostics had no suite, and its grep for a probe's clean words matched the header quoting them, so every failure read as clean; its own suite proves only the probe's own output makes a failure clean"},
 }
 
 func isAddedAfterPort(name string) bool {

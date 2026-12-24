@@ -54,6 +54,25 @@ headless_fail() { printf 'HEADLESS_FAIL: %s | %s\n' "$1" "$2" >&2; exit 1; }
 # shellcheck source=/dev/null
 source "$work/fn.bash"
 
+# digest <file> — its sha256, or an error line when it cannot be read.
+digest() {
+    local sum
+    if ! sum=$(sha256sum "$1"); then
+        echo "error: cannot hash $1"
+        return
+    fi
+    printf '%s\n' "${sum%% *}"
+}
+# unchanged <before> <after> — yes when both are digests and equal: a file that could not be
+# hashed gives two equal error lines, which must never read as "untouched".
+unchanged() {
+    if [[ "$1" =~ ^[0-9a-f]{64}$ ]] && [ "$1" = "$2" ]; then
+        echo yes
+    else
+        echo "no: $1 / $2"
+    fi
+}
+
 if ! declare -F hl_write_localhost_yml >/dev/null; then
     echo "FAIL: hl_write_localhost_yml is not defined after sourcing the extract" >&2
     exit 1
@@ -124,10 +143,10 @@ check "reconcile: identity preserved" "1" "$(grep -c '^user_login: "kept"$' "$ym
 check "reconcile: the vaulted value preserved (both lines)" "2" "$(grep -c -E '^(github_ssh_passphrase: !vault \|| +6162636465)$' "$yml")"
 
 # Second run with the same inputs: byte-identical (the reconcile is idempotent).
-before=$(sha256sum "$yml" | cut -d' ' -f1)
+before=$(digest "$yml")
 HL_GITHUB_ACCOUNTS="bot:example-bot" HL_GITHUB_SSH_443="1" hl_write_localhost_yml "$yml"
-after=$(sha256sum "$yml" | cut -d' ' -f1)
-check "reconcile: a second run with the same inputs is byte-identical" "$before" "$after"
+after=$(digest "$yml")
+check "reconcile: a second run with the same inputs is byte-identical" "yes" "$(unchanged "$before" "$after")"
 
 # Flag flipped off on a later run: the 443 line is removed, the account stays.
 HL_GITHUB_ACCOUNTS="bot:example-bot" HL_GITHUB_SSH_443="0" hl_write_localhost_yml "$yml"
@@ -143,28 +162,28 @@ check "reconcile: exactly one github_accounts key" "1" "$(grep -c '^github_accou
 # With a config source declared, an already-configured file is kept byte-identical.
 yml="$work/kept.yml"
 printf 'user_login: "kept"\ngithub_accounts:\n  old: "old-user"\n' > "$yml"
-before=$(sha256sum "$yml" | cut -d' ' -f1)
+before=$(digest "$yml")
 RUN_BASH_CONFIG_SOURCE="my-host" HL_GITHUB_ACCOUNTS="bot:example-bot" HL_GITHUB_SSH_443="1" hl_write_localhost_yml "$yml"
-after=$(sha256sum "$yml" | cut -d' ' -f1)
-check "config source set: an already-configured file is kept byte-identical" "$before" "$after"
+after=$(digest "$yml")
+check "config source set: an already-configured file is kept byte-identical" "yes" "$(unchanged "$before" "$after")"
 
 echo "=== hl_reconcile_bools: RUN_BASH_CCY_RESTORE_SESSIONS ==="
 
 yml="$work/restore.yml"
 printf 'user_login: "kept"\ngithub_accounts:\n  bot: "example-bot"\n' > "$yml"
-before=$(sha256sum "$yml" | cut -d' ' -f1)
+before=$(digest "$yml")
 RUN_BASH_CCY_RESTORE_SESSIONS="" hl_reconcile_bools "$yml"
-after=$(sha256sum "$yml" | cut -d' ' -f1)
-check "restore unset: the file is untouched" "$before" "$after"
+after=$(digest "$yml")
+check "restore unset: the file is untouched" "yes" "$(unchanged "$before" "$after")"
 
 RUN_BASH_CCY_RESTORE_SESSIONS="1" hl_reconcile_bools "$yml"
 check "restore 1: declared true once" "1" "$(grep -c '^ccy_restore_sessions: true$' "$yml")"
 check "restore 1: the rest of the file preserved" "1" "$(grep -c '^  bot: "example-bot"$' "$yml")"
 
-before=$(sha256sum "$yml" | cut -d' ' -f1)
+before=$(digest "$yml")
 RUN_BASH_CCY_RESTORE_SESSIONS="1" hl_reconcile_bools "$yml"
-after=$(sha256sum "$yml" | cut -d' ' -f1)
-check "restore 1 again: byte-identical" "$before" "$after"
+after=$(digest "$yml")
+check "restore 1 again: byte-identical" "yes" "$(unchanged "$before" "$after")"
 
 RUN_BASH_CCY_RESTORE_SESSIONS="0" hl_reconcile_bools "$yml"
 check "restore 0: exactly one key" "1" "$(grep -c '^ccy_restore_sessions:' "$yml")"
@@ -198,19 +217,19 @@ input=RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS
 
     yml="$work/${key}.yml"
     printf 'user_login: "kept"\nccy_restore_sessions: true\n' > "$yml"
-    before=$(sha256sum "$yml" | cut -d' ' -f1)
+    before=$(digest "$yml")
     hl_reconcile_bools "$yml"
-    after=$(sha256sum "$yml" | cut -d' ' -f1)
-    check "${key} unset: the file is untouched" "$before" "$after"
+    after=$(digest "$yml")
+    check "${key} unset: the file is untouched" "yes" "$(unchanged "$before" "$after")"
 
     (export "${input}=0"; hl_reconcile_bools "$yml")
     check "${key} 0: declared false once" "1" "$(grep -c "^${key}: false$" "$yml")"
     check "${key} 0: the rest of the file preserved" "2" "$(grep -c -E '^(user_login: "kept"|ccy_restore_sessions: true)$' "$yml")"
 
-    before=$(sha256sum "$yml" | cut -d' ' -f1)
+    before=$(digest "$yml")
     (export "${input}=0"; hl_reconcile_bools "$yml")
-    after=$(sha256sum "$yml" | cut -d' ' -f1)
-    check "${key} 0 again: byte-identical" "$before" "$after"
+    after=$(digest "$yml")
+    check "${key} 0 again: byte-identical" "yes" "$(unchanged "$before" "$after")"
 
     (export "${input}=1"; hl_reconcile_bools "$yml")
     check "${key} 1 over 0: exactly one key" "1" "$(grep -c "^${key}:" "$yml")"

@@ -245,6 +245,9 @@ playbooks/imports/play-git-hooks-security.yml
 # /boot line on stderr, exit 0 above the floor; a stop= line and exit 1 below it) and `rpm -q
 # libdnf5-plugin-actions`. The hook is unproven until a real kernel update: at the next one,
 # report whether dnf printed the /boot floor line before the transaction.
+# Issue #719: it also creates the root-owned /usr/local/lib/fedora-desktop/ (0755) and installs
+# the probe helpers probe-status.bash and probe.bash there (0644); no deployed script sources
+# them yet. Report `ls -l /usr/local/lib/fedora-desktop/`.
 playbooks/imports/play-basic-configs.yml
 
 # Plan 00286 (no prompt beyond the run's sudo priming): installs /usr/local/bin/_git-prompt-fetch;
@@ -344,6 +347,22 @@ playbooks/imports/play-systemd-user-tweaks.yml --tags disk-alert
 # reading as "no mounts"). Report the PLAY RECAP line; `rclone-cache-warm --help` should still run.
 playbooks/imports/optional/common/play-rclone.yml
 
+# Issue #719 (no prompt beyond the run's sudo priming): deploys the fixed lan-scan and
+# qnap-finder. Both now stop when ip fails to read the routing table (it was "No default network
+# interface found") or the interface's address (it scanned an empty subnet and exited 0).
+# lan-scan also: `ports` stops when nmap fails and shows nmap's stderr, and exits 0 when nmap
+# succeeds with nothing to show; `watch` exits non-zero with no message of its own when arp-scan
+# fails (its errors are discarded); find-nas prints one row per host, its hostname possibly from
+# mDNS. RUN ONLY on a host where this optional play has run before: take the entry out on one
+# that never ran it. Report the PLAY RECAP line; `lan-scan --help` should still run.
+playbooks/imports/optional/common/play-network-tools.yml
+
+# Issue #719 (no prompt beyond the run's sudo priming): deploys the fixed gshell-nested (a failed
+# process listing or bc now stops it, where it read "none running" or opened a window of size "x").
+# RUN ONLY on a host where this optional play has run before: take the entry out on one that
+# never ran it. Report the PLAY RECAP line; `gshell-nested --help` should still run.
+playbooks/imports/optional/common/play-gnome-shell-dev.yml
+
 # Plan 00117 Task 1.4, after the play-vm-test-lab.yml entry above. No prompt. Alters the deployed
 # server checker, runs `vmtest run server-fast-provision` (refused before anything boots, so it
 # takes seconds), demands the refusal is a harness failure, then restores the checker on any exit.
@@ -397,6 +416,17 @@ playbooks/imports/optional/common/play-btrfs-maintenance.yml
 # `wsi --paste-rule org.lightning_matrix.Lightning` answers rule 1. Report the PLAY RECAP
 # line and that command's output ({"rule":1,...}).
 playbooks/imports/optional/common/play-speech-to-text.yml
+
+# Probe fixes, issues #719 and #754 (no prompt beyond the run's one sudo priming; no reboot).
+# The run picks only the changed plays that have already run on this host. It is expected to
+# pick up play-remote-desktop-toggle.yml (rdt: a firewall query or service check that fails
+# now stops rdt with exit 3 and a message naming the check, where `rdt off` used to print OFF
+# and leave the rule open) and play-docker-in-lxc-support.yml (docker-in-lxc: each probe's
+# failure stops it, naming the probe). An optional play that never ran here is not installed.
+# play-basic-configs.yml, which installs shutdown-with-update's getent fix, is the named entry
+# above. Report the PLAY RECAP lines, the plays the run named, and what `rdt status; echo $?`
+# prints (ON and 0, or OFF and 1).
+changed-plays-probe-fixes
 
 # Issue #744 (no prompt beyond the run's one sudo priming; no reboot, no logout): expected to
 # pick up play-container-watch.yml, whose helper changed: a scan whose restart-policy read did

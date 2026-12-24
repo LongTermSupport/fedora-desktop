@@ -75,11 +75,15 @@ render "$REPO_ROOT" "$RENDERED"
 # A placeholder this test does not substitute would reach a host as literal `{{ ... }}`
 # text inside a sourced file. Asserting the rendered form is placeholder-free means a
 # newly introduced variable fails here rather than at every login on the server.
-if grep -q '{{' "$RENDERED"; then
-    check "the rendered snippet has no unsubstituted placeholder" "clean" "$(grep -c '{{' "$RENDERED") left"
-else
-    check "the rendered snippet has no unsubstituted placeholder" "clean" "clean"
-fi
+# grep's 1 is no placeholder left; a rendering grep cannot read is never "clean".
+placeholder_rc=0
+placeholders="$(grep -c -e '{{' -- "$RENDERED")" || placeholder_rc=$?
+case "$placeholder_rc" in
+    0) placeholder_state="$placeholders left" ;;
+    1) placeholder_state="clean" ;;
+    *) placeholder_state="UNREADABLE(grep exit $placeholder_rc on $RENDERED)" ;;
+esac
+check "the rendered snippet has no unsubstituted placeholder" "clean" "$placeholder_state"
 
 # ── the fixtures ─────────────────────────────────────────────────────────────────────
 # A state home per case, because the snippet resolves the document through XDG exactly
