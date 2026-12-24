@@ -61,8 +61,9 @@ the user a round trip and the maintainers a triage slot.
 
 ## Step 2 — write the fields file
 
-A JSON object under `untracked/scratch/` (swept after 24 hours by default, so
-file the issue before then). Every key is checked:
+A JSON object at `"$dir/fields.json"`, in an entry made by
+`dir=$(bin/hooks-daemon scratch new issue-report --ttl 24h)` (removed once its
+limit is up, so file the issue before then). Every key is checked:
 
 | Key                 | Required | Note                                                                       |
 | ------------------- | -------- | -------------------------------------------------------------------------- |
@@ -84,7 +85,7 @@ is a weaker report, not an invalid one.
 ## Step 3 — generate
 
 ```bash
-bin/hooks-daemon issue-report --fields untracked/scratch/fields.json --latest <version>
+bin/hooks-daemon issue-report --fields "$dir/fields.json" --latest <version>
 ```
 
 It collects the declared fields plus version, platform and install mode, and it

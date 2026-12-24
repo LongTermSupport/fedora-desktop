@@ -219,14 +219,15 @@ A `JOURNAL/` entry is appended with the scaffolder, never by hand. It reads the
 real UTC clock and writes the `## HH:MM · category · REF` heading itself:
 
 ```bash
-# 1. Write the entry BODY (no heading) with the Write tool to a FRESH file, e.g.
-#    untracked/scratch/journal-<plan-number>-<yymmdd-hhmmss>.md
+# 1. Make a scratch entry and write the entry BODY (no heading) with the Write
+#    tool to a FRESH file in it, e.g. "$dir/journal.md"
+dir=$(.claude/hooks-daemon/bin/hooks-daemon scratch new journal-<plan-number> --ttl 60m)
 # 2. Append it:
-CLAUDE/Plan/mkplan.bash --journal <plan-number> <category> untracked/scratch/journal-<plan-number>-<yymmdd-hhmmss>.md --title "short title"
+CLAUDE/Plan/mkplan.bash --journal <plan-number> <category> "$dir/journal.md" --title "short title"
 ```
 
-The body file is scratch, removed by the scratch sweep after 24 hours by
-default; the journal entry is what git keeps.
+The body file is scratch, removed once its limit is up; the journal entry is
+what git keeps.
 
 `<category>` is one of `action`, `finding`, `decision`, `thought`, `blocker`,
 `handoff`, `correction`; add `--ref T1.2` for a task reference (a `correction`

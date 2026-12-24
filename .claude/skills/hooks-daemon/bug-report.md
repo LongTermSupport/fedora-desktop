@@ -14,11 +14,13 @@ handlers, recent logs and a health checklist.
 
 ```claude-code
 /hooks-daemon bug-report "description of the issue"
-/hooks-daemon bug-report "plan race condition" -o untracked/scratch/report.md
+/hooks-daemon bug-report "plan race condition" -o untracked/scratch/ttl-24h/<unix>-bug-report/report.md
 ```
 
-A report written to `untracked/scratch/` is swept after 24 hours by default;
-file it (an issue or a plan folder) before then if it is worth keeping.
+For `-o`, first make an entry with
+`hooks-daemon scratch new bug-report --ttl 24h` and use the path it prints.
+A report in scratch is removed once its limit is up; file it (an issue or a
+plan folder) before then if it is worth keeping.
 
 ## What's Included
 

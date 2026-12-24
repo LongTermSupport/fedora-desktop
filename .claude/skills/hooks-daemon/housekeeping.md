@@ -22,80 +22,51 @@ The order is the contract: report-only steps first, so every audit sees the
 tree and config the pass started with; mutating steps after; `optimise` last,
 because it restarts the daemon.
 
-| #   | Step                    | Command                                  | Disposition                         |
-| --- | ----------------------- | ---------------------------------------- | ----------------------------------- |
-| 1   | `plan-qa-sweep`         | `plan-qa --sweep`                        | report only                         |
-| 2   | `docs-qa-sweep`         | `docs-qa --sweep`                        | report only                         |
-| 3   | `check-worktree-seed`   | `check-worktree-seed`                    | report only                         |
-| 4   | `audit-handler-keys`    | `audit-handler-keys`                     | report only                         |
-| 5   | `check-permissions`     | `check-permissions`                      | report only                         |
-| 6   | `disk-usage`            | `disk-usage`                             | report only                         |
-| 7   | `remote-docs-check`     | `remote-docs check`                      | report only                         |
-| 8   | `verdicts`              | `verdicts`                               | report only                         |
-| 9   | `block-report`          | `block-report`                           | report only                         |
-| 10  | `harvest-background`    | `harvest-background`                     | report only                         |
-| 11  | `worktree-reap`         | `worktree-reap` (no `--reap`)            | report only                         |
-| 12  | `branch-sweep`          | `branch-sweep` (no `--clean`)            | report only                         |
-| 13  | `scratch-sweep`         | `scratch-sweep`                          | report only                         |
-| 14  | `skill-scan`            | `skill-scan`                             | report only                         |
-| 15  | `format-markdown`       | `format-markdown .`                      | acts without confirmation           |
-| 16  | `regenerate-docs`       | `regenerate-docs`                        | acts without confirmation           |
-| 17  | `scratch-sweep-apply`   | `housekeeping --run scratch-sweep-apply` | acts without confirmation (deleted) |
-| 18  | `reconcile-settings`    | `reconcile-settings`                     | HELD until `--apply`                |
-| 19  | `remote-docs-refresh`   | `remote-docs refresh`                    | HELD until `--apply`                |
-| 20  | `prune-venvs`           | `prune-venvs`                            | HELD until `--apply`                |
-| 21  | `check-permissions-fix` | `check-permissions --fix`                | HELD until `--apply`                |
-| 22  | `worktree-reap-reap`    | `worktree-reap --reap`                   | HELD until `--apply`                |
-| 23  | `branch-sweep-clean`    | `branch-sweep --clean --apply`           | HELD until `--apply`                |
-| 24  | `optimise`              | the `optimise` subcommand                | HELD until `--apply`; runs LAST     |
+| #   | Step                    | Command                        | Disposition                     |
+| --- | ----------------------- | ------------------------------ | ------------------------------- |
+| 1   | `plan-qa-sweep`         | `plan-qa --sweep`              | report only                     |
+| 2   | `docs-qa-sweep`         | `docs-qa --sweep`              | report only                     |
+| 3   | `check-worktree-seed`   | `check-worktree-seed`          | report only                     |
+| 4   | `audit-handler-keys`    | `audit-handler-keys`           | report only                     |
+| 5   | `check-permissions`     | `check-permissions`            | report only                     |
+| 6   | `disk-usage`            | `disk-usage`                   | report only                     |
+| 7   | `remote-docs-check`     | `remote-docs check`            | report only                     |
+| 8   | `verdicts`              | `verdicts`                     | report only                     |
+| 9   | `block-report`          | `block-report`                 | report only                     |
+| 10  | `harvest-background`    | `harvest-background`           | report only                     |
+| 11  | `worktree-reap`         | `worktree-reap` (no `--reap`)  | report only                     |
+| 12  | `branch-sweep`          | `branch-sweep` (no `--clean`)  | report only                     |
+| 13  | `skill-scan`            | `skill-scan`                   | report only                     |
+| 14  | `format-markdown`       | `format-markdown .`            | acts without confirmation       |
+| 15  | `regenerate-docs`       | `regenerate-docs`              | acts without confirmation       |
+| 16  | `reconcile-settings`    | `reconcile-settings`           | HELD until `--apply`            |
+| 17  | `remote-docs-refresh`   | `remote-docs refresh`          | HELD until `--apply`            |
+| 18  | `prune-venvs`           | `prune-venvs`                  | HELD until `--apply`            |
+| 19  | `check-permissions-fix` | `check-permissions --fix`      | HELD until `--apply`            |
+| 20  | `worktree-reap-reap`    | `worktree-reap --reap`         | HELD until `--apply`            |
+| 21  | `branch-sweep-clean`    | `branch-sweep --clean --apply` | HELD until `--apply`            |
+| 22  | `optimise`              | the `optimise` subcommand      | HELD until `--apply`; runs LAST |
 
 Every command is the daemon CLI verb of the same name; the printed procedure
 carries the resolved wrapper path for this install. `optimise` has no CLI
 verb — it is a confirmation-driven review — so the pass invokes it through
 its own skill entry point, exactly as an upgrade does.
 
-## Why only three steps act on their own
+## Why only two steps act on their own
 
 `format-markdown` and `regenerate-docs` are idempotent and reversible: running
 them twice produces the same tree, and `git diff` shows exactly what they did.
-`scratch-sweep-apply` deletes only the due entries the scratch sweep judges
-DISPOSABLE, permanently and whatever their size: no archive is made, so there is
-nothing to restore. An UNCERTAIN entry (no no-value proof covers it) or a
-REFERENCED one (a tracked file names it) is kept and reported with its verdict
-and reason. Run from the main checkout it also sweeps each linked worktree's own
-`untracked/scratch` by the same rules (the branch-hygiene run does not). A
-finished worktree is disposed at once with `scratch retire --worktree <path>`
-(`--dry-run` reports): TTL and minimum age are ignored, the DISPOSABLE entries
-go, and so does each entry named after the path that is uncertain and holds
-only plain content (`scratch retire --worktree <path> <entry>...`; naming never
-overrides a referenced, live, protected, stuck, non-plain, pinned, masked or
-keep-marked entry, and
-`--worktree-manifest <file>` applies this to many worktrees in one run), a
-credentials-looking path (one the secret guards' shipped patterns
-protect, or a `.aws`, `.ssh` or `.gnupg` folder) is deleted unread while the
-rest of its entry must still be proved (a `credentials` folder is ordinary
-source and is judged like any other), a path only the project's own
-`protected_paths` cover is hidden unread and keeps its whole entry,
-and a nested repository goes only when every commit in it is already in the
-project's history and `git fsck --connectivity-only --unreachable --no-reflogs`
-finds nothing (a failure or timeout keeps it). Then a plain `git worktree remove`
-and `delete-branch` work. It never touches a `.scratch-keep` or in-use entry,
-this session's directory or a live one, and it refuses a worktree a process
-works in, naming its pid and command (running it from inside the worktree
-triggers that: run it from outside). "In use"
-means a process's working directory or a recorded background command. A checkout
-owned by root and swept by a non-root user keeps every entry: some root process
-is always unreadable, so the sweep cannot rule out that one works there. That
-fails safe. The branch hygiene run applies the same sweep in-process and adds
-its count to its one line; a `scratch.untracked_ttl` of `"*"` for `scratch`
-turns that off. It prints one progress line per entry, appends one event line per entry (path, size, file count, reason) to
-`untracked/scratch-disposal-events.jsonl` and ends with a summary. Archives an
-older version made are emptied once with `scratch-sweep purge-archives --apply`.
-It runs in-process with no terminal question; `scratch-sweep` no longer has an
-`--apply` verb. Everything else in the mutating half changes config, settings, or deletes
+Every other mutating step changes config, settings, or deletes
 files — a single command that silently does all of that is worse than several
 explicit ones, so each of those steps reports what it would do and acts only
 when you name it on `--apply`. Consent is never inferred from the findings.
+
+Scratch is not a housekeeping step. Every scratch entry declares its time limit
+(`scratch new <name> --ttl <limit>`). Expired entries are removed by the
+daemon's background hygiene run, which a user prompt starts (UserPromptSubmit,
+`branch_pool_pressure_prompt`) at most once every 10 minutes for each
+repository; session start removes nothing. The same
+run removes a finished worktree whole; `worktree-reap --reap --whole` does it at once.
 
 ## The sub-agent contract
 

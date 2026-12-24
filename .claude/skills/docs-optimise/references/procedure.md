@@ -44,16 +44,17 @@ replaces the duplicate with a pointer, it does not copy.
 
 ## 4. Write the proposal
 
-Create `untracked/scratch/docs-optimise/<run-id>/` (`<run-id>` is a UTC
-timestamp). Never write to a tracked file. Never add a `resident_at_imports`
-or `grandfather_allowlist` entry, in either mode. The scratch sweep removes the
-directory after 24 hours by default, so tell the user to apply or discard the
-proposal before then. Write:
+Make the run's directory with
+`dir=$(hooks-daemon scratch new docs-optimise --ttl 24h)` and write into the
+path it prints. Never write to a tracked file. Never add a `resident_at_imports`
+or `grandfather_allowlist` entry, in either mode. The directory is removed once
+its limit is up, so tell the user to apply or discard the proposal before then.
+Write:
 
 - the proposed new and replacement files, mirroring their intended repository
   paths under `proposed/`
 - `proposal.patch`: a unified patch against the current tree, applicable with
-  `git apply untracked/scratch/docs-optimise/<run-id>/proposal.patch`
+  `git apply "$dir/proposal.patch"`
 - `report.md`: ruleset applied and why, the footprint before and after (always
   loaded lines and bytes), each section with its class and target, and the
   files counted but not proposable

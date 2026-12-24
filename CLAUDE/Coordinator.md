@@ -172,7 +172,7 @@ Described by role and kind; `teamchat status` shows who holds each now.
   it ([QA.md](QA.md#the-qa-reviewer-agent--required-before-marking-a-plan-complete)).
 - **Branch clean-up at every checkpoint**, in the order and with the limits in
   [Worktree.md](Worktree.md#what-filled-the-cap-and-the-rule-against-each-cause):
-  `branch-sweep`, `worktree-reap --reap --reap-branches`, then `branch-sweep --clean`. A bulk
+  `branch-sweep`, `worktree-reap --reap --whole`, then `branch-sweep --clean`. A bulk
   delete of remote branches is built only by `scripts/branch-delete-list.bash`
   ([QA.md, Branch hygiene](QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
 - **Plan drift before a dispatch**: every branch carries its own copy of every plan, so this
@@ -209,11 +209,12 @@ commit: git push origin HEAD:refs/heads/ci/<topic>. Never push F44. Commit messa
 Journal only with ./CLAUDE/Plan/mkplan.bash --journal <plan> <category> <body-file>, the body
 under untracked/scratch/. Full report to <plan>/subagent-reports/<yymmdd>-<name>.md,
 committed; reply in under 1500 characters with the commit, the QA and review verdicts.
-When your branch is pushed (or merged) and your work is committed, remove your worktree
-(git worktree remove <path>) instead of leaving it; anything in its untracked/scratch/ you
-still need is filed in the repository first. Make scratch only with `hooks-daemon scratch
-new`, never loose files in a scratch root. Never save a whole CI log (`gh run view --log`)
-into scratch: use `--log-failed`, or grep the log into a small file.
+When your work is merged, reap your worktree (`hooks-daemon worktree-reap --reap --whole
+--only <name>`) instead of leaving it; its ignored files go with it, so file what you still
+need in the repository first. Make scratch only with `hooks-daemon scratch new <name> --ttl
+<1m|5m|60m|24h>`: it is deleted when that time is up, whoever still uses it. Never save a
+whole CI log (`gh run view --log`) into scratch: use `--log-failed`, or grep the log into a
+small file.
 The moment you run out of work, tell the coordinator "idle, ready".
 ```
 

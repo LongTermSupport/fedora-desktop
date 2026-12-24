@@ -635,10 +635,11 @@ USAGE
 
 Example (write the BODY first, e.g. with the Write tool; the script writes
 the "## HH:MM · category · REF" heading itself):
-  mkplan.bash --journal 427 finding untracked/scratch/entry.md --title "short title"
-  mkplan.bash --journal 427 correction untracked/scratch/fix.md --ref 09:50
-The body file is scratch: once appended, the journal entry is what git keeps,
-and the scratch sweep removes the body after 24 hours by default.
+  mkplan.bash --journal 427 finding untracked/scratch/ttl-60m/<unix>-entry/entry.md --title "short title"
+  mkplan.bash --journal 427 correction untracked/scratch/ttl-60m/<unix>-fix/fix.md --ref 09:50
+The body file is scratch, in an entry made by `hooks-daemon scratch new <name> --ttl 60m`:
+once appended, the journal entry is what git keeps, and the sweep removes the body when
+its limit is up.
 USAGE
 }
 
