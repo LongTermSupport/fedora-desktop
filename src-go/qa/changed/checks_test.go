@@ -676,7 +676,7 @@ func TestSemgrepErrorsFailTheCheck(t *testing.T) {
 func TestAReportingRuleIsShownAndDoesNotFailTheCheck(t *testing.T) {
 	const reporting = `{"path":"a.bash","start":{"line":3},"check_id":"qa-gate-bare-git","extra":{"message":"m"}}`
 	res := semgrepOn(t, func(dir string) string { return mirrorReport(dir, reporting, "") })
-	if res.code != 0 || !strings.Contains(res.output, "note: a.bash:3 qa-gate-bare-git (reported; blocks with #791)") {
+	if res.code != 0 || !strings.Contains(res.output, "REPORT qa-gate-bare-git (blocks with #791): a.bash:3\n") {
 		t.Errorf("a reporting rule: %+v", res)
 	}
 	res = semgrepOn(t, func(dir string) string {

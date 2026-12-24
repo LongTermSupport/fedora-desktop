@@ -681,7 +681,7 @@ func TestP15AReportingRuleIsPrintedAndFailsNothing(t *testing.T) {
 	}
 	got := w.main()
 	wantExit(t, got, ExitOK)
-	want := "⚠ patterns: 1 finding(s) of rules that report and do not block yet:\n    scripts/b.bash:9 qa-gate-bare-git (blocks with #791)\n✓ patterns: 2 files OK\n"
+	want := "⚠ patterns: 1 finding(s) of rules that report and do not block yet:\nREPORT qa-gate-bare-git (blocks with #791): scripts/b.bash:9\n✓ patterns: 2 files OK\n"
 	if got.stdout != want || w.report()["status"] != "pass" {
 		t.Fatalf("stdout: %q", got.stdout)
 	}
