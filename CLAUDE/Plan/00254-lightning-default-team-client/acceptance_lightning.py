@@ -12,7 +12,7 @@ reads them, through the existing readers rather than a new YAML parser:
   declare's subset (one plain or quoted value; a tag is not read);
 - Lightning's app id and data folder from the one Matrix client list (helpers.pingbus.config).
 
-The resolution is the play's: a team's client:, else agent_bus_matrix_client, else lightning; a
+The resolution is the play's: a team's client:, else agent_bus_matrix_client, else element; a
 team agent_bus_teams declares absent is left out; a Lightning team gets the defaults of
 vars/lightning-team-defaults.json (diagnostics on, and then the tripwire), the one home
 the play reads them from too. test_acceptance_lightning.py PlayParityTest templates the play's own
@@ -75,8 +75,6 @@ pingbus_config = importlib.import_module("helpers.pingbus.config")
 LIGHTNING = pingbus_config.MATRIX_CLIENTS.client("Lightning")
 CLIENT_LIGHTNING = "lightning"
 DEFAULT_KEY = "agent_bus_matrix_client"
-# The client of a team when neither its entry nor DEFAULT_KEY names one (Task 7.1).
-DEFAULT_CLIENT = CLIENT_LIGHTNING
 # What the Lightning team command writes. It ships in the pinned ccy release
 # (files/usr/local/share/ccy/ccy-release.pin), so this layout is that release's contract,
 # declared here; moving the pin to a release that changes it means changing these lines.
@@ -138,7 +136,7 @@ def home_default(text: str) -> str:
     found = [m for m in (_DEFAULT_RE.fullmatch(line.rstrip("\r\n")) for line in text.splitlines()) if m]
     if len(found) > 1:
         raise CouldNotEstablish(f"{DEFAULT_KEY} is set more than once")
-    return _scalar(found[0]["rest"]) if found else DEFAULT_CLIENT
+    return _scalar(found[0]["rest"]) if found else element.CLIENT_ELEMENT
 
 
 def _approved_url(approved_root: pathlib.Path, team: str) -> str | None:
