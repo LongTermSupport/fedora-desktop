@@ -33,6 +33,15 @@ CCY_RELEASE_SOURCE = (
 )
 CCY_RELEASE_DIRS = ("/var/local/claude-yolo/", "/var/local/claude-code/", "/opt/claude-yolo/")
 
+
+def _ccy_release_source(file_path: str) -> str:
+    """Return where a file of ccy's release is changed: this tree's copy while it holds one, and the pin."""
+    held = f"files{file_path}"
+    if Path(_resolve_project_root(), held).is_file():
+        return f"{held} (this tree's copy), and what is installed is {CCY_RELEASE_SOURCE}"
+    return CCY_RELEASE_SOURCE
+
+
 _RULE = Rule(
     rule_id=RULE_ID,
     blocked="a Write or Edit of a deployed system file under /etc, /var, /usr, /opt, /root or /home",
@@ -371,7 +380,7 @@ class SystemPathsHandler(PreToolUseHandlerBase):
         if file_path in self.INSTALLED_UNDER_ANOTHER_NAME:
             return self.INSTALLED_UNDER_ANOTHER_NAME[file_path]
         if file_path.startswith(CCY_RELEASE_DIRS):
-            return CCY_RELEASE_SOURCE
+            return _ccy_release_source(file_path)
         if file_path.startswith("/var/local/"):
             return f"files/var/local/{file_path.split('/var/local/', 1)[1]}"
         if file_path.startswith("/etc/"):

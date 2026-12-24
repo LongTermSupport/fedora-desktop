@@ -486,23 +486,46 @@ class TestSystemPathsHandler:
     @pytest.mark.parametrize(
         "path",
         [
-            "/var/local/claude-yolo/claude-yolo.bash",
             "/var/local/claude-yolo/claude-yolo",
             "/var/local/claude-yolo/lib/common.bash",
             "/var/local/claude-code/cc",
-            "/opt/claude-yolo/Dockerfile",
-            "/opt/claude-yolo/fzf-pin.yml",
             "/opt/claude-yolo/optional/child-claude/bin/ccy-claude",
         ],
     )
-    def test_handle_maps_a_ccy_release_file_to_the_pin(self, handler, path):
-        """ccy's launcher, libs, cc files and image context come from the pinned release, not files/."""
+    def test_handle_maps_a_ccy_release_file_with_no_copy_here_to_the_pin(self, handler, path, monkeypatch, tmp_path):
+        """With no copy under files/, the one place to change is the pin."""
+        monkeypatch.setattr(system_paths, "_resolve_project_root", lambda: f"{tmp_path}/")
         result = handler.handle({"tool_name": "Edit", "tool_input": {"file_path": path}})
         assert f"Edit the project file in: {system_paths.CCY_RELEASE_SOURCE}\n" in result.reason
         assert "files/var/local/claude-yolo" not in result.reason
         assert "files/var/local/claude-code" not in result.reason
         assert "files/opt/claude-yolo" not in result.reason
         assert "src-go/cmd/claude-yolo" not in result.reason
+
+    @pytest.mark.parametrize(
+        ("path", "copy"),
+        [
+            ("/var/local/claude-yolo/lib/common.bash", "files/var/local/claude-yolo/lib/common.bash"),
+            ("/var/local/claude-code/cc", "files/var/local/claude-code/cc"),
+            ("/opt/claude-yolo/skills/browsing/SKILL.md", "files/opt/claude-yolo/skills/browsing/SKILL.md"),
+        ],
+    )
+    def test_handle_names_the_copy_this_tree_still_holds(self, handler, path, copy, monkeypatch, tmp_path):
+        """While files/ still holds a copy, the guidance names it, and says what is installed."""
+        held = tmp_path / copy
+        held.parent.mkdir(parents=True)
+        held.write_text("x")
+        monkeypatch.setattr(system_paths, "_resolve_project_root", lambda: f"{tmp_path}/")
+        result = handler.handle({"tool_name": "Edit", "tool_input": {"file_path": path}})
+        assert f"Edit the project file in: {copy} " in result.reason
+        assert "files/usr/local/share/ccy/ccy-release.pin" in result.reason
+
+    def test_a_directory_is_not_a_copy_of_the_file(self, handler, monkeypatch, tmp_path):
+        """A directory of the same name is no file to edit."""
+        (tmp_path / "files/var/local/claude-yolo/lib").mkdir(parents=True)
+        monkeypatch.setattr(system_paths, "_resolve_project_root", lambda: f"{tmp_path}/")
+        result = handler.handle({"tool_name": "Write", "tool_input": {"file_path": "/var/local/claude-yolo/lib"}})
+        assert f"Edit the project file in: {system_paths.CCY_RELEASE_SOURCE}\n" in result.reason
 
     def test_the_ccy_release_source_names_the_pin_and_the_repository(self):
         """The guidance names where the change goes and the one file this repository moves."""

@@ -1497,7 +1497,7 @@ temporary created in one function and moved in another (Python), and the daemon-
 
 **What it is.** A find over a tree that changes while it is walked must judge only entries that
 still exist. GNU find's `-ignore_readdir_race` makes an entry that vanished between readdir and
-stat no error, but find still tests it. Every test that needs the stat (`-uid`, `-user`,
+stat no error, but the entry is still tested. Every test that needs the stat (`-uid`, `-user`,
 `-group`, `-perm`, `-newer`, `-size`, `-links` and the rest) is false for it, so a negated stat
 test is true and the vanished entry matches.
 
@@ -1539,7 +1539,8 @@ tested the uid alone and passed such a file by (issue #563).
 `find "$dir" \( ! -uid 0 -o ! -gid 0 \) -print`.
 
 **Not caught.** `-user` and `-group` by name (who owns a file, not what a namespace maps), a find
-whose tests come from a variable, and Markdown, which names find's tests in prose. The rule cannot
+whose tests come from a variable, and the Markdown under `CLAUDE/Plan/`, whose journals and reports
+are records that may not be reworded; every other document is read. The rule cannot
 tell that a uid test alone is enough for some question; test the gid too, or ask the owner.
 
 ### qa-trees-drift

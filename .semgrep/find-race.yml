@@ -71,10 +71,10 @@ rules:
       CLAUDE/QA.md "find-owner-uid-only".
     paths:
       exclude:
+        # This rule and its fixture.
         - '.semgrep/find-race.*'
-        # Markdown is prose: it names find's tests ("find still tests it ... -uid") without
-        # running a find. A command in a document is not run by the tree.
-        - '*.md'
+        # Records, as for the rule above: a journal or a report may not be reworded.
+        - 'CLAUDE/Plan/**/*.md'
     languages: [generic]
     severity: ERROR
     metadata:
