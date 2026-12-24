@@ -302,6 +302,27 @@ start_wsi() {
 }
 
 #----------------------------------------------------------------------------
+echo "=== the readiness wait: a log created while it looks is waited for ==="
+#----------------------------------------------------------------------------
+# The worst moment, made certain: gdbus writes the log just after a grep that found none, or
+# during the pause between two looks. Neither is a log that cannot be read. This script stands
+# in for the living wsi the wait watches.
+reset_events
+WSI_PID=$$
+got=$(
+    signal_recording() { echo "StateChanged RECORDING" > "$events/gdbus.log"; }
+    grep() {
+        local rc=0
+        command grep "$@" || rc=$?
+        [ "$rc" -ne 2 ] || signal_recording
+        return "$rc"
+    }
+    sleep() { signal_recording; }
+    wait_for_recording_state 2>&1 && echo ready
+)
+check "the wait goes on until the log says RECORDING" "ready" "$got"
+
+#----------------------------------------------------------------------------
 echo "=== _wsi-stop-grace (the one reader) ==="
 #----------------------------------------------------------------------------
 reset_events
