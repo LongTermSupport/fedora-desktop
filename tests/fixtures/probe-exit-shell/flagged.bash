@@ -92,6 +92,16 @@ test "$(tmux list-clients | wc -l)" -gt 1 && tmux detach-client -a # finding
 # H4: a failed inspect reads as 0 containers.
 count=$(podman network inspect "$net" --format '{{len .Containers}}' 2>/dev/null) || count=0 # finding
 
+# A file read at a revision or from the index: git's 128 is "no such path" and every other
+# failure alike, so a repository git cannot read is "the file is not there".
+if at_base=$(git show "$ref:$file" 2>/dev/null); then # finding
+	echo "$at_base"
+fi
+staged=$(git -C "$repo" show ":$file" 2>/dev/null) || staged="" # finding
+if ! git cat-file blob "HEAD:$file" >/dev/null 2>&1; then # finding
+	echo "not committed"
+fi
+
 # A pipeline whose stage reads a file: a file it cannot read is counted as none.
 printf '%s\n' "$(awk '/x/' "$file" | wc -l)" >&2 # finding
 [ "$(tr -d '\n' <"$file" | sha256sum | cut -d ' ' -f 1)" = "$key" ] && echo same # finding
@@ -255,4 +265,4 @@ cat >"$root/stub" <<'EOF'
 if ! rpm -q "$1" >/dev/null; then echo "not installed"; fi # finding
 EOF
 
-printf '%s\n' "$answer" "$status" "$version" "$detected" "$url" "$ref" "$images" "$count" >&2
+printf '%s\n' "$answer" "$status" "$version" "$detected" "$url" "$ref" "$images" "$count" "$staged" >&2

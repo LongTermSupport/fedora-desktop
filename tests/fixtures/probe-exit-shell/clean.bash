@@ -51,6 +51,14 @@ count=$(docker images -q | wc -l)
 # A stated default, not a negative answer.
 cols=$(tput cols) || cols=80
 
+# A file read at a revision whose failure stops the script, and a git show of a commit, which
+# asks for no path that could be absent.
+at_base=$(git show "$key:$file")
+git show "$key:$file" >"$dir/base" || exit 1
+if git show --stat "$key"; then
+	echo "$at_base"
+fi
+
 # id with no user operand reports on the calling process: no answer "absent" to misread.
 printf '%s\n' "$(id -u):$(id -gn)" >&2
 
