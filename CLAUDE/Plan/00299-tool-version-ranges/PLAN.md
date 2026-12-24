@@ -161,6 +161,10 @@ installs from it.
 
 ### Phase 2: build, test first
 
+Known state until Plan 00254 Task 7.1 lands: ccy v0.1.73 opens a team that names no client in
+Lightning, while this repository's play writes only the Element launcher for it. "Open the team" can
+then point at a launcher that was never written. A team with `client:` set is not affected.
+
 - [x] ✅ **Task 2.1**: The range file and the resolver: range rules, draft and pre-release refused,
   bad or missing signature refused, an unknown key refused, sums signed by the tag key refused, a tag
   signed by the release key refused, a version or commit that is missing or does not match refused,
