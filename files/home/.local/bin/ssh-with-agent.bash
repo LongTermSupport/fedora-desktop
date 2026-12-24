@@ -151,7 +151,6 @@ swa_start_ephemeral_agent() {
     done
 
     echo "Keys loaded into the forwarded agent:" >&2
-    if ! ssh-add -l >&2; then
-        echo "  (agent has no identities loaded)" >&2
-    fi
+    # 1 is an empty agent, which ssh-add says itself; above it the agent cannot be reached.
+    ssh-add -l >&2 || [ $? = 1 ]
 }

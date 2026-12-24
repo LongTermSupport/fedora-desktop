@@ -118,7 +118,7 @@ EOF
     exit 0
 }
 
-error() {
+fatal() {
     echo "ERROR: $1" >&2
     shift
     for line in "$@"; do
@@ -145,7 +145,7 @@ warn() {
 
 check_git_repo() {
     if [ ! -d .git ]; then
-        error "Not in a git repository root directory" \
+        fatal "Not in a git repository root directory" \
               "" \
               "docker-in-lxc must be run from the root of a git repository." \
               "This ensures the correct project is containerized." \
@@ -161,8 +161,8 @@ check_git_repo() {
     # Verify git remote exists. git's "no such remote" is its 2; any other failure is git's own.
     local said rc=0
     said=$(git remote get-url origin 2>&1) || rc=$?
-    [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || error "git remote get-url origin exited $rc" "git said: $said"
-    [ "$rc" -eq 0 ] || error "No git remote 'origin' configured" "" \
+    [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || fatal "git remote get-url origin exited $rc" "git said: $said"
+    [ "$rc" -eq 0 ] || fatal "No git remote 'origin' configured" "" \
         "docker-in-lxc requires a git remote to identify the project." "" "To fix:" "  git remote add origin <url>"
 
     success "Running from git repository root"
@@ -170,7 +170,7 @@ check_git_repo() {
 
 check_docker_project() {
     if [ ! -f "docker-compose.yml" ] && [ ! -f "docker-compose.yaml" ] && [ ! -f "Dockerfile" ]; then
-        error "No Docker configuration found" \
+        fatal "No Docker configuration found" \
               "" \
               "This project doesn't appear to be a Docker project." \
               "docker-in-lxc requires one of:" \
@@ -216,14 +216,14 @@ check_host_configured() {
         errors+=("LXC service is not running")
         remedies+=("$play_lxc")
     elif [ "$rc" -ne 0 ]; then
-        error "systemctl is-active lxc exited $rc" "systemctl said: $said"
+        fatal "systemctl is-active lxc exited $rc" "systemctl said: $said"
     fi
 
     # Kernel modules. `lsmod` failing must not be reported as "not loaded" — that
     # is a claim about the module when the truth is that nothing was checked.
     local lsmod_out
     if ! lsmod_out=$(lsmod 2>&1); then
-        error "Cannot check kernel modules: lsmod could not be run." \
+        fatal "Cannot check kernel modules: lsmod could not be run." \
               "lsmod said: $lsmod_out"
     fi
 
@@ -256,7 +256,7 @@ check_host_configured() {
             errors+=("sysctl: could not read $key — sysctl said: $value")
             remedies+=("$play_dil")
         elif [ "$rc" -ne 0 ]; then
-            error "sysctl -n $key exited $rc" "sysctl said: $value"
+            fatal "sysctl -n $key exited $rc" "sysctl said: $value"
         elif [ "$value" != "1" ]; then
             errors+=("sysctl: $key is $value, expected 1")
             remedies+=("$play_dil")
@@ -270,7 +270,7 @@ check_host_configured() {
         errors+=("lxcbr0 bridge does not exist")
         remedies+=("$play_lxc")
     elif [ "$rc" -ne 0 ]; then
-        error "ip link show lxcbr0 exited $rc" "ip said: $said"
+        fatal "ip link show lxcbr0 exited $rc" "ip said: $said"
     fi
 
     if [ ${#errors[@]} -gt 0 ]; then
@@ -281,7 +281,7 @@ check_host_configured() {
         printf '%s\n' "" "To fix, run the play(s) that own the settings above:" "  cd ~/Projects/fedora-desktop" >&2
         local play plays
         # Captured first, since a wait "$!" after < <(...) can fail falsely under load (#321).
-        plays=$(printf '%s\n' "${remedies[@]}" | sort -u) || error "the list of plays to run could not be built (sort failed, above)"
+        plays=$(printf '%s\n' "${remedies[@]}" | sort -u) || fatal "the list of plays to run could not be built (sort failed, above)"
         while IFS= read -r play; do
             echo "  ansible-playbook ./$play" >&2
         done <<<"$plays"
@@ -305,8 +305,8 @@ get_container_name() {
     # git's "no such remote" is its 2; any other failure is git's own and is reported as one.
     local git_remote rc=0
     git_remote=$(git remote get-url origin 2>&1) || rc=$?
-    [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || error "git remote get-url origin exited $rc" "git said: $git_remote"
-    [ "$rc" -eq 0 ] || error "Cannot determine the container name: no 'origin' remote here." \
+    [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || fatal "git remote get-url origin exited $rc" "git said: $git_remote"
+    [ "$rc" -eq 0 ] || fatal "Cannot determine the container name: no 'origin' remote here." \
         "git said: $git_remote" "docker-in-lxc names its container after the project's origin remote," \
         "so it must be run from inside a git repository that has one."
 
@@ -331,14 +331,14 @@ container_exists() {
     said=$(LC_ALL=C sudo lxc-info -n "$name" 2>&1 >/dev/null) || rc=$?
     [ "$rc" -eq 0 ] && return 0
     [ "$rc" -eq 1 ] && [[ "$said" == *"$name doesn't exist"* ]] && return 1
-    error "sudo lxc-info -n $name exited $rc: whether $name exists could not be read" "it said: $said"
+    fatal "sudo lxc-info -n $name exited $rc: whether $name exists could not be read" "it said: $said"
 }
 
 container_is_running() {
     # Every caller has seen the container exist, so a failed state query is a failure, never
     # "not running".
     local state
-    state=$(sudo lxc-info -n "$1" -sH) || error "sudo lxc-info -n $1 -sH exited $?: the state of $1 could not be read"
+    state=$(sudo lxc-info -n "$1" -sH) || fatal "sudo lxc-info -n $1 -sH exited $?: the state of $1 could not be read"
     [ "$state" = "RUNNING" ]
 }
 
@@ -354,13 +354,13 @@ wait_for_container_network() {
         local state
         state=$(sudo lxc-info -n "$name" -sH)
         if [ "$state" != "RUNNING" ] && [ "$state" != "STARTING" ]; then
-            error "Container $name stopped while waiting for its network (state: $state)" \
+            fatal "Container $name stopped while waiting for its network (state: $state)" \
                   "Check status: sudo lxc-info -n $name"
         fi
         # A container with no address yet makes lxc-info -iH print nothing and exit 0, so a
         # failure here is a failure, not "still booting".
         local ip
-        ip=$(sudo lxc-info -n "$name" -iH) || error "sudo lxc-info -n $name -iH exited $?: the address could not be read"
+        ip=$(sudo lxc-info -n "$name" -iH) || fatal "sudo lxc-info -n $name -iH exited $?: the address could not be read"
         if [ -n "$ip" ] && [ "$ip" != "-" ]; then
             success "Container IP: $ip"
             return 0
@@ -388,12 +388,12 @@ create_container() {
     case "$(uname -m)" in
         x86_64) lxc_arch=amd64 ;;
         aarch64) lxc_arch=arm64 ;;
-        *) error "No Fedora LXC image is published for this architecture: $(uname -m)" ;;
+        *) fatal "No Fedora LXC image is published for this architecture: $(uname -m)" ;;
     esac
 
     # Check if container already exists
     if container_exists "$name"; then
-        error "Container already exists: $name" \
+        fatal "Container already exists: $name" \
               "" \
               "To enter it: docker-in-lxc --enter" \
               "To recreate: docker-in-lxc --destroy && docker-in-lxc --create"
@@ -402,7 +402,7 @@ create_container() {
     # Create container
     info "Creating Fedora $FEDORA_VERSION LXC container..."
     sudo lxc-create -n "$name" -t download -- -d fedora -r "$FEDORA_VERSION" -a "$lxc_arch" \
-        || error "Failed to create LXC container" "Check LXC logs: sudo journalctl -u lxc -n 50"
+        || fatal "Failed to create LXC container" "Check LXC logs: sudo journalctl -u lxc -n 50"
     success "Container created"
 
     # Configure bind mount for project directory
@@ -413,7 +413,7 @@ create_container() {
 
     # Start container
     info "Starting container..."
-    sudo lxc-start -n "$name" || error "Failed to start container" "Check status: sudo lxc-info -n $name"
+    sudo lxc-start -n "$name" || fatal "Failed to start container" "Check status: sudo lxc-info -n $name"
     success "Container started"
 
     # Wait for network
@@ -430,11 +430,11 @@ create_container() {
     # No address is lxc-info printing nothing (a handled case below: it falls back to
     # lxc-attach); a failed query is not that, so it stops here.
     local container_ip
-    container_ip=$(sudo lxc-info -n "$name" -iH) || error "sudo lxc-info -n $name -iH exited $?: the address could not be read"
+    container_ip=$(sudo lxc-info -n "$name" -iH) || fatal "sudo lxc-info -n $name -iH exited $?: the address could not be read"
 
     # Create temporary Ansible inventory for this container
     local temp_inventory
-    temp_inventory=$(mktemp -d) || error "Could not create a temporary directory for provisioning"
+    temp_inventory=$(mktemp -d) || fatal "Could not create a temporary directory for provisioning"
 
     if [ -z "$container_ip" ] || [ "$container_ip" = "-" ]; then
         # Fallback: use lxc-attach instead of SSH
@@ -563,7 +563,7 @@ enter_container() {
 
     # Check if exists
     if ! container_exists "$name"; then
-        error "Container does not exist: $name" \
+        fatal "Container does not exist: $name" \
               "" \
               "Create it first: docker-in-lxc --create"
     fi
@@ -585,11 +585,11 @@ enter_container() {
     # empty check below is kept — it covers "user picked nothing" — but a real
     # failure now says so instead of being reported as "no token selected".
     local token
-    token=$(select_ccy_token) || error "Token selection failed" "" \
+    token=$(select_ccy_token) || fatal "Token selection failed" "" \
         "This is not the same as choosing no token — the selector itself" \
         "could not run. Check ~/.claude-tokens/ccy/tokens is readable."
 
-    [ -n "$token" ] || error "No token selected" "" "Create a token with: ccy --create-token"
+    [ -n "$token" ] || fatal "No token selected" "" "Create a token with: ccy --create-token"
 
     # Get GitHub token
     info "Getting GitHub token..."
@@ -599,7 +599,7 @@ enter_container() {
     if [ "$rc" -eq 1 ] && [[ "$gh_token" == *"no oauth token found"* ]]; then
         gh_token=""
     elif [ "$rc" -ne 0 ]; then
-        error "gh auth token exited $rc" "gh said: $gh_token"
+        fatal "gh auth token exited $rc" "gh said: $gh_token"
     fi
 
     if [ -z "$gh_token" ]; then
@@ -724,7 +724,7 @@ stop_container() {
         "═══════════════════════════════════════════════════════════"
 
     if ! container_exists "$name"; then
-        error "Container does not exist: $name"
+        fatal "Container does not exist: $name"
     fi
 
     if ! container_is_running "$name"; then
@@ -776,7 +776,7 @@ destroy_container() {
     fi
 
     if ! container_exists "$name"; then
-        error "Container does not exist: $name"
+        fatal "Container does not exist: $name"
     fi
 
     # Stop if running
@@ -845,10 +845,10 @@ main() {
         check_host_configured
     fi
 
-    # get_container_name() calls error(), which exits — but inside `$( )` that
+    # get_container_name() calls fatal(), which exits — but inside `$( )` that
     # exits only the SUBSHELL, so the failure would arrive here as an empty
     # string and every command below would target a malformed container name.
-    # The status must be checked at the call site for the error() to mean
+    # The status must be checked at the call site for the fatal() to mean
     # anything.
     local container_name
     container_name=$(get_container_name) || exit 1
