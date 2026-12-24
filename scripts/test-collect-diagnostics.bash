@@ -11,8 +11,7 @@
 # a fake too. What the cases hold the script to: each file's text, the manifest row and the
 # progress line, and that only the probe's own output can make a failure "clean" (issue #719).
 #
-# Seams: CD_TEST_SCRIPT runs another copy of the script, CD_TEST_SCRATCH_ROOT is where the
-# scratch directory is made (default untracked/scratch in the checkout).
+# Seam: CD_TEST_SCRIPT runs another copy of the script.
 #
 # `set -e` is deliberately NOT used: every case must run so the summary reports the full
 # picture, and each result is checked explicitly.
@@ -39,9 +38,10 @@ check() {
     fi
 }
 
-SCRATCH_ROOT="${CD_TEST_SCRATCH_ROOT:-$REPO_ROOT/untracked/scratch}"
-mkdir -p "$SCRATCH_ROOT"
-SCRATCH="$(mktemp -d "$SCRATCH_ROOT/collect-diagnostics-test.XXXXXX")"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+SCRATCH="$(suite_work_make "$REPO_ROOT" collect-diagnostics-test)" || exit 1
+export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
 trap 'rm -rf "$SCRATCH"' EXIT
 BIN="$SCRATCH/bin"
 OUT="$SCRATCH/out"

@@ -75,6 +75,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"qnap-finder", "issue #719, Defence Before Fix: qnap-finder stops when the command it reads the network from fails, and its own suite proves it"},
 	{"probe-status-lib", "issue #719, Defence Before Fix: scripts/lib/probe-status.bash tells a probe's no from its failure without signalling $$, and its own suite proves it"},
 	{"probe-lib", "issue #719, Defence Before Fix: scripts/lib/probe.bash tells a probe's no from its failure, and its own suite proves it"},
+	{"suite-work-lib", "issue #787, Defence Before Fix: scripts/lib/_suite-work.inc.bash gives a suite its own directory outside untracked/scratch, and its own suite proves it"},
 	{"docker-in-lxc", "issue #719, Defence Before Fix: docker-in-lxc had no suite, and read a failed probe as its answer; its own suite proves each probe's no is told from its failure"},
 	{"rdt", "issue #719, Defence Before Fix: rdt had no suite, and read a failed firewall-cmd or systemctl probe as its no (#754: off said OFF with a rule open); its own suite proves each probe's no is told from its failure"},
 	{"collect-diagnostics", "issue #719, Defence Before Fix: collect-diagnostics had no suite, and its grep for a probe's clean words matched the header quoting them, so every failure read as clean; its own suite proves only the probe's own output makes a failure clean"},

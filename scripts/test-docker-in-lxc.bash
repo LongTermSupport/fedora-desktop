@@ -54,8 +54,9 @@ if [ -n "${DIL_TEST_SCRATCH:-}" ]; then
     rm -rf "$SCRATCH"
     mkdir -p "$SCRATCH"
 else
-    mkdir -p "$REPO_ROOT/untracked/scratch"
-    SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/docker-in-lxc-test.XXXXXX")"
+    # shellcheck source=scripts/lib/_suite-work.inc.bash
+    source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+    SCRATCH="$(suite_work_make "$REPO_ROOT" docker-in-lxc-test)" || exit 1
     export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
     trap 'rm -rf "$SCRATCH"' EXIT
 fi

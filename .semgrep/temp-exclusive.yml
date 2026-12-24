@@ -132,3 +132,47 @@ rules:
       category: security
       confidence: HIGH
       dbf-class: a temporary created without an exclusive create and renamed into place
+
+  # A test suite or a plan's test makes no directory straight in untracked/scratch (issue #787;
+  # CLAUDE/QA.md "suite-dir-in-scratch"). The hooks daemon owns that folder: it renames and
+  # removes entries by age, also under a running suite, and counts each one a killed suite left.
+  #
+  # WRONG: SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/x-test.XXXXXX")"
+  #        work="$REPO_ROOT/untracked/scratch/x-test"; mkdir -p "$work"
+  #        tempfile.mkdtemp(dir=REPO / "untracked" / "scratch")
+  # RIGHT: SCRATCH="$(suite_work_make "$REPO_ROOT" x-test)" || exit 1
+  #        tempfile.mkdtemp(dir=REPO / "untracked" / "suite-work")
+  #
+  # The finding is the line that names the folder: the call itself, or the assignment whose
+  # variable a mkdir, mktemp or mkdtemp within the next 40 lines uses. Only naming the folder, or
+  # a file in it, is no finding.
+  - id: suite-dir-in-scratch
+    pattern-either:
+      # The path in the call: `mktemp -d "$R/untracked/scratch/x.XXXXXX"`, `mkdir "$R/untracked/scratch/x"`.
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*?\b(?:mktemp|mkdir)\b[^\n#]*?\buntracked/scratch/[^\n]*'
+      # The folder as mktemp's parent: `mktemp -d -p "$R/untracked/scratch"`, `--tmpdir=...`.
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*?\bmktemp\b[^\n#]*?(?:-p|--tmpdir)[= \t]*["'']?[^\s"'']*\buntracked/scratch\b[^\n]*'
+      # A variable holding a path in the folder that a later line makes: `work="$R/untracked/scratch/x.$$"`.
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*?(?<![\w$])(\w+)=["'']?[^\s;"'']*\buntracked/scratch/[^\n]*(?=(?:[^\n]*\n){1,40}?[^\n#]*\b(?:mkdir|mktemp)\b[^\n]*\$\{?\1\b)'
+      # A variable holding the folder that a later line makes a directory in: `mktemp -d "$base/x.XXXXXX"`.
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*?(?<![\w$])(\w+)=["'']?[^\s;"'']*\buntracked/scratch\}?["'']?(?=[ \t;]|$)(?=(?:[^\n]*\n){1,40}?[^\n#]*\b(?:mkdir|mktemp)\b[^\n]*\$\{?\1\}?["'']?/)'
+      # Python, the folder in the call: `mkdtemp(dir=REPO / "untracked" / "scratch")`.
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*?\b(?:mkdtemp|TemporaryDirectory)\([^\n]*untracked(?:["''][ \t]*/[ \t]*["'']|/)scratch["''/][^\n]*'
+      # Python, a name holding the folder that a later call makes a directory in.
+      - pattern-regex: '(?m)^[ \t]*(\w+)(?:[ \t]*:[^=\n]+)?[ \t]*=[ \t][^\n]*untracked(?:["''][ \t]*/[ \t]*["'']|/)scratch["''][^\n]*(?=(?:[^\n]*\n){1,40}?[^\n#]*(?:\b(?:mkdtemp|TemporaryDirectory)\([^\n]*\b\1\b|\(\s*\1\s*/[^\n]*\)\.mkdir\())'
+    paths:
+      exclude:
+        # This rule file and its fixtures, and prose.
+        - '.semgrep/temp-exclusive.*'
+        - '*.md'
+    message: >
+      suite-dir-in-scratch: this makes a directory straight in untracked/scratch, which the hooks
+      daemon renames and removes by age, also under a running suite. In shell, call
+      suite_work_make from scripts/lib/_suite-work.inc.bash; in Python, make it under
+      untracked/suite-work. See CLAUDE/QA.md "suite-dir-in-scratch".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a test's working directory in a folder another tool clears by age

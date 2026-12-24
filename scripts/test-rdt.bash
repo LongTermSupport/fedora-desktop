@@ -50,8 +50,9 @@ if [ -n "${RDT_TEST_SCRATCH:-}" ]; then
     rm -rf "$SCRATCH"
     mkdir -p "$SCRATCH"
 else
-    mkdir -p "$REPO_ROOT/untracked/scratch"
-    SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/rdt-test.XXXXXX")"
+    # shellcheck source=scripts/lib/_suite-work.inc.bash
+    source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+    SCRATCH="$(suite_work_make "$REPO_ROOT" rdt-test)" || exit 1
     export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
     trap 'rm -rf "$SCRATCH"' EXIT
 fi
