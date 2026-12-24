@@ -1170,15 +1170,18 @@ below):
 collector left at the next interactive shell, locally or over SSH, and
 `~/.local/bin/fedora-desktop-health` prints the whole report on demand:
 
-- **In full once a day, then one line.** Every tmux pane and terminal tab is a new
+- **A short notice once a day, then one line.** Every tmux pane and terminal tab is a new
   interactive shell, and the same wall of findings on each is how a report gets muted. The
-  snippet prints the full report the first time a given message is seen on a given day and
-  a one-line reminder naming `fedora-desktop-health` after that, and the checkout's
-  `run.bash --changed` too when plays have to run again. Changed findings are shown
-  in full again at once. The stamp lives beside the status document; if it cannot be
-  written the report prints in full, which costs noise rather than a finding
-- **`fedora-desktop-health` always answers.** A clean host gets a sentence saying so and
-  when the status was collected, because silence is the right reply at login and the wrong
+  snippet prints a notice of at most ten lines the first time a given report is seen on a
+  given day: the three findings that matter most, a count of the rest and of the plays that
+  changed since they ran, and the commands that show and clear them. After that it prints a
+  one-line reminder naming `fedora-desktop-health`, and the checkout's `run.bash --changed`
+  too when plays have to run again. A report with different findings is shown again at
+  once. The stamp lives beside the status document; if it cannot be written the notice
+  prints again, which costs noise rather than a finding
+- **`fedora-desktop-health` always answers**, with every finding and the changed plays by name
+  (`run.bash --changed` says which files changed, before it asks to run them). A clean host
+  gets a sentence saying so and when the status was collected, because silence is the right reply at login and the wrong
   one to a direct question. `--hold` waits for Enter before exiting, which is how the panel
   opens it in a terminal window that would otherwise close with it
 - **`fedora-desktop-health --run-play <playbooks/...yml>` runs one play instead**, which
