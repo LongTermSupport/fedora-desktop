@@ -45,7 +45,6 @@ consumer-install	scripts/test-run-bash-consumer.bash
 ssh-with-key	qa-go
 scp-with-key	qa-go
 ssh-copy-id-with-key	qa-go
-container-images	qa-go
 release-plan	qa-go
 tls-trust-check	qa-go
 update-only	qa-go

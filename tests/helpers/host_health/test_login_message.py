@@ -495,15 +495,125 @@ FINDINGS = {
 }
 
 
+FAILED = "its last run here did not succeed"
+
+
+def play(name: str, label: str = "changed since it was run here; changed: a, b, c and 9 more") -> str:
+    return f"playbooks/imports/{name}.yml — {label}"
+
+
+def report(*, health: tuple[str, ...] = (), plays: tuple[str, ...] = (), unchecked: tuple[str, ...] = (),
+           command: str = "") -> str:
+    """A full report, rendered by the real renderer."""
+    sections = {
+        "health": [*map(probe_results.broken, health), *map(probe_results.unchecked, unchecked)],
+        "play-freshness": [*map(probe_results.broken, plays)],
+    }
+    return login_message.render(document(sections), now=NOW, running_kernel=KERNEL, command=command)
+
+
+class TestShort(unittest.TestCase):
+    """The login shell's notice: readable at a glance, whatever the report holds."""
+
+    def test_changed_plays_are_counted_never_named(self) -> None:
+        text = login_message.short(report(plays=tuple(play(f"play-x{n}") for n in range(43))))
+        self.assertIn("  - 43 plays changed since they last ran here", text)
+        self.assertNotIn("play-x", text)
+
+    def test_one_changed_play_reads_as_a_sentence(self) -> None:
+        self.assertIn("  - 1 play changed since it last ran here",
+                      login_message.short(report(plays=(play("play-x"),))))
+
+    def test_the_order_is_machine_faults_then_failed_plays_then_unchecked(self) -> None:
+        text = login_message.short(report(
+            health=("the disk is failing",), plays=(play("play-y"), play("play-x", FAILED)),
+            unchecked=("dkms could not be asked",)))
+        self.assertEqual(text.split("\n")[2:6], [
+            "  - the disk is failing",
+            "  - play-x: its last run here did not succeed",
+            "  - not checked: dkms could not be asked",
+            "  - 1 play changed since it last ran here",
+        ])
+
+    def test_a_fault_of_the_machine_found_after_the_plays_still_comes_first(self) -> None:
+        sections = {"play-freshness": [probe_results.broken(play("play-x", FAILED))],
+                    "installed-vs-pinned": [probe_results.broken("evdi differs from its pin")]}
+        text = login_message.short(render(sections))
+        self.assertLess(text.index("evdi"), text.index("play-x"))
+
+    def test_what_is_not_named_is_counted(self) -> None:
+        text = login_message.short(report(health=tuple(f"fault {n}" for n in range(5))))
+        self.assertIn("  - fault 2\n  - and 2 more\n", text)
+        self.assertNotIn("fault 3", text)
+
+    def test_a_long_finding_is_cut_to_one_line(self) -> None:
+        cut = login_message.short(report(health=("x" * 500,))).split("\n")[2]
+        self.assertEqual((len(cut), cut[-1]), (len("  - ") + login_message.SHOWN_WIDTH, "…"))
+
+    def test_a_different_boot_names_both_kernels_before_the_cut(self) -> None:
+        old, new = "7.3.10-200.fc44.aarch64", "7.3.11-200.fc44.aarch64"
+        found = document({status_document.BOOT_SCOPED_SECTION: [probe_results.broken("x.service: failed")]})
+        found["kernel"] = old
+        text = login_message.short(login_message.render(found, now=NOW, running_kernel=new))
+        self.assertIn(f"  - not checked: collected under kernel {old}, now running {new}", text)
+        self.assertIn("  - not checked: x.service: failed", text)
+
+    def test_it_never_passes_ten_lines(self) -> None:
+        text = login_message.short(report(
+            health=tuple(f"{n} " + "f" * 300 for n in range(60)),
+            plays=tuple(play(f"play-x{n}") for n in range(88)),
+            unchecked=tuple(f"{n} " + "u" * 300 for n in range(60))), command="/c/run.bash --changed")
+        self.assertLessEqual(len(text.split("\n")), 10)
+
+    def test_it_names_the_command_that_shows_the_rest_and_the_one_that_runs_the_plays(self) -> None:
+        text = login_message.short(report(health=("f",)), command="/c/run.bash --changed")
+        self.assertIn(login_message.ON_DEMAND_COMMAND, text)
+        self.assertIn("/c/run.bash --changed", text)
+        self.assertNotIn("Run the plays", login_message.short(report(health=("f",))))
+
+
+class TestByPlay(unittest.TestCase):
+    """The on-demand report: everything, with the changed plays as a list of names."""
+
+    def test_changed_plays_are_named_under_one_heading_without_their_files(self) -> None:
+        text = login_message.by_play(report(
+            health=("the disk is failing",), plays=(play("play-y"), play("play-x", FAILED), play("play-z")),
+            unchecked=("dkms could not be asked",), command="/c/run.bash --changed"))
+        self.assertEqual(text.split("\n"), [
+            "fedora-desktop: this machine needs attention",
+            "  - the disk is failing",
+            "  - playbooks/imports/play-x.yml — its last run here did not succeed",
+            "  2 plays changed since they last ran here:",
+            "    play-y",
+            "    play-z",
+            "  To run every play that changed or failed since it ran here: /c/run.bash --changed",
+            "  Not checked — these are NOT clean results, nothing is known about them:",
+            "  - dkms could not be asked",
+        ])
+
+    def test_a_report_with_no_changed_play_is_untouched(self) -> None:
+        text = report(health=("the disk is failing",), plays=(play("play-x", FAILED),))
+        self.assertEqual(login_message.by_play(text), text)
+
+    def test_the_command_prints_it(self) -> None:
+        with tempfile.TemporaryDirectory() as base:
+            status_document.write_atomic(status_document.path(base), document(
+                {"play-freshness": [probe_results.broken(play("play-y"))]}))
+            out = io.StringIO()
+            login_message.main(["--state-dir", base, "--on-demand"], stdout=out, now=NOW, running_kernel=KERNEL)
+        self.assertIn("  1 play changed since it last ran here:\n    play-y\n", out.getvalue())
+        self.assertNotIn("and 9 more", out.getvalue())
+
+
 class TestOnceADay(unittest.TestCase):
-    """Plan 00136: the full report once a day per user, a one-line reminder after that.
+    """Plan 00136: a short notice once a day per user, a one-line reminder after that.
 
     Every interactive shell sources the snippet — every tmux pane, every tab — and the
     same wall of findings on each one is how a report gets muted. The gate is per
     message, not per day alone: a document rewritten with different findings is news
-    and is shown in full whatever the clock says. The stamp is host state, never a
-    reason to say less than the truth: if it cannot be written, the report is printed
-    in full, which is the failure mode that costs a little noise rather than a finding.
+    and is shown again whatever the clock says. The stamp is host state, never a
+    reason to say less than the truth: if it cannot be written, the notice is printed
+    again, which is the failure mode that costs a little noise rather than a finding.
     """
 
     def _run(self, base: str, sections: dict, **overrides: str) -> str:
@@ -516,9 +626,10 @@ class TestOnceADay(unittest.TestCase):
         self.assertEqual(status, 0)
         return out.getvalue()
 
-    def test_the_first_shell_of_the_day_gets_the_full_report(self) -> None:
+    def test_the_first_shell_of_the_day_gets_the_short_notice(self) -> None:
         with tempfile.TemporaryDirectory() as base:
             first = self._run(base, FINDINGS)
+            self.assertIn("See it all:", first)
             self.assertIn("evdi", first)
             self.assertIn("nvidia", first)
 
@@ -563,13 +674,13 @@ class TestOnceADay(unittest.TestCase):
             self.assertIn("1 unchecked item in the health report", line)
             self.assertNotIn("fault", line)
 
-    def test_changed_findings_are_shown_in_full_again_the_same_day(self) -> None:
+    def test_changed_findings_are_shown_again_the_same_day(self) -> None:
         with tempfile.TemporaryDirectory() as base:
             self._run(base, FINDINGS)
             changed = {"health": [probe_results.broken("wifi: firmware missing")]}
             self.assertIn("wifi", self._run(base, changed))
 
-    def test_a_new_day_starts_with_the_full_report(self) -> None:
+    def test_a_new_day_starts_with_the_notice(self) -> None:
         with tempfile.TemporaryDirectory() as base:
             self._run(base, FINDINGS)
             tomorrow = self._run(base, FINDINGS, now="2026-09-15T08:00:00Z")
@@ -588,7 +699,7 @@ class TestOnceADay(unittest.TestCase):
 
     def test_an_unwritable_stamp_costs_noise_not_a_finding(self) -> None:
         """The state directory is a file, so nothing under it can be created. The
-        report must still print in full and the shell must still get its prompt."""
+        notice must still print and the shell must still get its prompt."""
         with tempfile.TemporaryDirectory() as base:
             status_document.write_atomic(
                 status_document.path(base), document(FINDINGS)
@@ -765,7 +876,7 @@ class TestTheCommandThatClearsChangedPlays(unittest.TestCase):
         )
         self.assertEqual(
             login_message.reminder(message, command="/c/run.bash --changed"),
-            "fedora-desktop: 1 fault in the health report (shown in full earlier today) "
+            "fedora-desktop: 1 fault in the health report (shown earlier today) "
             "— run fedora-desktop-health for the details, or /c/run.bash --changed to "
             "run every play that changed or failed since it ran here",
         )

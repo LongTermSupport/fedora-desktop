@@ -28,7 +28,7 @@
 # on a server; see the timer template for why each.
 #
 # THE TERMINAL READS IT ON BOTH (Plan 00136). A ~/.bashrc-includes snippet prints what
-# the collector left at the next interactive shell — in full once a day per message,
+# the collector left at the next interactive shell — a short notice once a day per report,
 # then a one-line reminder — and `~/.local/bin/fedora-desktop-health` prints the whole
 # report on demand. Locally or over SSH, that text is the primary reading surface; the
 # desktop notification and the panel point at it rather than replace it.

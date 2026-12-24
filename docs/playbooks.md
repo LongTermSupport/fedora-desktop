@@ -515,12 +515,12 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 - Installs Podman (rootless, daemonless)
 - Installs podman-compose for compose-file workflows
 - Default engine for CCY and all new container work
-- Imports `play-golang.yml`, builds `container-images`, and installs `container-images-prune.timer`, the daily prune of the podman store (see [Containerization Guide](containerization.md#the-daily-prune-of-the-podman-store))
+- Installs `container-images` from the pinned ccy release, and `container-images-prune.timer`, the daily prune of the podman store (see [Containerization Guide](containerization.md#the-daily-prune-of-the-podman-store))
 - See [Containerization Guide](containerization.md) for Podman vs Docker role split
 
 ### play-golang.yml
 
-**Purpose**: Go toolchain, imported by `play-python.yml`, `play-claude-yolo.yml` and `play-podman.yml` (not optional)
+**Purpose**: Go toolchain, imported by `play-python.yml` and `play-claude-yolo.yml` (not optional)
 
 - Golang compiler and standard tools from DNF repositories
 - Fails below `golang_min_version`, which `vars/golang.yml` holds
@@ -588,8 +588,8 @@ pipx install ruff
   pinned teamchat release's programs (`tasks/teamchat-release-install.yml`, shared with
   `play-teamchat.yml`): the ccy pin couples teamchat's to its own, and the unattended
   self-update runs only this play. The host must have had `play-teamchat.yml` run first
-- Installs Go through the `play-golang.yml` it imports, for the commands still built from the
-  checkout (`chat-client-info`, `container-images`)
+- Installs Go through the `play-golang.yml` it imports, for the command still built from the
+  checkout (`chat-client-info`)
 - Removes the per-container Go caches older launchers kept (`~/.cache/ccy/<container>/go` and
   its lock); a link there is refused rather than followed
 - **CCY (YOLO Mode)**: General-purpose development container with browser automation built in
@@ -1170,15 +1170,18 @@ below):
 collector left at the next interactive shell, locally or over SSH, and
 `~/.local/bin/fedora-desktop-health` prints the whole report on demand:
 
-- **In full once a day, then one line.** Every tmux pane and terminal tab is a new
+- **A short notice once a day, then one line.** Every tmux pane and terminal tab is a new
   interactive shell, and the same wall of findings on each is how a report gets muted. The
-  snippet prints the full report the first time a given message is seen on a given day and
-  a one-line reminder naming `fedora-desktop-health` after that, and the checkout's
-  `run.bash --changed` too when plays have to run again. Changed findings are shown
-  in full again at once. The stamp lives beside the status document; if it cannot be
-  written the report prints in full, which costs noise rather than a finding
-- **`fedora-desktop-health` always answers.** A clean host gets a sentence saying so and
-  when the status was collected, because silence is the right reply at login and the wrong
+  snippet prints a notice of at most ten lines the first time a given report is seen on a
+  given day: the three findings that matter most, a count of the rest and of the plays that
+  changed since they ran, and the commands that show and clear them. After that it prints a
+  one-line reminder naming `fedora-desktop-health`, and the checkout's `run.bash --changed`
+  too when plays have to run again. A report with different findings is shown again at
+  once. The stamp lives beside the status document; if it cannot be written the notice
+  prints again, which costs noise rather than a finding
+- **`fedora-desktop-health` always answers**, with every finding and the changed plays by name
+  (`run.bash --changed` says which files changed, before it asks to run them). A clean host
+  gets a sentence saying so and when the status was collected, because silence is the right reply at login and the wrong
   one to a direct question. `--hold` waits for Enter before exiting, which is how the panel
   opens it in a terminal window that would otherwise close with it
 - **`fedora-desktop-health --run-play <playbooks/...yml>` runs one play instead**, which
