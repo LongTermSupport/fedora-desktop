@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -34,12 +35,19 @@ _COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 Runner = Callable[..., subprocess.CompletedProcess]
 
 
+def own_repository_env() -> dict[str, str]:
+    """The environment without GIT_DIR and GIT_WORK_TREE. With either set git answers for the repository
+    it names and calls any directory the top, whatever `-C` says (issue #752)."""
+    return {name: value for name, value in os.environ.items() if name not in ("GIT_DIR", "GIT_WORK_TREE")}
+
+
 def _git(repo_root: str, arguments: list[str], run: Runner) -> str:
     result = run(
         ["git", "-C", repo_root, *arguments],
         check=True,
         capture_output=True,
         text=True,
+        env=own_repository_env(),
     )
     return result.stdout
 

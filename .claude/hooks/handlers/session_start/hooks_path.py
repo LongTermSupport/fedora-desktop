@@ -32,8 +32,10 @@ _GIT_TIMEOUT_SECONDS = 10
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """git in root, without GIT_DIR and GIT_WORK_TREE: with either set it calls any directory the top."""
+    env = {name: value for name, value in os.environ.items() if name not in ("GIT_DIR", "GIT_WORK_TREE")}
     return subprocess.run(["git", *args], cwd=root, check=False, capture_output=True, text=True,
-                          timeout=_GIT_TIMEOUT_SECONDS)
+                          timeout=_GIT_TIMEOUT_SECONDS, env=env)
 
 
 def _hooks_path(root: Path) -> str | None:

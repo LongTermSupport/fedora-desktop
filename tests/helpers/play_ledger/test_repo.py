@@ -141,7 +141,7 @@ class TestDirtyState(unittest.TestCase):
             subprocess.run(["git", "-C", root, *args], check=True, capture_output=True, env=env)
 
         def run(argv, **kwargs):
-            return subprocess.run(argv, env=env, **kwargs)
+            return subprocess.run(argv, **{**kwargs, "env": env})
 
         with tempfile.TemporaryDirectory() as root:
             git(root, "init", "-q")
