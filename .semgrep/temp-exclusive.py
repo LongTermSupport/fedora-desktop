@@ -61,3 +61,29 @@ def fixed(path, data):
 def written_in_place(path, data):
     # ok: temp-not-exclusive-python
     path.write_text(data, encoding="utf-8")
+
+
+def suite_directories(repo):
+    # Issue #787's plan tests, as they were.
+    # ruleid: suite-dir-in-scratch
+    scratch = repo / "untracked" / "scratch"
+    scratch.mkdir(parents=True, exist_ok=True)
+    made = tempfile.mkdtemp(prefix="test-lhs-", dir=scratch)
+
+    # ruleid: suite-dir-in-scratch
+    other = tempfile.TemporaryDirectory(dir=repo / "untracked/scratch")
+
+    # ruleid: suite-dir-in-scratch
+    base = repo / "untracked/scratch"
+    (base / "case").mkdir()
+
+    # ok: suite-dir-in-scratch
+    work = repo / "untracked" / "suite-work"
+    work.mkdir(parents=True, exist_ok=True)
+    return made, other, tempfile.mkdtemp(prefix="test-lhs-", dir=work)
+
+
+def names_a_file(repo):
+    # ok: suite-dir-in-scratch
+    entry = repo / "untracked/scratch/rescue.bash"
+    return entry.read_text(encoding="utf-8")
