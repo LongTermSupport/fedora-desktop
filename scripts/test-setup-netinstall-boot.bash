@@ -121,7 +121,8 @@ check "too little room: refused" "1 yes" "$rc $(says "Btrfs has less than 7GiB f
 TEST_BTRFS_RC=1 call preflight_checks setup
 check "btrfs fails: stops with its words, never df's number instead" "1 yes no" "$rc $(says "cannot access /") $(says went-on)"
 TEST_BTRFS_SAYS="no such line" call preflight_checks setup
-check "a btrfs without that line: df's number is used" "0 yes" "$rc $(says went-on)"
+check "a btrfs without that line: stops, never df's number instead" "1 yes no" \
+    "$rc $(says "gives no free space for /") $(says went-on)"
 rmdir "$work/boot/grub2"
 TEST_MOUNTPOINT=32 call preflight_checks remove
 check "/boot neither mounted nor set up: refused" "1 yes" "$rc $(says "does not appear to be mounted or configured")"

@@ -268,6 +268,9 @@ got=$(export RUN_BASH_CCY_RESTORE_SESSIONS=1; hl_reconcile_bools "$yml" 2>&1)
 check "a declared key: stops, never read as not declared" "1 1" "$? $(command grep -c 'HEADLESS_FAIL: .*could not be read' <<<"$got")"
 check "  and nothing is written" "yes" "$(unchanged "$before" "$(digest "$yml")")"
 unset -f grep
+got=$(export RUN_BASH_CCY_RESTORE_SESSIONS=1; hl_reconcile_bools "$work/no-such.yml" 2>&1)
+check "a key declared for a file that is not there: stops" "1 1" "$? $(grep -c 'HEADLESS_FAIL: .*could not be read' <<<"$got")"
+check "  and makes none" "no" "$([ -e "$work/no-such.yml" ] && echo yes || echo no)"
 
 # The v1 agent bus's sudoers input is gone with the v1 play from the main run (Plan 00282
 # Task 1.1): setting it declares nothing.

@@ -107,12 +107,20 @@ TEST_RC=0 TEST_SAID='[]' piece keys.bash
 check "not on it: uploaded" "0 yes" "$rc $(says "gh ran: ssh-key add")"
 TEST_RC=1 TEST_SAID="HTTP 502" piece keys.bash
 check "a listing that failed: stops with gh's words, uploads nothing" "1 yes no" "$rc $(says "HTTP 502") $(says "gh ran: ssh-key add")"
+: >"$work/home/.ssh/id.pub"
+TEST_RC=0 TEST_SAID='[{"key":"ssh-ed25519 AAAAother"}]' piece keys.bash
+check "an empty key file here: stops, never taken as on the account" "1 yes no" "$rc $(says "id.pub holds no public key") $(says went-on)"
+rm "$work/home/.ssh/id.pub"
+TEST_RC=0 TEST_SAID='[{"key":"ssh-ed25519 AAAAother"}]' piece keys.bash
+check "no key file here: the same" "1 yes no" "$rc $(says "id.pub holds no public key") $(says went-on)"
 
 echo ""
 echo "=== is this hardware here ==="
 hardware() { piece hardware.bash "check_hardware playbooks/imports/optional/hardware-specific/$1"; }
 TEST_LSPCI="VGA: NVIDIA Corporation" hardware play-nvidia.yml
 check "an NVIDIA card" "[RECOMMENDED]" "$out"
+TEST_LSPCI="VGA: NVIDIA Corporation" TEST_LSMOD_RC=1 hardware play-nvidia.yml
+check "an NVIDIA card where lsmod fails: the card is answer enough" "[RECOMMENDED]" "$out"
 TEST_LSMOD="nouveau 1 0" hardware play-nvidia.yml
 check "only its open driver" "[MAYBE]" "$out"
 hardware play-nvidia.yml

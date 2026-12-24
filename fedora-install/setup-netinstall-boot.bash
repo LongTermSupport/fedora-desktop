@@ -230,10 +230,9 @@ preflight_checks() {
         local btrfs_avail_bytes
         btrfs_avail_bytes=$(btrfs filesystem usage -b / \
             | awk '/Free \(estimated\):/{print $3}') || die "The free space of / could not be read (btrfs's words are above)"
-        if [[ -z "$btrfs_avail_bytes" ]] || [[ ! "$btrfs_avail_bytes" =~ ^[0-9]+$ ]]; then
-            local avail_kb
-            avail_kb=$(df --output=avail / | tail -1 | tr -d ' ')
-            btrfs_avail_bytes=$(( avail_kb * 1024 ))
+        # Not df's number instead: on btrfs it counts space a shrink cannot take.
+        if [[ ! "$btrfs_avail_bytes" =~ ^[0-9]+$ ]]; then
+            die "btrfs filesystem usage gives no free space for / (no 'Free (estimated)' number)"
         fi
         local min_bytes=$(( MIN_BTRFS_FREE_GIB * 1024 * 1024 * 1024 ))
         if [[ "$btrfs_avail_bytes" -lt "$min_bytes" ]]; then

@@ -99,7 +99,8 @@ class TestTheKeyAudit(unittest.TestCase):
 
     KEY = "AAAAlocal"
 
-    def audit(self, listing: str, *, gh_status: int = 0) -> subprocess.CompletedProcess[str]:
+    def audit(self, listing: str, *, gh_status: int = 0,
+              keygen_status: int = 0) -> subprocess.CompletedProcess[str]:
         text = PLAY.read_text(encoding="utf-8")
         body = text.partition("- name: Audit local SSH pubkey vs keys installed on GitHub\n")[2]
         body = body.partition("shell: |\n")[2].partition("          args:\n")[0]
@@ -114,7 +115,9 @@ class TestTheKeyAudit(unittest.TestCase):
             fakes = {
                 "gh": f'[ "$1" = api ] || exit 0\ncat "{home}/listing"\nexit {gh_status}\n',
                 # It reads the local key, and no key given on stdin.
-                "ssh-keygen": '[ "$2" != - ] || exit 255\necho "256 SHA256:local made by a test (ED25519)"\n',
+                "ssh-keygen": '[ "$2" != - ] || exit 255\n'
+                              f'[ {keygen_status} = 0 ] || exit {keygen_status}\n'
+                              'echo "256 SHA256:local made by a test (ED25519)"\n',
             }
             for name, lines in fakes.items():
                 (home / name).write_text(f"#!/usr/bin/env bash\n{lines}", encoding="utf-8")
@@ -132,7 +135,14 @@ class TestTheKeyAudit(unittest.TestCase):
                 self.assertEqual(self.audit(listing).stdout, "MISSING:SHA256:local\n")
 
     def test_a_listing_that_failed_is_no_answer(self):
-        done = self.audit("", gh_status=1)
+        for listing in ("", "ssh-rsa AAAAother\n"):
+            with self.subTest(listing=listing):
+                done = self.audit(listing, gh_status=1)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(done.stdout, "")
+
+    def test_a_local_key_that_cannot_be_read_is_no_answer(self):
+        done = self.audit("ssh-rsa AAAAother\n", keygen_status=255)
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(done.stdout, "")
 

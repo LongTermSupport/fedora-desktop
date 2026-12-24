@@ -678,8 +678,7 @@ _hl_github_block_filter() {
 hl_reconcile_bools() {
   local yml="${1:-}" input key want have tmp bool=(false true)
   for input in RUN_BASH_CCY_RESTORE_SESSIONS RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS; do
-    key="${input#RUN_BASH_}"
-    key="${key,,}"
+    key="${input#RUN_BASH_}" key="${key,,}"
     [[ "${!input:-0}" == [01] ]] || headless_fail "${input}='${!input}' is not 0 or 1." \
       "Set 1 to declare ${key}: true in localhost.yml, 0 for false, or leave it unset to keep what localhost.yml declares."
     [[ -n "${!input:-}" && -n "$yml" ]] || continue
@@ -1425,8 +1424,7 @@ fi
 
 ## Assertions
 if [[ "$(whoami)" == "root" ]]; then
-  echo -e "\n${RED}${BOLD}${CROSS} ERROR${NC}"
-  echo -e "${RED}Please do not run this as root${NC}\n"
+  printf '%b\n' "\n${RED}${BOLD}${CROSS} ERROR${NC}" "${RED}Please do not run this as root${NC}\n"
   echo -e "Simply run as your normal user\n"
   exit 1
 fi
@@ -3036,7 +3034,7 @@ gh_request_missing_scopes "$gh_scopes_dir" "$GH_REPO"
 # fingerprint — so the old fingerprint comparison never matched and a re-run kept
 # trying to re-upload the key, hitting a GitHub 422 and aborting. Extract the blob
 # (field 2 of the .pub line) and look for it literally in the keys listing.
-ssh_key_blob=$(awk '{print $2}' ~/.ssh/id.pub)
+ssh_key_blob=$(awk 'NF > 1 {print $2; found = 1; exit} END {exit !found}' ~/.ssh/id.pub) || fatal "GitHub SSH access" "$HOME/.ssh/id.pub holds no public key" "check the key pair in ~/.ssh, then run ./run.bash again"
 # Use gh api to check for SSH keys without triggering signing key scope warning
 _gh_keys="$($GH_REPO api user/keys)" || fatal "GitHub SSH access" "the SSH keys on the GitHub account could not be listed (gh's words are above)" "check network access to api.github.com, then run ./run.bash again"
 if [[ "$_gh_keys" != *"$ssh_key_blob"* ]]; then
@@ -3139,10 +3137,7 @@ else
 # gh api returns non-zero when a resource doesn't exist — that's expected
 # for probe-then-act checks, not an error to propagate. Every call here is
 # gh_primary: the repo is private to the primary account.
-has_config_repo=false
-has_remote_config=false
-raw_content=""
-config_source_label=""
+has_config_repo=false has_remote_config=false raw_content="" config_source_label=""
 # Whether this machine already has a usable local config. Read once: nothing below writes
 # localhost.yml before the last test of this flag.
 _has_local_config=false
@@ -3778,7 +3773,7 @@ check_hardware() {
   
   case "$pb_name" in
     *nvidia*)
-      if ! pci=$(lspci 2>&1) || ! mods=$(lsmod 2>&1); then
+      if ! pci=$(lspci 2>&1) || { [[ "${pci,,}" != *nvidia* ]] && ! mods=$(lsmod 2>&1); }; then
         echo "${YELLOW}[COULD NOT LOOK]${NC}"
       elif [[ "${pci,,}" == *nvidia* ]]; then
         echo "${GREEN}[RECOMMENDED]${NC}"
