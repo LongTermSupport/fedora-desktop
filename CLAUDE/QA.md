@@ -2628,6 +2628,26 @@ without opening them, so it is safe and set aside); a path built at run time
 (`tee "${out}"` with `out=/dev/stdout`); a quoted redirect target (`>"/dev/stderr"`); Python
 or Go opening the same paths; and `/dev/tty`, which is a terminal and has no offset.
 
+### read-failure-judged-after-the-read
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
+`.semgrep/bash-conventions.bash`): a `grep`, `cat`, `jq`, `awk`, `stat`, `wc`, `cut`, `head` or
+`tail` of a file named by a variable, with its error sent to `/dev/null`, and within the next
+twelve lines of the same function or loop a `[ -e ]`, `-f`, `-r` or `-s` test of the same operand.
+
+**Why.** Class "a failed read of a file is explained by an existence test made after the read"
+(issue #781). The readiness wait of `scripts/test-wsi-stop-grace.bash` read a log its child was
+about to create. The log appeared between the failed grep and the test, so "not there yet" was
+reported as "could not read" and the wait gave up at once: a protected push went red on a commit
+that had just passed. The sweep found that one instance.
+
+**How to fix.** Ask first, then read: `if [ -e "$log" ]; then grep -q x "$log" || rc=$?; fi`. A
+file that is absent is not there yet; one that exists and cannot be read is a real failure, with
+grep's own message.
+
+**Not caught.** A test more than twelve lines after the read or in another function, a file named
+by two different expressions, a read whose error is not hidden, and Python or Go doing the same.
+
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against

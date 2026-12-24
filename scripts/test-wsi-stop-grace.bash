@@ -268,19 +268,19 @@ wait_for_recording_state() {
     local _ alive rc
     for _ in $(seq 1 100); do
         if kill -0 "$WSI_PID" 2>/dev/null; then alive=1; else alive=0; fi
-        # grep's 1 is not yet; its 2 is not yet only while gdbus has not written the log.
-        rc=0
-        grep -q "StateChanged RECORDING" "$events/gdbus.log" 2>/dev/null || rc=$?
-        case "$rc" in
-        0) return 0 ;;
-        1) ;;
-        *)
-            if [ -e "$events/gdbus.log" ]; then
+        # No log is not yet: gdbus writes it. One that is there is read, and grep's 1 is not yet.
+        if [ -e "$events/gdbus.log" ]; then
+            rc=0
+            grep -q "StateChanged RECORDING" "$events/gdbus.log" || rc=$?
+            case "$rc" in
+            0) return 0 ;;
+            1) ;;
+            *)
                 echo "  could not read $events/gdbus.log (grep exit $rc)" >&2
                 return 1
-            fi
-            ;;
-        esac
+                ;;
+            esac
+        fi
         [ "$alive" -eq 1 ] || return 1
         sleep 0.05
     done
@@ -300,6 +300,27 @@ start_wsi() {
         > "$work/wsi.out" 2> "$work/wsi.err" &
     WSI_PID=$!
 }
+
+#----------------------------------------------------------------------------
+echo "=== the readiness wait: a log created while it looks is waited for ==="
+#----------------------------------------------------------------------------
+# The worst moment, made certain: gdbus writes the log just after a grep that found none, or
+# during the pause between two looks. Neither is a log that cannot be read. This script stands
+# in for the living wsi the wait watches.
+reset_events
+WSI_PID=$$
+got=$(
+    signal_recording() { echo "StateChanged RECORDING" > "$events/gdbus.log"; }
+    grep() {
+        local rc=0
+        command grep "$@" || rc=$?
+        [ "$rc" -ne 2 ] || signal_recording
+        return "$rc"
+    }
+    sleep() { signal_recording; }
+    wait_for_recording_state 2>&1 && echo ready
+)
+check "the wait goes on until the log says RECORDING" "ready" "$got"
 
 #----------------------------------------------------------------------------
 echo "=== _wsi-stop-grace (the one reader) ==="
