@@ -34,6 +34,10 @@
 #     closure       the file joins the src-go list whose Go build closure picks suites
 #     tree:shell|python   skip (a first row reports "skipped") a file in that excluded tree
 #     rel:<dir>     the tool is given the path with this prefix stripped
+#     walked        an also row with go packages whose tests walk a tree, so they read every file
+#                   the row matches; a package that names one of those files has a row of its own
+#     names-only    with walked: the tests judge file names and read no file, so the row matches
+#                   only a file the change adds or deletes
 # go packages
 #   required on, and allowed only on, a row that routes a file outside src-go/ to the go check
 #   (a predicate or @listed row counts as outside). go-qa's diff mode sees only src-go/, so the
@@ -444,6 +448,59 @@ also	scripts/qa-walk-open.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-walk-open/*
 # change; the .semgrep files are its own data and count as covered.
 also	.semgrep/stdin-wait.yml,.semgrep/stdin-wait.py	stdin-wait	covered
 also	scripts/qa-stdin-wait.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-stdin-wait/*,src-go/qa/discovery/*,src-go/qa/internal/semgrepreport/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,src-go/qa/internal/cmdmain/*	stdin-wait	-
+# These Go tests walk a tree of the checkout, so each reads every file its row matches and no Go
+# source names them (issue #737): the push gate's search for a direct push to a protected line,
+# the readers of an extracted tree, the Matrix client guards, the register census of the plays,
+# the Go version each play provides, the static service units, and the walks the plays, the
+# documents, the semgrep rules and the gates' own scripts get. treeWalkers in
+# src-go/qa/changed/walkers_test.go says what each walk opens and judges these rows against it.
+also	*.md,*.bash,*.sh,*.yml,*.yaml,*.j2	go	walked	qa/pushgate
+also	playbooks/*,tasks/*,vars/*,files/*,helpers/*,scripts/*,tests/*,CLAUDE/Plan/*,.github/*,.claude/hooks/*,extensions/*,run.bash,vault.bash	go	walked	qa/extractedtrees
+also	helpers/*,files/*,scripts/*,tasks/*,playbooks/*,run.bash	go	walked	internal/matrixclientguards
+also	playbooks/*.yml,playbooks/*.yaml,tasks/*.yml,tasks/*.yaml,vars/*.yml,vars/*.yaml,environment/*.yml,environment/*.yaml,files/*.j2	go	walked	qa/ansible
+also	*.yml,*.yaml	go	walked	qa/toolchain
+also	*	go	walked	internal/checkoutguards,qa/discovery
+# The routing tests judge the name of every file: a new kind of file is what turns them red.
+also	*	go	walked,names-only	qa/changed
+also	playbooks/imports/optional/common/*.yml,playbooks/imports/optional/hardware-specific/*.yml	go	walked	internal/consumer
+also	CLAUDE/WatchlistRuns/*	go	walked	internal/watchlist
+also	.claude/ccy/*,.claude/hooks/*,.claude/skills/*,.claude/init.sh,.claude/provision.sh,CLAUDE/Plan/mkplan.bash,CLAUDE/core/*,.semgrep/*	go	walked	qa/bashlimits,qa/ghscopes
+also	playbooks/*.yml	go	walked	qa/deployeddrift
+also	playbooks/*.yml,playbooks/*.yaml,tasks/*.yml,tasks/*.yaml	go	walked	qa/commandclass
+also	CLAUDE/*.md,docs/*.md	go	walked	qa/ansible
+also	.semgrep/*.yml	go	walked	qa/internal/semgrepreport
+also	scripts/qa-*.bash,CLAUDE/Plan/*/SPEC-qa-all.md	go	walked	qa/all
+also	CLAUDE/Plan/*/SPEC-qa-changed.md,CLAUDE/Plan/*.bash,CLAUDE/Plan/*.py,tests/helpers/*.py,.semgrep/*,files/home/.local/share/vmtest/*	go	walked	qa/changed
+also	helpers/vmtest/*,files/home/.local/share/vmtest/*,playbooks/imports/optional/*	go	walked	qa/cmd/qa-vmtest-manifest
+also	files/home/.local/bin/*	go	walked	qa/gates
+# A package that names one of the files above in its source, and so is not on the walked row.
+# TestEveryPackageThatNamesAWalkedFileRunsForIt names a missing one.
+also	scripts/qa-teamchat-separate.bash	go	-	internal/checkoutguards
+also	vars/fedora-version.yml	go	-	internal/consumer,internal/setuprclone,qa/cmd/qa-vmtest-manifest,qa/vmtestmanifest
+also	helpers/CLAUDE.md,playbooks/playbook-main.yml	go	-	internal/consumer,qa/ansible,qa/cmd/qa-docs,qa/docs
+also	playbooks/imports/optional/common/play-cli-tools.yml	go	-	internal/convert,internal/open
+also	files/usr/local/bin/_gh-print-auth-url,playbooks/imports/play-github-cli-multi.yml,scripts/gh-account-setup.bash	go	-	internal/ghaccount
+also	vars/github-required-scopes.yml	go	-	internal/ghaccount,qa/ghscopes
+also	CLAUDE/Plan/meta-deploy.list	go	-	internal/metadeploy
+also	playbooks/imports/optional/common/play-rclone.yml,scripts/setup-rclone.bash	go	-	internal/setuprclone
+also	scripts/tool-versions.bash	go	-	internal/toolrange
+also	scripts/shellcheck-disable.allowlist	go	-	qa/bash,qa/toolchain
+also	CLAUDE/Plan/mkplan.bash	go	-	qa/bashlimits,qa/cmd/qa-find-race,qa/ghscopes
+also	CLAUDE/Plan/meta-deploy.bash,files/etc/profile.d/zz_lts-fedora-desktop.bash,files/home/.local/share/vmtest/guest-acceptance-server.bash,files/home/.local/share/vmtest/guest-cleanup.bash,files/home/.local/share/vmtest/guest-prepare-server-host-health-kernel-change.bash,files/home/.local/share/vmtest/vmtest-session-provision.bash,files/home/bashrc-includes/history-search.bash,files/var/local/colours,files/var/local/ps1-prompt,scripts/lib/go-tool.bash,scripts/qa-all.bash,scripts/qa-helper-tests.bash,scripts/qa-vmtest-manifest.bash,scripts/vmtest-request.bash	go	-	qa/bashlimits,qa/cmd/qa-vmtest-manifest,qa/toolchain
+also	CLAUDE/Plan/_planlib.inc.bash	go	-	qa/bashlimits,qa/planscriptlogging
+also	scripts/branch-policy.toml	go	-	qa/branchhygiene,qa/toolchain
+also	helpers/qa_environment/unittest_counts.py	go	-	qa/cmd/qa-helper-tests
+also	helpers/qa_environment/textual_bindings.py	go	-	qa/cmd/qa-hidden-bindings
+also	extensions/.eslintrc.json	go	-	qa/cmd/qa-js,qa/js,qa/toolchain
+also	scripts/patterns-partial.allowlist	go	-	qa/cmd/qa-patterns
+also	scripts/git-hooks/README.md,scripts/git-hooks/commit-msg,scripts/git-hooks/lib/secret-scan.bash,scripts/git-hooks/pre-commit,scripts/git-hooks/pre-merge-commit,scripts/git-hooks/pre-push,scripts/qa-hooks-path.bash	go	-	qa/cmd/qa-push-gate,qa/hookspath
+also	scripts/untracked-policy.yml	go	-	qa/cmd/qa-untracked-audit,qa/untrackedaudit
+also	vars/vm-test-scenarios.yml	go	-	qa/cmd/qa-vmtest-manifest,qa/vmtestmanifest
+also	helpers/vmtest/request.py,playbooks/imports/optional/common/play-vm-test-lab.yml	go	-	qa/deployeddrift
+also	CLAUDE/Plan/README.md	go	-	qa/planscriptlogging
+also	files/var/local/claude-code/cc,files/var/local/claude-code/cc-teams.bash	go	-	qa/seattext
+also	files/opt/claude-yolo/optional/agent-bus/settings.json,playbooks/imports/optional/common/play-agent-bus-element.yml,tasks/element-team-ca.yml,tasks/https-team-ca.yml,tasks/lightning-team-ca.yml,tasks/lightning-team-preset.yml	go	-	qa/teamchatseparate
+also	extensions/package-lock.json,scripts/ci-install-gitleaks.bash,scripts/qa-changed.bash,scripts/qa-gitleaks.bash	go	-	qa/toolchain
 # The VM-test manifest gate judges the manifest (which it covers), the Fedora version it composes
 # base names with, the host's validator (the three helpers and the stdin reader it imports), the guest scripts it
 # counts and resolves, and runs whole when one changes or is deleted, or its own wrapper, Go

@@ -101,6 +101,12 @@ type rule struct {
 	// that can change every Go result, which runs the whole gate.
 	goPackages []string
 	goFull     bool
+	// walked is a row for packages whose tests walk a tree and so read every file it matches,
+	// whatever that file is. A package that names one of those files needs a row of its own.
+	walked bool
+	// namesOnly is a row for packages whose tests judge the names of the files and never read one,
+	// so it matches only a file the change adds or deletes.
+	namesOnly bool
 	// modules are the test modules the row names (unit-tests:<module>): a sweep that judges every
 	// file of a kind, run for any file the row matches, whatever the file is.
 	modules []string
@@ -239,6 +245,9 @@ func (r *routing) add(rw row) error {
 	if err := rl.parseGoPackages(rw.fields[routeColumns:]); err != nil {
 		return err
 	}
+	if err := rl.checkWalk(phase); err != nil {
+		return err
+	}
 	switch phase {
 	case "also":
 		r.also = append(r.also, rl)
@@ -246,6 +255,17 @@ func (r *routing) add(rw row) error {
 		r.comments = append(r.comments, rl)
 	default:
 		r.first = append(r.first, rl)
+	}
+	return nil
+}
+
+// checkWalk refuses a walk flag on a row that names no walking package.
+func (rl *rule) checkWalk(phase string) error {
+	if rl.walked && (phase != "also" || len(rl.goPackages) == 0) {
+		return errors.New("walked belongs to an also row that names the go packages whose tests walk the files")
+	}
+	if rl.namesOnly && !rl.walked {
+		return errors.New("names-only belongs to a walked row")
 	}
 	return nil
 }
@@ -336,6 +356,10 @@ func (rl *rule) parseFlags(field string) error {
 			rl.covered = true
 		case flag == "closure":
 			rl.closure = true
+		case flag == "walked":
+			rl.walked = true
+		case flag == "names-only":
+			rl.namesOnly = true
 		case hasValue && name == "tree" && (value == listShell || value == listPython):
 			rl.tree = value
 		case hasValue && name == "rel" && value != "":
