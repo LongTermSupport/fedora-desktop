@@ -418,7 +418,7 @@ Task detail, status notes and the repository-boundary decision are in
     `scripts/test-ccy-relabel-preflight.bash` goes too: ccy's repository tests that code. The
     project rules that judged only these packages stay, since dropping a rule is the owner's.
     The hook that refuses an edit of a deployed file names the pin for every file ccy's release
-    installs. Unit D still owes the `qa-seat-text` scope change (commit c3730e37e), a narrowing.
+    installs. Unit D still owes the `qa-seat-text` scope change (issue #780 holds the diff), a narrowing.
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `container-images`
     (P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
