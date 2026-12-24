@@ -2594,12 +2594,36 @@ files=$(git -C "$root" ls-files)
 names both directories and returns 2, cannot judge.
 
 **What it does not see.** A `git -C` with a directory nobody checked, git run through a variable or
-by its path, and git handed to another program. `--git-dir`, `GIT_DIR=` and `config --file` are
-clean, since they name what git reads.
+by its path, and git handed to another program. A line that starts by printing is skipped, since its
+text may name git, unless git stands in a `$(…)` or after a `;`, `&` or `|` outside the quotes.
+`--git-dir`, `GIT_DIR=` and `config --file` are clean, since they name what git reads.
 
-**Outside the class.** The git hooks and the libraries they source: git starts a hook at the top
-level of the repository it judges. The Go gates have the same rule, `project_qa_git_tree`
-([GoProjectRules.md](GoProjectRules.md)).
+**Outside the class.** The git hooks: git starts a hook at the top level of the repository it judges,
+and the libraries only a hook sources run there too. `secret-scan.bash` has other callers, so its one
+git question checks the root it was given. Workflow steps run at the top of the runner's checkout. The
+other scripts under `scripts/` judge no tree. The Go gates have the same rule, `project_qa_git_tree`
+([GoProjectRules.md](GoProjectRules.md)), and the test suites have the next one.
+
+### qa-suite-own-checkout-git
+
+**What it is.** A test suite or gate, `scripts/test-*.bash` or `scripts/qa-*.bash`, that asks git about
+`$REPO_ROOT`, the checkout the script lies in: `git -C "$REPO_ROOT"` or `cd "$REPO_ROOT" && git`.
+
+**Why it is banned.** The class and the reason are those of
+[qa-gate-bare-git](#qa-gate-bare-git). `REPO_ROOT` comes from the script's own path, which does not say
+what git finds there. In a copy inside another checkout the suite would list that checkout's files and
+pass or fail on them (issue #752).
+
+**How to fix a finding.**
+
+```bash
+source "$SCRIPT_DIR/lib/checked-top.bash"
+top=$(cd "$REPO_ROOT" && checked_top test-x) || exit 2
+git -C "$top" ls-files
+```
+
+**What it does not see.** The checkout under another variable name. Git in a scratch repository the
+suite made is not this class and is not flagged.
 
 ### go-build-reads-caller-git
 

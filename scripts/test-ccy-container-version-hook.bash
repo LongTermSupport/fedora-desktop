@@ -546,7 +546,10 @@ check "no helpers/ file is an image file: the image builds no zipapp (Plan 00282
     "$(grep -c '^helpers/' "$work/image-files")"
 
 # Every tracked file under files/opt/claude-yolo/ the play does NOT put into the image.
-(cd "$REPO_ROOT" && git ls-files files/opt/claude-yolo) | grep -v -x -F -f "$work/image-files" >"$work/host-files"
+# shellcheck source=lib/checked-top.bash
+source "$SCRIPT_DIR/lib/checked-top.bash"
+checkout_top=$(cd "$REPO_ROOT" && checked_top test-ccy-container-version-hook) || exit 2
+git -C "$checkout_top" ls-files files/opt/claude-yolo | grep -v -x -F -f "$work/image-files" >"$work/host-files"
 check "the host-only kit files under files/opt/claude-yolo are found" "yes" \
     "$(yes_no grep -q '^files/opt/claude-yolo/optional/agent-bus/README.host$' "$work/host-files")"
 
@@ -561,7 +564,7 @@ for path in files/var/local/claude-yolo/Dockerfile files/var/local/claude-yolo/c
     cp "$REPO_ROOT/$path" "$repo/$path"
 done
 # The Go module the builder stage builds from (its own qa module aside), for the probes below.
-(cd "$REPO_ROOT" && git ls-files -z src-go ':(exclude)src-go/qa') | (cd "$REPO_ROOT" && xargs -0 cp --parents -t "$repo")
+git -C "$checkout_top" ls-files -z src-go ':(exclude)src-go/qa' | (cd "$REPO_ROOT" && xargs -0 cp --parents -t "$repo")
 git -C "$repo" init -q
 git -C "$repo" config user.name test
 git -C "$repo" config user.email test@example.com

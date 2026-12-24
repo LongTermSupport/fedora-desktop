@@ -5750,11 +5750,17 @@ that takes its arguments after it (a string parameter followed by `...string`, a
 does), or as the first word of a `...string` argv given word by word (js's `runTool`). Not
 flagged: `"git"` compared with a program or passed as any other argument (an Ansible module
 name, a URL scheme). **Not caught**: an argv built element by element, or whose program comes
-from a variable that is not a constant; git run under another name (a path, a shell). The main
-module is not judged: there `internal/gitx` and `project_git_unhardened` own git.
+from a variable that is not a constant; git run under another name (a path, a shell).
+
+**In the main module** the rule judges the gates its table names (`mainGatePkgs`: `checkout-gate`).
+They ask git through the kit's `gitx`, so each call of a method of its `Git` is flagged when the
+package nowhere calls `TopLevel`. **Not caught**: a gate that asks for the top level and does not
+compare it, or asks after its other questions; a new gate missing from the table. The other packages
+there are not judged: the prompt's tools ask about a directory that is rightly no top level.
 
 **How to fix a violation.** Open the root with `gittree.Open` and build each command with the
-`Tree`'s `Cmd`; the gate's cannot-judge exit carries `Open`'s refusal.
+`Tree`'s `Cmd`; the gate's cannot-judge exit carries `Open`'s refusal. In the main module compare
+`Git.TopLevel` with the directory before any other question.
 
 - Independent search before the rule (`CLAUDE/DBF/2026-12-23-gate-root-not-toplevel-search.md`):
   22 root-given instances and a cwd-based group; its `ghscopes/scan.go:113` (git as the head of a
@@ -5764,6 +5770,8 @@ module is not judged: there `internal/gitx` and `project_git_unhardened` own git
   comparison, an ordinary string argument, a list not headed by git, a test file and a package
   outside the qa module: clean).
 - Red, real tree: 32 findings in 29 files of the qa module.
+- The main module's part: red on `checkout-gate` as it stood before its fix (issue #789), 7
+  findings; its fixtures are `bad/internal/checkoutgate` (red) and `good/internal/checkoutgate`.
 
 ### project_statfs_block_size
 

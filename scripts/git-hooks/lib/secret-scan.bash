@@ -239,8 +239,11 @@ yaml.SafeLoader.add_constructor("!vault", _vault)
 yml_path, allow_path, root = sys.argv[1:4]
 if not os.path.isfile(yml_path):
     # Gitignored, so a linked worktree has none: read its main checkout's (fedora-desktop#313).
-    git = ["git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"]
-    common = subprocess.run(git, check=True, capture_output=True, text=True).stdout.strip()
+    # git answers for the work tree around a root that is no top level, so such a root is refused.
+    git = ["git", "-C", root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]
+    top, common = subprocess.run(git, check=True, capture_output=True, text=True).stdout.splitlines()
+    if not os.path.samefile(top, root):
+        sys.exit(f"{root} is not the top level of the work tree git finds there ({top})")
     yml_path = os.path.join(common, "..", os.path.relpath(yml_path, root))
     if not os.path.isfile(yml_path):
         sys.exit(2)
