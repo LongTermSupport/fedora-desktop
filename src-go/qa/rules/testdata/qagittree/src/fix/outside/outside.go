@@ -3,8 +3,8 @@ package outside
 
 import "fix/internal/gitx"
 
-// dirty asks git about a directory of its own finding.
-func dirty(g *gitx.Git, dir string) (bool, error) { return g.Dirty(dir) }
+// tip asks a remote: no checkout is named.
+func tip(g *gitx.Git, url string) (string, error) { return g.RemoteBranchTip(url) }
 
 // argv is not judged by this rule.
 func argv() []string {

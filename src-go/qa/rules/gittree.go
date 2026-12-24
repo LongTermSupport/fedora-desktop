@@ -3,6 +3,8 @@ package rules
 import (
 	"go/ast"
 	"go/types"
+	"slices"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -12,13 +14,34 @@ import (
 // Tree it returns builds a command.
 const qaGitTreePkg = "qa/internal/gittree"
 
-// mainGatePkgs are the main module's packages that judge a checkout they are handed. The other
-// packages there ask git about a directory that is rightly no top level (the prompt's), or one they
-// found themselves.
-var mainGatePkgs = []string{"internal/checkoutgate"}
+// standingPkgs are the main module's packages whose question is about whatever work tree the shell
+// stands in: the prompt is shown in any directory below a checkout, and the tree git finds from
+// there is the answer, so no top level is meant.
+var standingPkgs = []string{"internal/promptgit", "internal/promptfetch"}
 
-// topLevelQuestion is the method of gitx's Git a gate asks first.
-const topLevelQuestion = "TopLevel"
+// checkTopPkg.checkTopFunc is the main module's seam: it asks gitx's Git for the top level and
+// refuses a directory that is not it. topLevelQuestion is the method it asks with, and topLevelFlag
+// the word that asks the same of git itself.
+const (
+	checkTopPkg      = "internal/hostgit"
+	checkTopFunc     = "CheckTop"
+	topLevelQuestion = "TopLevel"
+	topLevelFlag     = "--show-toplevel"
+)
+
+// checkoutParam is the name gitx gives the directory a method asks git about; a method without it
+// (a clone's, a remote branch's tip) asks about no checkout.
+const checkoutParam = "dir"
+
+// qaProcPkg is the qa module's process runner.
+const qaProcPkg = "qa/internal/proc"
+
+// gitWrites are the git commands a test makes or changes a repository of its own with. Every other
+// one is a question about the tree git finds.
+var gitWrites = []string{"add", "branch", "checkout", "clone", "commit", "config", "init", "merge", "push", "remote", "switch", "tag", "update-index", "update-ref", "worktree"}
+
+// gitValueOptions are git's own options that take the next word as their value.
+var gitValueOptions = []string{"-C", "-c", "--git-dir", "--work-tree"}
 
 // qaModuleSegment is the path segment every package of the nested qa module carries. In the main
 // module internal/gitx and project_git_unhardened own git.
@@ -47,30 +70,44 @@ function that takes its arguments after it (a string parameter followed by ...st
 exec.Command does), or as the first word of a ...string argv tail given word by word (as
 js's runTool takes it).
 
+Flagged in a test file of either module: a git question given word by word to the real runner
+(proc.OS or execx.OS), such as a suite listing this repository's own files. A suite is a gate, and
+in a copy inside another checkout it judges that checkout's list. A test of the main module is clean
+when the same function also asks --show-toplevel.
+
+Flagged in the main module, which asks git through gitx: each call of a method of gitx's Git, or of
+an interface gitx's Git satisfies, that names a directory (TopLevel aside), when the package nowhere calls hostgit.CheckTop.
+standingPkgs, the prompt's, are left out: the tree git finds from where the shell stands is their
+question.
+
 Not flagged: "git" compared with a program, or passed as any other argument; a slice whose first
-word is not git. Test files are not judged: they build the argv they expect a fake to see.
+word is not git; in a test, the argv a fake is expected to see, and a command that makes or changes
+a repository (gitWrites), since a test only does that in one it made.
 
-Flagged in a gate of the main module (mainGatePkgs), which asks git through gitx: each call of a
-method of gitx's Git, when the package nowhere calls its TopLevel.
-
-Not caught: a main-module gate that asks for the top level and does not compare it, or asks after
-its other questions; an argv built element by element or its program taken from a variable that is not a
+Not caught: a package that calls CheckTop after its other questions, or on another directory; a test
+of the main module that asks --show-toplevel and does not compare it; a test's git behind a helper that takes the words, or in a command held in a
+variable; an argv built element by element or its program taken from a variable that is not a
 constant; git run under another name (a path to it, a shell).
 
 How to fix: open the root with gittree.Open, which exits the gate as unable to judge (naming the
 root and the top level git found) when they differ, and build each command with the Tree's Cmd.
-In the main module compare Git.TopLevel with the directory before any other question.`,
+A suite does the same: gittree.Open over proc.OS, then the Tree's Cmd. In the main module call
+hostgit.CheckTop on the directory before any other question.`,
 	Run:        perPass(runQAGitTree),
 	ResultType: noResultType,
 }
 
 func runQAGitTree(pass *analysis.Pass) {
 	path := basePkgPath(pass.Pkg.Path())
-	if ownedByAny(path, mainGatePkgs) {
-		judgeMainGate(pass)
+	inQA := ownedByTree(path, qaModuleSegment)
+	if ownedBy(path, qaGitTreePkg) {
 		return
 	}
-	if !ownedByTree(path, qaModuleSegment) || ownedBy(path, qaGitTreePkg) {
+	judgeSuites(pass, inQA)
+	if !inQA {
+		if !ownedByAny(path, standingPkgs) && !ownedBy(path, gitxPkg) {
+			judgeGitxQuestions(pass)
+		}
 		return
 	}
 	for _, f := range pass.Files {
@@ -89,9 +126,138 @@ func runQAGitTree(pass *analysis.Pass) {
 	}
 }
 
-// judgeMainGate reports every question a gate puts to gitx's Git when it never asks for the top
-// level of the directory it judges.
-func judgeMainGate(pass *analysis.Pass) {
+// judgeSuites reports each git question a test file puts to the real runner word by word.
+func judgeSuites(pass *analysis.Pass, inQA bool) {
+	for _, f := range pass.Files {
+		if !isTestFile(pass, f) {
+			continue
+		}
+		for _, decl := range f.Decls {
+			if !inQA && mentionsConst(pass, decl, topLevelFlag) {
+				continue
+			}
+			for n := range ast.Preorder(decl) {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || !isRealRun(calledFunc(pass, call)) {
+					continue
+				}
+				if at := realGitQuestion(pass, call); at != nil {
+					pass.Reportf(at.Pos(), "a suite asks git about a directory nobody checked: in a copy inside another checkout git answers for that checkout; open the root with gittree.Open, or in the main module compare --show-toplevel with it first")
+				}
+			}
+		}
+	}
+}
+
+// isRealRun is whether fn is the Run of proc's or execx's OS, which starts the program.
+func isRealRun(fn *types.Func) bool {
+	if fn == nil || fn.Name() != "Run" || fn.Pkg() == nil {
+		return false
+	}
+	return recvNamed(fn) == "OS" && (ownedBy(fn.Pkg().Path(), qaProcPkg) || ownedBy(fn.Pkg().Path(), execxPkg))
+}
+
+// recvNamed is the name of the type fn is a method of, or "".
+func recvNamed(fn *types.Func) string {
+	recv := fn.Signature().Recv()
+	if recv == nil {
+		return ""
+	}
+	t := recv.Type()
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	if named, ok := t.(*types.Named); ok {
+		return named.Obj().Name()
+	}
+	return ""
+}
+
+// realGitQuestion is the command literal among the call's arguments when its words are git and a
+// command that is no write: Argv with git first, or Name git beside Args.
+func realGitQuestion(pass *analysis.Pass, call *ast.CallExpr) ast.Expr {
+	for _, arg := range call.Args {
+		lit, ok := arg.(*ast.CompositeLit)
+		if !ok {
+			continue
+		}
+		words := commandWords(pass, lit)
+		if len(words) == 0 || words[0] != gitProgramName {
+			continue
+		}
+		if verb := gitWord(words[1:]); verb != "" && !slices.Contains(gitWrites, verb) {
+			return lit
+		}
+	}
+	return nil
+}
+
+// commandWords is the words of a command literal, "" for one that is no constant.
+func commandWords(pass *analysis.Pass, cmd *ast.CompositeLit) []string {
+	var words []string
+	for _, elt := range cmd.Elts {
+		kv, ok := elt.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		key, ok := kv.Key.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		switch key.Name {
+		case "Name":
+			words = append([]string{constOrEmpty(pass, kv.Value)}, words...)
+		case "Argv", "Args":
+			list, ok := kv.Value.(*ast.CompositeLit)
+			if !ok {
+				continue
+			}
+			for _, w := range list.Elts {
+				words = append(words, constOrEmpty(pass, w))
+			}
+		}
+	}
+	return words
+}
+
+func constOrEmpty(pass *analysis.Pass, expr ast.Expr) string {
+	if s, ok := stringConst(pass, expr); ok {
+		return s
+	}
+	return ""
+}
+
+// gitWord is the git command in the words after the program, past git's own options, or "".
+func gitWord(words []string) string {
+	for i := 0; i < len(words); i++ {
+		if slices.Contains(gitValueOptions, words[i]) {
+			i++
+			continue
+		}
+		if !strings.HasPrefix(words[i], "-") {
+			return words[i]
+		}
+	}
+	return ""
+}
+
+// mentionsConst is whether node holds the constant string want.
+func mentionsConst(pass *analysis.Pass, node ast.Node, want string) bool {
+	for n := range ast.Preorder(node) {
+		if expr, ok := n.(ast.Expr); ok && constOrEmpty(pass, expr) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// judgeGitxQuestions reports every question a package of the main module puts to gitx's Git about a
+// directory when it never checks that the directory is a top level.
+func judgeGitxQuestions(pass *analysis.Pass) {
+	git := gitxGit(pass)
+	if git == nil {
+		return
+	}
 	var asked []*ast.CallExpr
 	for _, f := range pass.Files {
 		if isTestFile(pass, f) {
@@ -103,35 +269,56 @@ func judgeMainGate(pass *analysis.Pass) {
 				continue
 			}
 			fn := calledFunc(pass, call)
-			if !isGitxMethod(fn) {
-				continue
-			}
-			if fn.Name() == topLevelQuestion {
+			if isCheckTop(fn) {
 				return
 			}
-			asked = append(asked, call)
+			if isGitxMethod(fn, git) && fn.Name() != topLevelQuestion && asksOfCheckout(fn) {
+				asked = append(asked, call)
+			}
 		}
 	}
 	for _, call := range asked {
-		pass.Reportf(call.Pos(), "a gate asks git about a checkout and never asks for its top level: git answers for the work tree it finds from the directory; compare Git.TopLevel with the directory first")
+		pass.Reportf(call.Pos(), "git is asked about a checkout and the package never calls hostgit.CheckTop: git answers for the work tree it finds from the directory, which may be another checkout around it; check the directory first")
 	}
 }
 
-// isGitxMethod is whether fn is a method of gitx's Git.
-func isGitxMethod(fn *types.Func) bool {
-	if fn == nil || fn.Pkg() == nil || !ownedBy(fn.Pkg().Path(), gitxPkg) {
+// isCheckTop is whether fn is the main module's seam.
+func isCheckTop(fn *types.Func) bool {
+	return fn != nil && fn.Pkg() != nil && fn.Name() == checkTopFunc && ownedBy(fn.Pkg().Path(), checkTopPkg)
+}
+
+// gitxGit is gitx's Git as the package imports it, or nil.
+func gitxGit(pass *analysis.Pass) *types.Pointer {
+	for _, imp := range pass.Pkg.Imports() {
+		if !ownedBy(imp.Path(), gitxPkg) {
+			continue
+		}
+		if obj, ok := imp.Scope().Lookup("Git").(*types.TypeName); ok {
+			return types.NewPointer(obj.Type())
+		}
+	}
+	return nil
+}
+
+// isGitxMethod is whether fn is a method of gitx's Git, or of an interface it satisfies.
+func isGitxMethod(fn *types.Func, git *types.Pointer) bool {
+	if fn == nil || fn.Signature().Recv() == nil {
 		return false
 	}
-	recv := fn.Signature().Recv()
-	if recv == nil {
-		return false
+	if iface, ok := fn.Signature().Recv().Type().Underlying().(*types.Interface); ok {
+		return types.Implements(git, iface)
 	}
-	t := recv.Type()
-	if ptr, ok := t.(*types.Pointer); ok {
-		t = ptr.Elem()
+	return fn.Pkg() != nil && ownedBy(fn.Pkg().Path(), gitxPkg) && recvNamed(fn) == "Git"
+}
+
+// asksOfCheckout is whether fn takes the directory git is asked in.
+func asksOfCheckout(fn *types.Func) bool {
+	for v := range fn.Signature().Params().Variables() {
+		if v.Name() == checkoutParam {
+			return true
+		}
 	}
-	named, ok := t.(*types.Named)
-	return ok && named.Obj().Name() == "Git"
+	return false
 }
 
 // judgeGitArgv reports a string slice literal whose first element is the constant git.

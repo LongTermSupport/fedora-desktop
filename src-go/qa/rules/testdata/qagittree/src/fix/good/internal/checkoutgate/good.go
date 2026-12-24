@@ -1,11 +1,13 @@
-// Package checkoutgate asks for the top level before it judges.
+// Package checkoutgate checks the directory before it judges.
 package checkoutgate
 
-import "fix/internal/gitx"
+import (
+	"fix/internal/gitx"
+	"fix/internal/hostgit"
+)
 
 func judge(g *gitx.Git, dir string) (bool, error) {
-	top, err := g.TopLevel(dir)
-	if err != nil || top != dir {
+	if err := hostgit.CheckTop(g, dir); err != nil {
 		return false, err
 	}
 	return g.Dirty(dir)

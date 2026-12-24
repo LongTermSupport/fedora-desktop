@@ -1673,6 +1673,16 @@ fixture_qa_gate_bare_git() {
     echo "on $branch" >&2 && git status
     # ok: qa-gate-bare-git
     echo 'the git log says why; git fetch may help' >&2
+    # ruleid: qa-gate-bare-git
+    echo "listing"; (git ls-files)
+    # ruleid: qa-gate-bare-git
+    echo "checking"; if git diff --quiet; then return 0; fi
+    # ruleid: qa-gate-bare-git
+    echo "status"; LC_ALL=C git status
+    # ruleid: qa-gate-bare-git
+    printf '%s\n' "$paths" | xargs -r git ls-files --
+    # ok: qa-gate-bare-git
+    echo "one; two" | grep -c 'git log'
 }
 
 # --- qa-suite-own-checkout-git ---
@@ -1683,4 +1693,12 @@ fixture_suite_own_checkout() {
     git -C "${REPO_ROOT}" ls-files >"$work/files"
     # ruleid: ccy-host-git-unhardened
     git -C "$top" ls-files >"$work/files"
+    python3 - "$top" <<'PY'
+# ruleid: qa-suite-own-checkout-git
+listed = subprocess.run(["git", "-C", str(root), "ls-files"], check=True)
+# ok: qa-suite-own-checkout-git
+listed = subprocess.run(["git", "-C", str(top), "ls-files"], check=True)
+# ok: qa-suite-own-checkout-git
+asked = ["git", "-C", root, "rev-parse", "--show-toplevel", "--git-common-dir"]
+PY
 }
