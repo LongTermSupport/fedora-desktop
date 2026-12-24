@@ -15,8 +15,12 @@ by line, comments skipped):
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
+import subprocess
+import tempfile
+import textwrap
 import unittest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -88,6 +92,50 @@ class TestThePassphraseStaysOnStdin(unittest.TestCase):
                 "the passphrase on stdin without no_log",
             },
         )
+
+
+class TestTheKeyAudit(unittest.TestCase):
+    """The audit's own shell text, run with stand-ins for gh and ssh-keygen (issue #719)."""
+
+    KEY = "AAAAlocal"
+
+    def audit(self, listing: str, *, gh_status: int = 0) -> subprocess.CompletedProcess[str]:
+        text = PLAY.read_text(encoding="utf-8")
+        body = text.partition("- name: Audit local SSH pubkey vs keys installed on GitHub\n")[2]
+        body = body.partition("shell: |\n")[2].partition("          args:\n")[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            home = pathlib.Path(tmp)
+            (home / "key.pub").write_text(f"ssh-ed25519 {self.KEY} made by a test\n", encoding="utf-8")
+            (home / "listing").write_text(listing, encoding="utf-8")
+            script = textwrap.dedent(body)
+            script = script.replace("/home/{{ user_login }}/.ssh/github_{{ item.key }}.pub", str(home / "key.pub"))
+            script = script.replace("{{ item.value }}", "someone")
+            self.assertNotIn("{{", script)
+            fakes = {
+                "gh": f'[ "$1" = api ] || exit 0\ncat "{home}/listing"\nexit {gh_status}\n',
+                # It reads the local key, and no key given on stdin.
+                "ssh-keygen": '[ "$2" != - ] || exit 255\necho "256 SHA256:local made by a test (ED25519)"\n',
+            }
+            for name, lines in fakes.items():
+                (home / name).write_text(f"#!/usr/bin/env bash\n{lines}", encoding="utf-8")
+                (home / name).chmod(0o755)
+            return subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False, timeout=30,
+                                  env={**os.environ, "PATH": f"{home}:{os.environ['PATH']}"})
+
+    def test_a_key_on_github_is_present_though_ssh_keygen_reads_no_listed_key(self):
+        done = self.audit(f"ssh-rsa AAAAother\nssh-ed25519 {self.KEY}\n")
+        self.assertEqual((done.returncode, done.stdout), (0, "PRESENT:SHA256:local\n"), done.stderr)
+
+    def test_a_key_not_on_github_is_missing(self):
+        for listing in ("", "ssh-rsa AAAAother\n", f"ssh-ed25519 {self.KEY}longer\n"):
+            with self.subTest(listing=listing):
+                self.assertEqual(self.audit(listing).stdout, "MISSING:SHA256:local\n")
+
+    def test_a_listing_that_failed_is_no_answer(self):
+        done = self.audit("", gh_status=1)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(done.stdout, "")
+
 
 if __name__ == "__main__":
     unittest.main()

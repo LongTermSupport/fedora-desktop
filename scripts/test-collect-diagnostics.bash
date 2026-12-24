@@ -54,7 +54,7 @@ export TEST_LOG="$LOG"
 # Everything before the first line that reports the collection starting: the argument check,
 # the user lookups, the manifest header and the capture functions. No probe runs there.
 first_probe_line="echo \"==> Collecting diagnostics for user '\$USER_LOGIN' (uid=\$USER_UID, home=\$USER_HOME)\" >&2"
-if [ "$(grep -cxF -- "$first_probe_line" "$CD")" != 1 ]; then
+if [ "$(LINE="$first_probe_line" awk '$0 == ENVIRON["LINE"] { n++ } END { print n + 0 }' "$CD")" != 1 ]; then
     echo "FAIL: $CD does not hold the line '$first_probe_line' exactly once" >&2
     exit 1
 fi
@@ -115,10 +115,10 @@ run() {
     rc=$?
     err="$(cat "$SCRATCH/stderr")"
     out="$(cat "$SCRATCH/stdout")"
-    rows="$(grep -v $'^subdir\tname\texit_code$' "$OUT/_manifest.tsv")"
+    rows="$(awk '$0 != "subdir\tname\texit_code"' "$OUT/_manifest.tsv")"
 }
 file() { cat "$OUT/$1.txt"; }
-calls() { grep -v -e '^id ' -e '^getent ' "$LOG"; }
+calls() { awk '!/^(id|getent) /' "$LOG"; }
 lines() { printf '%s\n' "$@"; }
 header() { # header <subdir/name> <command>
     lines "# Diagnostic: $1" "# Command  : $2" "# Captured : 2026-01-01T00:00:00+00:00" "# Host     : testhost"
@@ -186,7 +186,7 @@ TEST_ERR="Failed to connect to bus: No such file or directory" TEST_RC=1 \
 check "systemctl's 1 failing to reach the bus: not rewritten, row 1" $'04-systemd\tmasked-unit-files\t1' "$rows"
 TEST_RC=4 run capture_treat_empty_as_clean 05-logs audit-anomaly '<no matches>' ausearch -m ANOM_ABEND -ts boot
 check "a silent exit 4: not rewritten, row 4, the file's exit 4" $'05-logs\taudit-anomaly\t4 # Exit code: 4' \
-    "$rows $(grep '^# Exit code:' "$OUT/05-logs/audit-anomaly.txt")"
+    "$rows $(awk '/^# Exit code:/' "$OUT/05-logs/audit-anomaly.txt")"
 check "  the output directory holds only the probe's file and the manifest" \
     $'05-logs\n05-logs/audit-anomaly.txt\n_manifest.tsv' "$(cd "$OUT" && find . -mindepth 1 -printf '%P\n' | sort)"
 # The clean-pattern grep failing to read (its 2) must leave the probe's exit: the probe's output

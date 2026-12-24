@@ -129,7 +129,7 @@ check "up-arrow offers this terminal's own commands, in order" \
     "echo typed-in-the-first|$probe_list" "$list"
 check "after the first prompt, HISTFILE names the shared file Ctrl+R reads" \
     "$home/.local/state/bash/history" "$(probe "$out" FILE)"
-lines="$(grep -v '^#[0-9]' "$home/.local/state/bash/history")"
+lines="$(awk '!/^#[0-9]/' "$home/.local/state/bash/history")"
 check "the shared file keeps what was there before, first" "echo from-another-terminal" \
     "$(printf '%s\n' "$lines" | awk 'NR == 1')"
 check "and gains this terminal's commands after it, once each" "1" \
@@ -137,8 +137,9 @@ check "and gains this terminal's commands after it, once each" "1" \
 
 echo "== with the Ctrl+R search bound: a second terminal"
 out="$(run_shell "$home" "$rc" "$with_fzf" "$probe_list")"
-check "up-arrow in a new terminal does not offer the first terminal's commands" "0" \
-    "$(probe "$out" LIST | grep -c 'typed-in-the-first')"
+# The whole list, so that a shell which printed none cannot pass as one without those commands.
+check "up-arrow in a new terminal does not offer the first terminal's commands" "$probe_list" \
+    "$(probe "$out" LIST)"
 
 echo "== a prompt hook replaced before the first prompt"
 # Something later in ~/.bashrc assigning PROMPT_COMMAND outright would stop the first prompt
@@ -173,8 +174,8 @@ $probe_list
 printf 'PROBE-FILE:%s\n' "${dollar}HISTFILE"
 EOF
 )")"
-check "the loaded list holds every terminal's commands, for stock Ctrl+R to search" "1" \
-    "$(probe "$out" LIST | grep -c 'from-another-terminal')"
+check "the loaded list holds every terminal's commands, for stock Ctrl+R to search" "yes" \
+    "$([[ "$(probe "$out" LIST)" == *from-another-terminal* ]] && echo yes || echo no)"
 check "HISTFILE is the shared file from the start" "$home/.local/state/bash/history" "$(probe "$out" FILE)"
 
 printf '\npassed: %s failed: %s\n' "$passed" "$failed"

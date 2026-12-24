@@ -54,8 +54,8 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# ccy v0.1.83 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
-# ccy release moves to v0.1.83 (files/usr/local/share/ccy/ccy-release.pin; container
+# ccy v0.1.84 (sudo, no prompt beyond its priming; no reboot), the play alone and first: the pinned
+# ccy release moves to v0.1.84 (files/usr/local/share/ccy/ccy-release.pin; container
 # 2.84.744). Every ccy command is downloaded against its pinned sha256, the launcher
 # and its libs come from the release tarball, and the image is rebuilt at its first launch. Since v0.1.70 a
 # session's record is kept when its restore or restart fails (so it can be restored again); from
@@ -72,22 +72,23 @@
 # restore is off for this user; and attaching from `ccy-sessions` titles the window and the terminal with the nickname of
 # the session's team seat, where the team declares one. New since v0.1.80: a session that has to be
 # killed keeps its record; and host cc refuses a team seat on a host teamchat older than v0.1.68,
-# naming the fix, which `ccy-sessions restore --check` reports too. This entry
+# naming the fix, which `ccy-sessions restore --check` reports too. New since v0.1.83:
+# `ccy-teams remove` takes a v1 team down with no v1 files in the checkout. This entry
 # runs ahead of the named plays below that build on it. Report the PLAY RECAP line
-# and what `ccy --version` prints (ccy version 0.1.83).
+# and what `ccy --version` prints (ccy version 0.1.84).
 playbooks/imports/play-claude-yolo.yml
 
-# ccy v0.1.83, ccc (no prompt beyond the run's sudo priming), after the entry above (issue #736):
+# ccy v0.1.84, ccc (no prompt beyond the run's sudo priming), after the entry above (issue #736):
 # ccc is no longer built from this checkout; the play installs the pinned release's ccc
 # (ccc-linux-<arch>, downloaded against its pinned sha256) at ~/.local/bin/ccc, after asserting
 # the release launcher requires the container the image was built as, 2.84.744. Report the PLAY
-# RECAP line, that no "Build ... ccc" task ran, what `ccc --version` prints (v0.1.83), and
+# RECAP line, that no "Build ... ccc" task ran, what `ccc --version` prints (v0.1.84), and
 # `sha256sum ~/.local/bin/ccc` (the pin's ccc-linux-<arch> line).
 playbooks/imports/play-claude-code-consumer.yml
 
 # Plan 00270 Task 4.3, the plays it needs by name (no run.bash --changed, so a host with updates
 # on hold never runs every changed play). The two entries above ran play-claude-yolo.yml, which moves ccy to the pinned
-# ccy release v0.1.83 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
+# ccy release v0.1.84 (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, _ccy-token-usable and _ccy-network-policy are downloaded against their
 # pinned sha256 instead of built (the old ccy-token-usable and ccy-network-policy copies are removed), and the bash launcher, its libs (the one-key agent
 # ssh_agent_filter.py among them), the cc files and the image's build context come from the
@@ -97,7 +98,7 @@ playbooks/imports/play-claude-code-consumer.yml
 # 755/644, none group- or other-writable).
 # play-claude-code-consumer.yml installs the release's ccc, whose required container is the
 # release launcher's, 2.84.744. This entry, play-podman.yml, installs that release's container-images, and the image
-# build's prune then counts project images a 3.x ccy built as older than release 0.1.83: those no
+# build's prune then counts project images a 3.x ccy built as older than release 0.1.84: those no
 # container uses are removed, each named on stderr. The two entries after it install podfreeze
 # and lxcfreeze from the same release.
 # Since ccy v0.1.23 (Plan 00282 Task 0.4, the v1 deactivation; sudo with no prompt beyond its priming,
@@ -106,7 +107,7 @@ playbooks/imports/play-claude-code-consumer.yml
 # chooser never offers or takes a v1 team; a launch on no team carries no v1 kit; ccy-teams remove
 # still takes a running v1 team down; the v1 plays are not touched.
 # Report each PLAY RECAP, whether the image build passed, the `removed tag` lines of the prune,
-# what `ccy --version` and `ccy -v` print afterwards (v0.1.83; ccy version 0.1.83 and a Hash), the Dockerfile's version and hash labels (2.84.744), and
+# what `ccy --version` and `ccy -v` print afterwards (v0.1.84; ccy version 0.1.84 and a Hash), the Dockerfile's version and hash labels (2.84.744), and
 # whether `ccc --version` runs.
 playbooks/imports/play-podman.yml
 
@@ -201,7 +202,7 @@ playbooks/imports/play-teamchat.yml --tags admin,member
 # same play: where no LXC member is declared present, the play now removes
 # /var/lib/teamchat-status/lxc-set.json, the last status the boot unit's verbs left, after the
 # record and boot units are disabled, so a host that retired its LXC seats keeps no stale set
-# status. ccy v0.1.83's `ccy-sessions verify-restore` fails such a host while the file is there, so
+# status. ccy v0.1.84's `ccy-sessions verify-restore` fails such a host while the file is there, so
 # this entry must run before the host next reboots. Where an LXC member is present, nothing changes.
 # The teams part
 # applies the declared teams as every run of the play does. Guarded: it runs only on a host whose

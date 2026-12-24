@@ -64,6 +64,7 @@ var checkCatalogue = []check{
 	{ruleRecordGuard, "an install skipped on its own record without a stat of what it installed"},
 	{ruleFilterList, "an input list that picks by membership with no check that its names exist"},
 	{rulePipxName, "a pipx task whose name is not the canonical one pipx keys its venv by"},
+	{ruleNamedRemoval, "a container, image or volume removed by its name, with no label or stat showing this repository made it"},
 	{ruleSystemWrite, "a task that writes a root-only path or gives a file to root without running as root"},
 	{ruleRemoteDirCopy, "a remote_src directory copy, whose mode no ansible-core release applies to the copied files, with no recursive file task setting them"},
 	{ruleManagedBlock, "two tasks that write the same block or line of a file with different content"},

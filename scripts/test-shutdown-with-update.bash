@@ -117,8 +117,8 @@ last_call() {
 # through the fake `id -u`) hands itself to sudo by its installed path; the fake records that
 # argv exactly and runs the copy under test as root would see it (uid 0, SUDO_USER set). Real
 # sudo also resets the environment, so the WITH_UPDATE_* seams would not reach a real
-# elevated run; that is checked on the host. `bash -lc` through sudo (the pipx and rustup
-# probes) answers "not installed" so no real tool upgrade can run from a test.
+# elevated run; that is checked on the host. `bash -lc` through sudo (pipx and rustup) runs with
+# only TEST_USER_BIN on its PATH, so no real tool can be found; TEST_LOGIN_RC fails that shell.
 cp "$WITH_UPDATE" "$WU_DIR/shutdown-with-update"
 cp "$WITH_UPDATE" "$WU_DIR/reboot-with-update"
 cat >"$BIN/id" <<'EOF'
@@ -141,7 +141,8 @@ esac
 [ "${1:-}" = "-u" ] && shift 2
 [ "${1:-}" = "-H" ] && shift
 if [ "${1:-}" = "bash" ]; then
-    exit 1
+    [ -z "${TEST_LOGIN_RC:-}" ] || exit "$TEST_LOGIN_RC"
+    PATH="${TEST_USER_BIN:-/nonexistent}" exec /bin/bash -c "$3"
 fi
 HOME="$TEST_USER_HOME" exec "$@"
 EOF
@@ -201,9 +202,19 @@ exit "${TEST_SYSTEMCTL_RC:-0}"
 EOF
 # pgrep: the akmods probe is `pgrep -f "[a]kmods"`, which matches any process whose command
 # line mentions akmods; a real one could hold a case in the five-minute akmods wait.
+# TEST_PGREP_RCS gives the status of each call in turn (the last one repeats); 1 when unset.
 cat >"$BIN/pgrep" <<'EOF'
 #!/usr/bin/env bash
-exit 1
+read -ra rcs <<<"${TEST_PGREP_RCS:-1}"
+printf 'pgrep\n' >>"$TEST_LOG"
+call="$(grep -c '^pgrep$' "$TEST_LOG")"
+[ "$call" -le "${#rcs[@]}" ] || call="${#rcs[@]}"
+exit "${rcs[call - 1]}"
+EOF
+# sleep: returns at once, but for the stand-ins that need the time to pass.
+cat >"$BIN/sleep" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = 5 ] || exec /usr/bin/sleep "$@"
 EOF
 # update-only: records the clean-up call, and fails with TEST_TIDY_RC when that is set.
 cat >"$BIN/update-only" <<'EOF'
@@ -212,7 +223,7 @@ printf 'update-only %s\n' "$*" >>"$TEST_LOG"
 exit "${TEST_TIDY_RC:-0}"
 EOF
 chmod 755 "$BIN/id" "$BIN/sudo" "$BIN/getent" "$BIN/fwupdmgr" "$BIN/dnf" "$BIN/flatpak" \
-    "$BIN/logger" "$BIN/shutdown" "$BIN/systemd-inhibit" "$BIN/systemctl" "$BIN/pgrep" \
+    "$BIN/logger" "$BIN/shutdown" "$BIN/systemd-inhibit" "$BIN/systemctl" "$BIN/pgrep" "$BIN/sleep" \
     "$BIN/update-only"
 
 # The stand-in ccy-sessions: records `ccy-sessions <args>`, fails a call whose arguments are
@@ -401,6 +412,31 @@ check "a failed dnf on a server: exits 1, warns nobody, nothing goes down" "1 0 
 check "  and the refusal is journalled" "1" "$(matching '^logger .* -- dnf upgrade failed, so the shutdown is off')"
 TEST_DNF_RC=1 with_update reboot-with-update "$DEV" --in 1 --strict-sessions
 check "a failed dnf with --strict-sessions: exits 1, no reboot" "1 0" "$rc $(matching '^systemctl reboot')"
+
+echo ""
+echo "=== the user's own tools, and a kernel module still building ==="
+USER_BIN="$SCRATCH/user-bin"
+mkdir -p "$USER_BIN"
+with_update shutdown-with-update "$DEV" --in 1
+check "neither pipx nor rustup: both said, and no step is listed as failed" "0 yes yes 0" \
+    "$rc $([[ "$out" == *"pipx not installed for tester, skipping."* ]] && echo yes || echo no) $([[ "$out" == *"rustup not installed for tester, skipping."* ]] && echo yes || echo no) $(matching 'update steps that failed')"
+TEST_LOGIN_RC=1 with_update shutdown-with-update "$DEV" --in 1
+check "a login shell that cannot start: both steps are listed, and nothing is called not installed" "1 no" \
+    "$(matching 'update steps that failed before the shutdown: .*pipx upgrade-all.*rustup update') $([[ "$out" == *"not installed for"* ]] && echo yes || echo no)"
+check "  and the machine still shuts down" "1" "$(lines "$POWEROFF")"
+printf '#!/bin/bash\nprintf "pipx %%s\\n" "$*" >>"$TEST_LOG"\nexit "${TEST_PIPX_RC:-0}"\n' >"$USER_BIN/pipx"
+chmod 755 "$USER_BIN/pipx"
+TEST_USER_BIN="$USER_BIN" with_update shutdown-with-update "$DEV" --in 1
+check "pipx installed: it is run once, and not listed" "1 0" "$(lines "pipx upgrade-all") $(matching 'update steps that failed')"
+TEST_USER_BIN="$USER_BIN" TEST_PIPX_RC=1 with_update shutdown-with-update "$DEV" --in 1
+check "  and listed when it fails" "1" "$(matching 'update steps that failed before the shutdown: .*pipx upgrade-all')"
+waited() { [[ "$out" == *"Waiting for akmods"* ]] && echo yes || echo no; }
+with_update shutdown-with-update "$DEV" --in 1
+check "no akmods process and its unit idle: no wait" "no" "$(waited)"
+TEST_PGREP_RCS="0 1" with_update shutdown-with-update "$DEV" --in 1
+check "an akmods process: waits until it has gone" "yes 1" "$(waited) $(lines "$POWEROFF")"
+TEST_PGREP_RCS="3 1" with_update shutdown-with-update "$DEV" --in 1
+check "a process look that failed: waits, never read as no build" "yes 1" "$(waited) $(lines "$POWEROFF")"
 
 echo ""
 echo "=== refusals before anything runs ==="
