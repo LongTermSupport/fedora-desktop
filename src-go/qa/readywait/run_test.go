@@ -461,10 +461,21 @@ func TestSemgrepFailingOrSayingNothingIsExitTwo(t *testing.T) {
 			w.wantExit(ExitCannotRun, w.run())
 			w.wantStderr("ERROR: ")
 			if name == "exit 2" {
-				w.wantStderr("semgrep failed on the Python files (exit 2):", "boom")
+				w.wantStderr("semgrep failed on the Python files:", "semgrep failed (exit 2)", "boom")
 			}
 		})
 	}
+}
+
+// R10, issue #706: in JSON mode semgrep writes the cause of an abnormal exit into the report's
+// errors and, with --quiet, nothing to stderr.
+func TestASemgrepFailureNamesTheErrorsOfItsReport(t *testing.T) {
+	w := newWorld(t, nil)
+	w.fake.scan = func([]string) proc.Result {
+		return proc.Result{Code: 2, Stdout: `{"results":[],"errors":[{"level":"error","type":"SemgrepError","message":"Error while loading rules: cannot read ready-wait.yml","path":".semgrep/ready-wait.yml"}],"paths":{"scanned":[]}}`}
+	}
+	w.wantExit(ExitCannotRun, w.run())
+	w.wantStderr("semgrep failed on the Python files:", "semgrep failed (exit 2)", "error: .semgrep/ready-wait.yml: Error while loading rules: cannot read ready-wait.yml (SemgrepError)", "stderr: (empty)")
 }
 
 // R11

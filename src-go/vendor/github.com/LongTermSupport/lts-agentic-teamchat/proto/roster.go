@@ -59,6 +59,7 @@ type Roster struct {
 	Forge         Forge
 	Limits        Limits
 	Failover      Failover
+	Policy        Policy
 }
 
 // Failover is the roster's optional `failover` key (Plan 00002): the declared primary coordinator,
@@ -157,6 +158,9 @@ func DecodeRoster(v Value, server, team, mainRoom string) (Roster, error) {
 	}
 	if f.has("failover") {
 		r.Failover = decodeFailover(f)
+	}
+	if f.has("policy") {
+		r.Policy = decodePolicy(f)
 	}
 	if f.rule != "" {
 		return Roster{}, &RosterError{Rule: f.rule}
@@ -333,6 +337,7 @@ func (r Roster) Validate(server, team, mainRoom string) error {
 		{r.validMembers(server), "members"},
 		{r.validNicknames(), "nickname"},
 		{r.validFailover(), "failover"},
+		{r.validPolicy(), rulePolicy},
 		{validSideRooms(r.Rooms, mainRoom), "rooms"},
 	}
 	for _, c := range checks {
@@ -443,6 +448,9 @@ func (r Roster) Encode() Value {
 	}
 	if r.Failover.set() {
 		out = append(out, M("failover", r.Failover.Encode()))
+	}
+	if !r.Policy.IsZero() {
+		out = append(out, M("policy", r.Policy.Encode()))
 	}
 	return Obj(out...)
 }
@@ -625,7 +633,7 @@ func (r Roster) validMembers(server string) bool {
 			liaisons += liveCount(m)
 		case RoleProbe:
 			probes++
-		case RoleWorker:
+		case RoleWorker, RoleReviewer, RoleCollaborator, RoleDeployer, RoleSuspended:
 		default:
 			return false
 		}

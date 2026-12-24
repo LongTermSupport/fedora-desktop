@@ -95,8 +95,8 @@
           - portaudio-devel
           - python3-devel
 
-    # script(1) gives scripts/test-ccy-relabel-preflight.bash a pseudo-terminal
-    # to answer its prompt; Fedora ships it apart from util-linux.
+    # script(1) gives suites such as scripts/test-secret-screen.bash a pseudo-terminal
+    # to answer their prompts; Fedora ships it apart from util-linux.
     - name: Install script(1) for the QA tests that drive a prompt
       become: true
       ansible.builtin.dnf:

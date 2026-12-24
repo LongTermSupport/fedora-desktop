@@ -28,16 +28,18 @@ max="${WATCH_MAX_SECONDS:-21600}"
 interval=5
 
 pending_for_ccy() {
-    local seen="$box/.seen-ccy" f
+    local seen="$box/.seen-ccy" f seen_list text finished=$'(^|\n)STATE: (done|failed)'
     touch "$seen"
+    # Each file is read with its status checked, then grep reads the text: a file grep could not
+    # read must not count as unseen or as unfinished. A failed read fails the watch.
+    seen_list="$(<"$seen")" || return 1
     for f in "$box"/from-desktop/*-reply.md "$box"/to-ccy/*.md; do
         [[ -f "$f" ]] || continue
-        if grep -qxF "$f" "$seen"; then
-            continue
-        fi
+        if grep -qxF "$f" <<<"$seen_list"; then continue; fi
         # A reply counts only once it is finished; "STATE: running" is not news.
-        if [[ "$f" == */from-desktop/* ]] && ! grep -qE '^STATE: (done|failed)' "$f"; then
-            continue
+        if [[ "$f" == */from-desktop/* ]]; then
+            text="$(<"$f")" || return 1
+            [[ "$text" =~ $finished ]] || continue
         fi
         printf '%s\n' "$f"
     done

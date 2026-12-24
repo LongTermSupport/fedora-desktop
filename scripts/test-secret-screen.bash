@@ -38,7 +38,8 @@ check() {
 
 # Piped: byte for byte, trailing newlines and a missing last newline kept.
 for sample in $'one line\n' $'two\nlines\n\n' 'no newline' ''; do
-    got="$(printf '%s' "$sample" | "$TOOL" | od -An -c)"
+    # pipefail: a helper that fails is an error answer, never the empty output the '' sample wants.
+    got="$(printf '%s' "$sample" | "$TOOL" | od -An -c)" || got="error: the piped helper exited $?"
     check "piped output is the input byte for byte: $(printf '%q' "$sample")" "$(printf '%s' "$sample" | od -An -c)" "$got"
 done
 

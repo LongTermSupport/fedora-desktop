@@ -36,9 +36,7 @@ var goReadFuncs = map[string][]string{
 // goNotReads are a package and a repository file the scan takes for a read that is not one, with
 // why. A Join whose leading root is a variable is resolved from the repository root, which is right
 // for a test's repository root and wrong for a scratch directory holding a file of the same name.
-var goNotReads = map[[2]string]string{
-	{"internal/ccc", ".gitignore"}: "the ignore file the command writes into a scratch folder, Join(t.TempDir(), ...)",
-}
+var goNotReads = map[[2]string]string{}
 
 // goNotReadGlobs are a package and a pattern it globs without reading what matches, with why: the
 // files' content is not what its test judges.

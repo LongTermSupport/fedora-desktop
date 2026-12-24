@@ -337,15 +337,17 @@ func (c *cli) helper(ctx context.Context, h helperCall) (execx.Result, error) {
 	return res, nil
 }
 
-// helperExitCode is the helper's exit status, or -1 when it did not run to an exit.
-func helperExitCode(err error) int {
+// helperExited is the helper's exit status, and whether it ran to an exit of its own: one that
+// could not start, was cancelled or was killed by a signal gave no status, and its error says
+// why.
+func helperExited(err error) (int, bool) {
 	if err == nil {
-		return 0
+		return 0, true
 	}
-	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
-		return exit.Code
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok && exit.Signal == 0 {
+		return exit.Code, true
 	}
-	return -1
+	return 0, false
 }
 
 // manifest is the deployed manifest, read for a helper's stdin.

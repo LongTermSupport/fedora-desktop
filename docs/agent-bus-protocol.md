@@ -915,7 +915,7 @@ teammates then see only that the seat is no longer held.
   is `$PINGBUS_SESSIONS_DIR` or `/tmp/pingbus-sessions-<uid>` (mode 0700), and SessionEnd removes
   it. A record that cannot be written adds the fixed line `agent-bus: this session's teams could not be recorded for the status line, ...` to SessionStart's context, besides its stderr line.
   `pingbus-status-line`, the Go port of `pingbus status-line` (Plan 00213; the Python command
-  is its parity oracle and behaves the same), is the status line command the member kit's
+  behaves the same, and the port's source is deleted: Plan 00282 Task 4.1), is the status line command the member kit's
   `settings.json` and a seated session's settings set: it runs
   the `statusLine` command the session would otherwise have had (the first of the project's
   `.claude/settings.local.json`, `.claude/settings.json`, then `$CLAUDE_CONFIG_DIR` or

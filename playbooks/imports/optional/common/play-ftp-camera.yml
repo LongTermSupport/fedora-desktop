@@ -25,6 +25,11 @@
     # user already made by hand is adopted rather than duplicated. Override in
     # host_vars/localhost.yml if you've renamed it.
     ftp_camera_hotspot_connection: "Hotspot"
+    # What a bare `ftp-camera` launches after its one question. Override in
+    # host_vars/localhost.yml; the tool refuses a value outside these words.
+    ftp_camera_launch_mode: "async-copy"   # default | async | async-copy
+    ftp_camera_launch_viewer: "none"       # none | RAW | JPG
+    ftp_camera_launch_hotspot: "no"        # no | yes
     # SSID the camera connects to in hotspot mode. Broadcast publicly, so keep
     # it functional rather than personally identifying.
     ftp_camera_hotspot_ssid: "ftp-camera"
@@ -106,6 +111,23 @@
           block from that file and run this play again: it makes and saves a new one.
       when: ftp_camera_hotspot_password is defined
 
+    # The launch words are read by the tool as plain words. An unquoted yes or no in
+    # host_vars is a YAML boolean and would be written as True or False, which the tool
+    # refuses on every bare launch: so they are held to the quoted words here, before
+    # anything is changed.
+    - name: Assert the ftp-camera launch settings are words the tool accepts
+      ansible.builtin.assert:
+        that:
+          - ftp_camera_launch_mode in ['default', 'async', 'async-copy']
+          - ftp_camera_launch_viewer in ['none', 'RAW', 'JPG']
+          - ftp_camera_launch_hotspot in ['no', 'yes']
+        fail_msg: >-
+          ftp_camera_launch_mode must be default, async or async-copy; ftp_camera_launch_viewer
+          none, RAW or JPG; ftp_camera_launch_hotspot "no" or "yes" (quoted: an unquoted yes
+          or no is a YAML boolean). Got {{ ftp_camera_launch_mode | to_json }},
+          {{ ftp_camera_launch_viewer | to_json }}, {{ ftp_camera_launch_hotspot | to_json }}.
+          Nothing was installed or changed. Fix them in host_vars/localhost.yml.
+
     # Migration: align upload dir name with the rest of the toolchain
     # (ftp-camera command, /etc/ftp-camera/, play-ftp-camera.yml).
     # Runs only when the legacy default path (/srv/camera-ftp) exists and the
@@ -147,8 +169,9 @@
         name:
           - vsftpd         # FTP server
           - inotify-tools  # File system event monitoring (used by the ftp-camera command)
-          - gum            # Two-step launcher TUI for argument-free `ftp-camera` invocation
+          - gum            # The one launch question of an argument-free `ftp-camera`
           - tcpdump        # FTP control-channel capture for triage (see CLAUDE/PlanTriage.md)
+          - setools-console  # sesearch: what the SELinux policy lets ftpd_t do (Plan 00298 triage)
         state: present
       tags: packages
 
@@ -344,6 +367,33 @@
         state: true
         persistent: true
 
+    # Plan 00298 Task 3.1 (issue 723): the host's audit log shows ftpd_t denied writes to the
+    # upload directory's type (public_content_rw_t), every one logged only because the host
+    # runs permissive. audit2why names two booleans for it: ftpd_anon_write (this type only)
+    # and ftpd_full_access (everything). The narrow one is set, so the camera's uploads keep
+    # working when the host is put back to enforcing; ftpd_full_access stays off.
+    - name: Enable SELinux boolean for vsftpd writes to the upload directory
+      ansible.posix.seboolean:
+        name: ftpd_anon_write
+        state: true
+        persistent: true
+
+    # The mode is said, never changed here: no setenforce, no semanage permissive. The label
+    # and the boolean above are what make enforcing safe; the mode is the owner's to set.
+    - name: Read the SELinux mode
+      ansible.builtin.command:
+        argv: [getenforce]
+      register: ftp_camera_selinux_mode
+      changed_when: false
+      check_mode: false
+
+    - name: Say the SELinux mode vsftpd runs under
+      ansible.builtin.debug:
+        msg: >-
+          SELinux is {{ ftp_camera_selinux_mode.stdout }}. ftpd_anon_write is on, so vsftpd's
+          writes to the upload directory are allowed. Whether ftpd_t may read the tool's own
+          config file is still being checked (issue 723). This play does not change the mode.
+
     - name: Disable vsftpd auto-start (started and stopped by the ftp-camera command)
       ansible.builtin.systemd:
         name: vsftpd
@@ -435,6 +485,9 @@
           REPO_PATH={{ root_dir | realpath }}
           RCLONE_REMOTE={{ ftp_camera_rclone_remote | default('') }}
           HOTSPOT_CONNECTION={{ ftp_camera_hotspot_connection }}
+          LAUNCH_MODE={{ ftp_camera_launch_mode }}
+          LAUNCH_VIEWER={{ ftp_camera_launch_viewer }}
+          LAUNCH_HOTSPOT={{ ftp_camera_launch_hotspot }}
         owner: root
         group: root
         mode: "0644"
@@ -612,9 +665,9 @@
           FTP user:          camera  (password set in vault)
 
           Commands:
-            ftp-camera                open the two-step launcher TUI (gum) to
-                                      pick a primary mode + viewer option
-            ftp-camera --no-tui       start default FTP-server mode, skip the TUI
+            ftp-camera                ask once (gum or fzf), then start the
+                                      configured launch (ftp_camera_launch_*)
+            ftp-camera --no-tui       start default FTP-server mode, skip the question
             ftp-camera --pass         print FTP password (for camera setup)
             ftp-camera --sort         sort already-uploaded files by EXIF date
             ftp-camera --push         direct push to rclone remote (synchronous)

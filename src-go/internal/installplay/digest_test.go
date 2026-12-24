@@ -76,8 +76,8 @@ func TestThePinCoversEveryArchitectureAndNothingElse(t *testing.T) {
 // nothing.
 func TestThePlayInstallsThePinnedRelease(t *testing.T) {
 	p := loadPlay(t)
-	if got := text(p.Vars["tc_release"]); !strings.Contains(got, "'/"+releasePinFile+"'") || !strings.Contains(got, "from_yaml") {
-		t.Errorf("tc_release = %q, want the pin file read as YAML", got)
+	if got := text(p.Vars["tc_release"]); !strings.Contains(got, "lookup('tool_release', root_dir ~ '/"+releasePinFile+"')") {
+		t.Errorf("tc_release = %q, want the release the tool's pin or lock names", got)
 	}
 	for name, want := range map[string]string{
 		"tc_digest":      "{{ tc_release.teamchat_source_digest }}",

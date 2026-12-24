@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
@@ -18,20 +20,28 @@ func TestW14SystemMeansTheLocalesLanguage(t *testing.T) {
 	}
 }
 
-func TestExitCodeOfIsTheShellsStatus(t *testing.T) {
+// Only a command that exited gave a status of its own; a command that could not start, ran out of
+// time or was killed is told by its error, never by a status made up for it (issue #713's class).
+func TestEndTextGivesAStatusOnlyForAnExit(t *testing.T) {
 	cases := []struct {
 		err  error
-		want int
+		want string
 	}{
-		{nil, 0},
-		{&execx.ExitError{Name: "x", Code: 3}, 3},
-		{fmt.Errorf("wrapped: %w", &execx.NotInstalledError{Name: "x"}), 127},
-		{fmt.Errorf("run: %w", context.DeadlineExceeded), 124},
-		{errors.New("other"), 1},
+		{&execx.ExitError{Name: "x", Code: 3}, "exit 3"},
+		{&execx.ExitError{Name: "x", Code: -1, Signal: syscall.SIGKILL}, "x killed by SIGKILL"},
+		{fmt.Errorf("wrapped: %w", &execx.NotInstalledError{Name: "x"}), "wrapped: "},
+		{fmt.Errorf("run: %w", context.DeadlineExceeded), "run: context deadline exceeded"},
+		{errors.New("other"), "other"},
 	}
 	for _, c := range cases {
-		if got := exitCodeOf(c.err); got != c.want {
-			t.Errorf("exitCodeOf(%v) = %d, want %d", c.err, got, c.want)
+		if got := endText(c.err, "exit %d"); !strings.HasPrefix(got, c.want) {
+			t.Errorf("endText(%v) = %q, want it to start %q", c.err, got, c.want)
 		}
+	}
+	if _, ok := exited(nil); ok {
+		t.Error("no error is no exit status to read")
+	}
+	if code, ok := exited(&execx.ExitError{Name: "x", Code: 3}); !ok || code != 3 {
+		t.Errorf("exited = %d, %v", code, ok)
 	}
 }

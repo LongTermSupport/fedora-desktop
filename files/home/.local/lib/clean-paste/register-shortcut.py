@@ -80,10 +80,9 @@ def normalise(path: str) -> str:
 
 
 def slot_command(path: str) -> str:
-    try:
-        return parse_string(gsettings_get(slot_schema(path), "command"))
-    except subprocess.CalledProcessError:
-        return ""
+    # A slot that was never set reads as gsettings' default, an empty string, with exit 0. A
+    # failed read is gsettings not answering, and raises: it must not make a slot look free.
+    return parse_string(gsettings_get(slot_schema(path), "command"))
 
 
 def find_slot(
@@ -133,10 +132,7 @@ def main() -> int:
     desired = {"name": name, "command": binary, "binding": binding}
     target_schema = slot_schema(target_slot)
     for key, want in desired.items():
-        try:
-            have = parse_string(gsettings_get(target_schema, key))
-        except subprocess.CalledProcessError:
-            have = ""
+        have = parse_string(gsettings_get(target_schema, key))
         if have != want:
             gsettings_set(target_schema, key, want)
             changed = True

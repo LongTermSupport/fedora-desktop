@@ -52,8 +52,9 @@ Against ccy v0.1.70 (the pin) and v0.1.72 (the latest release):
 ## What follows
 
 - **The seven wrong rows** (`emit`, `rootargs`, `rootpath`, `cmdmain`, `cmdmaintest`, `proc`,
-  `discovery`): Task 4.5 removes them and cites this file. The trees go back to being this repository's own code until the kit
-  publishes them (Unit Q). Unit Q stays as written, and its first step is now the kit release.
+  `discovery`): Task 4.5 corrects them and cites this file. `emit` and `rootargs` have since moved
+  to the kit, so their rows name it; the other five trees go back to being this repository's own
+  code until the kit publishes them (Unit Q). Unit Q stays as written, and its first step is now the kit release.
 - **Open, later in this plan: which copy of `proc` and `discovery` becomes the one copy.** The
   two repositories now hold different programs under these names: the issue 610 tree reaping
   and `trees.go` exist only here, and `priority.go`, `shebang.go` and `--trees` handling exist

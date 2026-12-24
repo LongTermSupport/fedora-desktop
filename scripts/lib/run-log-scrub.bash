@@ -30,12 +30,10 @@
 # agents already call `hook_build_private_denylist` directly. Porting it here would give two
 # matchers and two allowlists that agree until the day they do not, with nothing able to notice
 # which had gone stale.
-_run_log_scrub_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The path is built at run time from BASH_SOURCE, so there is no literal for shellcheck to
 # follow — the same reason `test-run-bash-headless-localhost-yml.bash` carries this directive.
 # shellcheck source=/dev/null
-source "${_run_log_scrub_lib_dir}/../git-hooks/lib/secret-scan.bash"
-unset _run_log_scrub_lib_dir
+source "$(dirname "${BASH_SOURCE[0]}")/../git-hooks/lib/secret-scan.bash"
 
 # scrub_redact <artefact> <secret-file> <label>
 #
@@ -137,8 +135,12 @@ scrub_backstop() {
     # The engine reads its text through a command substitution, which drops NUL bytes — and a
     # console log always has some. Projecting to printable text first is what stops a binary
     # artefact carrying an identifier straight past the scan. A leaked identifier is printable
-    # by nature, so nothing that matters is lost.
-    found=$(tr -cd '[:print:]\n\t' < "$artefact" | hook_scan_text_for_private "$denylist")
+    # by nature, so nothing that matters is lost. A scan that fails (an unreadable artefact or
+    # denylist; tr and the engine say which) is a refusal, never an empty "found" read as clean
+    # (issue #719); pipefail, local to this function, carries tr's failure out of the pipe.
+    local -
+    set -o pipefail
+    found=$(tr -cd '[:print:]\n\t' <"$artefact" | hook_scan_text_for_private "$denylist") || return 1
 
     if [ -n "$found" ]; then
         printf 'scrub_backstop: REFUSED — install identifier(s) present in %s\n' "$artefact" >&2

@@ -492,6 +492,38 @@ func TestACtrlCDuringAnOptionalPlayStopsAtOnce(t *testing.T) {
 	}
 }
 
+// Issue #713's class: a Ctrl-C that lands after the play exited 0 stops the run, but the play
+// gave no 130; the row names the signal and the play's own 0, never the launcher's 128+n as the
+// play's exit.
+func TestACtrlCAfterAnOptionalPlayExitedZeroIsNotItsExit(t *testing.T) {
+	w := newWorld(t)
+	w.fake.OnFunc([]string{"ansible-playbook", commonDir + "/play-qobuz.yml"}, func(execx.Cmd) (execx.Result, error) {
+		w.cancel(&execx.SignalError{Signal: syscall.SIGINT})
+		return execx.Result{}, nil
+	})
+	w.answers = "1 2 3\n"
+	w.wantCode(w.run(), term.ExitCode(130))
+	w.wantErr("✗ Qobuz: stopped (received signal SIGINT) after it exited 0", "- Videography: not run")
+	if strings.Contains(w.stderr.String(), "exit 130") {
+		t.Errorf("the signal's 130 shown as the play's exit:\n%s", w.stderr.String())
+	}
+}
+
+// The same for a play that could not start: the row says why, not an exit it never had.
+func TestACtrlCWithAnOptionalPlayThatCouldNotStartIsNotItsExit(t *testing.T) {
+	w := newWorld(t)
+	w.fake.OnFunc([]string{"ansible-playbook", commonDir + "/play-qobuz.yml"}, func(execx.Cmd) (execx.Result, error) {
+		w.cancel(&execx.SignalError{Signal: syscall.SIGTERM})
+		return execx.Result{}, errors.New("no such file")
+	})
+	w.answers = "1 2 3\n"
+	w.wantCode(w.run(), term.ExitCode(143))
+	w.wantErr("✗ Qobuz: stopped (received signal SIGTERM); it could not run (no such file)")
+	if strings.Contains(w.stderr.String(), "exit 143") {
+		t.Errorf("the signal's 143 shown as the play's exit:\n%s", w.stderr.String())
+	}
+}
+
 func TestAnOptionalPlayEndedBySignalStopsTheRest(t *testing.T) {
 	w := newWorld(t)
 	w.fake.On([]string{"ansible-playbook", commonDir + "/play-videography.yml"}, execx.Result{ExitCode: 143})

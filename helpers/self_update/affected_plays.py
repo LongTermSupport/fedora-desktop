@@ -38,6 +38,9 @@ with regexes over the play text. The idioms recognised are the ones this repo us
   imports does not change what the play does (rule play-helper-input-unreachable,
   `tests/helpers/self_update/test_helper_reach_rule.py`). A name or path that stops at a
   directory is every module in it.
+- `lookup('<name>', ...)`, `query`, `q` or a `with_<name>:` loop, where
+  `lookup_plugins/<name>.py` is in the checkout: Ansible runs that plugin while it templates
+  the play, so it is followed as a helper module is. Any other lookup is Ansible's own.
 - What the programs a play runs read from the checkout (rule play-program-read-dropped,
   `tests/helpers/self_update/test_program_read_rule.py`). In a helper package: a path built
   from `__file__` and literal segments (`Path(__file__).parents[2] / "vars" / "x.yml"`, or
@@ -146,6 +149,8 @@ _KEY = re.compile(
 )
 _LIST_ITEM = re.compile(r"^(\s*)-\s+(.*)$")
 _HELPER_TOKEN = re.compile(r"(?<![\w.])helpers(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
+#: A lookup by its short name, called or run by a `with_<name>:` loop.
+_LOOKUP = re.compile(r"""\b(?:lookup|query|q)\(\s*['"]([a-z_]+)['"]|^\s*(?:-\s+)?with_([a-z_]+)\s*:""")
 _TEMPLATE_HEAD = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)")
 _URL = re.compile(r"^[a-z][a-z0-9+.-]*://")
 _REGISTER = re.compile(r"^\s*register:\s*([A-Za-z_][A-Za-z0-9_]*)\s*$", re.MULTILINE)
@@ -1018,6 +1023,10 @@ class _Walker:
             self._dest(rel_file, line_no, line)
             for dotted in _HELPER_TOKEN.findall(line):
                 self._add_dotted(dotted)
+            for called, looped in _LOOKUP.findall(line):
+                plugin = f"lookup_plugins/{called or looped}.py"
+                if self._is_file(plugin):
+                    self._add_module(plugin)
             if list_key is not None:
                 item = _LIST_ITEM.match(line)
                 if item and len(item.group(1)) > list_key[1]:

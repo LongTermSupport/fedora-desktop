@@ -232,14 +232,14 @@ func (a *attendant) longest() int {
 // prompts; its output goes to w. It returns the remote status (124 for the bound, as stream
 // does), or why the attendant ended it, and an error only when ssh could not be run at all or
 // the CLI itself was cancelled.
-func (g *guest) attended(ctx context.Context, remote string, w io.Writer, prompts []prompt) (int, halt, error) {
+func (g *guest) attended(ctx context.Context, remote string, w io.Writer, prompts []prompt) (runEnd, halt, error) {
 	bounded, cancel := g.c.bound(ctx, provisionLimit)
 	defer cancel()
 	// An *os.File is handed to ssh as its stdin itself, so no copying goroutine outlives it
 	// waiting for an answer nobody will type.
 	keysIn, keysOut, err := os.Pipe()
 	if err != nil {
-		return 0, halt{}, failf("cannot make the terminal's input: %v", err)
+		return runEnd{}, halt{}, failf("cannot make the terminal's input: %v", err)
 	}
 	a := &attendant{out: w, keys: keysOut, prompts: prompts, stop: cancel, wake: make(chan struct{}, 1)}
 	watchCtx, endWatch := context.WithCancel(bounded)
@@ -257,13 +257,13 @@ func (g *guest) attended(ctx context.Context, remote string, w io.Writer, prompt
 	endWatch()
 	<-watched
 	if closeErr := errors.Join(keysIn.Close(), keysOut.Close()); closeErr != nil {
-		return 0, halt{}, failf("cannot close the terminal's input: %v", closeErr)
+		return runEnd{}, halt{}, failf("cannot close the terminal's input: %v", closeErr)
 	}
 	a.mu.Lock()
 	h := a.halt
 	a.mu.Unlock()
 	if h.ended() {
-		return 0, h, nil
+		return runEnd{verdict: runEndedByHarness}, h, nil
 	}
 	rc, err := statusOf(ctx, bounded, runErr)
 	return rc, halt{}, err

@@ -24,6 +24,24 @@ _ROOT_SENTINELS = (".claude/settings.json", "CLAUDE.md")
 
 RULE_ID = "R-SYSTEM-PATH-DEPLOYED-FILE-EDIT"
 
+# ccy's launcher, libs, cc files and image build context are installed from the pinned ccy
+# release (Plan 00270 Task 4.3), so their source is ccy's own repository, and the one file this
+# repository changes to ship a change is the pin.
+CCY_RELEASE_SOURCE = (
+    "files/usr/local/share/ccy/ccy-release.pin (the file comes from the pinned ccy release: "
+    "change it in the ccy repository the pin's @see line names, release it, then move the pin)"
+)
+CCY_RELEASE_DIRS = ("/var/local/claude-yolo/", "/var/local/claude-code/", "/opt/claude-yolo/")
+
+
+def _ccy_release_source(file_path: str) -> str:
+    """Return where a file of ccy's release is changed: this tree's copy while it holds one, and the pin."""
+    held = f"files{file_path}"
+    if Path(_resolve_project_root(), held).is_file():
+        return f"{held} (this tree's copy), and what is installed is {CCY_RELEASE_SOURCE}"
+    return CCY_RELEASE_SOURCE
+
+
 _RULE = Rule(
     rule_id=RULE_ID,
     blocked="a Write or Edit of a deployed system file under /etc, /var, /usr, /opt, /root or /home",
@@ -200,12 +218,11 @@ class SystemPathsHandler(PreToolUseHandlerBase):
         "/home/",
     ]
 
-    # Deployed files whose source is not the files/ mirror of their path
-    # (play-claude-yolo.yml installs the bash launcher as claude-yolo.bash, and the Go
-    # front as claude-yolo from the pinned lts-agentic-ccy release).
+    # Deployed files under CCY_RELEASE_DIRS that this repository still builds or writes itself;
+    # every other file there comes from the pinned ccy release.
     INSTALLED_UNDER_ANOTHER_NAME: ClassVar[dict[str, str]] = {
-        "/var/local/claude-yolo/claude-yolo.bash": "files/var/local/claude-yolo/claude-yolo",
-        "/var/local/claude-yolo/claude-yolo": "lts-agentic-ccy (the Go front ships from its release; move the pin in files/usr/local/share/ccy/ccy-release.pin)",
+        "/var/local/claude-code/chat-client-info": "src-go/cmd/chat-client-info",
+        "/var/local/claude-yolo/checkout": "playbooks/imports/play-claude-yolo.yml (it records the checkout)",
     }
 
     def __init__(self) -> None:
@@ -362,6 +379,8 @@ class SystemPathsHandler(PreToolUseHandlerBase):
         """
         if file_path in self.INSTALLED_UNDER_ANOTHER_NAME:
             return self.INSTALLED_UNDER_ANOTHER_NAME[file_path]
+        if file_path.startswith(CCY_RELEASE_DIRS):
+            return _ccy_release_source(file_path)
         if file_path.startswith("/var/local/"):
             return f"files/var/local/{file_path.split('/var/local/', 1)[1]}"
         if file_path.startswith("/etc/"):

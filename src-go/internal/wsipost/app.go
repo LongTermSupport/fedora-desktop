@@ -178,12 +178,7 @@ func (a App) postProcess(ctx context.Context, o options) (string, error) {
 		reason := strings.TrimSpace(strings.ReplaceAll(stderr.String(), "\n", " "))
 		reason = strings.TrimPrefix(reason, claudeHelper+": ")
 		if reason == "" {
-			reason = fmt.Sprintf("exit %d, no output", exitCode(runErr))
-			// A helper that never ran, or was stopped by the timeout, has no exit code of its own.
-			var exit *execx.ExitError
-			if runErr != nil && !errors.As(runErr, &exit) {
-				reason = runErr.Error()
-			}
+			reason = silentReason(runErr)
 		}
 		a.say("Claude post-processing failed: " + reason)
 		return "", errFailed
@@ -224,12 +219,16 @@ func (a App) say(message string) {
 	}
 }
 
-func exitCode(err error) int {
-	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
-		return exit.Code
+// silentReason is why a helper that said nothing failed: its exit status when it exited, else
+// the runner's error (it never ran, the timeout stopped it, a signal killed it), which no exit
+// status of its own stands for.
+func silentReason(err error) string {
+	exit, isExit := errors.AsType[*execx.ExitError](err)
+	switch {
+	case err == nil:
+		return "exit 0, no output"
+	case isExit && exit.Signal == 0:
+		return fmt.Sprintf("exit %d, no output", exit.Code)
 	}
-	if err != nil {
-		return 1
-	}
-	return 0
+	return err.Error()
 }

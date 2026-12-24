@@ -176,8 +176,10 @@ as hooks-daemon issue #131 and is not this plan's to fix.
 - [ ] 🔄 **Task 2.3**: Point the kit's `statusLine` at the Go binary, through the play that
   installs the kit, with the ccy version bump. Measure again with 1.1.
 
-  Code done; the host deploy and its acceptance are queued (`deploy.bash` in
-  `meta-deploy.list`). The binary is `pingbus-status-line`, built static (`go_command_static`,
+  **Overtaken**: v1 is deactivated (Plan 00282), no play builds the binary any more, and its
+  source is deleted (Plan 00282 Task 4.1). `deploy.bash` and `acceptance.bash` are not queued and
+  can no longer run, since they build and judge that source; the rest of this task is the record
+  of what was built. The binary was `pingbus-status-line`, built static (`go_command_static`,
   SPEC D5) by `tasks/build-go-command.yml`:
 
   - `play-agent-bus.yml` builds it into the member kit right after `agent-bus-install software`. LXC members get it with the kit copy, and host members through `agent-bus-claude`

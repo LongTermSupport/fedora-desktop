@@ -307,7 +307,7 @@ func (r *run) pressPaste(ctx context.Context) error {
 	}
 	for _, c := range chords {
 		if err := r.press(ctx, c.keys); err != nil {
-			return r.fail(ctx, fmt.Sprintf("ydotool %s simulation failed (exit code: %d)", c.name, exitCodeOf(err)))
+			return r.fail(ctx, fmt.Sprintf("ydotool %s simulation failed (%s)", c.name, endText(err, "exit code: %d")))
 		}
 	}
 	return nil
@@ -406,13 +406,13 @@ func (r *run) enterAndSave(ctx context.Context) {
 	if r.o.skipEnter {
 		r.log.debug("Enter key skipped (--no-auto-enter)")
 	} else if err := r.press(ctx, keysEnter); err != nil {
-		r.problem(ctx, fmt.Sprintf("ydotool Enter key simulation failed (exit code: %d)", exitCodeOf(err)))
+		r.problem(ctx, "ydotool Enter key simulation failed ("+endText(err, "exit code: %d")+")")
 	}
 	if !r.saveAfter {
 		return
 	}
 	if err := r.press(ctx, keysCtrlS); err != nil {
-		r.problem(ctx, fmt.Sprintf("The text was pasted but the save (Ctrl+S) failed (exit code: %d)", exitCodeOf(err)))
+		r.problem(ctx, "The text was pasted but the save (Ctrl+S) failed ("+endText(err, "exit code: %d")+")")
 		return
 	}
 	r.log.info("Save simulated via Ctrl+S")
@@ -426,7 +426,7 @@ func (r *run) sendRuleKeys(ctx context.Context) {
 	}
 	for _, c := range r.rule.send {
 		if err := r.press(ctx, c.keys); err != nil {
-			r.problem(ctx, fmt.Sprintf("ydotool %s simulation failed (exit code: %d)", c.name, exitCodeOf(err)))
+			r.problem(ctx, fmt.Sprintf("ydotool %s simulation failed (%s)", c.name, endText(err, "exit code: %d")))
 			return
 		}
 	}

@@ -381,8 +381,8 @@ func TestGuestAttended(t *testing.T) {
 	k, r := attendedKit(t, printing("hello\r\nPick one: \r\nbye\r\n", 3))
 	var w bytes.Buffer
 	rc, h, err := r.g.attended(context.Background(), "the command", &w, testPrompts)
-	if err != nil || rc != 3 || h.ended() {
-		t.Fatalf("got %d %+v %v", rc, h, err)
+	if err != nil || rc != (runEnd{status: 3}) || h.ended() {
+		t.Fatalf("got %v %+v %v", rc, h, err)
 	}
 	line := k.mustCall("the command").Line()
 	for _, want := range []string{"ssh -tt -e none -o ServerAliveInterval=30 ", "-o BatchMode=yes", " fedora@127.0.0.1 the command"} {
@@ -399,8 +399,8 @@ func TestGuestAttended(t *testing.T) {
 func TestGuestAttendedRefused(t *testing.T) {
 	_, r := attendedKit(t, printing("[sudo] password for fedora: ", 255))
 	rc, h, err := r.g.attended(context.Background(), "the command", io.Discard, testPrompts)
-	if err != nil || h.refused != "[sudo] password for " || h.unanswered != "" || rc != 0 {
-		t.Fatalf("got %d %+v %v", rc, h, err)
+	if err != nil || h.refused != "[sudo] password for " || h.unanswered != "" || rc.verdict != runEndedByHarness {
+		t.Fatalf("got %v %+v %v", rc, h, err)
 	}
 }
 
@@ -439,8 +439,8 @@ func waitingKit(t *testing.T, out string) (*kit, *running) {
 func TestGuestAttendedUnansweredQuestion(t *testing.T) {
 	k, r := waitingKit(t, "TASK [colour]\r\nEnter a colour:\r\n  red / blue\r\n:")
 	rc, h, err := r.g.attended(context.Background(), "the command", io.Discard, testPrompts)
-	if err != nil || rc != 0 || h.refused != "" || h.unanswered != "Enter a colour:\n  red / blue\n:" {
-		t.Fatalf("got %d %+v %v", rc, h, err)
+	if err != nil || rc.verdict != runEndedByHarness || h.refused != "" || h.unanswered != "Enter a colour:\n  red / blue\n:" {
+		t.Fatalf("got %v %+v %v", rc, h, err)
 	}
 	if !slices.Contains(k.slept, promptIdle) {
 		t.Fatalf("slept %v, not promptIdle", k.slept)

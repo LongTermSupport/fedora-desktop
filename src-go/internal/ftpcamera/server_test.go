@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,9 @@ var tailArgv = strings.Fields(tailPrefix)
 func serverKit(t *testing.T) *kit {
 	t.Helper()
 	k := newKit(t)
+	// No settle window by default: a test that is about the window sets it. The clock then stays
+	// where the test put it, so a handled upload is stamped as the test expects.
+	k.env["UPLOAD_STABLE_SECS"] = "0"
 	k.path("exiftool")
 	k.fake.On([]string{"sudo", "-n"}, execx.Result{})
 	k.fake.On([]string{"sudo", "-n", "-v"}, execx.Result{})
@@ -69,7 +73,7 @@ func TestDefaultSession(t *testing.T) {
 		`Thu Oct 15 09:31:06 2026 [pid 3] [camera] FTP response: Client "::ffff:192.0.2.30", "226 Transfer complete."`,
 		`something else`,
 	)
-	k.feedOn(false, []string{"inotifywait", "-m", "-r", "-q"}, "  [09:31:03] CLOSE_WRITE,CLOSE  "+k.upload+"/DSC1.JPG")
+	k.feedOn(false, watchArgv[:4], k.evLine(63, "CLOSE_WRITE,CLOSE", "DSC1.JPG"))
 	k.put("DSC1.JPG", jpegBytes(), testStart.Add(time.Minute))
 	k.put("old.JPG", jpegBytes(), testStart.Add(-time.Hour))
 	ctx := interruptAt(k)
@@ -87,7 +91,7 @@ func TestDefaultSession(t *testing.T) {
 		"sudo -n firewall-cmd --add-service=ftp --quiet",
 		"sudo -n firewall-cmd --add-port=30000-30100/tcp --quiet",
 		tailPrefix,
-		"inotifywait -m -r -q -e close_write,moved_to --format   [%T] %e  %w%f --timefmt %H:%M:%S "+k.upload,
+		"inotifywait -m -r -q -e create,modify,close_write,moved_to --format %T|%e|%w%f --timefmt %s --exclude ^"+regexp.QuoteMeta(k.upload)+"/(photos|videos)($|/) "+k.upload,
 		// Teardown.
 		"sudo -n systemctl stop vsftpd",
 		"sudo -n rm -rf /run/systemd/system/vsftpd.service.d /run/vsftpd-camera.conf",
@@ -181,9 +185,10 @@ func TestMonitorStoppingIsAnError(t *testing.T) {
 // stopped rather than left to run to teardown.
 func TestLogLineTooLongStopsTheFollower(t *testing.T) {
 	k := serverKit(t)
-	k.feedOn(true, tailArgv, strings.Repeat("x", 1<<20+1), okUpload("A.JPG", 6, "900"))
+	k.feedOn(true, tailArgv, strings.Repeat("x", 1<<20+1))
+	k.feedOn(true, watchArgv[:4])
 	k.wantCode(k.run("--async"), term.ExitFailure)
-	k.wantErr("ERROR: the upload monitor stopped: read /var/log/vsftpd.log: bufio.Scanner: token too long\n")
+	k.wantErr("ERROR: the vsftpd log follower stopped: read /var/log/vsftpd.log: bufio.Scanner: token too long\n")
 	k.wantOut("FTP server stopped.\n")
 }
 

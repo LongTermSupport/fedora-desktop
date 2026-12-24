@@ -731,6 +731,24 @@ class TestCheckoutUpstream(unittest.TestCase):
             self.git(repo, "remote", "set-url", "origin", "https://gitlab.example.com/a/b.git")
             self.assertIsNone(cli.checkout_upstream(str(repo)))
 
+    def test_an_upstream_whose_ref_is_not_fetched_is_none(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            self.git(repo, "init", "-q", "-b", "main")
+            self.git(repo, "remote", "add", "origin", "git@github.com:example-org/other.git")
+            self.git(repo, "config", "branch.main.remote", "origin")
+            self.git(repo, "config", "branch.main.merge", "refs/heads/main")
+            self.assertIsNone(cli.checkout_upstream(str(repo)))
+
+    def test_a_git_that_cannot_look_is_an_error_not_no_upstream(self) -> None:
+        """git exits 128 for "no upstream" and for its own failures alike; one that could not
+        read the checkout is raised, never read as a checkout with no upstream."""
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = pathlib.Path(tmp) / "gone"
+            with self.assertRaises(cli.config.ConfigError) as caught:
+                cli.checkout_upstream(str(missing))
+            self.assertIn("cannot change to", str(caught.exception))
+
 
 class RecvTest(BusCase):
     def test_an_external_reference_is_sent_and_received_marked_external(self):

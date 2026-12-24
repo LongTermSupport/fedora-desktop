@@ -152,34 +152,10 @@ var mentions = []mention{
 		why: "a comment naming where the state directory is defined",
 	},
 	{
-		reader: "files/var/local/claude-yolo/lib/network-management.bash", frozen: "src-go/internal/checkoutpin/composeargs.go",
-		why: "a comment citing the Go rule this code agrees with",
-	},
-	{
-		reader: "helpers/pingbus/colours.py", frozen: "src-go/internal/pingbus/statusline/colour.go",
-		why: "a docstring naming the Go copy; the equality test is in the frozen tree",
-	},
-	{
 		reader: "src-go/internal/matrixclientguards/guards_test.go", frozen: "src-go/internal/matrixclients/clients.json",
 		why: "a key in the set of files the hand-named check skips, and error text; the test's real read of the list " +
 			"is through the matrixclients import (go:embed), which no path match sees: Plan 00270 Task 4.6",
 	},
-}
-
-// classifyMentions are the frozen paths qa/changed's classify tests write into a temporary tree
-// (newWorld's root is t.TempDir()) to route them; none is opened in this checkout.
-var classifyMentions = []string{
-	"src-go/qa/nokill/rules.go",
-	"src-go/qa/cmd/qa-nokill-containerwatch/main.go",
-}
-
-func init() {
-	for _, f := range classifyMentions {
-		mentions = append(mentions, mention{
-			reader: "src-go/qa/changed/classify_test.go", frozen: f,
-			why: "a path written into the test's temporary tree and routed; never opened here",
-		})
-	}
 }
 
 // excused is whether a listed mention excuses reader naming frozen.

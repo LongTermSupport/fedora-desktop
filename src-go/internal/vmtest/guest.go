@@ -101,9 +101,9 @@ func (g *guest) answers(ctx context.Context) error {
 }
 
 // stream runs remote with keepalives, bounded by limit, its output merged into w. It returns
-// the remote status, 124 when the bound ended it (as timeout(1) does), and an error only when
+// how the remote command ended (its status, or its bound passing), and an error only when
 // ssh could not be run at all or the CLI itself was cancelled.
-func (g *guest) stream(ctx context.Context, limit time.Duration, remote string, w io.Writer) (int, error) {
+func (g *guest) stream(ctx context.Context, limit time.Duration, remote string, w io.Writer) (runEnd, error) {
 	bounded, cancel := g.c.bound(ctx, limit)
 	defer cancel()
 	cmd := execx.Cmd{Name: sshBin, Args: g.sshArgs([]string{"-o", "ServerAliveInterval=30"}, remote), Stdout: w, Stderr: w}
@@ -111,24 +111,87 @@ func (g *guest) stream(ctx context.Context, limit time.Duration, remote string, 
 	return statusOf(ctx, bounded, err)
 }
 
-// statusOf is a bounded command's exit status: 124 for its bound, the program's own for a
-// refusal, and an error for the CLI's own cancellation or a program that could not start.
-func statusOf(parent, bounded context.Context, err error) (int, error) {
+// statusOf is how a bounded command ended: its bound passing, or the program's own status (128
+// plus the signal for a kill, as a shell reports it), and an error for the CLI's own
+// cancellation or a program that could not start.
+func statusOf(parent, bounded context.Context, err error) (runEnd, error) {
 	switch {
 	case err == nil:
-		return 0, nil
+		return runEnd{}, nil
 	case parent.Err() != nil:
-		return 0, ctxErr(parent, err)
+		return runEnd{}, ctxErr(parent, err)
 	case errors.Is(bounded.Err(), context.DeadlineExceeded):
-		return timedOut, nil
+		return runEnd{verdict: runTimedOut}, nil
 	}
 	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
-		return exit.Code, nil
+		if exit.Signal != 0 {
+			return runEnd{status: 128 + int(exit.Signal)}, nil
+		}
+		return runEnd{status: exit.Code}, nil
 	}
-	return 0, err
+	return runEnd{}, err
 }
 
-const timedOut = 124
+// runVerdict is how a guest command's run ended, judged before its status: on its own, or by
+// the harness (its bound passed, or the attendant ended a run that asked what it must not).
+type runVerdict int
+
+const (
+	runExited runVerdict = iota
+	runTimedOut
+	runEndedByHarness
+)
+
+// runEnd is a guest command's verdict, and its exit status for a run that exited on its own.
+type runEnd struct {
+	verdict runVerdict
+	status  int
+}
+
+// ok is whether the command exited on its own with status 0.
+func (e runEnd) ok() bool { return e.verdict == runExited && e.status == 0 }
+
+// String tells how the command ended, for a message.
+func (e runEnd) String() string {
+	switch e.verdict {
+	case runTimedOut:
+		return "did not finish within its bound"
+	case runEndedByHarness:
+		return "was ended by the harness"
+	case runExited:
+	}
+	return fmt.Sprintf("exited %d", e.status)
+}
+
+// transcriptLine is the line the transcript records for run.bash's end: its own exit status in
+// RUN-BASH-EXIT for a run that exited, and the harness's verdict in a RUN-BASH-ENDED line of its
+// own otherwise, which transcript.py judges before any exit status (issue #713: a 124 or a 1
+// written into the exit line read as run.bash's own failure, and a run.bash that exits 124 by
+// itself could not be told from the bound).
+func transcriptLine(e runEnd) string {
+	switch e.verdict {
+	case runTimedOut:
+		return "RUN-BASH-ENDED timed-out\n"
+	case runEndedByHarness:
+		return "RUN-BASH-ENDED by-harness\n"
+	case runExited:
+	}
+	return "RUN-BASH-EXIT " + strconv.Itoa(e.status) + "\n"
+}
+
+// shellStatus is the end as member-ssh's exit status, the one edge that must report a shell's
+// status: 124 for the bound, as timeout(1) gives (member-ssh says so on stderr first), and 1 for
+// a run the harness ended.
+func shellStatus(e runEnd) int {
+	switch e.verdict {
+	case runTimedOut:
+		return 124
+	case runEndedByHarness:
+		return 1
+	case runExited:
+	}
+	return e.status
+}
 
 // scp copies a local file to path in the guest (E22): the content never reaches a command line.
 func (g *guest) scp(ctx context.Context, local, remotePath string) error {
@@ -250,9 +313,9 @@ func (f *follower) stop() {
 	if err == nil || errors.Is(err, context.Canceled) {
 		return
 	}
-	if code := helperExitCode(err); code == sigtermStatus {
+	if code, exited := helperExited(err); exited && code == sigtermStatus {
 		return
-	} else if code > 0 {
+	} else if exited && code > 0 {
 		f.c.logf("console follower exited %d", code)
 		return
 	}

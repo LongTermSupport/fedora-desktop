@@ -20,10 +20,6 @@ const (
 	consumerCheckout = "~/Projects/fedora-desktop"
 	// rerunLog is the second run's output, kept in the guest for the checker to judge.
 	rerunLog = guestRunState + "/rerun.log"
-	// endedStatus is the provisioning status of a run the harness ended for asking what it
-	// must never ask, or what it has no answer for: run.bash failed, so the verdict is fail,
-	// never error.
-	endedStatus = 1
 )
 
 // consumerPrompts are the questions an attended consumer install can ask in the lab: the
@@ -113,15 +109,16 @@ func (r *running) pinnedCheckout() string {
 		" && git -C " + consumerCheckout + " checkout -q --track -b vmtest-pinned vmtest-commit"
 }
 
-// consumerProvision is the install and its re-run. It returns the first non-zero status, or
-// endedStatus for a run the attendant ended.
-func (r *running) consumerProvision(ctx context.Context) (int, error) {
+// consumerProvision is the install and its re-run. It returns the first run that did not pass:
+// its status, or the harness's verdict for a run the attendant ended for asking what it must
+// never ask, or what it has no answer for (run.bash failed, so the verdict is fail, never error).
+func (r *running) consumerProvision(ctx context.Context) (runEnd, error) {
 	// The person types in the session, so it must be there, with its environment recorded.
 	if err := r.waitSession(ctx, "test -r "+guestRunState+"/session.env", " with a session.env recorded"); err != nil {
-		return 0, err
+		return runEnd{}, err
 	}
 	if err := r.g.do(ctx, r.pinnedCheckout()); err != nil {
-		return 0, err
+		return runEnd{}, err
 	}
 	r.note("# harness: the checkout cloned over HTTPS and pinned at " + r.commit[:12] + ", where run.bash --consumer pulls it\n")
 	// The install picks the scenario's optional plays; the re-run, an update that adds nothing,
@@ -141,24 +138,24 @@ func (r *running) consumerProvision(ctx context.Context) (int, error) {
 		}
 		rc, h, err := r.g.attended(ctx, inSession(run.remote), r.tee(), consumerPrompts(run.picks))
 		if err != nil {
-			return 0, err
+			return runEnd{}, err
 		}
 		if h.refused != "" {
 			r.note(fmt.Sprintf("\nERROR: %s asked %q, which a consumer install must never ask here; the harness ended it\n", which, h.refused))
-			return endedStatus, nil
+			return runEnd{verdict: runEndedByHarness}, nil
 		}
 		if h.unanswerable != "" {
 			r.note(fmt.Sprintf("\nERROR: %s asked a question the harness could not answer: %s; the harness ended it\n", which, h.unanswerable))
-			return endedStatus, nil
+			return runEnd{verdict: runEndedByHarness}, nil
 		}
 		if h.unanswered != "" {
 			r.note(fmt.Sprintf("\nERROR: %s stopped at a question the harness has no answer for, and printed nothing for %ds; the harness ended it. Its last lines: %q\n",
 				which, int(promptIdle.Seconds()), h.unanswered))
-			return endedStatus, nil
+			return runEnd{verdict: runEndedByHarness}, nil
 		}
-		if rc != 0 {
+		if !rc.ok() {
 			return rc, nil
 		}
 	}
-	return 0, nil
+	return runEnd{}, nil
 }

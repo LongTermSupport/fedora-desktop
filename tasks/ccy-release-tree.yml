@@ -19,7 +19,7 @@
 # tag still copies from the tree.
 - name: Read the Pinned ccy Release
   ansible.builtin.set_fact:
-    ccy_release: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/ccy/ccy-release.pin') | from_yaml }}"
+    ccy_release: "{{ lookup('tool_release', root_dir ~ '/files/usr/local/share/ccy/ccy-release.pin') }}"
   tags:
     - always
 

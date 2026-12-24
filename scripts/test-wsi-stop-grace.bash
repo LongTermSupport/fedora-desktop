@@ -167,7 +167,11 @@ if [ "$1" = call ] && [[ "$*" == *.PasteKey* ]]; then
         exit 1
     fi
     IFS='|' read -r -a replies <<< "$STUB_PASTE_KEY"
-    asked=$(grep -c 'Panel.PasteKey' "$STUB_EVENTS/gdbus.log")
+    # The call was logged above, so a count grep cannot give is the stub's own failure.
+    if ! asked=$(grep -c 'Panel.PasteKey' "$STUB_EVENTS/gdbus.log"); then
+        echo "gdbus stub: could not count the PasteKey calls in $STUB_EVENTS/gdbus.log" >&2
+        exit 98
+    fi
     if [ "$asked" -gt "${#replies[@]}" ]; then
         asked=${#replies[@]}
     fi
@@ -238,6 +242,17 @@ now() { date +%s.%N; }
 tenths_between() {
     awk -v a="$1" -v b="$2" 'BEGIN { printf "%d\n", (b - a) * 10 }'
 }
+# count_in <file> <grep args...> — how many lines match; grep's 1 is 0, any other failure (a log
+# it cannot read) an error line, which no count check expects.
+count_in() {
+    local file="$1" n rc=0
+    shift
+    n=$(grep -c "$@" -- "$file") || rc=$?
+    case "$rc" in
+    0 | 1) printf '%s\n' "$n" ;;
+    *) printf 'error: grep exit %s on %s\n' "$rc" "$file" ;;
+    esac
+}
 
 check_wsi_exit() {
     check "wsi exits 0" "0" "$1"
@@ -250,10 +265,22 @@ check_wsi_exit() {
 # Fails at once if wsi has exited: its stderr, which the callers print, names why.
 # Liveness is read before the log, so a wsi that signalled and then exited still passes.
 wait_for_recording_state() {
-    local _ alive
+    local _ alive rc
     for _ in $(seq 1 100); do
         if kill -0 "$WSI_PID" 2>/dev/null; then alive=1; else alive=0; fi
-        grep -q "StateChanged RECORDING" "$events/gdbus.log" 2>/dev/null && return 0
+        # No log is not yet: gdbus writes it. One that is there is read, and grep's 1 is not yet.
+        if [ -e "$events/gdbus.log" ]; then
+            rc=0
+            grep -q "StateChanged RECORDING" "$events/gdbus.log" || rc=$?
+            case "$rc" in
+            0) return 0 ;;
+            1) ;;
+            *)
+                echo "  could not read $events/gdbus.log (grep exit $rc)" >&2
+                return 1
+                ;;
+            esac
+        fi
         [ "$alive" -eq 1 ] || return 1
         sleep 0.05
     done
@@ -273,6 +300,28 @@ start_wsi() {
         > "$work/wsi.out" 2> "$work/wsi.err" &
     WSI_PID=$!
 }
+
+#----------------------------------------------------------------------------
+echo "=== the readiness wait: a log created while it looks is waited for ==="
+#----------------------------------------------------------------------------
+# gdbus writes the log during the pause between two looks: that is a log to wait for, not one that
+# cannot be read. The wait never greps a log that is not there, so the grep below writes the log
+# only if that order is lost again: just after a grep that found none, the worst moment. This
+# script stands in for the living wsi the wait watches.
+reset_events
+WSI_PID=$$
+got=$(
+    signal_recording() { echo "StateChanged RECORDING" > "$events/gdbus.log"; }
+    grep() {
+        local rc=0
+        command grep "$@" || rc=$?
+        [ "$rc" -ne 2 ] || signal_recording
+        return "$rc"
+    }
+    sleep() { signal_recording; }
+    wait_for_recording_state 2>&1 && echo ready
+)
+check "the wait goes on until the log says RECORDING" "ready" "$got"
 
 #----------------------------------------------------------------------------
 echo "=== _wsi-stop-grace (the one reader) ==="
@@ -536,7 +585,7 @@ batch_paste "('org.gnome.TextEditor', false, true, true, false)" --paste-with-sh
 check "an app the panel says needs Ctrl+V and a save: Ctrl+V, Enter, then Ctrl+S" \
     "$CTRL_V | $ENTER | $CTRL_S" "$KEYS"
 # Asked before the paste and again before the Enter (W33, owner sheet A13)
-check "…the panel was asked before the paste and before the Enter" "2" "$(grep -c 'Panel.PasteKey' "$events/gdbus.log")"
+check "…the panel was asked before the paste and before the Enter" "2" "$(count_in "$events/gdbus.log" -e 'Panel.PasteKey')"
 check "…and the text was on the clipboard" "Hello world" "$(cat "$events/wl-copy.text")"
 
 batch_paste "('kitty', true, false, true, false)" --paste-with-shift 0
@@ -560,14 +609,14 @@ check "focus moved away: wsi waits until the panel has given the window focus ba
 # window must keep focus for PASTE_FOCUS_SETTLE_POLLS more answers before the paste, and
 # the Enter waits longer after it.
 check "…asking until it has, then while it settles, then once before the Enter" "$((3 + 5 + 1))" \
-    "$(grep -c 'Panel.PasteKey' "$events/gdbus.log")"
+    "$(count_in "$events/gdbus.log" -e 'Panel.PasteKey')"
 check "…and the Enter waits longer after a paste into a window given focus back" "1" \
     "$(grep -c 'focus was given back for this paste' "$work/wsi.err")"
 
 focused="('org.gnome.TextEditor', false, true, true, false)"
 batch_paste "$unfocused|$focused|$focused|$unfocused|$focused" --paste-with-shift 1
 check "focus lost again while it settles: the settle starts again" "$((4 + 1 + 5 + 1))" \
-    "$(grep -c 'Panel.PasteKey' "$events/gdbus.log")"
+    "$(count_in "$events/gdbus.log" -e 'Panel.PasteKey')"
 check "…then the paste goes in" "$CTRL_V | $ENTER | $CTRL_S" "$KEYS"
 
 # Plan 00164 (H2): after a retake, focus can move away again after the paste and take the
@@ -577,7 +626,7 @@ retaken="$unfocused|$focused|$focused|$focused|$focused|$focused|$focused"
 batch_paste "$retaken|$focused" --paste-with-shift 1
 check "focus kept through to the Enter: asked once more, and the Enter sent" \
     "$CTRL_V | $ENTER | $CTRL_S" "$KEYS"
-check "…one ask more than the paste took" "$((7 + 1))" "$(grep -c 'Panel.PasteKey' "$events/gdbus.log")"
+check "…one ask more than the paste took" "$((7 + 1))" "$(count_in "$events/gdbus.log" -e 'Panel.PasteKey')"
 check "…and the log says it still had focus" "1" \
     "$(grep -c 'still has focus before the Enter' "$work/wsi.err")"
 
@@ -585,7 +634,7 @@ batch_paste "$retaken|$unfocused|$focused" --paste-with-shift 1
 check "focus lost again after the paste: given back, then the Enter sent after the settle" \
     "$CTRL_V | $ENTER | $CTRL_S" "$KEYS"
 check "…asked until it had kept focus again" "$((7 + 1 + 1 + 5))" \
-    "$(grep -c 'Panel.PasteKey' "$events/gdbus.log")"
+    "$(count_in "$events/gdbus.log" -e 'Panel.PasteKey')"
 check "…and the log says so" "1" \
     "$(grep -c 'lost focus again after the paste; giving it focus back before the Enter' "$work/wsi.err")"
 
@@ -637,9 +686,9 @@ if wait_for_recording_state; then
     wait "$WSI_PID"; rc=$?
     check_wsi_exit "$rc"
     sleep 2.5  # the old wsi's delayed IDLE came 2 s after SUCCESS
-    emits=$(grep -c '^emit ' "$events/gdbus.log")
+    emits=$(count_in "$events/gdbus.log" -e '^emit ')
     check "every signal carries the session token ($emits signals)" "$emits" \
-        "$(grep -c "^emit .* 'tok-171'\$" "$events/gdbus.log")"
+        "$(count_in "$events/gdbus.log" -e "^emit .* 'tok-171'\$")"
     check "…and there were signals" "yes" "$([ "$emits" -gt 2 ] && echo yes || echo no)"
     check "SUCCESS is the last signal: no IDLE follows it" "SUCCESS" "$(last_signal)"
     check "another client's PID file is left in place" "4194301" "$(cat "$pid_file")"
