@@ -50,10 +50,14 @@ def head_commit(repo_root: str, *, run: Runner = subprocess.run) -> str:
     Abbreviated output is refused rather than accepted: Phase 2 joins records to
     commits by exact match, and a short sha would fail every one of those joins
     while looking like a valid value.
+
+    A `repo_root` inside another checkout is refused the same way: git would answer with that
+    checkout's HEAD, and `--show-prefix` then prints a line before the sha (issue #752).
     """
-    commit = _git(repo_root, ["rev-parse", "HEAD"], run).strip()
+    commit = _git(repo_root, ["rev-parse", "--show-prefix", "HEAD"], run).strip()
     if not _COMMIT_RE.match(commit):
-        raise ValueError(f"git rev-parse HEAD in {repo_root!r} gave {commit!r}, not a 40-hex sha")
+        raise ValueError(f"git rev-parse HEAD in {repo_root!r} gave {commit!r}, not a 40-hex sha (a line before the "
+                         "sha is the path from the top of the checkout git found)")
     return commit
 
 

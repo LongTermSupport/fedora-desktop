@@ -35,6 +35,11 @@
 
 set -euo pipefail
 
+# This script's own checkout, wherever it is run from.
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=scripts/lib/checked-top.bash
+source scripts/lib/checked-top.bash
+
 readonly BANNER_START='<!-- SUPERSEDED-BANNER:START -->'
 readonly BANNER_END='<!-- SUPERSEDED-BANNER:END -->'
 readonly REPO_URL='https://github.com/LongTermSupport/fedora-desktop'
@@ -96,7 +101,7 @@ cleanup_on_exit() {
     WORKTREE_DIR=''
     WORKTREE_REGISTERED=false
     if [[ "$registered" == true ]]; then
-        if ! git worktree remove --force "$dir"; then
+        if ! git -C "${TOP}" worktree remove --force "$dir"; then
             log "WARNING: could not remove worktree $dir"
             log "         remove it by hand: git worktree remove --force $dir"
         fi
@@ -120,7 +125,7 @@ discard_worktree() {
     WORKTREE_DIR=''
     WORKTREE_REGISTERED=false
     if [[ "$registered" == true ]]; then
-        git worktree remove --force "$dir" || die "could not remove worktree $dir"
+        git -C "${TOP}" worktree remove --force "$dir" || die "could not remove worktree $dir"
         return 0
     fi
     rm -rf "$dir" || die "could not remove temp dir $dir"
@@ -213,7 +218,7 @@ process_branch() {
     banner="$(banner_for "$branch" "$active")"
 
     WORKTREE_DIR="$(mktemp -d -t superseded-XXXXXX)"
-    if ! git worktree add --quiet --detach "$WORKTREE_DIR" "origin/$branch"; then
+    if ! git -C "${TOP}" worktree add --quiet --detach "$WORKTREE_DIR" "origin/$branch"; then
         discard_worktree
         die "could not create a worktree for $branch"
     fi
@@ -290,32 +295,29 @@ main() {
     done
 
     require_tool git
-    # Discards the git dir path (the payload); git's own stderr still surfaces
-    # if this is not a repository, alongside the message below.
-    git rev-parse --git-dir >/dev/null || die "not inside a git repository"
-    cd "$(git rev-parse --show-toplevel)"
+    # Refused when git would answer (and push) for another checkout around this one.
+    TOP="$(checked_top mark-branches-superseded.bash)"
 
     log "Fetching origin..."
     # --prune so a branch deleted on GitHub does not survive as a stale remote
     # ref and get re-created by the push below.
-    git fetch --prune --quiet origin || die "git fetch failed"
+    git -C "${TOP}" fetch --prune --quiet origin || die "git fetch failed"
 
     local active
     active="$(resolve_active_branch)"
     # A typo here would mark the real default branch retired and push a banner
     # telling readers to check out a branch that does not exist.
-    git rev-parse --verify --quiet "refs/remotes/origin/$active" >/dev/null \
+    git -C "${TOP}" rev-parse --verify --quiet "refs/remotes/origin/$active" >/dev/null \
         || die "origin has no branch '$active' — check the --current value"
     log "Active branch: $active"
 
     # Captured rather than piped into mapfile: process substitution discards the
     # pipeline status, so a failing selector would look like "no retired
     # branches" and this would exit 0 having done nothing.
-    local raw
-    raw="$(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/F[0-9]*' | sort -V)" \
+    local raw candidates=() targets=()
+    raw="$(git -C "${TOP}" for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/F[0-9]*' | sort -V)" \
         || die "could not list the origin F<VERSION> branches"
 
-    local -a candidates=() targets=()
     if [[ -n "$raw" ]]; then
         mapfile -t candidates <<<"$raw"
     fi

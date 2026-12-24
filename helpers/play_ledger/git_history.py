@@ -36,7 +36,14 @@ def fetch(repo_root: str, *, run: Runner = subprocess.run) -> None:
     `GIT_TERMINAL_PROMPT=0` because a credential prompt on a login path has no
     terminal to appear on: git would wait for an answer nobody can give, and the
     timeout below would then be the only thing that ended the login's last step.
+
+    Raises when `repo_root` is inside another checkout and not its top: the refs refreshed
+    would be that checkout's (issue #752).
     """
+    prefix = run(["git", "-C", repo_root, "rev-parse", "--show-prefix"], check=True, capture_output=True,
+                 text=True, timeout=_FETCH_TIMEOUT_SECONDS).stdout.strip()
+    if prefix:
+        raise ValueError(f"{repo_root!r} is inside a git checkout, not the top of one")
     run(
         ["git", "-C", repo_root, "fetch", "--quiet"],
         check=True,

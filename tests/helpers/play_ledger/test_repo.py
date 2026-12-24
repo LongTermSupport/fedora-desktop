@@ -56,6 +56,18 @@ class TestHeadCommit(unittest.TestCase):
         with self.assertRaises(ValueError):
             repo.head_commit("/repo", run=run)
 
+    def test_a_directory_inside_another_checkout_is_refused(self) -> None:
+        """git would answer with the outer checkout's HEAD, recorded as this run's commit."""
+        with tempfile.TemporaryDirectory() as outer:
+            for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c",
+                                          "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "outer"]):
+                subprocess.run(["git", "-C", outer, *args], check=True, capture_output=True)
+            inner = os.path.join(outer, "copy")
+            os.mkdir(inner)
+            self.assertRegex(repo.head_commit(outer), "^[0-9a-f]{40}$")
+            with self.assertRaisesRegex(ValueError, "not a 40-hex sha"):
+                repo.head_commit(inner)
+
 
 class TestDirtyState(unittest.TestCase):
     def test_empty_porcelain_output_is_clean(self) -> None:

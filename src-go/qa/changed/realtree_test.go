@@ -17,6 +17,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -524,10 +525,11 @@ func TestEverySemgrepFileRoutesToTheGateThatReadsIt(t *testing.T) {
 // file deleted and not yet staged is still in git's index, and is left out: there is nothing to read.
 func publishedUnder(t *testing.T, root, dir string) []string {
 	t.Helper()
-	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{
-		Argv: []string{"git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", dir},
-		Dir:  root,
-	})
+	tree, err := gittree.Open(context.Background(), proc.OS{}, filepath.EvalSymlinks, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := proc.OS{}.Run(context.Background(), tree.Cmd("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", dir))
 	if err != nil || res.Code != 0 {
 		t.Fatalf("git ls-files under %s: %v %+v", dir, err, res)
 	}

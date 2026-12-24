@@ -397,7 +397,9 @@ func (a *App) syncOne(ctx context.Context, e *Entry, before string, fresh bool, 
 }
 
 // ensureClone is S4, S5 and S9: a missing clone is cloned in full; a present one is completed if
-// shallow, fetched and fast-forwarded, and one that cannot be is an error naming the remedy.
+// shallow, fetched and fast-forwarded, and one that cannot be is an error naming the remedy. The
+// clones lie inside this checkout, so a clone whose .git is damaged is refused before anything is
+// fetched or moved: git would act on this checkout instead.
 func (a *App) ensureClone(ctx context.Context, repo, dir string) error {
 	present, err := cloneExists(dir)
 	if err != nil {
@@ -416,6 +418,9 @@ func (a *App) ensureClone(ctx context.Context, repo, dir string) error {
 	}
 	remedy := fmt.Sprintf("re-clone it: delete %s and run watchlist sync %s", dir, repo)
 	a.progress("fetching %s", repo)
+	if err := hostgit.CheckTop(ctx, a.git, dir); err != nil {
+		return fmt.Errorf("top level: %w; %s", err, remedy)
+	}
 	dirty, err := a.git.Dirty(ctx, dir)
 	if err != nil {
 		return fmt.Errorf("status: %w", err)

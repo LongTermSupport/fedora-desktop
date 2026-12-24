@@ -1661,6 +1661,11 @@ fixture_qa_gate_bare_git() {
     git --git-dir="$common" rev-parse HEAD
     # ok: qa-gate-bare-git
     git config --file "$scratch/config" user.name x
+    # A markdown quotation in a text the script writes: qa-gate-bare-git is silent.
+    cat <<'BANNER'
+# ruleid: ccy-host-git-unhardened
+> git fetch origin && git checkout F45
+BANNER
     # ok: qa-gate-bare-git
     echo "not in a git work tree (git status will not work); git ls-files needs one"
     # ok: qa-gate-bare-git

@@ -15,6 +15,8 @@ import subprocess
 import sys
 import unittest
 
+from tests.helpers.git_top import checked_top
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -36,7 +38,7 @@ def offending_tasks(text: str) -> list[str]:
 
 def tracked_plays() -> list[str]:
     listed = subprocess.run(
-        ["git", "-C", REPO, "ls-files", "-z", "--", "playbooks", "tasks"],
+        ["git", "-C", checked_top(REPO), "ls-files", "-z", "--", "playbooks", "tasks"],
         capture_output=True, check=True,
     )
     return [name for name in listed.stdout.decode("utf-8").split("\0") if name.endswith((".yml", ".yaml"))]

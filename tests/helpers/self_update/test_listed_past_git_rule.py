@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 from helpers.play_ledger import group_vars as gv
 from helpers.self_update import affected_plays as ap
+from tests.helpers.git_top import checked_top
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 RULE_ID = "play-input-listed-past-git"
@@ -56,7 +57,7 @@ def scope_modules(repo_root: str) -> list[str]:
     """The Python files git would publish under the play-input packages, by git's own listing
     (not the code under test's)."""
     listed = subprocess.run(
-        ["git", "-C", repo_root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *SCOPE],
+        ["git", "-C", checked_top(repo_root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *SCOPE],
         capture_output=True, text=True, check=True, env=_isolated_git_env(),
     )
     return sorted(path for path in listed.stdout.split("\0") if path.endswith(".py"))

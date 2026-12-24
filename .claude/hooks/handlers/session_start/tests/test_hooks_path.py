@@ -90,6 +90,20 @@ def test_the_handler_is_silent_when_the_hooks_run(tmp_path: Path, monkeypatch: p
     assert HooksPathHandler().handle({"source": "startup"}).context == []
 
 
+def test_a_copy_inside_another_checkout_is_not_judged_by_that_checkouts_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outer = _checkout(tmp_path)
+    _git(outer, "config", "--local", "core.hooksPath", "scripts/git-hooks")
+    inner = outer / "copy"
+    (inner / HOOKS_DIR).mkdir(parents=True)
+    (inner / HOOKS_DIR / "pre-commit").write_text("#!/bin/sh\n")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(inner))
+    text = "\n".join(HooksPathHandler().handle({}).context)
+    assert "could not check that the git hooks run" in text
+    assert "is inside a git checkout, not the top of one" in text
+
+
 def test_a_relative_project_dir_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", "relative/dir")
     text = "\n".join(HooksPathHandler().handle({"source": "startup"}).context)

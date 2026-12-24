@@ -50,12 +50,13 @@ package checkoutgate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -190,25 +191,12 @@ func (a App) judge(ctx context.Context, dir string) ([]cause, string, error) {
 
 // isTopLevel is nil when git, run in dir, answers for the work tree whose top level dir is.
 func (a App) isTopLevel(ctx context.Context, dir string) error {
-	top, err := a.Git.TopLevel(ctx, dir)
-	if err != nil {
-		return err
+	err := hostgit.CheckTop(ctx, a.Git, dir)
+	var notTop *hostgit.NotTopError
+	if errors.As(err, &notTop) {
+		return fmt.Errorf("%w; run the run.bash of the checkout to deploy", err)
 	}
-	if top == dir {
-		return nil
-	}
-	want, err := os.Stat(dir)
-	if err != nil {
-		return err
-	}
-	got, err := os.Stat(top)
-	if err != nil {
-		return err
-	}
-	if !os.SameFile(want, got) {
-		return fmt.Errorf("git answers for %s there, which is another tree or the tree above it; run the run.bash of the checkout to deploy", top)
-	}
-	return nil
+	return err
 }
 
 // compare fetches and is how far branch is from its upstream, as causes.

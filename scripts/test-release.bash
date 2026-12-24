@@ -99,7 +99,7 @@ export RELEASE_TEST_REAL_GIT
 mkdir -p "$work/gitwrap"
 cat >"$work/gitwrap/git" <<'STUB'
 #!/usr/bin/env bash
-if [ "${1:-}" = cat-file ] && [ "${RELEASE_TEST_CATFILE_FAIL:-0}" = 1 ]; then
+if [[ " $* " == *" cat-file "* ]] && [ "${RELEASE_TEST_CATFILE_FAIL:-0}" = 1 ]; then
     echo "fatal: injected failure of git itself" >&2
     exit 128
 fi
@@ -119,7 +119,7 @@ fixture() {
     git init -q -b F44 "$dir"
     mkdir -p "$dir/scripts/lib"
     cp "$TOOL" "$dir/scripts/release.bash"
-    cp "$SCRIPT_DIR/lib/probe.bash" "$dir/scripts/lib/probe.bash"
+    cp "$SCRIPT_DIR/lib/probe.bash" "$SCRIPT_DIR/lib/checked-top.bash" "$dir/scripts/lib/"
     git -C "$dir" config user.name Owner
     git -C "$dir" config user.email "$PRINCIPAL"
     git -C "$dir" config gpg.format ssh
@@ -237,6 +237,13 @@ run "$dir" --help
 expect "--help exits 0" 0
 
 echo "== refusals before anything is written"
+dir="$(fixture nested)"
+mkdir -p "$dir/copy/scripts/lib"
+cp "$dir/scripts/release.bash" "$dir/copy/scripts/release.bash"
+cp "$dir/scripts/lib/"*.bash "$dir/copy/scripts/lib/"
+run "$dir/copy" prepare first --yes
+expect "a copy inside another checkout is refused, naming that checkout" 1 "is not the top level of the work tree git finds there ($dir)"
+
 dir="$(fixture dirty)"
 echo more >>"$dir/file"
 run "$dir" prepare first --yes

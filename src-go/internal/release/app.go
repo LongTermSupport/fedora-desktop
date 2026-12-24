@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/releasever"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -206,6 +207,9 @@ func (a App) notes(ctx context.Context, p *term.Printer, flags map[string]string
 	commit := flags["commit"]
 	if !commitSHA.MatchString(commit) {
 		return fmt.Errorf("%q is not a full commit sha", commit)
+	}
+	if err := hostgit.CheckTop(ctx, a.Git, a.Dir); err != nil {
+		return err
 	}
 	text, found, err := a.Git.FileAtRef(ctx, a.Dir, commit, changelogFile)
 	if err != nil {

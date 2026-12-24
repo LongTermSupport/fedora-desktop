@@ -23,6 +23,13 @@ def _completed(stdout: str = "", returncode: int = 0) -> subprocess.CompletedPro
 
 
 class TestFetch(unittest.TestCase):
+    def test_a_directory_inside_another_checkout_is_refused_and_nothing_is_fetched(self) -> None:
+        """The refs refreshed would be the outer checkout's."""
+        run = mock.Mock(return_value=_completed("copy/\n"))
+        with self.assertRaisesRegex(ValueError, "not the top of one"):
+            git_history.fetch("/outer/copy", run=run)
+        self.assertEqual([call.args[0][3:] for call in run.call_args_list], [["rev-parse", "--show-prefix"]])
+
     def test_fetches_without_touching_the_working_tree(self) -> None:
         run = mock.Mock(return_value=_completed())
         git_history.fetch("/repo", run=run)

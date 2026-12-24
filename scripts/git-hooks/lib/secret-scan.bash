@@ -238,8 +238,7 @@ yaml.SafeLoader.add_constructor("!vault", _vault)
 
 yml_path, allow_path, root = sys.argv[1:4]
 if not os.path.isfile(yml_path):
-    # Gitignored, so a linked worktree has none: read its main checkout's (fedora-desktop#313).
-    # git answers for the work tree around a root that is no top level, so such a root is refused.
+    # Gitignored, so a linked worktree has none: read its main checkout's (fedora-desktop#313, #752).
     git = ["git", "-C", root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]
     top, common = subprocess.run(git, check=True, capture_output=True, text=True).stdout.splitlines()
     if not os.path.samefile(top, root):
@@ -268,9 +267,7 @@ def add(field, value):
     if isinstance(value, VaultTag) or value is None:
         return
     s = str(value).strip()
-    if len(s) < 4:
-        return
-    if s.lower() in allow:
+    if len(s) < 4 or s.lower() in allow:
         return
     out.setdefault(s, field)
 

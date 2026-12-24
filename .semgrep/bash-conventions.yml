@@ -1280,7 +1280,7 @@ rules:
   # a substitution, or has the word git outside quotes after a ; & or | outside quotes (in a
   # subshell, behind if, an assignment or xargs too).
   - id: qa-gate-bare-git
-    pattern-regex: '(?m)^(?![ \t]*#)(?![ \t]*(?:echo|printf|print_\w+|die)[ \t](?![^\n]*\$\([ \t]*git[ \t])(?!(?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*[;&|](?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*?\bgit[ \t]))[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t]|\bxargs(?:[ \t]+-[^ \t\n]+)*[ \t])[ \t]*(?:(?!GIT_DIR=)[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|[^ \t\n]*)[ \t]+)*git[ \t]+(?!-C[ \t])(?!--git-dir[= ])(?!config[ \t]+--file[ \t])[^\n]*$'
+    pattern-regex: '(?m)^(?![ \t]*#)(?!>[ \t])(?![ \t]*(?:echo|printf|print_\w+|die)[ \t](?![^\n]*\$\([ \t]*git[ \t])(?!(?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*[;&|](?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*?\bgit[ \t]))[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t]|\bxargs(?:[ \t]+-[^ \t\n]+)*[ \t])[ \t]*(?:(?!GIT_DIR=)[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|[^ \t\n]*)[ \t]+)*git[ \t]+(?!-C[ \t])(?!--git-dir[= ])(?!config[ \t]+--file[ \t])[^\n]*$'
     message: >
       qa-gate-bare-git: git answers for the work tree it finds from the current directory, which
       may be another checkout around the one to judge. Take the root from checked_top

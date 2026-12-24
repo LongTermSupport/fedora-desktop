@@ -23,6 +23,8 @@ import sys
 import tempfile
 import unittest
 
+from tests.helpers.git_top import checked_top
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TREES = ("helpers", "tests", "CLAUDE/Plan")
 ISSUE_HELPER = "helpers/play_ledger/changed_plays.py"
@@ -30,7 +32,7 @@ ISSUE_HELPER = "helpers/play_ledger/changed_plays.py"
 
 def _tracked_python() -> list[str]:
     listed = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "-z", "--", *(f"{tree}/*.py" for tree in TREES)],
+        ["git", "-C", checked_top(ROOT), "ls-files", "-z", "--", *(f"{tree}/*.py" for tree in TREES)],
         capture_output=True, text=True, check=True,
         env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
     )

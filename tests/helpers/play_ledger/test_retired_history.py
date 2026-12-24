@@ -20,6 +20,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 from helpers.play_ledger import retired
+from tests.helpers.git_top import checked_top
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 PLAYS_TREE = "playbooks/imports"
@@ -72,7 +73,7 @@ def _git(*args: str) -> str:
     env["GIT_CONFIG_GLOBAL"] = os.devnull
     env["GIT_CONFIG_NOSYSTEM"] = "1"
     result = subprocess.run(
-        ["git", *args], cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=True
+        ["git", *args], cwd=checked_top(REPO_ROOT), env=env, capture_output=True, text=True, check=True
     )
     return result.stdout
 
