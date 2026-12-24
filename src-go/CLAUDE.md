@@ -792,7 +792,7 @@ since each split from HEAD, by git plumbing only (`ls-tree`, `cat-file --batch`,
 dispatch and the session-start handler `plan_drift.py` runs the wrapper. Its tests build real
 fixture repositories ([QA.md](../CLAUDE/QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
 
-`qa/internal/rootpath` is the one place a gate turns `--root`/`--scripts` into its root: absolute,
+The kit's `qakit/rootpath` is the one place a gate turns `--root`/`--scripts` into its root: absolute,
 clean, symlink-free, an unresolvable root being exit 2. No gate resolves a root on its own; each
 carries a symlinked-root test, because an engine that prints realpaths leaks the checkout path
 when the root is stripped unresolved. A gate whose tests run on a fake tree takes the resolver as
@@ -810,8 +810,11 @@ directory, a wait that names the holder, inherited by nested runs): `qa-all`, `q
 `qa/cmd/qa-lock` (which `scripts/qa-go-qa.bash` runs go-qa under) take both
 ([QA.md](../CLAUDE/QA.md#qa-runs-one-at-a-time-the-qa-lock-and-low-priority)).
 
-A new gate's command and package are built on four shared packages under `qa/internal`, never on
-a copy of their code. `cmdmain` is for the `main`: every command's `run` starts with
+A new gate's command and package are built on five shared packages, never on a copy of their code:
+`cmdmain` and `cmdmaintest` under `qa/internal`, and `emit`, `rootargs` and `rootpath` from the
+kit's `qakit` (`github.com/LongTermSupport/lts-agentic-go-kit`, required by `qa/go.mod`).
+`qa/internal/qatrees` only says where the table of ungated trees lives; its reader is the kit's
+`qakit/qatrees`. `cmdmain` is for the `main`: every command's `run` starts with
 `cmdmain.RefuseClosedStdout()` (a closed stdout cannot carry the verdict: exit 2), and a command
 that writes a machine report wires `cmdmain.WriteReport` (mode 0644, read by other accounts) or
 `cmdmain.WriteReportPrivate` (0600) in a `newEnv` function, so a test can pin the choice with

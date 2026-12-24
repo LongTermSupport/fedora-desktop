@@ -1386,36 +1386,21 @@ func TestAV2EditRunsTheKeepsOffV1Gate(t *testing.T) {
 	}
 }
 
-// The shared command helpers of src-go/qa/internal rerun the gates whose commands are built on
-// them, and a gate that does not use one does not rerun for it.
-func TestAChangeToASharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
-	uses := map[string][]string{
-		// every command's main refuses a closed stdout through cmdmain
-		"src-go/qa/internal/cmdmain/cmdmain.go": {
-			"bash", "python", "js", "ansible-syntax-gate", "patterns", "docs", "ansible-patterns", "nokill-containerwatch",
-			"ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest", "gh-scopes",
-			"deployed-drift", "ready-wait", "stt-rules", "bash-limits", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
-		},
-		"src-go/qa/internal/emit/emit.go": {
-			"nokill-containerwatch", "ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest",
-			"ansible-patterns", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
-		},
-		"src-go/qa/internal/rootargs/rootargs.go": {
-			"nokill-containerwatch", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest",
-			"python", "js", "ansible-syntax-gate", "patterns", "gh-scopes", "docs", "ansible-patterns", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
-		},
-	}
-	for file, checks := range uses {
-		w := newWorld(t)
-		w.touch(file, "// x")
-		p := w.classify([]string{file})
-		for _, check := range checks {
-			if !p.has(check) {
-				t.Errorf("%s does not run %s: %v", file, check, keys(p))
-			}
-		}
-		if file != "src-go/qa/internal/cmdmain/cmdmain.go" && p.has("deployed-drift") {
-			t.Errorf("%s runs a gate that does not use it: %v", file, keys(p))
+// Every gate command's main refuses a closed stdout through qa/internal/cmdmain, so a change to it
+// reruns them. The other shared helpers are the kit's: a change to them is a change of
+// src-go/qa/go.mod.
+func TestAChangeToTheSharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
+	const file = "src-go/qa/internal/cmdmain/cmdmain.go"
+	w := newWorld(t)
+	w.touch(file, "// x")
+	p := w.classify([]string{file})
+	for _, check := range []string{
+		"bash", "python", "js", "ansible-syntax-gate", "patterns", "docs", "ansible-patterns", "nokill-containerwatch",
+		"ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest", "gh-scopes",
+		"deployed-drift", "ready-wait", "stt-rules", "bash-limits", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
+	} {
+		if !p.has(check) {
+			t.Errorf("%s does not run %s: %v", file, check, keys(p))
 		}
 	}
 }
