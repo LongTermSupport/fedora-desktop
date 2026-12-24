@@ -48,7 +48,7 @@ EXIT_FINDINGS = 1
 #: No answer could be given. Distinct from EXIT_FINDINGS on purpose.
 EXIT_UNTRUSTWORTHY = 2
 
-_STATE_LABEL = {
+STATE_LABEL = {
     freshness.STALE: "changed since it was run here",
     freshness.FAILED: "its last run here did not succeed",
     freshness.UNRECORDED: "no run of it is recorded here, but files it deploys are on this host",
@@ -253,7 +253,7 @@ def _emit(report: freshness.Report, stdout: TextIO, stderr: TextIO) -> int:
         return EXIT_OK
 
     for verdict in report.stale:
-        stdout.write(f"{verdict.play} — {_STATE_LABEL[verdict.state]}\n")
+        stdout.write(f"{verdict.play} — {STATE_LABEL[verdict.state]}\n")
         stdout.writelines(f"    {line}\n" for line in verdict.detail)
     return EXIT_FINDINGS
 

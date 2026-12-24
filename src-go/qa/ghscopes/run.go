@@ -28,8 +28,8 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
 // ExitCode is the status qa-gh-scopes exits with.
@@ -217,6 +217,8 @@ var TempExclusive = Spec{
 	finding:         "create a temporary without an exclusive create and rename it into place",
 	usage:           tempExclusiveUsageText,
 	stillScansFiles: ccyProjectFiles,
+	// Issue #787: the same two languages, another class of working directory.
+	ownRules: []ownRule{{name: "suite-dir-in-scratch", finding: "make a test's directory in untracked/scratch"}},
 }
 
 // PromptGit is the host-prompt-git-unhardened gate (Plan 00266 review 4, issue #445): no shell
@@ -387,8 +389,9 @@ const tempExclusiveUsageText = `usage: qa-temp-exclusive [--root DIR] [--scripts
 
 Applies the semgrep rules in .semgrep/temp-exclusive.yml (a temporary created without an
 exclusive create, under a name such as <file>.tmp.<pid>, and renamed into place, so a link
-planted at the name is followed: shell and Python) to every file git would publish, after
-proving the rules against their fixtures, one per language.
+planted at the name is followed; a test's directory made in untracked/scratch: shell and
+Python) to every file git would publish, after proving the rules against their fixtures, one
+per language.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent

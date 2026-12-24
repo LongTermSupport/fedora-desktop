@@ -145,8 +145,9 @@ class KernelManager:
         )
 
         if returncode != 0:
-            self.logger.error(f"Failed to query installed kernels: {stderr}")
-            return []
+            # kernel-core is always installed, so rpm has no "none" to give here: a failure is
+            # rpm's own, and reading it as no kernels would misname it.
+            raise RuntimeError(f"rpm -q kernel-core failed (exit {returncode}): {stderr.strip()}")
 
         kernels = []
         for line in stdout.strip().split("\n"):
@@ -164,9 +165,10 @@ class KernelManager:
 
     def get_running_kernel(self) -> KernelVersion | None:
         """Get currently running kernel version."""
-        returncode, stdout, _ = self.run_command(["uname", "-r"])
+        returncode, stdout, stderr = self.run_command(["uname", "-r"], check=False)
         if returncode != 0:
-            return None
+            # Unknown is not "none": the running kernel would lose its skip and be unlocked.
+            raise RuntimeError(f"uname -r failed (exit {returncode}): {stderr.strip()}")
 
         version_str = stdout.strip().removesuffix(f".{self.arch}")
         try:
@@ -177,16 +179,16 @@ class KernelManager:
 
     def is_kernel_locked(self, kernel: KernelVersion) -> bool:
         """Check if a kernel version is locked."""
-        returncode, stdout, _ = self.run_command(
-            ["dnf", "versionlock", "list"],
-            check=False,
-        )
-
-        if returncode != 0:
-            return False
-
         lock_pattern = f"kernel-0:{kernel.full_version}"
-        return lock_pattern in stdout
+        return lock_pattern in self.versionlock_list()
+
+    def versionlock_list(self) -> str:
+        """The versionlock list. A failed listing is raised: read as "nothing locked", it
+        skipped every unlock and re-added every lock without a word."""
+        returncode, stdout, stderr = self.run_command(["dnf", "versionlock", "list"], check=False)
+        if returncode != 0:
+            raise RuntimeError(f"dnf versionlock list failed (exit {returncode}): {stderr.strip()}")
+        return stdout
 
     def lock_kernel(self, kernel: KernelVersion) -> None:
         """Lock a kernel version to prevent removal."""
@@ -280,9 +282,12 @@ class KernelManager:
         # On Fedora 44+ (DNF5), versionlock is a dnf5 builtin — no plugin package needed.
         # On older Fedora (DNF4), python3-dnf-plugin-versionlock was required, but that
         # package is no longer installed by play-advanced-kernel-management.yml (PKG-08).
-        returncode, _, _ = self.run_command(["dnf", "versionlock", "list"], check=False)
+        returncode, _, stderr = self.run_command(["dnf", "versionlock", "list"], check=False)
         if returncode != 0:
-            self.logger.error("DNF versionlock is not available — ensure dnf5 is installed (Fedora 44+)")
+            self.logger.error(
+                f"dnf versionlock list failed (exit {returncode}): {stderr.strip()} "
+                "— versionlock is a dnf5 builtin on Fedora 44+"
+            )
             sys.exit(1)
 
         # Get installed kernels
@@ -375,8 +380,8 @@ class KernelManager:
 
         # Show current versionlock status
         self.logger.info("Current versionlock status:")
-        returncode, stdout, _ = self.run_command(["dnf", "versionlock", "list"], check=False)
-        if returncode == 0 and stdout.strip():
+        stdout = self.versionlock_list()
+        if stdout.strip():
             for line in stdout.strip().split("\n"):
                 if "kernel" in line:
                     self.logger.info(f"  {line}")

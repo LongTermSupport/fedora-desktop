@@ -47,8 +47,9 @@ for tool in flock python3; do
     fi
 done
 
-mkdir -p "$REPO_ROOT/untracked/scratch"
-SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/rerun-plays-test.XXXXXX")"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+SCRATCH="$(suite_work_make "$REPO_ROOT" rerun-plays-test)" || exit 1
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
 cleanup() { rm -rf "$SCRATCH"; }
 trap cleanup EXIT
@@ -144,8 +145,24 @@ run_rerun() {
         bash "$CHECKOUT/run.bash" "$@" 2>&1)"
     rc=$?
 }
-calls() { if [ -f "$LOG" ]; then cat "$LOG"; fi; }
-plays_run() { calls | awk '/^play: / { printf "%s ", $2 }'; }
+# The log's readers: grep's 1 is no such line, and a log that cannot be read is an error line,
+# which no check expects, never "nothing ran" (run_rerun makes the log before every run).
+from_log() {
+    local got rc=0
+    got="$(grep "$@" -- "$LOG")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s\n' "$got" ;;
+        *) echo "error: exit $rc from grep on $LOG" ;;
+    esac
+}
+plays_run() {
+    local log
+    if ! log="$(cat -- "$LOG")"; then
+        echo "error: cannot read $LOG"
+        return
+    fi
+    awk '/^play: / { printf "%s ", $2 }' <<<"$log"
+}
 menu_row() { grep -E "^ +[* ] +$1\) " <<<"$out"; }
 
 # A: stale, B: current, C: failed, D: cannot tell
@@ -155,7 +172,7 @@ echo "=== the menu ==="
 run_rerun 'q\n' -- --rerun
 check "q exits 0" "0" "$rc"
 check "asks the judge once, for all plays, about this checkout" "1" \
-    "$(calls | grep -c "^judge: --repo-root $CHECKOUT --all$")"
+    "$(from_log -c -e "^judge: --repo-root $CHECKOUT --all$")"
 check "runs nothing" "" "$(plays_run)"
 check "says nothing was run" "yes" "$(yes_if grep -q 'Nothing was run' <<<"$out")"
 check "numbers every play, in the judge's order" "yes" \
@@ -169,7 +186,7 @@ echo "=== picks ==="
 run_rerun '3\n' -- --rerun
 check "one number: exits 0" "0" "$rc"
 check "runs just that play" "play-c.yml " "$(plays_run)"
-check "under the play lock" "1" "$(calls | grep -c 'lock=held')"
+check "under the play lock" "1" "$(from_log -c -e 'lock=held')"
 check "and says it finished" "yes" "$(yes_if grep -q 'All 1 selected play(s) ran' <<<"$out")"
 
 run_rerun '4 1\n' -- --rerun
@@ -261,15 +278,15 @@ check "the unmarked ones can still be picked by number" "play-c.yml play-d.yml "
 echo "=== the checkout gate (R78) ==="
 printf 'PLAY stale %s\n' "$A" >"$MARKERS"
 run_rerun '1\n' -- --rerun
-check "asks the gate once, about this checkout" "gate: checkout-gate $CHECKOUT --rerun" "$(calls | grep '^gate: ')"
+check "asks the gate once, about this checkout" "gate: checkout-gate $CHECKOUT --rerun" "$(from_log -e '^gate: ')"
 check "and the pick runs" "play-a.yml " "$(plays_run)"
 run_rerun '1\n' TEST_GATE_RC=1 -- --rerun
 check "a refusal is the run's status" "1" "$rc"
 check "and runs nothing" "" "$(plays_run)"
 check "before the menu, so no pick is thrown away" "no" "$(yes_if grep -q 'Your choice' <<<"$out")"
-check "nor the judge asked" "no" "$(yes_if grep -q '^judge: ' <<<"$(calls)")"
+check "nor the judge asked" "no" "$(yes_if grep -q -e '^judge: ' -- "$LOG")"
 run_rerun '1\n' -- --rerun --force
-check "--force reaches the gate, with the words run.bash was given" "gate: checkout-gate --force $CHECKOUT --rerun --force" "$(calls | grep '^gate: ')"
+check "--force reaches the gate, with the words run.bash was given" "gate: checkout-gate --force $CHECKOUT --rerun --force" "$(from_log -e '^gate: ')"
 check "and the pick runs" "play-a.yml " "$(plays_run)"
 
 echo "=== nothing has run here ==="

@@ -11,8 +11,7 @@ daemon's orange, yellow and green tiers): its tests hold both. A light-backgroun
 future work (the SPEC's section 4).
 
 A leaf module of the standard library alone: the status line imports it on every render, the
-team file and the syncer to judge an override. `src-go/internal/pingbus/statusline/colour.go`
-is its Go copy, which a Go test keeps equal to this one.
+team file and the syncer to judge an override.
 """
 
 from __future__ import annotations

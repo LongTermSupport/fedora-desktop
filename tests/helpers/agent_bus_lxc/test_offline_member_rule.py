@@ -47,7 +47,7 @@ ACTIVE_PLAN = re.compile(r"^\d{5}-")
 #: Where member-reading bash can live (detectors A and B).
 BASH_ROOTS = (PLAN_DIR, "files", "scripts")
 #: Team-member code in every language (detector B).
-MEMBER_CODE_ROOTS = ("helpers/agent_bus", "helpers/agent_bus_lxc", "helpers/pingbus", "src-go/internal/pingbus")
+MEMBER_CODE_ROOTS = ("helpers/agent_bus", "helpers/agent_bus_lxc", "helpers/pingbus")
 MEMBER_SBIN = "files/usr/local/sbin"
 #: Detector C's scope.
 TEAMS_GO = "src-go/internal/teams"

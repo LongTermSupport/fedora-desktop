@@ -65,10 +65,34 @@ yes_no() {
         *) echo "error: exit $rc from $1" ;;
     esac
 }
+# rejected_because <stderr file> <reason> — "rejected" when the read's error names that reason.
+# ccy_registry_read gives 1 for every refusal and for a file it cannot read, so the code alone
+# would count a read that never looked at the record as the rejection under test.
+rejected_because() {
+    local rc=0
+    grep -qF -- "$2" "$1" || rc=$?
+    case "$rc" in
+        0) echo rejected ;;
+        1) echo "failed for another reason: $(cat "$1")" ;;
+        *) echo "error: grep exit $rc on $1" ;;
+    esac
+}
+# field_of <record> <key> — the key's value, none when the record has no such line, or an error
+# line when grep cannot read the record.
+field_of() {
+    local line rc=0
+    line="$(grep -m1 -- "^$2=" "$1")" || rc=$?
+    case "$rc" in
+        0) printf '%s\n' "${line#*=}" ;;
+        1) echo "" ;;
+        *) echo "error: grep exit $rc on $1" ;;
+    esac
+}
 
 # Every filesystem case runs against a private state directory, never the real one.
-mkdir -p "$REPO_ROOT/untracked/scratch"
-SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/registry-test.XXXXXX")"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+SCRATCH="$(suite_work_make "$REPO_ROOT" registry-test)" || exit 1
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
 cleanup() { rm -rf "$SCRATCH"; }
 trap cleanup EXIT
@@ -297,24 +321,23 @@ ccy_registry_write "ccy-proj" "$SPACED" /l ccy no --token other
 ccy_registry_read "$(ccy_registry_dir)/ccy-proj"
 check "a rewrite replaces the record" "no|--token|other" "$REC_RESTORE|$(IFS='|'; printf '%s' "${REC_ARGS[*]}")"
 
+# read_verdict <record> <reason> — accepted, rejected (for that reason), or what else happened.
+read_verdict() {
+    if ccy_registry_read "$1" 2>"$SCRATCH/read.err"; then
+        echo accepted
+        return
+    fi
+    rejected_because "$SCRATCH/read.err" "$2"
+}
 printf 'not a record\n' >"$(ccy_registry_dir)/junk"
-if ccy_registry_read "$(ccy_registry_dir)/junk" 2>"$SCRATCH/junk.err"; then
-    check "a file without the header is rejected" "rejected" "accepted"
-else
-    check "a file without the header is rejected" "rejected" "rejected"
-fi
+check "a file without the header is rejected" "rejected" \
+    "$(read_verdict "$(ccy_registry_dir)/junk" "does not start with")"
 printf 'ccy-session-record 1\nname=x\ncolour=blue\n' >"$(ccy_registry_dir)/unknown-key"
-if ccy_registry_read "$(ccy_registry_dir)/unknown-key" 2>"$SCRATCH/unknown.err"; then
-    check "an unknown key is rejected, not ignored" "rejected" "accepted"
-else
-    check "an unknown key is rejected, not ignored" "rejected" "rejected"
-fi
+check "an unknown key is rejected, not ignored" "rejected" \
+    "$(read_verdict "$(ccy_registry_dir)/unknown-key" "has an unknown key 'colour'")"
 printf 'ccy-session-record 1\nname=x\nprefix=ccy\nrestore=yes\nlauncher=/l\n' >"$(ccy_registry_dir)/no-dir"
-if ccy_registry_read "$(ccy_registry_dir)/no-dir" 2>"$SCRATCH/nodir.err"; then
-    check "a record missing its directory is rejected" "rejected" "accepted"
-else
-    check "a record missing its directory is rejected" "rejected" "rejected"
-fi
+check "a record missing its directory is rejected" "rejected" \
+    "$(read_verdict "$(ccy_registry_dir)/no-dir" "is missing its dir field")"
 rm -f "$(ccy_registry_dir)/junk" "$(ccy_registry_dir)/unknown-key" "$(ccy_registry_dir)/no-dir"
 
 echo ""
@@ -367,7 +390,17 @@ tramp_pid=$!
 # Give the trampoline time to start its command, then take it down the way a reboot does.
 for _ in 1 2 3 4 5 6 7 8 9 10; do
     if kill -0 "$tramp_pid" 2>/dev/null; then alive=1; else alive=0; fi
-    if pgrep -P "$tramp_pid" >"$SCRATCH/children"; then break; fi
+    # pgrep's 1 is no child yet; 2 or 3 is pgrep failing, which no wait can outlast.
+    children_rc=0
+    pgrep -P "$tramp_pid" >"$SCRATCH/children" || children_rc=$?
+    case "$children_rc" in
+        0) break ;;
+        1) ;;
+        *)
+            echo "FAIL: pgrep -P $tramp_pid failed (exit $children_rc)" >&2
+            exit 1
+            ;;
+    esac
     if [ "$alive" -eq 0 ]; then
         status=0
         wait "$tramp_pid" || status=$?
@@ -474,7 +507,7 @@ rk key_token yes --token work
 ccy_registry_record_ssh_key key_token /k/id_one 2>"$SCRATCH/rk.err"
 check "a --token record takes the key: status" "0" "$?"
 check "  the record now replays --ssh-key" "$(printf '%q ' --token work --ssh-key /k/id_one)" "$(q_args key_token)"
-check "  and says so on stderr" "yes" "$(grep -qF 'key_token' "$SCRATCH/rk.err" && echo yes || echo no)"
+check "  and says so on stderr" "yes" "$(yes_no grep -qF -- 'key_token' "$SCRATCH/rk.err")"
 
 rk key_network yes --network n -- --model opus
 ccy_registry_record_ssh_key key_network /k/id_one 2>/dev/null
@@ -559,7 +592,7 @@ ccy_registry_read "$CCY_STATE_DIR/sessions/cmp_rec"
 check "  the record holds it, its arguments and restore mark untouched" \
     "running|yes|$(printf '%q ' --token work -- --model opus)" \
     "$REC_COMPOSE|$REC_RESTORE|$(printf '%q ' "${REC_ARGS[@]}")"
-check "  and says so on stderr" "yes" "$(grep -qF 'cmp_rec' "$SCRATCH/cmp.err" && echo yes || echo no)"
+check "  and says so on stderr" "yes" "$(yes_no grep -qF -- 'cmp_rec' "$SCRATCH/cmp.err")"
 ccy_registry_record_compose cmp_rec declined 2>"$SCRATCH/cmp.err"
 ccy_registry_read "$CCY_STATE_DIR/sessions/cmp_rec"
 check "a later answer replaces the earlier one" "declined" "$REC_COMPOSE"
@@ -614,13 +647,13 @@ ccy_registry_read "$CCY_STATE_DIR/sessions/sr_rec"
 check "  the record says no, everything else kept" \
     "no|started|$SCRATCH/proj|/launch/ccy|ccy|$(printf '%q ' --teams 1@alpha -- --model opus)" \
     "$REC_RESTORE|$REC_COMPOSE|$REC_DIR|$REC_LAUNCHER|$REC_PREFIX|$(printf '%q ' "${REC_ARGS[@]}")"
-check "  and says so on stderr" "yes" "$(grep -qF 'sr_rec will not be started again' "$SCRATCH/sr.err" && echo yes || echo no)"
+check "  and says so on stderr" "yes" "$(yes_no grep -qF -- 'sr_rec will not be started again' "$SCRATCH/sr.err")"
 ccy_registry_set_restore sr_rec yes 2>"$SCRATCH/sr.err"
 ccy_registry_read "$CCY_STATE_DIR/sessions/sr_rec"
 check "turning it back on" "yes|$(printf '%q ' --teams 1@alpha -- --model opus)" \
     "$REC_RESTORE|$(printf '%q ' "${REC_ARGS[@]}")"
 check "a value that is not yes or no is refused, the record unchanged" "1:yes" \
-    "$(ccy_registry_set_restore sr_rec maybe 2>"$SCRATCH/sr.err"; echo "$?:$(grep '^restore=' "$CCY_STATE_DIR/sessions/sr_rec" | cut -d= -f2)")"
+    "$(ccy_registry_set_restore sr_rec maybe 2>"$SCRATCH/sr.err"; echo "$?:$(field_of "$CCY_STATE_DIR/sessions/sr_rec" restore)")"
 check "a session with no record is a failure, and no record is made" "1:absent" \
     "$(ccy_registry_set_restore sr_gone no 2>"$SCRATCH/sr.err"; echo "$?:$([ -e "$CCY_STATE_DIR/sessions/sr_gone" ] && echo present || echo absent)")"
 printf 'not a record\n' >"$CCY_STATE_DIR/sessions/sr_broken"

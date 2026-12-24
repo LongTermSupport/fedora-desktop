@@ -87,9 +87,10 @@ evidence() {
 unb64() { printf '%s' "${1-}" | base64 -d; }
 
 # group_of <message> <needle> — which group of the report a line sits in:
-# `findings` (a current fault), `unchecked` (below the not-checked heading), or
-# `absent`. The whole value of this report is that those two groups are kept
-# apart, so "the text appears somewhere" is not a claim worth making about it.
+# `findings` (a current fault), `unchecked` (below the not-checked heading, or itself
+# marked "not checked:", as the login notice marks each), or `absent`. The whole value of
+# this report is that those two groups are kept apart, so "the text appears somewhere" is
+# not a claim worth making about it.
 group_of() {
     HH_MESSAGE="${1-}" HH_NEEDLE="${2-}" HH_HEADING="${NOT_CHECKED_HEADING}" python3 -c '
 import os
@@ -101,7 +102,8 @@ for line in os.environ["HH_MESSAGE"].splitlines():
         below = True
         continue
     if needle and needle in line:
-        print("unchecked" if below else "findings")
+        marked = line.lstrip(" -").startswith(f"{heading.lower()}: ")
+        print("unchecked" if below or marked else "findings")
         break
 else:
     print("absent")

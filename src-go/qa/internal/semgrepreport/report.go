@@ -53,6 +53,7 @@ type Report struct {
 // Error is one error semgrep reports: a file it could not parse (in full or in part), a rule that
 // timed out on it, or another fault that kept a rule from running.
 type Error struct {
+	Level   string    `json:"level"`
 	Type    ErrorType `json:"type"`
 	Path    string    `json:"path"`
 	Message string    `json:"message"`

@@ -183,8 +183,8 @@ func (c *cli) freshness(ctx context.Context, l *lab, p *probe, dir string, deep 
 		return verdict{}, err
 	}
 	res, err := c.helper(ctx, helperCall{module: "freshness_gate", args: c.gateArgs(l, p, baseJSON, digest, sha)})
-	code := helperExitCode(err)
-	if code < 0 {
+	code, exited := helperExited(err)
+	if !exited {
 		return verdict{}, ctxErr(ctx, err)
 	}
 	return v.judged(string(res.Stdout), code)

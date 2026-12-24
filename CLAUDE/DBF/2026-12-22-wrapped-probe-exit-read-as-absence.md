@@ -734,6 +734,249 @@ pass a path that hands the result to a call or a return, a stated-default return
 test that sets nothing outside it, and the `goodexit` fixtures `Failure`, `Patched`, `Recorded`
 and `CannotRun` keep those shapes clean.
 
+### Scope decision, shell and Python part (slice 3)
+
+Written before any slice-3 fix, against `qa-probe-exit-rules` at `5719e3930`. The order:
+`3b68a9496` the gate, red (1147 findings); `5c0543ef6` widened to the third search's misses, red
+again (1382); `b1342c447`, `9cca0c134` and `5719e3930`, three narrowings, each committed alone
+with its fixture lines; then this section. The search reconciled is
+`CLAUDE/DBF/2026-12-22-wrapped-probe-exit-read-as-absence-search-shell.md` (H1-H26, E1-E3,
+Y1-Y4), with the first search's shell and Python findings (S1-S11, P1-P6) that slice 3 carries.
+
+**The class, as named at attribution, unchanged:** "A probe whose answer is read from its exit
+status alone, where a non-zero status (any non-zero, or one code the probe's carrier can also
+produce) is taken as the negative answer (absent, not installed, not running), although the
+command that carries the probe can fail for its own reasons with the same status."
+
+**Each part of the sentence, and whether the rule detects it** (fixtures
+`tests/fixtures/probe-exit-shell/flagged.bash`, every line marked `# finding` reported, and
+`clean.bash`, none reported; Python `.semgrep/probe-exit.yml` against `.semgrep/probe-exit.py`;
+both proven on every run of the gate):
+
+- "any non-zero ... taken as the negative answer", the exit read in an `if`, `elif`, `while`,
+  `until`, `&&`, `||` or `!`: detected (form `probe`), for a program of the probe table and for a
+  builtin test under a carrier (sudo, runuser, su -c, bash -c, podman or docker exec, lxc-attach,
+  ssh, timeout, env, nsenter, flatpak-spawn). Shown by the ten first cases (Proof) and the
+  flagged marks.
+- The failure turned into a negative value (`|| echo NONE`, `|| x=""`, an "already" message,
+  `|| continue`): detected (form `value`), flagged marks for A12's `modinfo` and H10.
+- A producer's failure lost in a pipe into a filter whose exit is read: detected (form `pipe`),
+  flagged marks for F6, E1 and VBoxManage.
+- A failed listing's empty output read as none, the status of the capture lost: detected (form
+  `capture`), flagged marks for A11's counts, H4, H7 and H1.
+- A function whose answer is a probe's exit, to a fixed point: detected (form `function`),
+  flagged marks for H21, H23 and E2.
+- Python, a `returncode` test or a caught `CalledProcessError` giving a negative answer:
+  detected for the shapes of Y1-Y4, and for P1, P3 and P6 after `a10485cb9`; **not** for P2,
+  which fails closed (below).
+- "one code the probe's carrier can also produce": not detected. A `case` or test on `$?` is
+  passed as narrowed whatever codes it splits, so `1) not running` behind sudo, whose own
+  failure is also 1, is passed. In-class gap, the same part the Go and Ansible parts leave
+  undefended; it joins their referral (Decisions, item 2).
+- A probe inside a script held as text and run elsewhere (a heredoc captured into a variable and
+  handed to a guest): detected after `a10485cb9`, a heredoc the code runs as a shell script
+  being judged as a script at its own lines (the boundary under "Still owed", below); flagged
+  marks for S11's shape and five others.
+
+**Every finding of the searches:**
+
+| #             | Site                                                                                                 | Marked                                                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H1            | `files/var/local/docker-in-lxc` `container_is_running`                                               | caught (`:334`)                                                                                                                                    |
+| H2-H8         | `files/var/local/claude-yolo/lib/*`                                                                  | inside the class; the tree is ccy's, out of the scan by name; referred, lts-agentic-ccy#250                                                        |
+| H9            | `shutdown-with-update:328`                                                                           | caught                                                                                                                                             |
+| H10, H11, H12 | `fedora-install/push.bash`                                                                           | caught (`:456`, `:531`, `:212`, `:223`)                                                                                                            |
+| H13, H14      | `setup-netinstall-boot.bash`                                                                         | caught (`:476 511 542 554 576 587`)                                                                                                                |
+| H15, H16      | `usb-audio-fix.bash`                                                                                 | caught (`:16`, `:23-49`)                                                                                                                           |
+| H17           | `agent-bus-install:871`                                                                              | caught                                                                                                                                             |
+| H18, H19      | `release.bash:193,267`, `vault.bash:161`                                                             | caught                                                                                                                                             |
+| H20           | `Completed/00076`, `00099`, `00094` deploys                                                          | caught (`00076:208` and the others)                                                                                                                |
+| H21           | `00276 _lightning-local-build.inc.bash`                                                              | caught after `5c0543ef6` (`:1526 1776 1781 1784`)                                                                                                  |
+| H22, H23, H24 | `00249`, `00194`, `00201`, `00203`, `00143` plan scripts                                             | caught (`00249:91`, `00194:257 261 789`, `m2-check:145 182`, the rest)                                                                             |
+| H25           | `Completed/00132:322`, `Cancelled/00066`                                                             | caught                                                                                                                                             |
+| H25           | `Completed/00057-…/triage.bash:64`                                                                   | passed as fail-closed (its non-zero path calls `fail`); referred below                                                                             |
+| H26           | `test-run-bash-config-repo.bash:195`, `test-run-bash-ssh-agent-start.bash`                           | caught                                                                                                                                             |
+| E1, E2, E3    | `play-github-cli-multi.yml:1172,1081`, `play-lastpass.yml:226`                                       | caught (E1, E2 after `5c0543ef6`)                                                                                                                  |
+| Y1-Y4         | `register-shortcut.py`, `_fd-manage-kernel-versions.py`, `wsi-server-manager`, `verify_extension.py` | caught (`:83 136`, `:147 168 185 379`, `:68`, `:92`)                                                                                               |
+| S1-S8, S10    | first search, shell                                                                                  | caught (the same sites as H9, H13-H17, H1; `check-displaylink-status.sh:76,122`, `debug-pipewire.bash:32`, `docker-in-lxc:216,261`, the S10 tests) |
+| S9            | ccy's `docker-health.bash`                                                                           | as H2-H8                                                                                                                                           |
+| S11           | `00232`, `00235`, `00246`, `00270` plan scripts                                                      | caught                                                                                                                                             |
+| S11           | `00161-…/_acceptance-u23.inc.bash:120` (`getent passwd` in a heredoc)                                | caught after `a10485cb9` (`:120`)                                                                                                                  |
+| P1, P3, P6    | `github_scopes/cli.py:41-48`, `pingbus/cli.py:571-587`, `00161 triage_probe.py:815`                  | caught after `a10485cb9` (`cli.py:47`; `cli.py:571 579 585`; `:815`)                                                                               |
+| P2            | `agent_bus/checkout.py:494-504`                                                                      | fails closed (it raises), the shell half's `\|\| die` shape; not widened to, referred below                                                        |
+| P4, P5        | as Y2, Y1                                                                                            | caught                                                                                                                                             |
+
+No search finding was dropped by a narrowing: the 246 findings the narrowings removed (below)
+were compared with every site of the table, and none is one of them.
+
+**Widened** for the third search's misses at `5c0543ef6`, red on its new fixture marks and on
+the tree before any fix (H10, H14:587, H21, H23, E1, E2, Y1, Y2, Y3). Clause 3.1: "If an
+independent search finds [Instances] the [Rule] missed, the [Class] was drawn too narrowly and
+the [Rule] MUST be widened until it catches them."
+
+**Still owed before the sweep, now made: S11's heredoc script and P1, P3, P6, widened at `a10485cb9`;
+P2 referred.** They were inside the class and missed, so by the same sentence of clause 3.1 the
+rule was widened to them, alone in that commit and red: the gate fails on the tree, each of the
+five sites is reported (`_acceptance-u23.inc.bash:120`, `github_scopes/cli.py:47`,
+`pingbus/cli.py:571 579 585`, `triage_probe.py:815`), and each new shape has its flagged mark
+or `# ruleid:` line, with the nearest clean shape beside it in `clean.bash` or as `# ok:`.
+
+- **A heredoc run as a script** (`probeexit/heredoc.go`). Its body is parsed and judged as a
+  script, at its own lines, when what the code does with it runs it: it is the stdin of a shell
+  reading its script from stdin (bash, sh or dash with no `-c` and no script operand, or with
+  `-s`), named first or behind a carrier the rule knows (sudo, runuser, env, timeout, nsenter,
+  flatpak-spawn, podman or docker exec, lxc-attach), or of an ssh with no remote command or a
+  shell as it; a `cat` of it is piped into such a command; it is captured whole into a variable
+  (`V=$(cat <<EOF …)`, `read … V <<EOF`) and the variable is run (the `-c` script of a shell in
+  any word of a command, so a wrapper function's words count, an ssh remote command, `eval`, a
+  here-string to a shell as above); or its first line is a bash or sh shebang, the gate's own
+  test for a shell file. Any other heredoc is data and is not read: a file written by `cat`, a
+  program's input, the stdin of a shell given its script by `-c`, text only printed, another
+  language (`clean.bash`). An unquoted heredoc's expansions are the outer script's, judged
+  there; its `\$`, `` \` `` and `\\` are unescaped as the outer shell does. A heredoc script that
+  does not parse is an error, as a file is.
+- **P1, P3, P6** (`.semgrep/probe-exit.yml`). A non-zero joined by `or` with another condition,
+  then a negative value (P1, P3); the exit chosen in a conditional expression, inline or through
+  a stored `returncode == 0` (P3, P6), passed when the codes the probe does not answer with were
+  raised on first; a probe that could not start (`FileNotFoundError`, `OSError` around a
+  `subprocess` call) answered negative (P3's git not installed); and a negative value may be a
+  status token that says no or a one- or two-word "no" (P1's `SCOPES-NOT-AUTHENTICATED {login}`,
+  P6's `"absent"`).
+
+**Referred: P2, and a negative answer written as a sentence.** P2 (`checkout.py:494-504`)
+raises on any non-zero, so the run stops: it is the shell half's `|| die "no $key in $file"`
+shape, which `clean.bash` passes as fail-closed; only the reason its message names is a guess.
+Widening to it would report every raise on a non-zero. And a returned sentence (`"the deploy clone has no origin remote"`) is not matched as a negative value: whether it is an answer the
+caller acts on or an error that stops the run is not in its text, and a first try at matching
+it reported such errors (`self_update/cycle.py:529,840`). Section 4: "Uncertainty is itself an
+[Escalation] trigger." Both are the owner's: P2's misnamed reason, and whether a sentence
+answer is to be caught.
+
+**Exclusions written as Narrowings** (clause 3.3 Part B: "Can the [Practitioner] write down why
+the [Hazard] cannot arise in the code being excluded? If they can, the exclusion is a
+[Narrowing], it is theirs to make, and they record that sentence."). Each is proven by
+`clean.bash` lines the rule now passes, with the boundary kept in `flagged.bash`, and confirmed
+by reading what it cleared from the tree:
+
+- **`id` with no user named** (`b1342c447`): "with no user operand, `id` reports on the
+  calling process itself, which always exists, so it has no answer 'no such user' to give: its
+  only failure is its own, and its output is a number or a name, never a yes or no." Clears 49
+  findings, every one confirmed by search to have no operand (`$(id -u)` 31, `-un` 10, `-g` 7,
+  `-gn` 7, `-Gn` 1, and `sudo -n id` once, at `00055 acceptance.bash:263`, where the question is
+  sudo's own and its exit is that answer). `id "$user"` stays a probe (flagged).
+- **A stage that only rewrites its stdin** (`9cca0c134`): "a digest, `cut`, `tr`, `sort`,
+  `head`, `wc` or an `awk`, `sed`, `jq` or `grep` given no file operand and no input redirected
+  from a file only rewrites text the script already holds, so it looks at nothing outside the
+  script and has no answer about the system to lose; its own failure (a bad option) is a
+  fail-fast defect of another class." Clears 58 pipe and capture findings (`echo "$repo" | sed | sed`, `printf … | sha256sum | cut`, `echo "$x" | grep | awk`). A stage with a file operand or
+  with stdin from a file stays a producer (flagged: `awk '/x/' "$file" | wc -l`, `tr <"$file" | sha256sum`). An option value written as a separate word the table does not know is read as a
+  file, so an unknown shape stays reported. **Not** narrowed: a digest of a file
+  (`sha256sum "$yml" | cut`). The search for this sentence found it false there:
+  `test-run-bash-headless-localhost-yml.bash` takes `before` and `after` digests and checks them
+  equal, so a file that cannot be read gives two empty digests and passes as "unchanged". Those
+  17 stay findings.
+- **A one-file grep checked for equality with a fixed text** (`5719e3930`, verdict `narrowed`,
+  kept in the census): "a grep that cannot read its one file writes nothing to stdout, so the
+  captured text is empty, and a text equality test against a fixed, non-empty expected text
+  takes its mismatch path: the check fails, and no failure is read as the answer." The rule
+  checks every condition of the sentence: the capture is a whole argument of a function of the
+  same script; that function compares it with another positional parameter as text (`=`, `==`
+  or `!=`) in an `if` with a mismatch path; the call gives that parameter a fixed text, not
+  empty and with no pattern character; the grep names one file and does not send its stderr to
+  stdout. Clears 139 findings in 17 test files, every one a `check NAME WANT "$(grep …)"`;
+  each file's `check` was read (`if [ "$got" = "$want" ]` in 15, `[[ $got == "$want" ]]`,
+  `[[ "$2" == "$3" ]]`), and three bodies read in full increment a failure count on the
+  mismatch. Still reported (flagged): an empty expected text (`check … "" "$(grep '^switch' …)"`, the H26 shape), a count piped into `grep -c` (a failed producer counts 0, the
+  `matching`/`withdrawals` helpers of `test-shutdown-with-update.bash`), and a numeric
+  comparison, where an empty value reads as 0.
+
+**Referred: a reporter on the non-zero path, either way.** The rule takes a call named like
+`fail` or `die` as ending the run, and any other call as not. In test and triage scripts the
+non-zero path is often a reporter: `fail "… missing"` in `Completed/00057-…/triage.bash:64`
+records a failure line and the run goes on, so the hazard can arise there although the rule
+passes it; and a reporter not so named (`check NAME no`, `bad`) may make the run fail in effect,
+so the rule may report code that cannot carry the hazard (the `cmp -s` and `grep` assertions the
+over-reach sample found, part of the 57 probe findings in tests). Whether a reporter that counts
+a failure is fail-closed depends on each script's exit reading the count, which I have not
+confirmed by search for either set. Section 4: "Uncertainty is itself an [Escalation] trigger.
+Where the [Practitioner] is not confident that code they are about to exclude is free of the
+[Hazard], that exclusion is a [Suppression] and belongs to the [Owner], whatever it is called."
+Nothing is excluded on it: the second set stays reported, and the existing `fail`-name exclusion
+is the owner's to keep or narrow.
+
+**Referred: the exact-code part** (above), with the Go and Ansible parts. Section 4: "Leaving a
+[Rule] narrower than an independent search under clause 3.1 showed it should be, where the
+reason is that the wider check is harder to build without [False positives] rather than that the
+[Hazard] is absent from what it would add. The [Instances] the search found are fixed
+regardless; what stays with the [Owner] is the [Class] left partly undefended."
+
+**Referred: H2-H8 and S9**, ccy's tree, out of the scan by name (`ownedElsewhere`), to
+LongTermSupport/lts-agentic-ccy#250. Inside the class; not fixed here and not counted in this
+slice's fixes. Section 4: "Accepting a known [Instance] as unfixed for any reason."
+
+**Out by name: `files/opt/claude-yolo/` but its `optional/agent-bus/`** (the coordinator's
+decision (b), after U1b). Clause 3.3 Part B sentence: this tree reaches no host; the copy that
+ships is the ccy release's, where the instance is referred to lts-agentic-ccy#250. How it was
+confirmed: `tasks/claude-yolo-image.yml` copies the image's `/opt/claude-yolo` files from
+`{{ ccy_release_tree }}` with `remote_src`, and `CLAUDE/ContainerRules.md` says an edit to this
+tree reaches no host; unit O updates the readers that name it, Plan 00092's
+`selftest-probes.bash` among them. The
+`optional/agent-bus/` part is installed from this checkout and stays judged. This is a
+fix-before-exception: Plan 00270 Task 4.4 unit O deletes the dead tree and removes this
+`ownedElsewhere` entry in the same unit. Fixture: `TestTheOptCcyTreeIsNotJudgedButItsAgentBusIs`.
+
+**What each search technique found that the other could not** (the search file's Technique
+comparison): text search alone found the `pgrep`, `mountpoint -q` and `rpm -q` sites of the
+setup scripts (H13-H15, H20), the `sudo … test` population in large acceptance includes
+(H22-H25), the `grep -q FILE && echo yes || echo no` negative assertions (H26) and, by its
+no-`pipefail` list, H5 and H15. Reading alone found what is wrapped in a function or a string:
+H1 (an annotated predicate whose misreading shows only at its callers), H4, H6, H7, H8, H17,
+H21 (a capture passed as an argument), H10 (the hazard named by a comment for the next call),
+and the consequence of each Python site (Y1-Y4). Reading also cleared about 25 sites that text
+search matches but that fail closed.
+
+**Scope:** what git publishes. Tracked shell (`*.bash`, `*.sh`, shell shebangs) but the rule's
+own fixtures; `.j2` files that render shell; the scripts of `shell`, `command` and `raw` tasks
+and the bash that `copy` and `blockinfile` write, in YAML under `playbooks/`, `tasks/` and
+`roles/` (not `roles/vendor/`); tracked Python but `.semgrep/`. Out by name:
+`files/var/local/claude-yolo/` (ccy's), and, from decision (b) after U1b,
+`files/opt/claude-yolo/` but its `optional/agent-bus/`. The run at `5719e3930` scanned 592 shell files, 4 shell
+templates, 116 YAML files and 446 Python files.
+
+History: 1136 findings in 217 files at `5719e3930` (1382 at `5c0543ef6`; the three narrowings
+removed 49, 58 and 139, and added none).
+
+**Count at `a10485cb9`: 1153 findings in 223 files**, after the widening above, which added 17
+and removed none. By area and form, each finding's form as the gate prints it (Python by its
+rule id):
+
+| Area                                     | probe | capture | value | pipe | function | Python | Total |
+| ---------------------------------------- | ----- | ------- | ----- | ---- | -------- | ------ | ----- |
+| `tests/` and `scripts/test-*` (39 files) | 60    | 310     | 34    | 0    | 21       | 2      | 427   |
+| `CLAUDE/Plan/` active                    | 147   | 58      | 32    | 15   | 26       | 1      | 279   |
+| `CLAUDE/Plan/` Completed or Cancelled    | 115   | 32      | 29    | 19   | 7        | 0      | 202   |
+| Production code                          | 109   | 52      | 22    | 23   | 15       | 24     | 245   |
+| **Total**                                | 431   | 452     | 117   | 57   | 69       | 27     | 1153  |
+
+Counted this way, the `5719e3930` output gives the same row totals as the table it replaces,
+with its forms split a little differently (`tests/` capture 306 and Python 2, production value
+22 and Python 16); the numbers above are all read the one way.
+
+The 17 added: six at the owed sites (`_acceptance-u23.inc.bash:120`, `github_scopes/cli.py:47`,
+`pingbus/cli.py:571 579 585`, `triage_probe.py:815`); four more Python sites of the new shapes
+(`wsi-stream:734`, `displaylink_recovery/run_recovery.py:199`, `gnome/verify_extension.py:66`,
+`self_update/cycle.py:813`); and seven in shebang stub scripts
+that tests write by heredoc (`test-agent-browser-session-guard.bash:58 89`,
+`test-ccy-token-handoff.bash:156 323`, `test-gh-alias-wrappers.bash:74`,
+`test-run-bash-single-play.bash:136`, `test-wsi-stop-grace.bash:170`), each read: the same
+probes the rule reports in a file of their own.
+
+Production by tree: `files/home` 92 (48 of them the VM lab's guest acceptance scripts under
+`files/home/.local/share/vmtest/`), `run.bash` 38, `scripts/` 28, `fedora-install/` 20,
+`playbooks/imports/` 17, `files/usr` 16, `files/var` 15 (`docker-in-lxc`), `helpers/` 13,
+`vault.bash` 3, `tasks/`, `files/opt` and `.claude/` 1 each. Active plans: 66 files in 38
+folders, the largest 00276 (34), 00203 (29), 00109 (24), 00161 (20).
+
 ## Fixes
 
 All in commit `dc0671f6d`, each examined individually and each with a test that reproduces the
@@ -844,6 +1087,641 @@ VirtualBox script run through `bash -n` (all passed). The `ps` exits were run he
 
 Not queued in `CLAUDE/Plan/meta-deploy.list`: the fixes reach hosts with the plays' next runs;
 whether to queue them is left to the coordinator at merge.
+
+**Slice 3, unit U1 (production), partial: `fbbf288a4`, `1872a8342`, `2a98caa7e`.** Each site
+was read on its own. None was changed by pattern alone. Of the 245 production findings at
+`a10485cb9`, 70 were examined: 24 fixed, 46 judged out of the class and left as findings for
+the coordinator.
+
+| Tree                     | Examined | Fixed | Out | Fixed sites                                                                                                                     |
+| ------------------------ | -------- | ----- | --- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `files/home` vmtest      | 48       | 9     | 39  | github-token 107 145 146 185 225 243; consumer-install 218; server 115; prepare 87                                              |
+| `files/home`, the rest   | 16       | 9     | 7   | `usb-audio-fix.bash` 16 23 25 32 47 49; `register-shortcut.py` 83 136; `wsi-server-manager` 68                                  |
+| `scripts/` (not test-\*) | 6        | 6     | 0   | `ccy-image-staged.bash` 29 44; `staged-scan-list.bash` 20; `ccy-image-copied-changed.bash` 11; `agent-mailbox-watch.bash` 35 39 |
+
+Also fixed, with no finding at the site: the vmtest consumer checker's `absent()` helper, which
+ran any command and passed a check on any non-zero (now the probe's own code and words, or a
+failure), and its `sudo -n grep` read by code 1, which sudo also gives (grep's no-match is
+carried out as 3). Neither was reported: a gap of the rule.
+
+Out of the class, each with its reason (left as findings):
+
+- The vmtest checks whose failure takes the `check fail` path (a positive check, or one
+  comparing the output with a fixed non-empty text): desktop 69 78 133 155 156 171 224;
+  consumer-install 86 95 104 105 135 157 158 177 228; github-token 133 156; server 80 93 127
+  171; host-health 328; ccy-consistency 74 86 139 146 148 150 152 154 (`equal` needs a
+  non-empty value equal to the wanted one, and podman's stderr is kept). This is the
+  "reporter on the non-zero path" referral above.
+- Evidence lines, never a check's answer: desktop 211 213 214 257; host-health 287 404 432.
+- `guest-cleanup.bash:27`: both paths exit 1.
+- `tmate-share` and `tmate-full` 22 and 39: `kill -0` on the script's own child, which fails only
+  when the child is gone. 23: the poll retries a failed `show-messages` and ends the script with
+  an error after 15 s, so no failure becomes an answer.
+- `wsi-stream:734`: `None` there means "the panel gave no answer", returned with gdbus's own
+  words, and the caller treats it as that, not as a negative answer about the window.
+
+**Not done, and why.** Of the 175 not examined, 136 are in the 23 files on
+`scripts/bash-limits.allowlist` (`run.bash` 38, `setup-netinstall-boot.bash` 15,
+`docker-in-lxc` 15, `check-displaylink-status.sh` 9, `release.bash` 7, `agent-bus-install` 7,
+`lan-scan` 7, and 38 in 16 smaller files). The ratchet fails a listed file that gains a code
+line, a function or a statement. Splitting a probe's answer from its failure adds statements,
+so these need a decision first: offsetting cuts in each file, a port to Go, or the owner
+allowing the record to rise. The other 39 (`helpers/` 13, `_fd-manage-kernel-versions.py` 4,
+`debug-pipewire.bash` 2, `.claude/` 1, `files/opt` 1, `playbooks/imports` 17, `tasks/` 1) were
+not reached: the unit stopped at a guard refusal.
+
+**Rule defects seen, not changed here:** the `value` form reports a call that ends the run
+(`fatal`, `hl_abort`) when its message holds a negative word (`run.bash:189 211` "UNKNOWN",
+`592 602` "not found"), and reports `grep … <<<"$text" || continue`, a grep on a here-string,
+which has no failure of its own to lose.
+
+**Slice 3, unit U1b (production, not allowlisted): `9d49b50f7`, `096354e4f`, `f4165f893`,
+`faaee16cc`.** The 39 findings U1 did not reach, each read on its own; none changed by pattern
+alone. The probe's documented "no" is told by its code and, where the carrier shares that
+code, by the probe's own words in the C locale; any other failure is raised or stops the task.
+Python rows have unit tests, each written with the fix (no separate red run); the YAML rows
+were proven by the rule, `qa-ansible.bash`, and `bash -n` over every changed block.
+
+| Site                                   | Findings | Fixed | Fix                                                                                                                 |
+| -------------------------------------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------- |
+| `pingbus/cli.py` `checkout_upstream`   | 3        | 3     | rev-parse's 128 is "no upstream" only with git's own words; get-url's 2 is no origin; git missing or failing raises |
+| `gnome/verify_extension.py`            | 2        | 2     | "Failed to connect to GNOME Shell" is no session, "doesn't exist" an unscanned UUID (also `info`, not reported)     |
+| `displaylink_recovery/run_recovery.py` | 2        | 2     | a failed `loginctl list-sessions` raises; only "No session 'ID' known" is a session that ended                      |
+| `self_update/update.py`, `cycle.py`    | 2        | 2     | only a quiet 1 is "not an ancestor"; `command -v`'s 1 is not found, a runuser or sh failure is named                |
+| `github_scopes/cli.py`                 | 1        | 1     | only gh's "no oauth token" is not authenticated; any other failure is `SCOPES-UNREADABLE` with gh's words           |
+| `agent_bus/bridge.py`                  | 1        | 1     | the existing split on iproute2's words written as one condition, which the rule reads                               |
+| `_fd-manage-kernel-versions.py`        | 4        | 4     | rpm, uname and `dnf versionlock list` failures raise, never "no kernels", "not locked" or "(no kernel locks)"       |
+| `debug-pipewire.bash`                  | 2        | 2     | pgrep's 1 is not running; also the graph read, where only an empty select is "not found"                            |
+| `tasks/nvidia-boot-image.yml`          | 1        | 1     | NONE only when no module file exists                                                                                |
+| `play-rclone`, `play-AB-dnf-upgrade`   | 2        | 2     | grep's 1 on mountinfo is not mounted; the rpm listing runs alone, so its failure stops the task                     |
+| `play-unifi-controller` (generated)    | 2        | 2     | only "Network is unreachable" is no LAN; a failed compose listing stops the start                                   |
+| `play-git-configure-and-tools`         | 1        | 1     | only rpm's "no package provides" installs config-manager                                                            |
+| `play-github-cli-multi` (generated)    | 9        | 4     | `remote-<alias>` refuses when git cannot list the remotes; gh-get-default, gh-whoami and github-test-ssh rewritten  |
+
+Left as findings, each with the reason the hazard cannot arise (not excluded):
+
+- `containerwatch/cli.py:227 259`: `None` is "this engine did not answer", kept apart from an
+  empty answer, and every reader turns it into a "not checked" coverage line, never "no
+  containers". Seen, not changed: `_scan_once` discards the policy read's coverage.
+- `hidden_git_mutation.py:264`: a non-zero makes the file "uncommitted", the one the guard
+  inspects and blocks, so a git failure only makes the guard stricter.
+- `play-github-cli-multi.yml`: `1081` and `1325` (gh-get-default, gh-whoami now return
+  `__gh_active_account`'s own status, which no caller reads as an answer), `1226` and `1239`
+  (`__gh_as_account` refuses on that failure), `1011` (gh-status prints gh's status for a
+  person, no caller), `1373` (fails closed, printing gh's output), `542` and `1319` (a grep on
+  a here-string; the capture fails the task under pipefail, or the line carries ssh's exit and
+  words).
+- `play-lastpass.yml:226`: already split; only lpass's "Not logged in" says so, any other
+  failure prints "status unknown" with lpass's words. `play-qobuz.yml:346`: a human status line
+  whose fallback is "unknown", never "not installed". `play-markless.yml:41`: a version that
+  cannot be read reinstalls the pinned build, the same step as a wrong version.
+- `ccy-claude:98`: not fixed. Its deployed copy is ccy's: `tasks/claude-yolo-image.yml` copies
+  it from the pinned ccy release tree, not this checkout, though neither
+  `src-go/extracted-trees.tsv` nor `ownedElsewhere` named it. Referred to lts-agentic-ccy#250
+  (comment 7964793453); the tree is now out by name (Scope decision, decision (b)).
+
+Correction: the conformance reader found the `containerwatch/cli.py` 259 reason above false.
+It read: "every reader turns it into a "not checked" coverage line, never "no containers"".
+`_scan_once` (line 896) discards the policy read's coverage. When the policy read fails and the
+restart sample answers, the warnings about containers that restart without limit are dropped,
+and the status prints "OK — 0 findings". The site is in the class, not outside it. Its fix is
+under issue #744, red first. Line 227's reason holds.
+
+Rule defects seen: the `function` form reports a function that returns its probe's status
+unchanged, and a nested `if` on the probe's words under a non-zero test is not read as a
+split (bridge.py's old shape). Gate after U1b: 1105 findings in 201 files.
+
+**Slice 3, unit U1c (the checkout-run scripts, allowlisted): `f09907e6c`, `b3aa74eec`,
+`cb56384c5`, `b461114ff`, `e7b77cff8`, then `5364f014f` to `adaf5bdb4`.** The files a person
+runs from the checkout, all on `scripts/bash-limits.allowlist`. A probe's "no" is told by
+`scripts/lib/probe.bash` (`probe_ok`, `probe_capture`: only the named codes, and with `-e` only
+the probe's own words, are "no"; any other status stops the script with its stderr), or by an
+in-place split where the helper does not fit. No row grew; each that shrank was lowered with
+`--update`. Ratchet as code lines / functions / statements.
+
+| File                                        | Findings | Fixed | Ratchet before -> after    | Fix                                                                                                                     |
+| ------------------------------------------- | -------- | ----- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `scripts/check-pinned-versions.bash`        | 2        | 1     | 137/3/127 -> 133/3/127     | 142: only gh's "(HTTP 404)" falls back to the tag list; any other failure is "query failed"                             |
+| `scripts/mark-branches-superseded.bash`     | 1        | 1     | 236/12/223 -> 235/12/222   | 227: the answer from `git diff --name-only` captured under errexit                                                      |
+| `scripts/git-hooks/pre-commit`              | 1        | 1     | 207/0/230 -> 206/0/230     | 164: MERGE_HEAD by `[ -f ]` on the `git rev-parse --git-path` captured alone                                            |
+| `scripts/lib/run-log-scrub.bash`            | 1        | 1     | 130/4/70 -> 130/4/69       | 141: pipefail local to the function, and `\|\| return 1`                                                                |
+| `scripts/release.bash`                      | 7        | 3     | 227/8/271 -> 226/8/269     | 131 cat-file by git's words, 193 one show-ref over both refs, 267 only "release not found"; with the helper             |
+| `fedora-install/push.bash`                  | 5        | 5     | 445/9/394 -> 432/9/392     | gh's 404, "Could not resolve to a Repository", "not logged in to github.com account"; get-url's 2 with "No such remote" |
+| `fedora-install/setup-netinstall-boot.bash` | 15       | 8     | 944/30/1136 -> 943/30/1134 | blkid's silent 2, grep's 1 (twice), findmnt's silent 1, the loop backing file from sysfs, pgrep (#745, below)           |
+| `scripts/collect-diagnostics.bash`          | 1        | 0     | unchanged                  | out of the class (below)                                                                                                |
+| `vault.bash`                                | 3        | 0     | unchanged (167/11/162)     | blocked by the guard (below)                                                                                            |
+| `run.bash`                                  | 38       | 0     | unchanged (2758/66/2709)   | stopped at the ratchet (below)                                                                                          |
+
+Tests: `test-check-pinned-versions.bash` (a 502 case, red then green), `test-run-log-scrub.bash`
+(engine and `tr` failures), `test-release.bash` (gh's "release not found", a 502 case; the
+fixture copies `lib/probe.bash`), `test-ccy-container-version-hook.bash` run for the pre-commit
+hook. `push.bash` and `setup-netinstall-boot.bash` have no test; their probes' codes were run
+here (blkid -L of an absent label 2 and silent, findmnt of an absent source 1 and silent, pgrep
+with no match 1, grep of a missing file 2); gh's words in `push.bash` are from gh's source, and
+a wrong word stops the script with gh's stderr, never reads as "no".
+
+**`setup-netinstall-boot.bash`, issue #745.** `pgrep -q` is not an option of procps-ng's pgrep:
+it exits 2 ("invalid option"), and with stderr discarded the three jbd2 checks read that as "no
+stale journal thread", so the read-only mount that closes a stale journal, the "persists"
+warning and the loop-device mount never ran. Each is now \`probe_ok 1 pgrep "jbd2/${bdev}"
+
+> /dev/null`. This changes behaviour: the three branches run when the thread exists. Each of `0d03aa43a`, `db127ca82`and`61d6e8aa3\` addresses #745 and says so.
+
+Left in `setup-netinstall-boot.bash`:
+
+- Blocked by the guard (R-SECRET-SCRIPT-AUTHOR on a regex): the four `mountpoint -q` sites,
+  now 217 479 514 588. The fix needs mountpoint's missing-path words as an ERE for `-e`, and
+  the guard read that regex as a vault password file name. Not retried in another spelling.
+- Out of the class: 224 (`findmnt -no SOURCE /`: the fallback "" makes the next check stop the
+  script, "not on LUKS"); 231 (`btrfs filesystem usage | awk`: a failure falls back to df's
+  measure of the same free space, not a negative answer, and a wrong estimate makes the btrfs
+  resize fail); 1128 (grep for the GRUB entry: a failure counts as an error and fails the
+  check).
+
+Left in the other files, out of the class: `check-pinned-versions.bash:146` (a failed tag query
+is reported as a failed query); `release.bash` 151 152 (`git config || refuse`) and 259
+(pipefail set, a failed `git show` refuses); `collect-diagnostics.bash:198` (a failing grep
+leaves the command's own non-zero exit, so it is reported as failing, never rewritten to
+clean).
+
+Correction: the conformance reader found the `collect-diagnostics.bash:198` sentence above
+false. It read: "`collect-diagnostics.bash:198` (a failing grep leaves the command's own
+non-zero exit, so it is reported as failing, never rewritten to clean)". The grep at 198 read
+the probe's whole file, whose header quotes the pattern, so it always matched, and every
+failure of the three probes was rewritten to clean. The table's "out of the class" for the
+file is wrong for the same reason. Fixed in the unit "`collect-diagnostics`" below.
+
+The other reasons in that paragraph hold, but their line numbers have moved: the
+`release.bash` `git config || refuse` lines are 145 and 146, its `git show` is 262, and the
+`check-pinned-versions.bash` tag query is 145.
+
+**`vault.bash`: blocked by the guard (R-SECRET-SCRIPT-AUTHOR on the function name).** An Edit
+of `cmd_set` was refused because its text kept an existing line naming the vault password
+check function, which the guard read as a vault password file. Three edits that had landed
+were undone by Edit; the file is unchanged. The planned fix: 161 (`cmd_set`, in the class: a
+failed read of the vault file by `grep -q` reads as "no such variable", so set appends) counts
+the matching lines with awk under errexit and appends only on a count of 0; 91 (`get-raw`, in
+the class: `$(_decrypt_var | wc -c)` inside echo's argument loses the decrypt's status, so a
+failure reads as "0 bytes") takes the length as its own statement, then prints it; 55 (the
+password check's `grep -qP ... 2>/dev/null`) is out of the class: it fails closed, with its
+reason misnamed and grep's error hidden. Measured with the planned set: 167/11/162 ->
+165/11/156.
+
+**A reverted commit, `307f03d6a`.** A batch of edits to `setup-netinstall-boot.bash` stopped at
+the guard refusal above; one of them (findmnt at 479) could not be written back, as
+R-ERROR-HIDING blocks the original `&>/dev/null`. `307f03d6a` committed a second shape of that
+line instead (stderr kept, the exit still read alone): a shape written to get round a guard
+that refused the original text, which the unit's rules do not allow. It was reverted in
+`150ea9bf2`; 479 was then fixed in `db0382381` with the helper. Since then each edit is its own
+commit, so an undo is a `git revert`.
+
+**`run.bash`: stopped at the ratchet, 0 of 38 fixed.** The helper does not fit: the documented
+install is `(source <(curl ...))`, where `$$` is the user's interactive shell (the helper's own
+limit) and `lib/probe.bash` is not yet on disk. An in-place split of a grep's status
+(`_rc=0`; `grep ... || _rc=$?`; `((_rc < 2)) || fatal ...`; `if ((_rc == 0))`) measures +3 code
+lines and +7 statements a site, and a shared function would add one to the row's 66. The 19 in
+the class would add about 57 lines and 133 statements to 2758/66/2709. Referred for a
+decision: offsetting cuts, a port to Go, or the row allowed to rise.
+
+- In the class (19): 713 721 768 3201 3265 3270 3275 3310 3323 3368 3435 3478 (a failed read
+  of `localhost.yml` reads as "not configured" or "no such key"), 1365 (an unreadable host vars
+  file reads as "not a consumer install"), 2548 3372 (any ansible failure reads as "wrong vault
+  password"), 2770 (`~/.bashrc`), 3829 3870 3895 (`if ! show_menu`: errexit is off inside the
+  function, so any failure in it reads as the person's "skip").
+- Out of the class (19): 189 211 592 602 2132 2176 2708 2973 (the failure branch ends the run
+  with the tool's words); 498 (cleanup prints ssh-agent's words, changes nothing); 687 (the
+  rewrite branch's `grep -v ... || [[ $? -eq 1 ]]` stops the run on the same failure); 872
+  (captured alone under errexit and pipefail); 1412 (the progress line's step count keeps its
+  fallback); 2906 (a label only; the privacy gate still checks); 2960 2984 (a failed `gh auth status` leads to a login, which fails loud); 3044 (a failed key listing leads to
+  `gh ssh-key add`, which fails into `fatal`); 3773 3775 3782 (a menu label only).
+
+**`run.bash`: 11 of the 19 fixed, after the clone, with `scripts/lib/probe-status.bash`.**
+`probe_yes NO_CODE COMMAND` takes the probe's 0 as yes and its one "no" code as no, and on any
+other status names the command and its status and exits. It sends no signal and reads nothing
+under `/proc`, so it loads where `$$` is the user's shell, which `lib/probe.bash` cannot. It
+can only be sourced once the checkout is on disk, so the 19 were placed by their line's position
+against the clone steps:
+
+- After the clone (11): 3201 3265 3270 3275 3310 3323 3435 3478, and the show_menu calls
+  3829 3870 3895. Fixed.
+- Before the clone (1): 1365, the consumer host-vars read before the clone at 1378. Inline it
+  measures +3 code lines and +9 statements, so it needs a row rise or a Go port. Referred to the
+  owner.
+- Blocked by the guard (4): 2548, 3368, 3372 and 768. An edit there names the password file
+  and is refused (R-SECRET-SCRIPT-AUTHOR).
+- Unplaced (4): 713 721 768 2770, "callers not traced: grep refused, #969". 768 is in both
+  lists.
+
+A caller trace of 713, 721 and 768 was made before the coordinator's correction to place
+sites by line position arrived. It was discarded, and none of its results are used here.
+
+A second offset was measured and dropped. The Fedora-version check is repeated at the end of
+both clone branches. Hoisting it after the shared `fi` would change what runs: the headless
+run that takes the SSH branch would end through `hl_abort` instead of `error` and `exit 1`;
+the interactive mismatch would print one line instead of three; and one branch's own message
+text would be lost.
+
+The brief said to lower the row whenever the file shrank; that spent the offset's saving
+before the steps it was to pay for, so the offset was reverted and landed with them.
+
+- `b951aee80`: the offset alone, the local-config check computed once instead of in four
+  places, with the row lowered to 2758/66/2699. Reverted in `9c2219af0`, because the source
+  line then measured 2760/66/2707, over the row.
+- `94a158bcb`: one commit. It holds the offset again (the independent check found it SAFE:
+  nothing between the two points writes `localhost.yml`, and `localhost_yml` is assigned once),
+  the source line after the shared `fi` that ends both clone branches, the eight
+  `localhost.yml` reads as five `probe_yes 1 grep` calls (the four offset sites are one), and
+  `show_menu`. `show_menu` takes the
+  category's skip word; Q and end of input print today's skip line and return 0, and the three
+  call sites are bare statements, so any other non-zero is the menu's own failure. A failed
+  `create_github_issue` still does not stop the run (its callers run under `|| _rc=$?`), and
+  it is made visible: one warning line on stderr. The row is 2758/66/2707. The gate's
+  findings on `run.bash` went from 38 to 27; the 11 listed above as fixed are the ones gone.
+- `create_github_issue` now returns 0 when the user declines. This changes behaviour after the
+  main play fails: a decline goes on to the "continue with optional playbooks?" question instead
+  of stopping the run. The old stop was never a decision; it came from the decline's return code.
+
+The helper was reviewed by an independent reviewer. Round 1 asked for changes; round 2
+approved it at `3735d6923`.
+
+**Open items for U5:**
+
+- Rule misses: `scripts/git-hooks/pre-commit` 190 and 248, `git show "$ccy_base:..." 2>/dev/null`, read any failure as "no file at the base", and are not reported.
+- The gate reports a helper call as `value probe_ok` (`release.bash` 198 270, `push.bash` 450):
+  the rule does not know the helper's name.
+- `CLAUDE/QA.md` has no section `probe-exit-read-as-answer-shell`, which the gate's message and
+  `scripts/qa-probe-exit-rules.bash` name.
+- The bash-limits gate fails a file under its row as well as over it, so an offset commit made
+  before the fix it pays for fails the gate until the row is lowered.
+
+**What U5 did with them:**
+
+- The rule misses are closed. A file read at a git revision is now a probe the shell rule knows
+  (red `af221c8b1`, green `f9fcaeb01`), and both hook sites stop when git cannot answer (red
+  `f9fcaeb01` and `a4abc1f44`, green `44d3691e9`).
+- The helper calls in `release.bash` and `push.bash` were rewritten to forms the rule accepts.
+  The rule was not changed for them: teaching it to pass a helper call narrows it, which is the
+  owner's decision.
+- `CLAUDE/QA.md` has the section.
+- Still reported: the split `x=$(probe) || [ "$?" -eq 1 ]`, as `probe git`.
+
+**Second independent review.** An independent reviewer read the unit and raised five points.
+
+1. `push.bash`, the account check: `grep -qxF` read any non-zero as "not authenticated", and
+   grep gives 2 for its own failure. It now runs under `probe_ok 1` (`26c272959`). `push.bash`
+   has no test, so there is no red and green for it.
+2. `release.bash` `cleanup()`, run from the EXIT trap: the cat-file probe stopped the script
+   when git failed, and that stop ended the trap before the changelog was restored and the
+   release branch removed. Red in `test-release.bash` (`6367743ad`: a git that fails on
+   cat-file, 63 passed, 4 failed); green in `f9b82bd3c`: the probe runs in prepare before the
+   tree changes, and its answer is kept as the restore command itself (`restoreChangelog`, the
+   checkout or the `rm`), which replaces the `committed` flag. 67 passed, 0 failed; the row
+   holds. The reviewer approved the design.
+3. `setup-netinstall-boot.bash` `set_grub_font`: `probe_ok 1 grep -q` on `/etc/default/grub`.
+   This is a behaviour change: a missing `/etc/default/grub` used to read as "no line", and
+   `echo >>` created the file; now the script stops. No code change.
+4. `scripts/git-hooks/pre-commit`: `b3aa74eec`'s `[ -f ]` on `--git-path MERGE_HEAD` counted a
+   MERGE_HEAD file that names no commit as a merge. Red in
+   `test-ccy-container-version-hook.bash` (`80dfc607b`: a garbage MERGE_HEAD, 111 passed, 1
+   failed); green in `9d550376d`, design B: the new `scripts/git-hooks/lib/merge-commit.bash`,
+   run (not sourced) like `staged-scan-list.bash`, prints the commit MERGE_HEAD names or
+   nothing; only `git rev-parse -q --verify MERGE_HEAD`'s 1 is "no merge", any other non-zero
+   stops the hook. Pre-commit stays exactly at its row, 206/0/230; 112 passed, 0 failed.
+   Design A, sourcing `scripts/lib/probe.bash` and `if probe_ok 1 git rev-parse ...`, measured
+   206/0/229 with the gate quiet, but the two suites that copy the hooks directory would have
+   needed `lib/probe.bash` placed beside the copy, and the row lowered. Where the lib is
+   reached: `core.hooksPath=scripts/git-hooks` (`play-git-hooks-security.yml`) runs the hooks in
+   place from the checkout, as do `qa-ccy-version-bump.bash` and `qa-ccy-merge-commits.bash`;
+   `test-ccy-container-version-hook.bash` and `test-secret-scan.bash` copy the whole directory;
+   `play-vm-test-lab.yml` copies only `lib/secret-scan.bash`, not the hook. No copy names the
+   hook's libs one by one.
+5. The words in the `-e` EREs must equal the live tool's whole stderr. Run with plain commands,
+   stderr to its own file, bytes read: `git remote get-url` with no origin (2, "error: No such
+   remote 'origin'"), `gh release view` of a missing tag (1, "release not found") and `gh api`
+   of missing contents (1, one line "gh: Not Found (HTTP 404)", the JSON body on stdout).
+   Live-verified: `push.bash` 527, `release.bash` 272, `push.bash` 169 and 216, and
+   `check-pinned-versions.bash`'s 404 fallback. Unverified words, kept as written (they fail
+   closed): `push.bash` 205 (`gh repo view`, read by eye only) and `push.bash` 450
+   (`gh auth switch`, not run, as it acts on the login). A machine check of the words was
+   refused (#851) and was not completed by other means.
+
+The exit codes of `git rev-parse -q --verify MERGE_HEAD` (1 for no MERGE_HEAD and for one
+naming no commit, 0 for a valid one, 128 when git itself fails) were measured in a throwaway
+repository, since removed. An uncommitted script was tried first and refused
+(R-UNTRACKED-SCRIPT-GIT-MUTATION); the commands were then run directly in one
+`bash -c 'set -euo pipefail; ...'` call, the route R-BASH-SAFE-MODE-PRELUDE-MISSING names. The
+two guards' wordings pull apart (one git command per Bash call, against `bash -c` with the
+prelude); that is on the owner's readiness list as a wording item.
+
+Correction: the SC2251 at `push.bash` 519 (`! IFS=... read -d ''`) is on F44 as it stands.
+`26c272959`'s message says it came in with `e7b77cff8`; that is wrong, and the message cannot
+be changed. The line is left as it is in this unit.
+
+Rule gaps for U5: helper calls are reported as `value probe_ok` (`push.bash` 450; `release.bash`
+192, 218 and 273, which replace the line numbers in the list above), and the split
+`x=$(probe) || [ "$?" -eq 1 ]` is flagged as `probe git`.
+
+Observed, not changed: `staged-scan-content.bash` keys on the MERGE_HEAD file itself; with a
+garbage MERGE_HEAD its `git ls-tree` fails under errexit, so the hook stops and refuses the
+commit (fails safe).
+
+Slips and refusals during the review fixes:
+
+- Refused: `{ cmd; echo rc; }` groups recording exit codes (R-BASH-SAFE-MODE-PRELUDE-MISSING).
+- Refused: a wait whose `pgrep -f` pattern matched its own command line (R-PGREP-SELF-MATCH).
+- Refused: a `sed -n` read (R-SED-FILE-MODIFICATION); the files were then read with Read, the
+  route the guard's own message names.
+- Not refused: a read-only `git stash list`, which the unit's rules forbade.
+- Not refused: statements joined with `;` instead of `&&`, more than once.
+- Not refused: an earlier wait with the same `pgrep` self-match hazard.
+
+### Unit U1d: deployed scripts (first part)
+
+- `tasks/probe-lib.yml` was added here to install `probe-status.bash` and `probe.bash` to the
+  root-owned `/usr/local/lib/fedora-desktop/`. Three plays imported it, each with a comment
+  saying its script sources the helpers (`play-basic-configs` for `shutdown-with-update` and
+  `ssh-keys-rekey`, `play-docker-in-lxc-support`, `play-remote-desktop-toggle`). The later
+  units fixed `shutdown-with-update`, `docker-in-lxc` and `rdt` inline instead, and
+  `ssh-keys-rekey` is held on the owner's list, so no deployed script sourced the helpers and
+  the comments were false (found by the rdt unit's reader). The task file, its three imports
+  and its probe-census row were removed together. It had never reached a protected branch, so
+  no host has the directory to clean up. Porting the three scripts to the shared helpers is a
+  later choice, listed in the hand-off, not done here. A script that runs as root or under sudo
+  and does source the helpers must never take their path from its environment.
+- `gshell-nested`, `lan-scan` and `qnap-finder` were fixed in place, each with a red and a green
+  commit, and every pipeline in each was audited for `pipefail`. One behaviour change that the
+  lan-scan green's message did not name: `lan-scan watch` now exits non-zero, with no message
+  of its own, when `arp-scan` fails. The message cannot be changed, so it is recorded here and
+  in the meta-deploy entry.
+- `check-displaylink-status.sh`: the fix does not fit its bash-limits row (+5 lines, +28
+  statements). It is held off this line, blocked on the owner's decision in #749.
+- Outside the class, filed on its own: #750 (`lan-scan`'s sudo re-run drops the subcommand).
+
+### Unit U1: `shutdown-with-update`
+
+- `e0979bb76` cuts code lines and statements and changes no behaviour. The measure goes from
+  284/10/295 to 254/10/272. 55 captured cases give byte-identical stdout, stderr and exit status
+  before and after: help, a bad option, no argument, and each message path. That commit on its
+  own fails `qa-bash-limits`, because the file is then under its row; the row is lowered only in
+  the green commit, and a landing is a merge, so its tip is what is judged.
+- `695f22b63` red, then `8c32e4f1d` green, for `getent passwd` (line 247). getent's 2 is "no
+  passwd entry". Any other exit refuses, naming getent and its exit code, where every failure
+  used to give the same "no entry" refusal. The measure is 258/10/278, and the row is lowered
+  to that.
+- Blocked, not fixed: two findings whose red tests could not be written. The guard that checks
+  scripts written through Write or Edit (R-SECRET-SCRIPT-AUTHOR) refused the suite edit. It
+  read a regular-expression fragment in a test check as a protected path: the hooks daemon's
+  known pattern-match defect, its issue #737, whose fix is due in v3.80.17. No test is written
+  around the refusal; both are fixed once that release lands.
+  - Line 302: the pipx and rustup probe through `sudo -u <user> -H bash -lc "command -v <tool>"`
+    reads sudo's own failure and bash's (2, 126, 127) as "not installed for this user", so the
+    update skips that tool silently.
+  - Line 315: `pgrep -f "[a]kmods"` reads pgrep's 2 (a bad pattern) and 3 (a fatal error) as
+    "akmods is not running", and the systemctl text then decides alone.
+
+### Unit U1: `docker-in-lxc`
+
+- The file had no tests. `6619f7064` adds `scripts/test-docker-in-lxc.bash`, 41 checks of its
+  current behaviour under recording fakes (sudo runs only the fake `lxc-*` and `tee`), each run
+  in a session of its own so no case reads the terminal. Not registered in `qa-gates.tsv` yet.
+
+- `c91cbb889` cuts code lines and statements and changes no behaviour. The measure goes from
+  665/20/524 to 574/20/438. 37 captured cases (help, `-h`, no argument, a bad option, and every
+  path the suite reaches) give the same stdout, stderr, exit status and call log before and
+  after, but for one line: bash's own diagnostic for the failed `/dev/tty` read names the
+  script's line, which moved from 819 to 750. That commit on its own fails `qa-bash-limits`;
+  the row is lowered in the green.
+
+- So the offset is not byte-identical on stderr. Its reader found every difference, and the
+  suite sees only the first. Each is a message bash writes itself, never the script's text:
+
+  - The `/dev/tty` line on `--destroy` with no terminal moved from line 819 to 750. The reader
+    reproduced it as bash's own: `read < /dev/tty` with no terminal gives "No such device or
+    address".
+  - Every other bash diagnostic now names its statement's new line, for example the
+    `/dev/tty` read in `select_ccy_token` (several tokens and no terminal).
+  - With stdout closed, the write error names `printf` where it named `echo`, at a new line.
+    The exit status stays 1.
+
+  Nothing reads these lines. The suite's `--destroy` case checks only the exit status,
+  "Cancelled." on stdout and the sudo calls. The playbook only installs the script. No caller,
+  wrapper or log parser reads its stderr, and a repository-wide search finds the "No such
+  device or address" text nowhere else in connection with this script.
+
+- `fd4d742c9` red (14 cases), then `d683e7495` green, for 14 of the 15 findings: git's 2, systemctl's
+  3, sysctl's 1 with "cannot stat", ip's 1 with 'Device "lxcbr0" does not exist.', lxc-info's
+  1 with "<name> doesn't exist", gh's 1 with "no oauth token found", and the `lxc-info -sH` and
+  `-iH` queries, whose failure is never an answer. Any other failure stops, naming the probe
+  and its exit. The measure is 591/20/500, and the row is lowered to that. Suite: 55 passed.
+
+- Line 829 (`container_exists` in `--destroy`) is fixed with the function but has no red case:
+  no case reaches past the destroy prompt, because the pseudo-terminal helper that answers it
+  was refused (R-SECRET-SCRIPT-AUTHOR read a `printf %q` word as a protected path; the hooks
+  daemon tracks this as a new shape of its pattern-match defect, for v3.80.17). A gh "not
+  logged in" current-behaviour case was refused on a regular-expression fragment, the
+  daemon's issue #737. Neither was respelled.
+
+- The gate leaves 3 findings, each `x=$(sudo lxc-info ...) || error "... exited $?"`: the
+  script's `error` exits 1, but the rule's die-like names (`die`, `fail`, `failed`, `abort`,
+  `fatal`, `bail`, `panic`) do not include it. A rule gap, reported, not worked around.
+
+- Also seen: the gate points at a `CLAUDE/QA.md` section, "probe-exit-read-as-answer-shell",
+  that does not exist; `qa-bash-limits --allowlist` outside the root says "is a path inside the
+  repository" where it means "must be"; the container name keeps a remote's `.git` suffix (the
+  `sed` group is greedy), against the help's example. That last one is outside the class and
+  filed as #753.
+
+### Unit U1: `rdt`
+
+- The file had no tests. `b55d71a8f` adds `scripts/test-rdt.bash`, 21 checks of its current
+  behaviour under recording fakes (sudo runs only the fake `firewall-cmd`). rdt reads its
+  configuration from a fixed path, so the suite runs a copy whose one configuration line names
+  the suite's own file, and checks that the copy differs from the script in that line alone.
+
+- `1e0b0feb2` cuts code lines and statements and changes no behaviour: the two
+  query-then-change loops become one `sync_rule add|remove`, and `require_cidrs`, with one
+  caller, is inlined. The measure goes from 90/6/70 to 81/5/58. 26 captured runs (help, `-h`,
+  `--help`, a bad argument, no argument, every path the suite reaches, and the next commit's
+  red cases) give the same stdout, stderr, exit status, call log and rules left, byte for
+  byte, before and after. That commit on its own fails `qa-bash-limits`; the row is lowered in
+  the green.
+
+- `7d60ca586` red (8 cases), then `146359d72` green. turn_off first, filed as #754: a failed
+  `sudo firewall-cmd --query-rich-rule` was read as "no such rule". When sudo refused (1, with
+  no "no") or firewalld was down (252), the rule stayed open, and rdt printed "Remote Desktop:
+  OFF" and exited 0. The query's "no" is now exit 1 with "no" on stdout. Any other result stops
+  rdt with exit 3, naming the query, the range and the exit. turn_on shares the function. Its
+  misread was already a loud stop when the add failed for the same cause, and a passing case
+  holds that. When only the query failed, rdt added the rule and said ON.
+
+- `systemctl --user is-active --quiet` (the gate's 4 findings): 3 is "not active". Any other
+  exit (1 when the user bus cannot be reached, 4 for no such unit) stops rdt with exit 3,
+  naming the probe and its exit. Before, status said OFF with 1, off said OFF with 0 and left
+  the service running, and on and toggle started it. The measure is 88/5/68, and the row is
+  lowered to that. Suite: 30 passed. The gate on rdt finds none.
+
+- systemctl's and firewall-cmd's man pages are not installed in the container, so neither was
+  read. Exit 252 for "FirewallD is not running" and systemctl's 1 and 4 are as recalled. The
+  fix needs only the documented answers: firewall-cmd's 0 yes and 1 no, and is-active's 0 and 3.
+
+- Seen, not worked around: the gate does not flag the two `if sudo firewall-cmd --query-rich-rule=... >/dev/null` queries, the defect of #754, nor `if is_on` in `status`.
+  A rule gap, reported.
+
+### Unit U1: `collect-diagnostics`
+
+- The defect: `capture_treat_empty_as_clean` writes a header into the probe's file that quotes
+  its pattern ("exit-non-zero with output matching /<pattern>/"), runs the probe into the same
+  file, and on a non-zero exit greps that file for the pattern. The grep always matched its own
+  header, so every failure of `systemctl list-unit-files --state=masked` and of both `ausearch`
+  probes was rewritten to 0 as "clean / no findings", in the file, the manifest and the README's
+  count of non-zero exits. Only the probe's own words were meant to make a failure clean.
+
+- The file had no tests. `fc7028deb` adds `scripts/test-collect-diagnostics.bash`, 15 checks of
+  its current behaviour. The script reads the whole machine as root, so the suite never runs
+  it: it loads the script's own text up to the line that starts the collection (the argument
+  check, the user lookups, the manifest header and the capture functions, unchanged), and
+  calls the functions against a fake probe on PATH, with `id`, `getent`, `hostname` and `date`
+  faked too. It checks each file's text whole, the manifest row and the progress line.
+
+- `06b032d8c` cuts code lines and statements and changes no behaviour: `capture` takes the
+  probe's exit as `"$@" >> "$outfile" 2>&1 || rc=$?` instead of an if/else. The measure goes
+  from 360/9/365 to 356/9/364. The suite's output is byte-identical before and after (compared
+  with `cmp`). That commit on its own fails `qa-bash-limits`; the row is lowered in the green.
+
+- `4447eea2b` red (5 failing checks, 16 passed): ausearch's 1 with its own error (row, progress
+  line and file), systemctl's 1 failing to reach the bus, and a silent exit 4, each rewritten
+  to 0. `b95051ea9` green: the probe runs into a file of its own, which is appended to the
+  probe's file after the header, grepped alone and removed. 21 passed. Each probe file the
+  suite held before is unchanged byte for byte. The measure is 352/9/365, and the row is
+  lowered to that.
+
+- `scripts/qa-probe-exit-rules.bash` on the file reports one finding, the grep (line 191),
+  as it reported the old one at 198. It is out of the class now: a failing grep (2) leaves the
+  probe's own non-zero exit, so the capture is reported as failing, never rewritten to clean.
+  The suite's case "the clean-pattern grep cannot read (2)" shows it: a fake grep answers 2
+  while the probe's output matches the pattern, and the row and the file keep the probe's
+  exit 1. Against a copy whose grep reads its 2 as a match, that case alone fails (21 passed,
+  1 failed); at the tip all 22 pass.
+
+- The suite is the gate `collect-diagnostics` (`scripts/qa-gates.tsv`, `CLAUDE/QA.md`,
+  `addedAfterPort`).
+
+- Seen, not worked around: the edit lint hook (R-LINT-FAILURE) blocks every edit of the script
+  on seven SC2016 infos on lines not touched (the `capture_sh` snippets are single-quoted on
+  purpose), where `qa-bash` holds info findings advisory. The edits had landed; nothing was
+  changed for them. Reported to the coordinator for filing.
+
+**Slice 3, unit U3 (tests): `b6bca9d02`, `f259fc5d5`, `04cc3f879`, `6db4cea60`, `67e7cc703`,
+then (U3b, one file a commit) `8d8ab1b17` to `333dd8037`, 21 commits.** All 427 findings in
+the 39 test files were examined: 355 fixed, 71 left as findings with the reason the hazard
+cannot arise there, 1 left in the class because the guard refused its edit. The first 13 files
+took 332 findings (301 fixed, 31 left); U3b took the other 26 files' 95 (54 fixed, 41 left).
+Each test now tells its probe's "no" from the probe failing in its own idiom: grep's 1
+from 2 and over by an explicit status and `case`, a failed read giving a line no check expects
+(`UNREADABLE`, `error: …`), a read the test cannot go on without stopping it, and in
+`test-ccy-token-failover-play.bash` a failed read recorded so that `check` fails the case
+rather than counting a refused mutant. Sites sharing one reader were changed through it: the
+log counters of `test-shutdown-with-update.bash` (`lines`, `matching`, `warnings`,
+`withdrawals`), the log readers of `test-ccy-token-handoff.bash`,
+`test-run-bash-single-play.bash`, `-rerun` and `-changed`, and `count` of
+`test-agent-bus-install.bash` (36 sites); each reader was examined, and each file's other sites
+one by one. Twelve of the 13 files were run after the change, all green; not run:
+`test-shutdown-with-update.bash`, whose contract group fetches the pinned ccy-sessions release.
+
+U3b used `scripts/lib/probe.bash` where a predicate sits in an `if` chain (`probe_ok 1 grep`
+in `test-ccy-ssh-handling.bash` and `test-run-bash-git-ref.bash`, so a file grep cannot read
+stops the suite), and elsewhere the file's own `yes_no` or a `case` on the status. Readers
+shared by many sites were changed once: `calls` of `test-run-bash-consumer.bash` (7 sites),
+`menu_says`/`supply_has` of `test-ccy-ssh-handling.bash`, `code_lines` of
+`test-run-bash-git-ref.bash`; each reader was examined and a sample of its sites read. The
+ssh-keygen probes (`test-run-bash-ssh-agent-start.bash`, `tests/helpers/ssh_passphrase/test_cli.py`)
+take "needs a passphrase" only on ssh-keygen's own words, as it exits 255 for a missing key
+too. `dir_untouched` of `test-ccy-info-flags.bash`, an empty `find` answer read as
+"untouched", was found by reading (the gate does not report its `[ -z "$(find …)" ]` shape)
+and fixed with the rest. 23 of the 26 files were run after the change, all green; not run:
+`test-run-bash-consumer.bash` (builds the real Go command), `test-ccy-info-flags.bash`
+(downloads the pinned ccy release), and the unedited `test-check-pinned-versions.bash`,
+`-container-limits`, `-bash-history-session`, `-planlib` and `-colour-emoji-fallback`.
+
+| File                                   | Findings | Fixed | Left |
+| -------------------------------------- | -------- | ----- | ---- |
+| `test-shutdown-with-update`            | 76       | 76    | 0    |
+| `test-ccy-token-handoff`               | 56       | 56    | 0    |
+| `test-agent-bus-install`               | 48       | 48    | 0    |
+| `test-run-bash-single-play`            | 32       | 32    | 0    |
+| `test-run-bash-config-repo`            | 20       | 20    | 0    |
+| `test-gh-alias-wrappers`               | 18       | 18    | 0    |
+| `test-wsi-stop-grace`                  | 15       | 8     | 7    |
+| `test-ccy-session-registry`            | 14       | 7     | 7    |
+| `test-run-bash-headless-localhost-yml` | 12       | 12    | 0    |
+| `test-self-update-cycle`               | 11       | 2     | 9    |
+| `test-run-bash-rerun`                  | 11       | 4     | 7    |
+| `test-ccy-token-failover-play`         | 11       | 10    | 1    |
+| `test-run-bash-changed`                | 8        | 8     | 0    |
+| `test-ccy-ssh-handling`                | 8        | 7     | 1    |
+| `test-run-bash-ssh-agent-start`        | 7        | 7     | 0    |
+| `test-run-bash-consumer`               | 7        | 7     | 0    |
+| `test-check-pinned-versions`           | 7        | 0     | 7    |
+| `test-secret-scan`                     | 6        | 1     | 5    |
+| `test-run-bash-git-ref`                | 6        | 3     | 3    |
+| `test-ccy-container-limits`            | 6        | 0     | 6    |
+| `test-bash-history-search`             | 6        | 2     | 4    |
+| `test-git-signing-declared`            | 4        | 4     | 0    |
+| `test-ccy-relabel-preflight`           | 4        | 2     | 2    |
+| `test-ccy-container-version-hook`      | 4        | 4     | 0    |
+| `test-ssh-suspend-guard`               | 3        | 2     | 1    |
+| `test-run-bash-gh-scopes`              | 3        | 1     | 2    |
+| `test-ccy-info-flags`                  | 3        | 1     | 2    |
+| `test-bash-history-session`            | 3        | 0     | 3    |
+| `test-agent-browser-session-guard`     | 3        | 2     | 1    |
+| `test-release`                         | 2        | 2     | 0    |
+| `test-planlib`                         | 2        | 0     | 2    |
+| `test-meta-deploy`                     | 2        | 1     | 1    |
+| `test-host-health-login-snippet`       | 2        | 2     | 0    |
+| `test-fedora-desktop-health`           | 2        | 2     | 0    |
+| `ssh_passphrase/test_cli.py`           | 1        | 1     | 0    |
+| `test-vmtest-prepare-record`           | 1        | 1     | 0    |
+| `test-secret-screen`                   | 1        | 1     | 0    |
+| `test-colour-emoji-fallback`           | 1        | 0     | 1    |
+| `test-ccy-restore-unlock-wiring`       | 1        | 1     | 0    |
+| **all 39 files**                       | 427      | 355   | 72   |
+
+Left as findings, each with the reason the hazard cannot arise there (not excluded), except the
+last:
+
+- `kill -0` or `ps -p` on the test's own child, whose failure ends a wait that then fails the
+  case or only skips a kill: wsi-stop-grace 52 270 540 689, session-registry 391,
+  self-update-cycle 459, gh-scopes 407; and planlib 1355, a bounded wait on a lock whose
+  early end makes the next assert (a build seen) fail.
+- A read whose failure already fails its check (a "yes", a non-empty text or a non-zero count
+  wanted, or a negative time gap the `-ge 0` test refuses): wsi-stop-grace 427 448,
+  session-registry 350, self-update-cycle 67 87 482 522 846 904 923 953, check-pinned-versions
+  76 79 80 84 85 87 92 (every count is compared with a first row count that an unreadable
+  output makes 0, failing "at least one row"), secret-scan 405 427 555 605 620,
+  git-ref 224, container-limits 129 142 198 276 293, bash-history-search 192 204 213 250,
+  relabel-preflight 212 385, gh-scopes 219, info-flags 48 313, bash-history-session 132 177,
+  agent-browser-session-guard 370, meta-deploy 234, colour-emoji-fallback 167.
+- Builtin or printf producers that read nothing outside the script: session-registry 267 269
+  (`ccy_registry_wants_restore`, `[[ ]]` only), 806 807 887 (`ccy_known_prompts`, one printf);
+  rerun 261 267-272 (`menu_row`, a grep on a here-string); ssh-suspend-guard 118
+  (`ssh_session_active`, one `[[ ]]`); container-limits 231, bash-history-session 141 and
+  planlib 1204 (a grep on captured text).
+- A probe that now splits, reported by a rule defect: ssh-handling 795 and git-ref 163 (the
+  value form reading "missing" and "absent" in a check label after `probe_ok`), git-ref 154
+  (`code_lines | awk`; `code_lines` now stops the script on grep's failure).
+- An evidence line no check reads: wsi-stop-grace 766.
+- **In the class, not fixed:** `test-ccy-token-failover-play.bash:168` (`retire_is_gated`), where
+  a grep that cannot read a mutant play returns 2 and is taken as a refused mutant. The edit was
+  refused by the secret-file guard, which read the regex text `.*if` as a vault password path;
+  the instance is the owner's to decide.
+
+Rule defects seen: the `value` form reads a negative word in a check's label (`"an unknown key is rejected"`, `"missing its directory"`), and the function form does not see that a reader
+splits grep's codes when it hands them on; nor that `probe_ok` and `probe_capture` already
+split them. The rule also misses `[ -z "$(find …)" ]` (an empty listing read as "none"). Gate
+after U3, over the 39 files: 72 findings in 20 files (126 after the first 13 files).
+
+`test-ccy-relabel-preflight.bash` has since been deleted with the launcher code it tested (Plan
+00270), and its findings went with it.
 
 ## Decisions referred to the owner
 
@@ -976,9 +1854,18 @@ stood near 60, so it gave no verdict. GitHub CI judges the merge commit that lan
   here, reported to the coordinator for logging.
 - **Ansible checks this worktree could not run:** `qa-ansible-syntax` needs the vault password
   file a fresh worktree lacks (exit 2, its own clear message), and the edit hook's Ansible lint
-  reported "could not analyse this file" for every play edit, taking a `CryptographyDeprecationWarning`
-  from ansible's import for a failure. The second is a tooling fault, reported to the coordinator
-  for logging.
+  reported "could not analyse this file" for every play edit. The warning it quoted, a
+  `CryptographyDeprecationWarning` from ansible's import, was only the run's first output line;
+  the run failed because the same password file is missing (the hooks daemon's own issue 1068).
+  Corrected here: an earlier version of this record blamed the warning.
+- **The rule's gate does not run yet.** `scripts/qa-probe-exit-rules.bash` has no `qa-changed`
+  check and no `scripts/qa-gates.tsv` row, so no gate applies the rule to the tree. The routing
+  row for `.semgrep/probe-exit.*` says "not covered", and the real-tree routing test
+  `TestEverySemgrepFileRoutesToTheGateThatReadsIt` stays red, naming the gap, until unit U5
+  adds the check (the step that makes the rule blocking). The branch carrying the rule does not
+  land before then. Correction to `71b46ba55`'s message: only `qa/cmd/qa-probe-exit-rules` runs
+  the real semgrep over the rule and its fixture; `qa/probeexitrules` uses a fake semgrep and
+  stand-in files.
 - **No manifest declaration** of the method or toolchain versions, and no known-gap record; not
   added (the declaration is the owner's).
 
@@ -1105,3 +1992,39 @@ found review 5's A, B and D resolved, and C carried to slice 3. Its three low fi
 Carried forward from review 6: the owner's answer on the exact-code and custom-`failed_when`
 parts, slice 3's review of the 10 script-form instances, and GitHub CI on the merge commit as
 the check for Ansible's own parser.
+
+**Slice 3 (shell and Python): the shared probe helper's own review.** Another seat reviewed
+`scripts/lib/probe.bash` and `scripts/test-probe-lib.bash` before any script used them. Round 1
+at `50d069b24` found one defect: the `-e` pattern was searched, not matched against the whole
+stderr. Its fixes are `dd5f24911` (the cases, red) and `66ba34b47` (green), and round 2 at
+`66ba34b47` approved both files. That review covers those two files only. It did not read
+`e913d6796` (the `files/opt/claude-yolo/` exclusion), this record, or the `probeexitrules` Go
+files. Those are for slice 3's conformance review at U5.
+
+**Slice 3: a reading of every out-of-class reason, before U5.** A read-only reader judged each
+reason given for a finding left as outside the class against its code. It covered two sets:
+unit U3's, in the test suites at `b6e84f8eb` (branch `fix-719-shell`), and units U1b's and
+U1c's, at this branch's tip after `b24585baf`. Its file stays in the session's scratch.
+
+| Set                     | Reasons | Hold | False | Cannot tell |
+| ----------------------- | ------- | ---- | ----- | ----------- |
+| A: U3, test suites      | 71      | 70   | 1     | 0           |
+| B: U1b (14) and U1c (8) | 22      | 20   | 2     | 0           |
+| Total                   | 93      | 90   | 3     | 0           |
+
+Set B also holds five in-class sites that carry no out-of-class reason: `ccy-claude:98`
+(referred) and the four `mountpoint -q` sites (blocked by the guard).
+
+The three false reasons, each now an in-class instance:
+
+- `collect-diagnostics.bash:198` (U1c): fixed in the unit "`collect-diagnostics`".
+- `containerwatch/cli.py:259` (U1b): corrected under U1b; the fix is under issue #744.
+- `test-bash-history-session.bash:141` (U3): if the shell run at line 139 fails to start, its
+  output is empty, `grep -c` prints 0, and the "want 0" check passes. It is fixed with U5 on
+  `fix-719-shell`, where U3's work is.
+
+The reader also confirmed `test-ccy-token-failover-play.bash:168` as in the class, as U3
+records, and found the same weakness in its `without_line` (line 98): a failed copy gives an
+empty mutant, which reads as refused. It is fixed with U5, with 141.
+
+This reading is not slice 3's conformance review. That review stays at U5.

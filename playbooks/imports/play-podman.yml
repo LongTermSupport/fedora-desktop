@@ -1,9 +1,7 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
-# The daily prune of the store (container-images, below) is a Go command built here, so the Go
-# toolchain is installed first. play-golang.yml stays its one source of truth.
-- import_playbook: play-golang.yml
-
+# The daily prune of the store (container-images, below) is a command of the pinned ccy release
+# (files/usr/local/share/ccy/ccy-release.pin); nothing is built here.
 - hosts: desktop
   name: Install Podman and podman-compose
   become: false
@@ -11,7 +9,7 @@
     root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
     scope: general   # general | gnome | server — see CLAUDE/AnsibleStyle.md
     audience: all   # all | developer — see CLAUDE/AnsibleStyle.md
-    # container-images' state directory (stateDir in src-go/internal/containerimages/prune.go).
+    # container-images' state directory (stateDir in ccy's internal/containerimages/prune.go).
     container_images_state_dir: "/home/{{ user_login }}/.local/state/fedora-desktop"
     # Present only while the ownership probe finds the store clean; without it container-images
     # removes nothing (storeCleanName in the same Go file, P9).
@@ -149,12 +147,12 @@
         - .local/bin
         - .config/systemd/user
 
-    - name: Build and Install the container-images Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    - name: Install the container-images Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: container-images
-        go_command_dest: "/home/{{ user_login }}/.local/bin/container-images"
-        go_command_mode: "0755"
+        ccy_command_name: container-images
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/container-images"
+        ccy_command_mode: "0755"
       tags:
         - container-images
 

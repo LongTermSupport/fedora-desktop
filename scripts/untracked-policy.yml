@@ -11,6 +11,7 @@ stores:
   - plan-runs # unscrubbed plan run logs
   - clones
   - facts
+  - suite-work # test suites' working directories; suite_work_make clears it by age
 
 # Directories the hooks daemon owns (hooks-daemon issue 155 covers them): old files are a warning.
 daemonStores:

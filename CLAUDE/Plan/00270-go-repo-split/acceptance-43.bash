@@ -11,7 +11,13 @@
 # Checked, against the pin in THIS checkout (whatever version it names when it runs):
 #   1. every <command>-linux-<goarch> asset of this host's architecture: the installed file (at
 #      the path and under the name the plays give it, ccy_lib_commands applied) has the pinned
-#      sha256. podfreeze and lxcfreeze are NOT-CHECKED where their optional play has not run.
+#      sha256. A command that is not installed is NOT-CHECKED only where the play that installs it
+#      says so: an optional play (podfreeze, lxcfreeze), or one whose scope is the other profile
+#      (ccc on a server); any other missing command is a FAIL. The profile is read from
+#      `systemctl get-default`, so a host built with -e provisioning_profile= against its own
+#      default target is judged by the target, not by that setting;
+#      qa-lxc-attach-streams and qa-nokill-containerwatch are NOT-CHECKED always (a QA gate
+#      fetches each, no play installs it).
 #   2. the release tarball in the play's download cache has the pinned sha256, and the bash
 #      launcher, every ccy_libs file and the cc files installed are byte for byte the tarball's;
 #      the launcher's CCY_VERSION is the pin's version without the v.
@@ -66,7 +72,7 @@ plan_require_host 'it checks the ccy installed on the host' >&2
 
 fatal() { printf '[FATAL] %s\n' "$1" >&2; exit 2; }
 [[ "${EUID}" -ne 0 ]] || fatal "run this as the desktop user, not root: ccy and its sessions are that user's"
-for tool in sha256sum tar cmp realpath timeout getent podman; do
+for tool in sha256sum tar cmp realpath timeout getent podman systemctl; do
   command -v "${tool}" >/dev/null || fatal "${tool} is not installed; it is a base tool of the host the plays set up"
 done
 
@@ -86,6 +92,8 @@ tarballSum="$(a43_pin_sum "${pin}" "${tarballName}")" || exit 2
 login="$(id -un)"
 home="$(getent passwd "${login}" | awk -F: '{print $6}')"
 [[ -n "${home}" && -d "${home}" ]] || fatal "no home directory for ${login}"
+defaultTarget="$(systemctl get-default)" || fatal "systemctl get-default failed, so desktop or server is not known"
+profile="$(a43_profile "${defaultTarget}")"
 readonly front=/var/local/claude-yolo/claude-yolo
 printf '[INFO] checking ccy %s (%s) for %s against %s\n' "${version}" "${goarch}" "${login}" "${pin}" >&2
 
@@ -109,9 +117,14 @@ placed() {
 
 # 1 and 3: the release's commands.
 while read -r command sum; do
+  if a43_qa_tool "${command}"; then
+    notChecked "${command}: a QA tool, fetched and sha256-checked by its gate on each run; no play installs it"
+    continue
+  fi
   path="$(a43_install_path "${command}" "${home}" "${libmap}")" || { fail "${command}-linux-${goarch}: no known install path"; continue; }
-  if a43_optional "${command}" && [[ ! -e "${path}" && ! -L "${path}" ]]; then
-    notChecked "${command}: ${path} is not installed (its optional play has not run on this host)"
+  absent="$(a43_why_absent "${command}" "${profile}" "${PLAN_REPO_ROOT}")" || exit 2
+  if [[ -n "${absent}" && ! -e "${path}" && ! -L "${path}" ]]; then
+    notChecked "${command}: ${path} is not installed (${absent})"
     continue
   fi
   why="$(placed "${path}")"

@@ -41,10 +41,36 @@ INPUTS_COND="ccy_failover_sessions is defined"
 # gate its first item).
 has_gate() { grep -q -F -e "when: $2" -e "- $2" <<<"$1"; }
 
-check() { # check <description> <command...>; a failing case prints what the command said
-    local what="$1" out
+# A file a check could not read is recorded in READ_ERRORS, and check fails any case that left one:
+# most checks are also run on a mutant copy of the play and must FAIL there, so a read that failed
+# (grep's 2, awk or ansible failing) would otherwise pass as a refused mutant or a missing line.
+READ_ERRORS="$WORK/read-errors"
+read_failed() { printf '%s\n' "$*" >>"$READ_ERRORS"; }
+# in_file <file> <grep args...> — grep -q on the file: 0 found, 1 not, 2 recorded as a failed read.
+in_file() {
+    local file="$1" rc=0
     shift
-    if out="$("$@" 2>&1)"; then
+    grep -q "$@" -- "$file" || rc=$?
+    case "$rc" in
+        0) return 0 ;;
+        1) return 1 ;;
+        *)
+            read_failed "grep could not read $file (exit $rc)"
+            return 2
+            ;;
+    esac
+}
+
+check() { # check <description> <command...>; a failing case prints what the command said
+    local what="$1" out rc=0
+    shift
+    : >"$READ_ERRORS"
+    out="$("$@" 2>&1)" || rc=$?
+    if [[ -s "$READ_ERRORS" ]]; then
+        out="a read failed, so nothing was checked: $(cat "$READ_ERRORS")"
+        rc=2
+    fi
+    if [[ "$rc" -eq 0 ]]; then
         PASS=$((PASS + 1))
         echo "PASS $what"
     else
@@ -57,7 +83,8 @@ check() { # check <description> <command...>; a failing case prints what the com
 }
 
 block() { # block <file> <task name>: the task's lines, up to the blank line that ends it
-    awk -v n="- name: $2" '{ l = $0; sub(/^ */, "", l) } l == n { on = 1 } on { print } on && /^$/ { exit }' "$1"
+    awk -v n="- name: $2" '{ l = $0; sub(/^ */, "", l) } l == n { on = 1 } on { print } on && /^$/ { exit }' "$1" ||
+        read_failed "awk could not read $1"
 }
 
 without_task() { # without_task <file> <task name>: a copy of the play with that task removed
@@ -80,7 +107,15 @@ fails_on_mutant() { # fails_on_mutant <check function> <mutant file>: the check 
     fi
 }
 
-line_of() { grep -n -F -- "- name: $2" "$1" | head -n 1 | cut -d: -f1; }
+line_of() { # line_of <file> <task name>: the line of its first task of that name; none when absent
+    local hit rc=0
+    hit="$(grep -n -m1 -F -- "- name: $2" "$1")" || rc=$?
+    case "$rc" in
+        0) printf '%s\n' "${hit%%:*}" ;;
+        1) ;;
+        *) read_failed "grep could not read $1 (exit $rc)" ;;
+    esac
+}
 
 install_is_machine_named() {
     local block
@@ -90,8 +125,8 @@ install_is_machine_named() {
 }
 
 pin_names_both_architectures() {
-    grep -q '^  ccy-session-token-failover-linux-amd64: [0-9a-f]\{64\}$' "$PIN" &&
-        grep -q '^  ccy-session-token-failover-linux-arm64: [0-9a-f]\{64\}$' "$PIN"
+    in_file "$PIN" -e '^  ccy-session-token-failover-linux-amd64: [0-9a-f]\{64\}$' &&
+        in_file "$PIN" -e '^  ccy-session-token-failover-linux-arm64: [0-9a-f]\{64\}$'
 }
 
 T_ENABLE_FAILOVER="Enable the ccy Token Failover Timer"
@@ -172,8 +207,8 @@ probes_run_under_check_mode() { # a read-only probe skipped by --check leaves it
 }
 
 retire_is_proved_not_found() {
-    grep -q 'Assert the Retired ccy Token Failover Units Are Not Found' "$PLAY" &&
-        grep -q 'not-found' "$PLAY"
+    in_file "$PLAY" -e 'Assert the Retired ccy Token Failover Units Are Not Found' &&
+        in_file "$PLAY" -e 'not-found'
 }
 
 inputs_are_declared_together() { # a token list with no sessions, or sessions with no tokens, is a typo
@@ -251,7 +286,16 @@ inputs_are_written_after_rendering() {
 
 inputs_are_checked_before_any_change() { # a bad input stops the play before its first file task
     local f="${1:-$PLAY}" first_change fail_line
-    first_change="$(grep -n -E '^ +ansible\.builtin\.(file|copy|template|lineinfile|blockinfile|get_url):' "$f" | head -n 1 | cut -d: -f1)"
+    local hit rc=0
+    hit="$(grep -n -m1 -E '^ +ansible\.builtin\.(file|copy|template|lineinfile|blockinfile|get_url):' "$f")" || rc=$?
+    case "$rc" in
+        0) first_change="${hit%%:*}" ;;
+        1) first_change="" ;;
+        *)
+            read_failed "grep could not read $f (exit $rc)"
+            return 2
+            ;;
+    esac
     fail_line="$(line_of "$f" "$T_RENDER_FAILED")"
     [[ -n "$first_change" && -n "$fail_line" && "$fail_line" -lt "$first_change" &&
         "$(line_of "$f" "$T_INPUTS_TOGETHER")" -lt "$first_change" ]] || {
@@ -261,7 +305,7 @@ inputs_are_checked_before_any_change() { # a bad input stops the play before its
 }
 
 no_other_writer_is_claimed() { # this play is the laptop's one writer of the two files
-    ! grep -q "the estate's sessions play writes" "$PLAY"
+    ! in_file "$PLAY" -e "the estate's sessions play writes"
 }
 
 example_names_no_real_value() { # the .dist example declares both, commented, with placeholders for every name
@@ -276,7 +320,7 @@ example_names_no_real_value() { # the .dist example declares both, commented, wi
 }
 
 class_row_is_machine() {
-    grep -q $'^~/.local/bin/_ccy-session-token-failover\tMACHINE\tccy\t' "$CLASSES"
+    in_file "$CLASSES" -e $'^~/.local/bin/_ccy-session-token-failover\tMACHINE\tccy\t'
 }
 
 T_SW_INSTALL="Install the ccy-session-screen-watch Command"
@@ -346,7 +390,7 @@ tmux_assert_is_skipped_in_check_mode_without_tmux() { # --check installs nothing
 
 tmux_expression_gives_the_right_answers() { # runs the play's own condition through ansible's Jinja, not a copy of it
     local f="${1:-$PLAY}" expr cfg="$WORK/empty-ansible.cfg" sample want got
-    expr="$(block "$f" "$T_TMUX_ASSERT" | awk '/regex_search/ { sub(/^ *- /, ""); print; exit }')"
+    expr="$(awk '/regex_search/ { sub(/^ *- /, ""); print; exit }' <<<"$(block "$f" "$T_TMUX_ASSERT")")"
     [[ -n "$expr" ]] || {
         echo "no tmux version condition found in the assert"
         return 1
@@ -355,9 +399,13 @@ tmux_expression_gives_the_right_answers() { # runs the play's own condition thro
     for pair in "tmux 3.3a|true" "tmux 3.10|true" "tmux 3.1|false" "tmux master|false"; do
         sample="${pair%|*}"
         want="${pair#*|}"
-        got="$(ANSIBLE_CONFIG="$cfg" ansible localhost -m ansible.builtin.debug \
-            -a "msg={{ $expr }}" -e "{\"ccy_tmux_version\": {\"stdout\": \"$sample\", \"rc\": 0}}" 2>&1 |
-            awk '/"msg"/ { print $NF }')"
+        # An ansible that could not run is a failed read, never a refused mutant.
+        if ! said="$(ANSIBLE_CONFIG="$cfg" ansible localhost -m ansible.builtin.debug \
+            -a "msg={{ $expr }}" -e "{\"ccy_tmux_version\": {\"stdout\": \"$sample\", \"rc\": 0}}" 2>&1)"; then
+            read_failed "ansible could not evaluate the tmux condition for \"$sample\": $said"
+            return 2
+        fi
+        got="$(awk '/"msg"/ { print $NF }' <<<"$said")"
         [[ "$got" == "$want" ]] || {
             echo "\"$sample\" gave '$got', wanted '$want'"
             return 1
@@ -366,8 +414,8 @@ tmux_expression_gives_the_right_answers() { # runs the play's own condition thro
 }
 
 failover_timer_is_off_unless_declared() { # ccy's failover moves a session without compacting first, so no host gets the timer by default
-    ! grep -q 'ccy_token_failover | default(true)' "${1:-$PLAY}" &&
-        grep -q 'ccy_token_failover | default(false) | bool' "${1:-$PLAY}"
+    ! in_file "${1:-$PLAY}" -e 'ccy_token_failover | default(true)' &&
+        in_file "${1:-$PLAY}" -e 'ccy_token_failover | default(false) | bool'
 }
 
 failover_default_turned_on() { # a copy of the play whose failover switch defaults to on

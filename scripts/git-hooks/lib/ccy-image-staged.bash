@@ -25,8 +25,10 @@ lib=$(cd "${BASH_SOURCE[0]%/*}" && pwd)
 dockerfile=$context/Dockerfile
 list=$context/image-source-paths
 paths=("$dockerfile" vars/fzf-pin.yml files/usr/local/share/teamchat/teamchat-release.pin)
-built=$'\n'
-if git cat-file -e ":$dockerfile" 2>/dev/null; then
+# Whether a file is staged is what ls-files prints, its own failure stopping the hook: cat-file -e
+# gives the same 128 for "not in the index" and for a git that cannot answer.
+built=$'\n' staged_dockerfile=$(git ls-files -- "$dockerfile")
+if [[ -n "$staged_dockerfile" ]]; then
     staged=$(git show ":$dockerfile")
     # Captured, so errexit sees awk's status (#295); split on newlines so none is no element.
     source_text=$(awk '
@@ -40,8 +42,8 @@ if git cat-file -e ":$dockerfile" 2>/dev/null; then
         }' <<<"$staged")
     ! IFS=$'\n' read -r -d '' -a sources <<<"$source_text"
     for src in "${sources[@]}"; do paths+=("$context/$src" "files/opt/claude-yolo/$src"); done
-    listed=""
-    if git cat-file -e ":$list" 2>/dev/null; then listed=$(git show ":$list"); fi
+    listed="" staged_list=$(git ls-files -- "$list")
+    if [[ -n "$staged_list" ]]; then listed=$(git show ":$list"); fi
     for file in "$@"; do
         case "$file" in
         src-go/* | "$dockerfile" | "$list")

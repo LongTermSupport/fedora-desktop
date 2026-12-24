@@ -41,7 +41,8 @@ type Finding struct {
 
 // Parse reads the table strictly: every line that is not blank and not a # comment is a row of
 // exactly two tab-separated columns, a clean relative tree and a repository with no whitespace,
-// and no tree is listed twice. Any other line is an error naming it.
+// and no tree is listed twice. A tree is a plain path: a row is matched by its text, so a pattern
+// would freeze nothing and name no tree. Any other line is an error naming it.
 func Parse(text string) ([]Row, error) {
 	var rows []Row
 	seen := map[string]int{}
@@ -79,6 +80,8 @@ func parseRow(line string, n int) (Row, error) {
 		return Row{}, fmt.Errorf("%s line %d: tree %s is not a clean path (want %s)", TablePath, n, cols[0], path.Clean(tree))
 	case tree == ".." || strings.HasPrefix(tree, "../"):
 		return Row{}, fmt.Errorf("%s line %d: tree %s is outside the repository", TablePath, n, cols[0])
+	case strings.ContainsAny(tree, `*?[]{}\ `+"\r"):
+		return Row{}, fmt.Errorf("%s line %d: tree %q is not a plain path: a pattern or a space names no tree", TablePath, n, tree)
 	case repo == "":
 		return Row{}, fmt.Errorf("%s line %d: tree %s names no repository", TablePath, n, tree)
 	case strings.ContainsAny(repo, " \t\r"):

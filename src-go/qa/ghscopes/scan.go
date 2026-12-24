@@ -173,10 +173,11 @@ func (g *gate) scan(ctx context.Context, files []string) (semgrepReport, error) 
 	if err != nil {
 		return semgrepReport{}, err
 	}
+	if exitErr := semgrepreport.ExitError(res.Code, res.Stdout, res.Stderr); exitErr != nil {
+		return semgrepReport{}, exitErr
+	}
 	var rep semgrepReport
 	switch jsonErr := json.Unmarshal([]byte(res.Stdout), &rep); {
-	case res.Code >= 2:
-		return semgrepReport{}, fmt.Errorf("semgrep failed (exit %d)\n%s", res.Code, res.Stderr)
 	case jsonErr != nil:
 		return semgrepReport{}, fmt.Errorf("semgrep failed (exit %d): its output is not a JSON report: %w\n%s", res.Code, jsonErr, res.Stderr)
 	case rep.Paths == nil:

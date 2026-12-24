@@ -38,6 +38,9 @@ with regexes over the play text. The idioms recognised are the ones this repo us
   imports does not change what the play does (rule play-helper-input-unreachable,
   `tests/helpers/self_update/test_helper_reach_rule.py`). A name or path that stops at a
   directory is every module in it.
+- `lookup('<name>', ...)`, `query`, `q` or a `with_<name>:` loop, where
+  `lookup_plugins/<name>.py` is in the checkout: Ansible runs that plugin while it templates
+  the play, so it is followed as a helper module is. Any other lookup is Ansible's own.
 - What the programs a play runs read from the checkout (rule play-program-read-dropped,
   `tests/helpers/self_update/test_program_read_rule.py`). In a helper package: a path built
   from `__file__` and literal segments (`Path(__file__).parents[2] / "vars" / "x.yml"`, or
@@ -54,8 +57,8 @@ with regexes over the play text. The idioms recognised are the ones this repo us
 **A reference it cannot follow is reported, never dropped.** A `src:`, `file:`,
 `include_*` or `vars_files` value that is not rooted, not a host path or URL, not a loop
 `item`, not a variable the file defines as rooted or as a host path, not a host-only
-variable, not a registered result, and not a `src` the managed host reads (slurp, fetch, or
-beside a true `remote_src`), is UNRESOLVED. A host-only variable is one every
+variable, not a registered result, and not a `src` the managed host reads (slurp, fetch, a
+file module's link target, or beside a true `remote_src`), is UNRESOLVED. A host-only variable is one every
 walked file sets to an inventory variable falling back to an absolute path
 (`{{ git_signing_key | default('/home/' + user_login + '/.ssh/id') }}`) that no walked file
 and not the inventory's group_vars sets: only host_vars, outside the checkout, can, so the
@@ -72,7 +75,10 @@ Run it:
   python3 -m helpers.self_update.affected_plays --changed PATH [PATH ...]
 
 stdout carries only marker lines: `RUN <play>`, `SKIP-NOT-ALLOWED <play>`,
-`UNRESOLVED <play> <where>: <value>`. Exit: 0 answered; 1 answered, but an allowlisted
+`UNRESOLVED <play> <where>: <value>`. A skipped play that reads a changed release pin
+(`PIN_FILE`) a play that runs reads too, itself or through a pin coupled with it by value
+(`value_coupled_pins`), is `SKIP-NOT-ALLOWED <play> coupled-pin <pin> ...`:
+the host is left with two releases of it (rule coupled-pin-skipped-silently). Exit: 0 answered; 1 answered, but an allowlisted
 play has a reference that could not be followed; 2 no answer (bad allowlist, git failed).
 """
 
@@ -93,6 +99,9 @@ from typing import TextIO
 #: retired-plays.json: vars/ is Ansible's YAML, which this stdlib-only helper cannot parse.
 ALLOWLIST_PATH = "helpers/self_update/unattended-plays.json"
 CANDIDATE_DIR = "playbooks/imports"
+#: A release pin: one file per tool directory under files/usr/local/share/ (rule
+#: coupled-pin-skipped-silently, `helpers/self_update/coupled_pins.py`).
+PIN_FILE = re.compile(r"files/usr/local/share/[^/]+/[^/]+\.pin")
 #: The inventory's one checkout vars file; host_vars beside it is not in the checkout.
 INVENTORY_GROUP_VARS = "environment/localhost/group_vars/desktop.yml"
 #: Per helper module, the checkout-looking literals it names that no play running it depends
@@ -140,6 +149,8 @@ _KEY = re.compile(
 )
 _LIST_ITEM = re.compile(r"^(\s*)-\s+(.*)$")
 _HELPER_TOKEN = re.compile(r"(?<![\w.])helpers(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
+#: A lookup by its short name, called or run by a `with_<name>:` loop.
+_LOOKUP = re.compile(r"""\b(?:lookup|query|q)\(\s*['"](\w+)['"]|^\s*(?:-\s+)?with_(\w+)\s*:""")
 _TEMPLATE_HEAD = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)")
 _URL = re.compile(r"^[a-z][a-z0-9+.-]*://")
 _REGISTER = re.compile(r"^\s*register:\s*([A-Za-z_][A-Za-z0-9_]*)\s*$", re.MULTILINE)
@@ -179,8 +190,9 @@ _MAPPING_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$")
 _DASH = re.compile(r"^(\s*)-(?:\s+(.*))?$")
 #: The module a task's argument block belongs to, from the line that opens the block.
 _MODULE_KEY = re.compile(r"^\s*(?:-\s+)?(?:ansible\.builtin\.)?([A-Za-z_][A-Za-z0-9_]*)\s*:\s*$")
-#: Modules whose `src` is a file on the managed host, never on the controller.
-_HOST_READ_MODULES = frozenset({"slurp", "fetch"})
+#: Modules whose `src` is a file on the managed host, never on the controller: slurp and fetch
+#: read it there, and the file module's is the path a link points at.
+_HOST_READ_MODULES = frozenset({"slurp", "fetch", "file"})
 #: A task argument naming where a module writes on the host.
 _DEST_LINE = re.compile(r"^\s*dest\s*:\s*(.*)$")
 #: The modules whose `dest` is a file the play puts on the host from the checkout.
@@ -312,6 +324,9 @@ class Report:
     run: list[str]
     skipped: list[str]
     unresolved: list[tuple[str, str]]
+    #: (skipped play, changed pin) for a pin a play in `run` reads too: the host is left with
+    #: two releases of it, so the cycle announces each one.
+    coupled: list[tuple[str, str]] = field(default_factory=list)
 
 
 def affects(inputs: Inputs, path: str) -> bool:
@@ -951,7 +966,8 @@ class _Walker:
 
     def _reads_on_host(self, rel_file: str, line_no: int) -> bool:
         """Whether the `src:` at `line_no` names a file on the managed host: an argument of a
-        module that reads there (slurp, fetch), or beside a true `remote_src`. Such a path is
+        module that reads there (slurp, fetch, a file module's link target), or beside a true
+        `remote_src`. Such a path is
         never a checkout file; a rooted one is still an input, through the rooted scan."""
         lines = self._texts[rel_file].splitlines()
         own = _indent(lines[line_no - 1])
@@ -1007,6 +1023,10 @@ class _Walker:
             self._dest(rel_file, line_no, line)
             for dotted in _HELPER_TOKEN.findall(line):
                 self._add_dotted(dotted)
+            for called, looped in _LOOKUP.findall(line):
+                plugin = f"lookup_plugins/{called or looped}.py"
+                if self._is_file(plugin):
+                    self._add_module(plugin)
             if list_key is not None:
                 item = _LIST_ITEM.match(line)
                 if item and len(item.group(1)) > list_key[1]:
@@ -1125,17 +1145,235 @@ def load_allowlist(repo_root: str) -> list[str]:
     return plays
 
 
+@dataclass(frozen=True)
+class ValueCoupling:
+    """`pin`'s key `key` records `other`'s key `other_key`: the two hold one value."""
+
+    pin: str
+    key: str
+    other: str
+    other_key: str
+
+
+#: A top-level `var: value` line of a pin file, the form the plays and check_pins.py read.
+_PIN_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):(?:\s|$)", re.MULTILINE)
+
+
+def _pin_tool(pin: str) -> str:
+    """The tool directory a pin sits in, as its keys spell it (`agent-bus` as `agent_bus`)."""
+    return pin.split("/")[-2].replace("-", "_")
+
+
+def pin_keys(repo_root: str, pin: str) -> list[str]:
+    """The top-level keys of a pin file; a pin deleted from the working tree has none."""
+    path = os.path.join(repo_root, pin)
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as source:
+        return _PIN_KEY.findall(source.read())
+
+
+def value_coupled_pins(repo_root: str) -> list[ValueCoupling]:
+    """Every pair of pins coupled by value, read from the pin files' own key names (rule
+    coupled-pin-skipped-silently). A pin's keys are named for its tool (`ccy_version` in
+    ccy/ccy-release.pin); a key named for its own tool and then for another pin's key, itself
+    named for that pin's tool, is this pin's record of that value: `ccy_teamchat_version` is the
+    ccy release's record of teamchat-release.pin's `teamchat_version`, which the image carries
+    and the Go test ccy-release-drift holds equal. The two move together, so a play that reads
+    either one reads the pair. The same key in two pins (both tuwunel.pin files' tuwunel_version)
+    is not a record of one by the other."""
+    pins = [path for path in checkout_files(repo_root) if PIN_FILE.fullmatch(path)]
+    keys = {pin: pin_keys(repo_root, pin) for pin in pins}
+    found = []
+    for pin in pins:
+        own = _pin_tool(pin) + "_"
+        for key in keys[pin]:
+            for other in pins:
+                other_key = key[len(own):]
+                if (other != pin and key.startswith(own) and other_key.startswith(_pin_tool(other) + "_")
+                        and other_key in keys[other]):
+                    found.append(ValueCoupling(pin, key, other, other_key))
+    return found
+
+
+def partners(couplings: list[ValueCoupling], pin: str) -> set[str]:
+    """The pins coupled by value with `pin`, either way round and through any chain: a bump
+    of one moves the next, so A-B and B-C make A and C partners."""
+    found: set[str] = set()
+    pending = [pin]
+    while pending:
+        current = pending.pop()
+        for c in couplings:
+            for near, far in ((c.pin, c.other), (c.other, c.pin)):
+                if near == current and far != pin and far not in found:
+                    found.add(far)
+                    pending.append(far)
+    return found
+
+
+@dataclass(frozen=True)
+class GoModuleCoupling:
+    """`pin`'s key `key` names the version `go_mod` builds `module` at: the two hold one value."""
+
+    pin: str
+    key: str
+    go_mod: str
+    module: str
+    version: str
+
+
+#: A top-level `var: value` scalar line of a pin file; the value ends at a ` #` comment.
+_PIN_SCALAR = re.compile(r"""^([A-Za-z_][A-Za-z0-9_]*):[ \t]+['"]?([^'"\s#]+)['"]?[ \t]*(?:#.*)?$""", re.MULTILINE)
+_GO_MOD_DIRECTIVE = re.compile(r"^(require|replace)\s*(\()?\s*(.*)$")
+
+
+def pin_values(repo_root: str, pin: str) -> list[tuple[str, str]]:
+    """The top-level scalar `key: value` pairs of a pin file, in file order."""
+    path = os.path.join(repo_root, pin)
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as source:
+        return _PIN_SCALAR.findall(source.read())
+
+
+def go_mod_builds(text: str) -> list[tuple[str, str]]:
+    """The `(module, version)` a go.mod compiles for each module it requires, in file order,
+    block and single-line forms alike. A `replace` of the module (of every version, or of the
+    required one) decides it: a replacement module's version is compiled, and a replacement by a
+    directory (no version) compiles that directory, so the module is left out."""
+    required: list[tuple[str, str]] = []
+    replaced: dict[tuple[str, str | None], str | None] = {}
+    block = None
+    for raw in text.splitlines():
+        line = raw.split("//", 1)[0].strip()
+        if block is not None and line == ")":
+            block = None
+            continue
+        body = line
+        if block is None:
+            directive = _GO_MOD_DIRECTIVE.match(line)
+            if directive is None:
+                continue
+            if directive.group(2):
+                block = directive.group(1)
+                continue
+            kind, body = directive.group(1), directive.group(3)
+        else:
+            kind = block
+        words = body.split()
+        if kind == "require" and len(words) == 2:
+            required.append((words[0], words[1]))
+        elif kind == "replace" and "=>" in words:
+            left, right = words[:words.index("=>")], words[words.index("=>") + 1:]
+            replaced[(left[0], left[1] if len(left) > 1 else None)] = right[1] if len(right) > 1 else None
+    built = []
+    for module, version in required:
+        for key in ((module, version), (module, None)):
+            if key in replaced:
+                version = replaced[key]
+                break
+        if version is not None:
+            built.append((module, version))
+    return built
+
+
+def _module_name(module: str) -> str:
+    """The last word of a module path's last element, a major-version suffix dropped:
+    `teamchat` for github.com/LongTermSupport/lts-agentic-teamchat."""
+    elements = module.split("/")
+    if len(elements) > 1 and re.fullmatch(r"v[0-9]+", elements[-1]):
+        elements.pop()
+    return re.split(r"[-_.]", elements[-1])[-1].lower()
+
+
+#: A Go pseudo-version, in its three forms (vX.0.0-<time>-<hash>, vX.Y.Z-0.<time>-<hash> and
+#: vX.Y.Z-<pre>.0.<time>-<hash>): the 12 hex digits are the start of the commit it builds.
+_GO_PSEUDO_VERSION = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+-(?:[0-9A-Za-z.-]*\.)?[0-9]{14}-([0-9a-f]{12})(?:\+incompatible)?")
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def _same_build(value: str, version: str) -> bool:
+    """A pin value names the build a go.mod version does: the same version, or the commit a
+    pseudo-version's hash starts."""
+    if value == version:
+        return True
+    pseudo = _GO_PSEUDO_VERSION.fullmatch(version)
+    return pseudo is not None and _COMMIT.fullmatch(value) is not None and value.startswith(pseudo.group(1))
+
+
+def go_module_couplings(repo_root: str) -> list[GoModuleCoupling]:
+    """Every pin key that names the version a go.mod of the checkout compiles a module at (rule
+    coupled-pin-skipped-silently). src-go/go.mod requires the teamchat module at the release
+    teamchat-release.pin's `teamchat_version` names (the Go test
+    TestTheVendoredTeamchatIsThePinnedRelease holds the two equal), so a bump moves both, and a
+    play that compiles the module into a command reads the pin. The key must name the module
+    (one of its `_` words is the module's name, `_module_name`) as well as hold its version, so
+    ccy_version, equal by chance, is none. A pseudo-version couples with a key holding the full
+    commit its hash starts (`_same_build`), as ccy_source_commit would. A go.mod under a `vendor` or `testdata` directory is
+    no module of the checkout's own builds."""
+    files = checkout_files(repo_root)
+    pins = [path for path in files if PIN_FILE.fullmatch(path)]
+    values = {pin: pin_values(repo_root, pin) for pin in pins}
+    found = []
+    for go_mod in files:
+        parts = go_mod.split("/")
+        if parts[-1] != "go.mod" or "vendor" in parts or "testdata" in parts:
+            continue
+        if not os.path.isfile(os.path.join(repo_root, go_mod)):
+            continue
+        with open(os.path.join(repo_root, go_mod), encoding="utf-8") as source:
+            builds = go_mod_builds(source.read())
+        for module, version in builds:
+            name = _module_name(module)
+            for pin in pins:
+                found.extend(GoModuleCoupling(pin, key, go_mod, module, version) for key, value in values[pin]
+                             if _same_build(value, version) and name in key.lower().split("_")[:-1])
+    return found
+
+
+def compiles(inputs: Inputs, coupling: GoModuleCoupling) -> bool:
+    """Whether the play compiles the coupled module into a command: it builds a package of the
+    module's vendor tree, or, for a module with no vendor tree (built from the module cache,
+    which the walk cannot read), it builds a command of that module at all. A play that only
+    deploys the go.mod file and builds another module (play-python.yml: src-go/go.mod is among
+    its inputs, and it builds src-go/qa's qa-toolchain) compiles nothing of it, and nor does one
+    whose build task takes a command from another repository (play-md-viewer.yml's
+    go_command_module), which builds no command of this checkout's module."""
+    module_dir = posixpath.dirname(coupling.go_mod)
+    vendored = posixpath.join(module_dir, "vendor", coupling.module)
+    if any(package == vendored or package.startswith(vendored + "/") for package in inputs.go_packages):
+        return True
+    has_vendor = posixpath.join(module_dir, "vendor", "modules.txt") in inputs.exact
+    return not has_vendor and any(posixpath.dirname(posixpath.dirname(cmd)) == module_dir for cmd in inputs.go_commands)
+
+
+def reads_pin(inputs: Inputs, pin: str, go_couplings: list[GoModuleCoupling]) -> bool:
+    """A play reads a pin when it deploys the pin file, or compiles a Go module at the version
+    the pin names (`go_module_couplings`)."""
+    return affects(inputs, pin) or any(c.pin == pin and compiles(inputs, c) for c in go_couplings)
+
+
 def decide(repo_root: str, changed: list[str]) -> Report:
     allowed = load_allowlist(repo_root)
     run, skipped, unresolved = [], [], []
+    pins = [path for path in changed if PIN_FILE.fullmatch(path)]
+    go_couplings = go_module_couplings(repo_root) if pins else []
+    pins_read: dict[str, list[str]] = {}
     for play in candidate_plays(repo_root):
         inputs = play_inputs(repo_root, play)
-        hit = any(affects(inputs, path) for path in changed)
+        read = [pin for pin in pins if reads_pin(inputs, pin, go_couplings)]
+        hit = bool(read) or any(affects(inputs, path) for path in changed)
         if hit:
             (run if play in allowed else skipped).append(play)
+            pins_read[play] = read
         if hit or play in allowed:
             unresolved.extend((play, where) for where in inputs.unresolved)
-    return Report(run=run, skipped=skipped, unresolved=unresolved)
+    moved = {pin for play in run for pin in pins_read[play]}
+    if pins:
+        couplings = value_coupled_pins(repo_root)
+        moved |= {partner for pin in moved for partner in partners(couplings, pin)}
+    coupled = [(play, pin) for play in skipped for pin in pins_read[play] if pin in moved]
+    return Report(run=run, skipped=skipped, unresolved=unresolved, coupled=coupled)
 
 
 def changed_between(repo_root: str, old: str, new: str) -> list[str]:
@@ -1179,7 +1417,8 @@ def main(argv: list[str] | None = None, *, stdout: TextIO | None = None, stderr:
     for play in report.run:
         out.write(f"RUN {play}\n")
     for play in report.skipped:
-        out.write(f"SKIP-NOT-ALLOWED {play}\n")
+        pins = [pin for skipped, pin in report.coupled if skipped == play]
+        out.write(f"SKIP-NOT-ALLOWED {play}{' coupled-pin ' + ' '.join(pins) if pins else ''}\n")
     for play, where in report.unresolved:
         out.write(f"UNRESOLVED {play} {where}\n")
     allowed = set(load_allowlist(args.repo_root))

@@ -2,10 +2,10 @@
 ---
 # ccc: Claude Code in rootless podman, always in ~/CCC, for someone who does not write code
 # (Plan 00233). It runs ccy's image without ccy's GitHub prerequisites, so this play builds
-# that image (tasks/claude-yolo-image.yml, shared with play-claude-yolo.yml), the ccc command
-# and a "Claude" entry in the app grid. Core on every install: on a developer box the image is
-# the one ccy already uses, and the build is a cache hit.
-- import_playbook: play-golang.yml
+# that image (tasks/claude-yolo-image.yml, shared with play-claude-yolo.yml), installs the ccc
+# command of the same pinned ccy release (issue #736: nothing of ccc is built here) and adds a
+# "Claude" entry in the app grid. Core on every install: on a developer box the image is the one
+# ccy already uses, and the build is a cache hit.
 - import_playbook: play-podman.yml
 
 - hosts: desktop
@@ -49,27 +49,33 @@
     - name: Stage and Build the Claude YOLO Container Image
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/claude-yolo-image.yml"
 
-    # ccc holds the image to the version the launcher requires: the launcher of the pinned ccy
-    # release the image above was built from (tasks/ccy-release-tree.yml), never the checkout's.
-    - name: Read the ccy Release's Launcher for the ccc Build
+    # The release's ccc has its launcher's REQUIRED_CONTAINER_VERSION linked in, and the image
+    # above is held to the pin's ccy_container_version (tasks/ccy-release-tree.yml). A release
+    # whose launcher requires another container would install a ccc that refuses the image this
+    # run built, so the play stops before ccc is replaced.
+    - name: Read the ccy Release's Launcher for the Container ccc Requires
       ansible.builtin.slurp:
         src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/claude-yolo"
       register: ccc_release_launcher
 
-    - name: Read REQUIRED_CONTAINER_VERSION for the ccc Build
+    - name: Read the Container Version ccc Requires
       ansible.builtin.set_fact:
         ccc_required_version: >-
           {{ ccc_release_launcher.content | b64decode
           | regex_search('^REQUIRED_CONTAINER_VERSION="([0-9][0-9.]*)"', '\1', multiline=True)
           | default([], true) | first | default('') }}
 
-    - name: Assert REQUIRED_CONTAINER_VERSION Was Read for the ccc Build
+    - name: Assert ccc Requires the Container the Image Was Built As
       ansible.builtin.assert:
         that:
           - ccc_required_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+          - ccc_required_version == (ccy_release.ccy_container_version | string)
         fail_msg: >-
-          No REQUIRED_CONTAINER_VERSION="x.y.z" line was found in the launcher of ccy
-          {{ ccy_version }} ({{ ccy_release_tree }}); ccc cannot be built without it.
+          The launcher of ccy {{ ccy_release.ccy_version }} ({{ ccy_release_tree }}) requires
+          container '{{ ccc_required_version }}', and the image was built as the pin's
+          ccy_container_version {{ ccy_release.ccy_container_version }}: the release's ccc
+          requires its launcher's, so it would refuse this image. Fix the pin
+          (files/usr/local/share/ccy/ccy-release.pin) from the release's tarball.
 
     - name: Ensure the User Bin Directory Exists
       ansible.builtin.file:
@@ -77,13 +83,12 @@
         state: directory
         mode: "0755"
 
-    - name: Build and Install the ccc Command
-      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+    - name: Install the ccc Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
       vars:
-        go_command_name: ccc
-        go_command_dest: "{{ ccc_bin }}"
-        go_command_mode: "0755"
-        go_command_ldflags: "-X main.RequiredVersion={{ ccc_required_version }}"
+        ccy_command_name: ccc
+        ccy_command_dest: "{{ ccc_bin }}"
+        ccy_command_mode: "0755"
 
     # ccc keeps its sign-in in the token pool ccy, cc and speech-to-text share, and each
     # agent's state outside the folder the person works in.

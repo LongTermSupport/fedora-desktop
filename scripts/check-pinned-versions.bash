@@ -101,7 +101,6 @@ if ! manifest_json="$(python3 -c \
     exit 2
 fi
 
-manifest_out=""
 if ! manifest_out="$(printf '%s' "$manifest_json" \
     | python3 -m helpers.version_pins.manifest 2>&1)"; then
     echo "ERROR: vars/version-pins.yml could not be read:" >&2
@@ -131,23 +130,22 @@ normalise() {
 }
 
 # Latest upstream release tag for a GitHub repo (releases/latest, then tags).
-# Prints the tag and returns 0 on success; prints nothing and returns 1 if both
-# queries fail (2>&1 keeps the API error out of the parsed value without hiding
-# it — the caller reports a failed query). A tag taken from the tag list is
-# followed by " (latest by GitHub's tag order)": GitHub lists tags in its own
-# order, not by version, so the verdict says which "latest" it compared against
-# (issue #711). A tag holds no space, so the caller splits on the first one.
+# Prints the tag and returns 0 on success; prints nothing and returns 1 if the
+# query fails (2>&1 keeps the API error out of the parsed value without hiding
+# it — the caller reports a failed query). Only gh's 404 is "no release" and
+# falls back to the tag list; any other failure of the release query is a failed
+# query, never a repo without releases (issue #719). A tag taken from the tag
+# list is followed by " (latest by GitHub's tag order)": GitHub lists tags in its
+# own order, not by version, so the verdict says which "latest" it compared
+# against (issue #711). A tag holds no space, so the caller splits on the first one.
 latest_tag() {
     local repo="$1" out
-    if out="$(gh api "repos/${repo}/releases/latest" --jq '.tag_name' 2>&1)"; then
-        printf '%s' "$out"
-        return 0
+    if ! out="$(gh api "repos/${repo}/releases/latest" --jq '.tag_name' 2>&1)"; then
+        [[ $out == *"(HTTP 404)"* ]] || return 1
+        out="$(gh api "repos/${repo}/tags" --jq '.[0].name' 2>&1)" || return 1
+        out+=" (latest by GitHub's tag order)"
     fi
-    if out="$(gh api "repos/${repo}/tags" --jq '.[0].name' 2>&1)"; then
-        printf '%s %s' "$out" "(latest by GitHub's tag order)"
-        return 0
-    fi
-    return 1
+    printf '%s' "$out"
 }
 
 printf '%-32s %-22s %-14s %-16s %s\n' "REPO / SOURCE" "VAR" "PINNED" "LATEST" "STATUS"

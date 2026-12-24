@@ -88,3 +88,24 @@ func TestTheRealEngineFindsThePidTemporariesAndPassesTheExclusiveOnes(t *testing
 		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 }
+
+// The folder is joined so that this file is not itself a finding.
+const (
+	scratchDir     = "untracked/" + "scratch"
+	shellInScratch = "#!/usr/bin/env bash\nwork=\"$(mktemp -d \"$REPO_ROOT/" + scratchDir + "/x.XXXXXX\")\"\n"
+	shellInWork    = "#!/usr/bin/env bash\nwork=\"$(suite_work_make \"$REPO_ROOT\" x)\" || exit 1\n"
+	pyInScratch    = "import tempfile\n\nscratch = REPO / \"" + scratchDir + "\"\nwork = tempfile.mkdtemp(dir=scratch)\n"
+	pyInWork       = "import tempfile\n\nbase = REPO / \"untracked/suite-work\"\nwork = tempfile.mkdtemp(dir=base)\n"
+)
+
+func TestTheRealEngineFindsASuiteDirectoryInScratchUnderItsOwnName(t *testing.T) {
+	code, stdout, stderr := realRun(t, map[string]string{
+		"scripts/test-bad.bash": shellInScratch, "tests/helpers/test_bad.py": pyInScratch,
+		"scripts/test-good.bash": shellInWork, "tests/helpers/test_good.py": pyInWork,
+	})
+	if code != ghscopes.ExitFailed || !strings.Contains(stdout, "scripts/test-bad.bash:2  suite-dir-in-scratch") ||
+		!strings.Contains(stdout, "tests/helpers/test_bad.py:3  suite-dir-in-scratch") ||
+		!strings.Contains(stdout, "suite-dir-in-scratch: 2 line(s) in 2 file(s)") || strings.Contains(stdout, "good") {
+		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+}

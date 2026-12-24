@@ -633,6 +633,17 @@ work=$(mktemp -d "$REPO_ROOT/untracked/scratch/askpass-test.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
 
+# The shared helper makes the directory in the checkout too (issue #787), so it needs the ceiling.
+# ruleid: bash-test-scratch-inside-checkout
+SCRATCH="$(suite_work_make "$REPO_ROOT" registry-test)" || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+mkdir -p "$SCRATCH/home"
+mkdir -p "$SCRATCH/bin"
+
+# ok: bash-test-scratch-inside-checkout
+SCRATCH="$(suite_work_make "$REPO_ROOT" registry-test)" || exit 1
+export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
+
 # A directory outside the checkout has no enclosing repository to read.
 # ok: bash-test-scratch-inside-checkout
 SCRATCH="$(mktemp -d)"
@@ -1582,4 +1593,51 @@ split_the_run_log() {
     # tee /dev/fd/3 once split the log here
     # ok: console-reopened-by-path
     diff <(sort a) /dev/fd/0 <b
+}
+
+# --- read-failure-judged-after-the-read ---
+
+wait_for_the_log() {
+    rc=0
+    # ruleid: read-failure-judged-after-the-read
+    grep -q READY "$events/log" 2>/dev/null || rc=$?
+    case "$rc" in
+    0) return 0 ;;
+    1) ;;
+    *)
+        if [ -e "$events/log" ]; then
+            return 1
+        fi
+        ;;
+    esac
+}
+
+take_the_answer() {
+    # ruleid: read-failure-judged-after-the-read
+    if ! answer=$(cat "$answer_file" 2>/dev/null); then
+        [[ ! -f "$answer_file" ]] || return 1
+    fi
+}
+
+wait_for_the_log_in_order() {
+    if [ -e "$events/log" ]; then
+        rc=0
+        # ok: read-failure-judged-after-the-read
+        grep -q READY "$events/log" || rc=$?
+    fi
+}
+
+another_file_is_tested() {
+    # ok: read-failure-judged-after-the-read
+    pid=$(cat "$pidfile" 2>/dev/null) || pid=""
+    [ -e "$socket" ] || return 1
+}
+
+first_reader() {
+    # ok: read-failure-judged-after-the-read
+    cat "$answer_file" 2>/dev/null
+}
+
+second_reader() {
+    [ -e "$answer_file" ] && return 0
 }

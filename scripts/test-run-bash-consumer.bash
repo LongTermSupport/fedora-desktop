@@ -30,8 +30,9 @@ check() {
     fi
 }
 
-mkdir -p "$REPO_ROOT/untracked/scratch"
-SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/consumer-test.XXXXXX")"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+SCRATCH="$(suite_work_make "$REPO_ROOT" consumer-test)" || exit 1
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
 trap 'rm -rf "$SCRATCH"' EXIT
 BIN="$SCRATCH/bin"
@@ -68,7 +69,16 @@ run_case() {
     HOME="$home" PATH="$BIN:$PATH" STUB_LOG="$LOG" STUB_WRAPPER="$SCRATCH/consumer-install.bash" \
         timeout 120 bash "$REPO_ROOT/run.bash" "$@" </dev/null >"$SCRATCH/out" 2>&1
 }
-calls() { grep -c "^$1" "$LOG"; }
+# calls <prefix>: how many stub calls the log holds; grep's 1 is a count of 0, any other exit
+# an UNREADABLE line no check expects.
+calls() {
+    local n rc=0
+    n="$(grep -c -e "^$1" -- "$LOG")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s\n' "$n" ;;
+        *) printf 'UNREADABLE(grep exit %s on %s)\n' "$rc" "$LOG" ;;
+    esac
+}
 
 echo "=== --consumer on a fresh box: git and Go, the clone, the hand-off ==="
 home="$SCRATCH/home-fresh"

@@ -112,11 +112,14 @@ fi
 
 # ── 6. the server profile was detected: no graphical target, no display manager ─────
 default_target="$(systemctl get-default 2>&1)"
-if gdm_query="$(rpm -q gdm 2>&1)"; then
-    gdm_state="installed (${gdm_query})"
-else
-    gdm_state="absent"
-fi
+# Only rpm's own "is not installed" (its 1) is absent; any other failure is rpm not answering.
+gdm_rc=0
+gdm_query="$(LC_ALL=C rpm -q gdm 2>&1)" || gdm_rc=$?
+case "${gdm_rc}" in
+    0) gdm_state="installed (${gdm_query})" ;;
+    1) if [[ "${gdm_query}" == *"is not installed"* ]]; then gdm_state="absent"; else gdm_state="unknown, rpm exit 1: ${gdm_query}"; fi ;;
+    *) gdm_state="unknown, rpm exit ${gdm_rc}: ${gdm_query}" ;;
+esac
 if [[ "${default_target}" == "multi-user.target" && "${gdm_state}" == "absent" ]]; then
     check pass provisioning-profile-server "${default_target}"
 else

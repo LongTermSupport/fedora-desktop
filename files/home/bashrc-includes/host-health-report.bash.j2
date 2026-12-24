@@ -8,11 +8,11 @@
 # behind; this prints what it left. A `git fetch` at every SSH login would add latency to
 # every login and can hang on an unreachable remote.
 #
-# ONCE A DAY IN FULL. Every tmux pane and terminal tab is a new interactive shell, and the
-# same wall of findings on each is how a report gets muted. `--once-a-day` prints the full
-# report the first time a given message is seen on a given day and a one-line reminder
-# naming `fedora-desktop-health` after that; changed findings are shown in full again at
-# once. That command prints the whole report on demand.
+# A SHORT NOTICE ONCE A DAY. Every tmux pane and terminal tab is a new interactive shell, and
+# the same wall of findings on each is how a report gets muted. `--once-a-day` prints a
+# notice of a few lines the first time a given report is seen on a given day and a one-line
+# reminder naming `fedora-desktop-health` after that; changed findings bring the notice back
+# at once. That command prints the whole report on demand.
 
 # INTERACTIVE ONLY, and this is the load-bearing line. bash reads ~/.bashrc for a
 # NON-interactive shell too when sshd is what started it, so anything printed here lands

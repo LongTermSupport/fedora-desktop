@@ -131,4 +131,6 @@ var ruleScopes = map[string]ruleScope{
 	"project_qa_git_tree":               scopeGeneric,
 	"project_statfs_block_size":         scopeGeneric,
 	"project_semgrep_check_id":          scopeGeneric,
+	"project_semgrep_exit_judged":       scopeGeneric,
+	"project_runner_verdict_in_status":  scopeGeneric,
 }

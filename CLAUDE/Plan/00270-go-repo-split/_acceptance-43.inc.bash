@@ -83,18 +83,22 @@ a43_pin_sum() {
 # a43_install_path COMMAND HOME LIBMAP: where the plays install a release command.
 # playbooks/imports/play-claude-yolo.yml puts the front in /var/local/claude-yolo, the cc
 # commands in /var/local/claude-code and the user's commands in HOME/.local/bin;
-# tasks/deploy-freeze.yml puts podfreeze and lxcfreeze in HOME/.local/bin. LIBMAP is the pin's
+# tasks/deploy-freeze.yml puts podfreeze and lxcfreeze in HOME/.local/bin, and
+# playbooks/imports/play-claude-code-consumer.yml puts ccc there. LIBMAP is the pin's
 # ccy_lib_commands as `release-name installed-name` lines: a command the libs call by another
-# name is installed under that name. ccy-session-token-failover is installed as
-# _ccy-session-token-failover by the play itself (the libs do not call it). A command this does
-# not know fails, so a release that adds one is never passed unchecked.
+# name is installed under that name. ccy-session-token-failover, ccy-session-screen-watch and
+# ccy-session-usage-snapshot are each installed under their name with a leading underscore by the
+# play itself (the libs do not call them). A command this does not know fails, so a release that
+# adds one is never passed unchecked; a QA tool (a43_qa_tool) has no install path.
 a43_install_path() {
   local command="$1" home="$2" libmap="$3" name release installed
   case "${command}" in
     claude-yolo) printf '/var/local/claude-yolo/claude-yolo\n' ;;
     cc-project-dir | cc-claude | cc-token) printf '/var/local/claude-code/%s\n' "${command}" ;;
-    ccy-session-token-failover) printf '%s/.local/bin/_ccy-session-token-failover\n' "${home}" ;;
-    ccy-sessions | ccy-teams | ccy-token-usable | ccy-network-policy | podfreeze | lxcfreeze)
+    ccy-session-token-failover | ccy-session-screen-watch | ccy-session-usage-snapshot)
+      printf '%s/.local/bin/_%s\n' "${home}" "${command}"
+      ;;
+    ccy-sessions | ccy-teams | ccy-token-usable | ccy-network-policy | ccy-ssh-alias | ccc | podfreeze | lxcfreeze)
       name="${command}"
       while read -r release installed; do
         [[ "${release}" == "${command}" ]] && name="${installed}"
@@ -108,10 +112,54 @@ a43_install_path() {
   esac
 }
 
-# a43_optional COMMAND: true for a command only an optional play installs (play-podfreeze.yml,
-# play-lxcfreeze.yml), which a host that never ran that play does not have.
-a43_optional() {
-  [[ "$1" == podfreeze || "$1" == lxcfreeze ]]
+# a43_install_play COMMAND: the play that installs a release command, from the repository root.
+a43_install_play() {
+  case "$1" in
+    ccc) printf 'playbooks/imports/play-claude-code-consumer.yml\n' ;;
+    podfreeze | lxcfreeze) printf 'playbooks/imports/optional/common/play-%s.yml\n' "$1" ;;
+    *) printf 'playbooks/imports/play-claude-yolo.yml\n' ;;
+  esac
+}
+
+# a43_profile TARGET: the provisioning_profile of a host whose `systemctl get-default` is TARGET,
+# as environment/localhost/group_vars/desktop.yml decides it.
+a43_profile() {
+  if [[ "$1" == graphical.target ]]; then printf 'desktop\n'; else printf 'server\n'; fi
+}
+
+# a43_why_absent COMMAND PROFILE ROOT: why a host of PROFILE may rightly lack COMMAND, or nothing
+# when it must have it. Read from the play that installs it, never from a list of commands: an
+# optional play may not have run, and a play whose scope is the other profile ends without
+# installing anything. A play that cannot be read, or states no known scope, is a failure.
+a43_why_absent() {
+  local play line scope
+  play="$(a43_install_play "$1")"
+  line="$(grep -m1 -E '^    scope: ' "$3/${play}")" || {
+    printf '[FATAL] no scope could be read from %s, which installs %s\n' "${play}" "$1" >&2
+    return 1
+  }
+  read -r _ scope _ <<<"${line}"
+  case "${scope}:$2" in
+    gnome:server | server:desktop)
+      printf '%s has scope %s and installs nothing on a %s host\n' "${play##*/}" "${scope}" "$2"
+      ;;
+    general:desktop | general:server | gnome:desktop | server:server)
+      [[ "${play}" != */optional/* ]] || printf 'its optional play %s has not run on this host\n' "${play##*/}"
+      ;;
+    *)
+      printf '[FATAL] scope %s of %s or profile %s is not known\n' "${scope}" "${play}" "$2" >&2
+      return 1
+      ;;
+  esac
+}
+
+# a43_qa_tool COMMAND: true for a release command no play installs, because a QA gate fetches it
+# from the release and checks its sha256 on each run (scripts/qa-lxc-attach-streams.bash and
+# scripts/qa-nokill-containerwatch.bash, through scripts/lib/ccy-test-release-pin.bash). A host has
+# no installed copy of it to compare. By name, never by the qa- prefix: a new one is refused as a
+# command with no known install path until it is listed here.
+a43_qa_tool() {
+  [[ "$1" == qa-lxc-attach-streams || "$1" == qa-nokill-containerwatch ]]
 }
 
 # a43_in_checkout PATH CHECKOUT: prints `inside` when a resolved installed path lies in CHECKOUT,

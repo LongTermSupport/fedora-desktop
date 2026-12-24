@@ -135,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
             "acceptance_script_sha256": parsed.evidence.get("acceptance_script_sha256") or None,
             "playbook_recap": parsed.recaps[-1] if parsed.recaps else None,
             "run_bash_exit": parsed.run_bash_exit,
+            "run_bash_ended": parsed.run_bash_ended,
             "divergences": divergences,
             "overrides": list(args.override),
         },

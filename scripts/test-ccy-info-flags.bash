@@ -166,11 +166,13 @@ for src in "${COPIED[@]}"; do
     fi
 done
 
-# The engine stub: records each call and refuses it, so --help takes its "image not built"
-# branch and nothing ever reaches a real engine.
+# The engine stub: records each call and refuses it in podman's words for an image it does not
+# have, so --help takes its "image not built" branch and nothing ever reaches a real engine. The
+# words matter: ccy tells a missing image from an engine that failed by them.
 cat >"$STUB_BIN/podman" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$ENGINE_CALLS"
+echo 'Error: claude-yolo:latest: image not known' >&2
 exit 1
 STUB
 chmod 755 "$STUB_BIN/podman"
@@ -216,7 +218,25 @@ run_ccy() {
     ERR=$(cat "$SCRATCH/stderr")
 }
 dir_untouched() {
-    if [ -z "$(find "$NOT_A_REPO" -mindepth 1 -print -quit)" ]; then echo yes; else echo no; fi
+    local entry
+    # A directory find cannot search is an error, never "untouched".
+    if ! entry="$(find "$NOT_A_REPO" -mindepth 1 -print -quit)"; then
+        echo "error: find could not search $NOT_A_REPO"
+    elif [ -z "$entry" ]; then
+        echo yes
+    else
+        echo no
+    fi
+}
+# other_engine_calls — the engine stub's calls beyond --help's image probe; grep's 1 is none,
+# any other exit an UNREADABLE line the check does not want.
+other_engine_calls() {
+    local calls rc=0
+    calls="$(grep -v -e '^image inspect claude-yolo:latest$' -- "$ENGINE_CALLS")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s' "$calls" ;;
+        *) printf 'UNREADABLE(grep exit %s on %s)' "$rc" "$ENGINE_CALLS" ;;
+    esac
 }
 
 # version_case <name> <flag> <want text> <yes|no: a Hash: line> — one version option.
@@ -280,7 +300,7 @@ cases() {
     done
 
     check "[$name] no case reached a container engine beyond --help's image probe" \
-        "" "$(grep -v '^image inspect claude-yolo:latest$' "$ENGINE_CALLS")"
+        "" "$(other_engine_calls)"
 }
 
 RUN=(bash "$LAUNCHER")
@@ -324,11 +344,12 @@ check "[release] the guard fails on a release file with a deny rule removed" yes
 check "[release] ...and names the rule it is missing" yes "$(says 'matrix-client-guard-uncovered' "$guard_mutant_out")"
 # Every command the plays install from the release is pinned for both architectures.
 mapfile -t release_commands < <(cd "$REPO_ROOT" && {
-    awk '$1 == "ccy_command_name:" && $2 !~ /[{]/ { print $2 }' playbooks/imports/play-claude-yolo.yml
+    awk '$1 == "ccy_command_name:" && $2 !~ /[{]/ { print $2 }' playbooks/imports/play-claude-yolo.yml \
+        playbooks/imports/play-claude-code-consumer.yml
     awk '$1 == "freeze_tool:" { print $2 }' playbooks/imports/optional/common/play-podfreeze.yml \
         playbooks/imports/optional/common/play-lxcfreeze.yml
 })
-check "[release] the plays install the release's commands" 13 "${#release_commands[@]}"
+check "[release] the plays install the release's commands" 15 "${#release_commands[@]}"
 for cmd in "${release_commands[@]}"; do
     for arch in amd64 arm64; do
         check "[release] $cmd-linux-$arch is pinned" yes \

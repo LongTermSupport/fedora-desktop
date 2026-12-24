@@ -56,16 +56,21 @@ evidence() {
     printf 'VMTEST-EVIDENCE %s=%s\n' "${1:?}" "$(printf '%s' "${2-}" | tr '\n' ' ')"
 }
 
-# absent <name> <what> <command...> — pass when the probe command finds nothing (non-zero);
-# what the probe printed when it did find something is the failure's detail.
+# absent <name> <what> <no-code> <no-words> <command...> — pass only on the probe's own "none":
+# its exit is <no-code> and its output holds <no-words> (an empty <no-words>: it prints
+# nothing). Exit 0 is "present", with what the probe printed as the failure's detail. Any other
+# exit or output is a probe that could not ask, which fails: it is never read as "absent".
 absent() {
-    local name="${1:?}" what="${2:?}"
-    shift 2
-    local found=""
-    if found="$("$@" 2>&1)"; then
+    local name="${1:?}" what="${2:?}" no_code="${3:?}" no_words="${4-}"
+    shift 4
+    local found="" rc=0
+    found="$(LC_ALL=C "$@" 2>&1)" || rc=$?
+    if [[ "${rc}" -eq 0 ]]; then
         check fail "${name}" "${what} is present: ${found}"
-    else
+    elif [[ "${rc}" -eq "${no_code}" && ((-z "${no_words}" && -z "${found}") || (-n "${no_words}" && "${found}" == *"${no_words}"*)) ]]; then
         check pass "${name}"
+    else
+        check fail "${name}" "could not ask whether ${what} is present (exit ${rc}): ${found}"
     fi
 }
 
@@ -117,15 +122,16 @@ if [[ -e "${HOME}/.ssh/id" || -n "${keys}" ]]; then
 else
     check pass no-ssh-key
 fi
-absent gh-not-authenticated "gh's login state" ls "${HOME}/.config/gh/hosts.yml"
+absent gh-not-authenticated "gh's login state" 2 'No such file or directory' ls "${HOME}/.config/gh/hosts.yml"
 
 # ── sudo: this repo's NOPASSWD block is a developer desktop's only (Decision 8) ─────
 # The lab user's own NOPASSWD drop-in is the harness's (evidence below), not the play's.
 sudoers=""
 sudoers_rc=0
-sudoers="$(sudo -n grep -F "passwordless sudo for ${USER}" /etc/sudoers 2>&1)" || sudoers_rc=$?
+# grep's "no match" is carried out of sudo as 3, since sudo's own failure is also 1.
+sudoers="$(sudo -n sh -c 'grep -F -- "$1" /etc/sudoers; rc=$?; [ "$rc" -ne 1 ] || exit 3; exit "$rc"' _ "passwordless sudo for ${USER}" 2>&1)" || sudoers_rc=$?
 case "${sudoers_rc}" in
-    1) check pass sudoers-no-nopasswd-block ;;
+    3) check pass sudoers-no-nopasswd-block ;;
     0) check fail sudoers-no-nopasswd-block "/etc/sudoers holds: ${sudoers}" ;;
     *) check fail sudoers-no-nopasswd-block "could not read /etc/sudoers (exit ${sudoers_rc}): ${sudoers}" ;;
 esac
@@ -205,18 +211,24 @@ else
 fi
 
 # ── what a consumer does not get ────────────────────────────────────────────────────
-absent node-absent "Node (nvm)" ls -d "${HOME}/.nvm"
-absent claude-code-absent "Claude Code" bash -c 'command -v claude'
-absent ccy-absent "the ccy launcher" ls /var/local/claude-yolo/claude-yolo
-absent vscode-absent "VS Code" rpm -q code
-absent lxc-absent "LXC" rpm -q lxc
+absent node-absent "Node (nvm)" 2 'No such file or directory' ls -d "${HOME}/.nvm"
+absent claude-code-absent "Claude Code" 1 '' bash -c 'command -v claude'
+absent ccy-absent "the ccy launcher" 2 'No such file or directory' ls /var/local/claude-yolo/claude-yolo
+absent vscode-absent "VS Code" 1 'is not installed' rpm -q code
+absent lxc-absent "LXC" 1 'is not installed' rpm -q lxc
 # Podman itself is on a consumer box (Fedora ships it, and ccc runs in it), so what is judged
 # is the podman play's developer part: podman-compose (a pip --user install, or the rpm) and
 # the user's podman.socket.
 compose_rc=0
-compose="$(rpm -q podman-compose 2>&1)" || compose_rc=$?
-podman_socket="$(systemctl --user is-enabled podman.socket 2>&1)"
-if [[ "${compose_rc}" -eq 0 || -e "${HOME}/.local/bin/podman-compose" || "${podman_socket}" == enabled ]]; then
+compose="$(LC_ALL=C rpm -q podman-compose 2>&1)" || compose_rc=$?
+# is-enabled prints the unit's state, a known word; anything else is systemd not answering.
+socket_rc=0
+podman_socket="$(systemctl --user is-enabled podman.socket 2>&1)" || socket_rc=$?
+if [[ "${compose_rc}" -ne 0 && ! ("${compose_rc}" -eq 1 && "${compose}" == *"is not installed"*) ]]; then
+    check fail podman-developer-part-absent "could not ask rpm about podman-compose (exit ${compose_rc}): ${compose}"
+elif [[ ! "${podman_socket}" =~ ^(enabled|enabled-runtime|linked|linked-runtime|alias|masked|masked-runtime|static|indirect|generated|transient|disabled|not-found)$ ]]; then
+    check fail podman-developer-part-absent "could not ask systemd about podman.socket (exit ${socket_rc}): ${podman_socket}"
+elif [[ "${compose_rc}" -eq 0|| -e "${HOME}/.local/bin/podman-compose" || "${podman_socket}" == enabled ]]; then
     check fail podman-developer-part-absent "podman-compose: ${compose}; podman.socket: ${podman_socket}"
 else
     check pass podman-developer-part-absent "podman.socket: ${podman_socket}"

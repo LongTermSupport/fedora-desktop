@@ -193,13 +193,24 @@ def _module_reload() -> None:
 
 
 def _session_property(session_id: str, prop: str) -> str:
+    """The property's value, or "" for a session logind no longer knows (it ended
+    between the listing and this read: logind's "No session 'ID' known"). Any other
+    failure is loginctl's own and is raised, never read as an empty property."""
     result = subprocess.run(
         ["loginctl", "show-session", session_id, f"--property={prop}", "--value"],
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "LC_ALL": "C"},
     )
-    return result.stdout.strip() if result.returncode == 0 else ""
+    if result.returncode == 0:
+        return result.stdout.strip()
+    if f"No session '{session_id}' known" in result.stderr:
+        return ""
+    raise RuntimeError(
+        f"loginctl show-session {session_id} --property={prop} failed "
+        f"(exit {result.returncode}): {result.stderr.strip()}"
+    )
 
 
 def graphical_sessions() -> list[tuple[str, str, str]]:
@@ -211,15 +222,16 @@ def graphical_sessions() -> list[tuple[str, str, str]]:
     repaint. Filtering here keeps the lock check and the write operating on the
     same set — checking one session's lock state while writing to every session
     would let a write reach a locked one.
+
+    A listing that fails is raised: read as "no sessions", it would skip every
+    repaint and notification while saying nothing.
     """
     listed = subprocess.run(
         ["loginctl", "list-sessions", "--no-legend"],
         capture_output=True,
         text=True,
-        check=False,
+        check=True,
     )
-    if listed.returncode != 0:
-        return []
     sessions = []
     for line in listed.stdout.splitlines():
         fields = line.split()

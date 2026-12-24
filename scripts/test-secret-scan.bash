@@ -515,8 +515,15 @@ assert_merge_verdict() {
     GIT_DIR="${HOOK_REPO}/.git" GIT_WORK_TREE="${HOOK_REPO}" bash "${MERGE_HOOK}" >"${MERGE_OUT}" 2>&1 || rc=$?
     if [[ "${want}" == pass && "${rc}" -eq 0 ]]; then
         ok=1
-    elif [[ "${want}" == refuse && "${rc}" -eq 1 ]] && ! grep -q 'landed.txt' "${MERGE_OUT}"; then
-        ok=1
+    elif [[ "${want}" == refuse && "${rc}" -eq 1 ]]; then
+        # grep's 1 (landed.txt not named) is the refusal wanted; an output it cannot read is no verdict.
+        local named_rc=0
+        grep -q 'landed.txt' "${MERGE_OUT}" || named_rc=$?
+        case "${named_rc}" in
+            0) ;;
+            1) ok=1 ;;
+            *) printf 'FAIL: merge-scan-rescans-parent-content: cannot read %s (grep exit %s)\n' "${MERGE_OUT}" "${named_rc}" ;;
+        esac
     fi
     if [[ -n "${ok}" ]]; then
         printf 'PASS: merge-scan-rescans-parent-content: %s\n' "${label}"
