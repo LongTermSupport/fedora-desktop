@@ -65,8 +65,9 @@
 # /var/lib/teamchat-status/lxc-set.json is still there: the teams entry of play-teamchat.yml below
 # removes that file, so it must run before the host next reboots. New since v0.1.75: a launch adds
 # the mounts listed in ~/.config/claude-yolo/extra-mounts (no file, no change) and stops when HOME
-# is unset; `ccy-sessions restore-off <name>` and `ccy-sessions declare --restore on|off` keep one
-# session out of the restore at boot, or in it; the check before a relabel reads a file's group
+# is unset or relative; a session record that names a team seat covers that seat under every team, so
+# a restore starts no second session for it; `ccy-sessions restore-off <name>` and
+# `ccy-sessions declare --restore on|off` keep one session out of the restore at boot, or in it; the check before a relabel reads a file's group
 # as well as its owner; and where no restore ran, `verify-restore` still fails but says when session
 # restore is off for this user. This entry
 # runs ahead of the named plays below that build on it. Report the PLAY RECAP line
@@ -96,7 +97,7 @@ playbooks/imports/play-claude-code-consumer.yml
 # build's prune then counts project images a 3.x ccy built as older than release 0.1.79: those no
 # container uses are removed, each named on stderr. The two entries after it install podfreeze
 # and lxcfreeze from the same release.
-# From this release (Plan 00282 Task 0.4, the v1 deactivation; sudo with no prompt beyond its priming,
+# Since ccy v0.1.23 (Plan 00282 Task 0.4, the v1 deactivation; sudo with no prompt beyond its priming,
 # no reboot) a launch on an agent-bus (v1) team, cc --bus, and ccy-teams' v1 apply, restore and
 # lxc-add are refused with exit 78, naming ccy-teams create, which runs the teamchat wizard; the
 # chooser never offers or takes a v1 team; a launch on no team carries no v1 kit; ccy-teams remove
