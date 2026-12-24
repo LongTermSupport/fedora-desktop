@@ -882,6 +882,7 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 				found = append(found, installGuardTrustsRecord(rel, data)...)
 				found = append(found, filterListUnchecked(rel, data, repoVars)...)
 				found = append(found, pipxNameNotCanonical(rel, data)...)
+				found = append(found, removedByName(rel, data)...)
 				found = append(found, systemWriteWithoutBecome(rel, data)...)
 				found = append(found, remoteDirCopy(rel, data)...)
 				found = append(found, probeFailurePermits(rel, data, probesElsewhere(probes, rel))...)
