@@ -65,40 +65,43 @@ esac
 EOF
 chmod +x "$work/bin/gh" || exit 2
 
+# $work/rows: the rows a repository was asked for, so not the two header lines, a manual pin or the
+# result. A run whose rows cannot be read answers "no rows read", which no status check expects.
 run_subject() {
-    PATH="$work/bin:$PATH" GH_STUB_TAG=v0.0.0-stub "$@" bash "$SUBJECT" >"$work/out" 2>"$work/err"
-    echo $?
+    local rc=0
+    PATH="$work/bin:$PATH" GH_STUB_TAG=v0.0.0-stub "$@" bash "$SUBJECT" >"$work/out" 2>"$work/err" || rc=$?
+    awk 'NR > 2 && NF && $1 != "(manual)" && $1 !~ /^Result:/ && $1 ~ /\//' "$work/out" >"$work/rows" ||
+        rc="no rows read"
+    echo "$rc"
 }
 
-# Rows a repository was asked for: not the two header lines, not a manual pin, not the result.
-automated_rows() {
-    awk 'NR > 2 && NF && $1 != "(manual)" && $1 !~ /^Result:/ && $1 ~ /\//' "$work/out"
-}
+# rows_with <text>: how many of those rows hold the text.
+rows_with() { awk -v text="$1" 'index($0, text) { n++ } END { print n + 0 }' "$work/rows"; }
 
 echo "--- every repository has a release"
 check "exit status (pins behind the stub's tag)" 1 "$(run_subject env GH_STUB_RELEASES=ok)"
-rows="$(automated_rows | wc -l)"
+rows="$(rows_with "")"
 check "at least one automated row" yes "$([ "$rows" -gt 0 ] && echo yes || echo no)"
 check "no row claims the tag order" 0 "$(grep -cF -- "$LABEL" "$work/out")"
-first_repo="$(automated_rows | awk 'NR == 1 {print $1}')"
-first_pin="$(automated_rows | awk 'NR == 1 {print $3}')"
+first_repo="$(awk 'NR == 1 {print $1}' "$work/rows")"
+first_pin="$(awk 'NR == 1 {print $3}' "$work/rows")"
 
 echo "--- no repository has a release: every verdict comes from the tag list"
 check "exit status" 1 "$(run_subject env GH_STUB_RELEASES=none)"
-check "every automated row is labelled" "$rows" "$(automated_rows | grep -cF -- "$LABEL")"
-check "the LATEST column holds the tag alone" "$rows" "$(automated_rows | awk '$4 == "v0.0.0-stub"' | wc -l)"
+check "every automated row is labelled" "$rows" "$(rows_with "$LABEL")"
+check "the LATEST column holds the tag alone" "$rows" "$(awk '$4 == "v0.0.0-stub" { n++ } END { print n + 0 }' "$work/rows")"
 check "a behind pin is OUTDATED by tag order" "$rows" \
-    "$(automated_rows | grep -cF -- ">> OUTDATED $LABEL")"
+    "$(rows_with ">> OUTDATED $LABEL")"
 
 echo "--- the tag list's first entry is the pin: up to date, by tag order"
 check "exit status" 1 "$(run_subject env GH_STUB_RELEASES=none GH_STUB_MATCH_REPO="$first_repo" GH_STUB_MATCH_TAG="$first_pin")"
 check "the matching row is up to date by tag order" 1 \
-    "$(automated_rows | awk -v r="$first_repo" '$1 == r' | grep -cF -- "up-to-date $LABEL")"
+    "$(awk -v r="$first_repo" -v text="up-to-date $LABEL" '$1 == r && index($0, text) { n++ } END { print n + 0 }' "$work/rows")"
 
 echo "--- the release query fails for its own reason: a failed query, never the tag list (#719)"
 check "exit status" 1 "$(run_subject env GH_STUB_RELEASES=error)"
 check "no row claims the tag order" 0 "$(grep -cF -- "$LABEL" "$work/out")"
-check "every automated row is a failed query" "$rows" "$(automated_rows | grep -cF -- "!! query failed")"
+check "every automated row is a failed query" "$rows" "$(rows_with "!! query failed")"
 
 echo
 echo "passed: $passed"

@@ -164,7 +164,9 @@ first_of() {
     printf 'none of them'
 }
 
-fixture_count="$(FONTCONFIG_FILE="$work/with/fonts.conf" fc-list -f '%{family[0]}\n' | grep -c .)"
+fixture_fonts="$(FONTCONFIG_FILE="$work/with/fonts.conf" fc-list -f '%{family[0]}\n')" ||
+    echo "fc-list failed (exit $?), so no fixture font is counted" >&2
+fixture_count="$(awk 'length { n++ } END { print n + 0 }' <<<"$fixture_fonts")"
 check "fontconfig indexes the eight fixture fonts" 8 "$fixture_count"
 
 # The colour font goes after the generic name, so a text font a later file prefers for the

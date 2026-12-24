@@ -64,6 +64,16 @@ COPY="$SCRATCH/rdt"
 mkdir -p "$BIN"
 export TEST_LOG="$LOG" TEST_BIN="$BIN" TEST_SVC="$SCRATCH/service-state" TEST_RULES="$SCRATCH/rules"
 calls() { cat "$LOG"; }
+# count_in <file> <grep option> <pattern>: how many of the file's lines match, or "unreadable" when
+# grep could not look, so that a check expecting 0 cannot pass on a file nobody read.
+count_in() {
+    local n status=0
+    n="$(grep "$2" -- "$3" "$1")" || status=$?
+    case "$status" in
+        0 | 1) printf '%s\n' "$n" ;;
+        *) printf 'unreadable\n' ;;
+    esac
+}
 SERVICE=gnome-remote-desktop.service
 RULE_A="rule family=ipv4 source address=192.0.2.0/24 service name=rdp accept"
 RULE_B="rule family=ipv4 source address=198.51.100.0/24 service name=rdp accept"
@@ -71,14 +81,16 @@ RULE_B="rule family=ipv4 source address=198.51.100.0/24 service name=rdp accept"
 # ── the copy of the script, reading the suite's configuration ─────────────────────────
 conf_line='readonly CONF=/etc/rdt/rdt.conf'
 script="$(cat "$RDT")"
-if [ "$(grep -cxF -- "$conf_line" "$RDT")" != 1 ]; then
+if [ "$(count_in "$RDT" -cxF "$conf_line")" != 1 ]; then
     echo "FAIL: $RDT does not hold the line '$conf_line' exactly once" >&2
     exit 1
 fi
 printf '%s\n' "${script/"$conf_line"/"readonly CONF=$CONF"}" >"$COPY"
 # The substitution replaces the first match anywhere, so a comment holding the same text would
 # be changed instead: the one changed line must be the configuration line itself.
-if [ "$(diff "$RDT" "$COPY" | grep '^[<>]')" != "< $conf_line"$'\n'"> readonly CONF=$CONF" ]; then
+diff_status=0
+delta="$(diff "$RDT" "$COPY")" || diff_status=$?
+if [ "$diff_status" != 1 ] || [ "$(awk '/^[<>]/' <<<"$delta")" != "< $conf_line"$'\n'"> readonly CONF=$CONF" ]; then
     echo "FAIL: the copy of $RDT differs from it in more than its configuration line" >&2
     exit 1
 fi
@@ -118,21 +130,29 @@ fi
 rule="${1#*=}"
 case "$1" in
 --query-rich-rule=*)
-    if grep -qxF -- "$rule" "$TEST_RULES"; then
-        echo yes
-        exit 0
-    fi
-    echo no
-    exit 1
+    listed=0
+    grep -qxF -- "$rule" "$TEST_RULES" || listed=$?
+    case "$listed" in
+    0) echo yes ;;
+    1) echo no ;;
+    *) exit 99 ;;
+    esac
+    exit "$listed"
     ;;
 --add-rich-rule=*)
-    if ! grep -qxF -- "$rule" "$TEST_RULES"; then
-        printf '%s\n' "$rule" >>"$TEST_RULES"
-    fi
+    listed=0
+    grep -qxF -- "$rule" "$TEST_RULES" || listed=$?
+    case "$listed" in
+    0) ;;
+    1) printf '%s\n' "$rule" >>"$TEST_RULES" ;;
+    *) exit 99 ;;
+    esac
     echo success
     ;;
 --remove-rich-rule=*)
-    kept="$(grep -vxF -- "$rule" "$TEST_RULES")" || [ "$?" = 1 ]
+    listed=0
+    kept="$(grep -vxF -- "$rule" "$TEST_RULES")" || listed=$?
+    [ "$listed" -le 1 ] || exit 99
     printf '%s' "${kept:+$kept$'\n'}" >"$TEST_RULES"
     echo success
     ;;
@@ -221,14 +241,14 @@ rdt() {
     capture
 }
 # lines <exact line>: how many call-log lines are exactly it; matching <ERE>: how many match.
-lines() { calls | grep -cxF -- "$1"; }
-matching() { calls | grep -cE -- "$1"; }
-rules() { grep -c . "$TEST_RULES"; }
+lines() { count_in "$LOG" -cxF "$1"; }
+matching() { count_in "$LOG" -cE "$1"; }
+rules() { count_in "$TEST_RULES" -c .; }
 
 echo "=== help, a bad argument, no argument ==="
 rdt help
 check "help: exits 1, the usage on stderr naming the configuration, nothing on stdout, calls nothing" \
-    "1 yes yes 0 0" "$rc $(has "$err" "Usage: rdt {on|off|toggle|status}") $(has "$err" "Config: $CONF") ${#out} $(calls | grep -c .)"
+    "1 yes yes 0 0" "$rc $(has "$err" "Usage: rdt {on|off|toggle|status}") $(has "$err" "Config: $CONF") ${#out} $(count_in "$LOG" -c .)"
 help_err="$err"
 rdt -h
 check "-h: the same usage" "1 yes" "$rc $([ "$err" = "$help_err" ] && echo yes || echo no)"
@@ -239,7 +259,7 @@ TEST_NO_CONF=1 rdt help
 check "  with no configuration it says to edit it" "yes" "$(has "$err" "Current: (not configured — edit $CONF)")"
 rdt bogus
 check "a bad argument: the same usage, exit 1, calls nothing" "1 yes 0" \
-    "$rc $([ "$err" = "$help_err" ] && echo yes || echo no) $(calls | grep -c .)"
+    "$rc $([ "$err" = "$help_err" ] && echo yes || echo no) $(count_in "$LOG" -c .)"
 rdt
 check "no argument: status, OFF and exit 1 when the service is not active" "1 OFF 1" \
     "$rc $out $(lines "systemctl --user is-active --quiet $SERVICE")"
@@ -255,7 +275,7 @@ echo ""
 echo "=== on ==="
 TEST_NO_CONF=1 rdt on
 check "no configuration: refused with exit 2, nothing started or opened" "2 yes 0" \
-    "$rc $(has "$err" "rdt: ALLOWED_CIDRS is not configured.") $(calls | grep -c .)"
+    "$rc $(has "$err" "rdt: ALLOWED_CIDRS is not configured.") $(count_in "$LOG" -c .)"
 TEST_CIDRS=" " rdt on
 check "a blank ALLOWED_CIDRS: refused the same way" "2 yes" "$rc $(has "$err" "ALLOWED_CIDRS is not configured")"
 rdt on

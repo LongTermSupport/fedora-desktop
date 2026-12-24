@@ -151,7 +151,8 @@ check "checkout code before the repository step is preceded by a pin in its sect
 while IFS= read -r t; do
     n="${t%%:*}"
     next="$(awk -v l="$n" 'NR > l && /^[[:space:]]*title "/ { print NR; exit }' "$RUN_BASH")"
-    got="$(code_lines '(^|[^[:alnum:]_])fd_checkout[[:space:]]' | awk -F: -v a="$n" -v b="${next:-999999}" '$1 > a && $1 < b { f = 1 } END { print f + 0 }')"
+    fd_calls="$(code_lines '(^|[^[:alnum:]_])fd_checkout[[:space:]]')"
+    got="$(awk -F: -v a="$n" -v b="${next:-999999}" '$1 > a && $1 < b { f = 1 } END { print f + 0 }' <<<"$fd_calls")"
     check "the repository step at line ${n} acquires the checkout through fd_checkout" "1" "$got"
 done < <(grep -nE '^[[:space:]]*title "Setting up Project Directory and Repository' "$RUN_BASH")
 
@@ -160,7 +161,9 @@ echo "=== 3. fd_checkout honours RUN_BASH_GIT_REF ==="
 for fn in assert_clean_worktree fd_checkout; do
     awk -v fn="$fn" '$0 ~ "^[[:space:]]*" fn "\\(\\) ?\\{" {p=1} p {print} p && /^[[:space:]]*\}$/ {exit}' "$RUN_BASH" >>"$work/fn.bash"
 done
-if ! probe_ok 1 grep -qE -e '^[[:space:]]*fd_checkout\(\) ?\{' -- "$work/fn.bash"; then
+fd_checkout_found=no
+if probe_ok 1 grep -qE -e '^[[:space:]]*fd_checkout\(\) ?\{' -- "$work/fn.bash"; then fd_checkout_found=yes; fi
+if [ "$fd_checkout_found" = no ]; then
     check "fd_checkout exists in run.bash" "defined" "absent"
 else
     export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
@@ -199,6 +202,14 @@ else
             git -C "$1" checkout --quiet -B F44 "$c1" && git -C "$1" remote set-url origin "$work/elsewhere.git"
     }
     head_of() { git -C "$1" rev-parse HEAD; }
+    origin_of() {  # its origin's URL, or git's failure in words
+        local url rc=0
+        url="$(git -C "$1" remote get-url origin)" || rc=$?
+        case "$rc" in
+            0) printf '%s\n' "$url" ;;
+            *) echo "no origin read (git exit $rc)" ;;
+        esac
+    }
     branch_of() {  # the branch HEAD is on, or "detached"; symbolic-ref exits 1 only for a detached HEAD
         local b rc=0
         b="$(git -C "$1" symbolic-ref --quiet --short HEAD)" || rc=$?
@@ -221,7 +232,7 @@ else
     commit three >>"$log"; git -C "$seed" push --quiet origin HEAD:F44
     check "existing (account mode), 40-hex ref: pinned" "ok" "$(run_fd "$c2" "$d" "$origin" pull)"
     check "  at the declared commit, detached, and not pulled to the tip" "$c2 detached" "$(head_of "$d") $(branch_of "$d")"
-    check "  origin moved to the URL the path declares" "$origin" "$(git -C "$d" remote get-url origin)"
+    check "  origin moved to the URL the path declares" "$origin" "$(origin_of "$d")"
     check "  a second run on the detached checkout still succeeds" "ok" "$(run_fd "$c2" "$d" "$origin" pull)"
 
     d="$work/account-branch"; stale_checkout "$d"
