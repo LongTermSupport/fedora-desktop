@@ -12,8 +12,16 @@ import (
 // Tree it returns builds a command.
 const qaGitTreePkg = "qa/internal/gittree"
 
-// qaModuleSegment is the path segment every package of the nested qa module carries; the main
-// module has none, and there internal/gitx and project_git_unhardened own git.
+// mainGatePkgs are the main module's packages that judge a checkout they are handed. The other
+// packages there ask git about a directory that is rightly no top level (the prompt's), or one they
+// found themselves.
+var mainGatePkgs = []string{"internal/checkoutgate"}
+
+// topLevelQuestion is the method of gitx's Git a gate asks first.
+const topLevelQuestion = "TopLevel"
+
+// qaModuleSegment is the path segment every package of the nested qa module carries. In the main
+// module internal/gitx and project_git_unhardened own git.
 const qaModuleSegment = "qa"
 
 // gitProgramName is the program a QA gate asks about its tree.
@@ -42,17 +50,26 @@ js's runTool takes it).
 Not flagged: "git" compared with a program, or passed as any other argument; a slice whose first
 word is not git. Test files are not judged: they build the argv they expect a fake to see.
 
-Not caught: an argv built element by element or its program taken from a variable that is not a
+Flagged in a gate of the main module (mainGatePkgs), which asks git through gitx: each call of a
+method of gitx's Git, when the package nowhere calls its TopLevel.
+
+Not caught: a main-module gate that asks for the top level and does not compare it, or asks after
+its other questions; an argv built element by element or its program taken from a variable that is not a
 constant; git run under another name (a path to it, a shell).
 
 How to fix: open the root with gittree.Open, which exits the gate as unable to judge (naming the
-root and the top level git found) when they differ, and build each command with the Tree's Cmd.`,
+root and the top level git found) when they differ, and build each command with the Tree's Cmd.
+In the main module compare Git.TopLevel with the directory before any other question.`,
 	Run:        perPass(runQAGitTree),
 	ResultType: noResultType,
 }
 
 func runQAGitTree(pass *analysis.Pass) {
 	path := basePkgPath(pass.Pkg.Path())
+	if ownedByAny(path, mainGatePkgs) {
+		judgeMainGate(pass)
+		return
+	}
 	if !ownedByTree(path, qaModuleSegment) || ownedBy(path, qaGitTreePkg) {
 		return
 	}
@@ -70,6 +87,51 @@ func runQAGitTree(pass *analysis.Pass) {
 			return true
 		})
 	}
+}
+
+// judgeMainGate reports every question a gate puts to gitx's Git when it never asks for the top
+// level of the directory it judges.
+func judgeMainGate(pass *analysis.Pass) {
+	var asked []*ast.CallExpr
+	for _, f := range pass.Files {
+		if isTestFile(pass, f) {
+			continue
+		}
+		for n := range ast.Preorder(f) {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				continue
+			}
+			fn := calledFunc(pass, call)
+			if !isGitxMethod(fn) {
+				continue
+			}
+			if fn.Name() == topLevelQuestion {
+				return
+			}
+			asked = append(asked, call)
+		}
+	}
+	for _, call := range asked {
+		pass.Reportf(call.Pos(), "a gate asks git about a checkout and never asks for its top level: git answers for the work tree it finds from the directory; compare Git.TopLevel with the directory first")
+	}
+}
+
+// isGitxMethod is whether fn is a method of gitx's Git.
+func isGitxMethod(fn *types.Func) bool {
+	if fn == nil || fn.Pkg() == nil || !ownedBy(fn.Pkg().Path(), gitxPkg) {
+		return false
+	}
+	recv := fn.Signature().Recv()
+	if recv == nil {
+		return false
+	}
+	t := recv.Type()
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	named, ok := t.(*types.Named)
+	return ok && named.Obj().Name() == "Git"
 }
 
 // judgeGitArgv reports a string slice literal whose first element is the constant git.
