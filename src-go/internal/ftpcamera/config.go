@@ -65,7 +65,7 @@ type tunables struct {
 	stableSecs int64
 }
 
-// readTunables reads the five thresholds; problems are the ERROR lines for those that are
+// readTunables reads the thresholds; problems are the ERROR lines for those that are
 // not numbers of their kind.
 func readTunables(getenv func(string) string) (tunables, []string) {
 	tun := tunables{slowText: "500"}

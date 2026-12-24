@@ -181,7 +181,10 @@ type cli struct {
 	failed error  // the first write to either stream that failed
 	t      *term.Term
 	root   *sudo.Sudo
-	rootMu sync.Mutex // Ready writes the credential's state; sessions run root commands from several goroutines
+	// rootMu covers Ready's write of the credential's `asked` flag and the struct copies
+	// (rootCopy) that read it. Run and Capture read only fields nothing writes after setup, so
+	// they take no lock; if the kit's Run ever reads mutable state, the root calls here need it.
+	rootMu sync.Mutex
 	sd     *systemd.Systemd
 	rc     *rclonerc.Client
 	opts   options
