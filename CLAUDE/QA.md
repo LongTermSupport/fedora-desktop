@@ -627,7 +627,7 @@ Two things this buys, and the second is easy to miss:
 The Go tests hold the guard, and it is the behaviour itself rather than the shape of a source
 file: with the real `scripts/qa-gates.tsv` and a fake process seam, every gate fails in turn
 and every other gate must still run, in order, with the failure named in the verdict
-(`src-go/qa/all/realtable_test.go`). It used to be a grep for `exit 1` in the bash, because
+(`src-go/qa/all/real_table_test.go`). It used to be a grep for `exit 1` in the bash, because
 running the whole suite against a mutated gate was too slow for every commit.
 
 So when a gate needs something an environment lacks, add the dependency (`CLAUDE.md` →
@@ -3770,12 +3770,8 @@ of it outside its own task, in any YAML scalar or `files/**/*.j2` line. Each row
 classified in `src-go/qa/ansible/testdata/probe-census.tsv`: `fixed` (in the class, with its
 finding) or `out` (with a one-line reason). A new register, reader file or kind, or a changed
 count, module or policy fails `go test ./ansible/` (in `src-go/qa`). The Go gate runs it in
-every full run, and in a diff run only when `src-go/qa` or a file routed to `qa/ansible`
-changes. A play-only diff run does not reach it yet (issue #737), so its CI pass says nothing
-about the census. **Until #737 lands, a play that gains or changes a `register`, or a read of
-one, does not land before `go test ./ansible/` passes in `src-go/qa` on the landing commit**: its
-author runs it, and whoever lands it runs it again. Read the new rows, then
-classify them. `go test ./ansible/ -run TestProbeCensus -update-census` writes them with the
+every full run, and in a diff run when `src-go/qa` or any file the census reads changes (a
+`walked` row of `scripts/qa-routing.tsv`, issue #737). Read the new rows, then classify them. `go test ./ansible/ -run TestProbeCensus -update-census` writes them with the
 verdict `?`, which still fails. The census judges nothing itself. It keeps the parts this rule
 does not judge (exact codes, custom `failed_when`, other modules, reads in another file) from
 changing unread. A green census is not evidence that the search was saturated: its listing was
@@ -5571,8 +5567,8 @@ branch; the slow `qa-all.bash` runs in CI after a protected branch moves. It is 
 (`src-go/qa/changed`, command `src-go/qa/cmd/qa-changed`, in the nested QA module): the script
 is a small wrapper that builds the command into a private directory under the cache and runs it,
 through the shared `scripts/lib/go-tool.bash` (which `qa-bash-limits.bash` uses too), so callers, flags, streams and exit codes are the ones agents,
-hooks and humans always used. Changed files are `git diff --name-only HEAD` plus untracked,
-not-ignored files; `--base <ref>` (e.g. `origin/F44`) diffs from where HEAD split from that ref
+hooks and humans always used. Changed files are `git diff --name-status --no-renames HEAD` (a
+rename is its old name deleted and its new name added) plus untracked, not-ignored files; `--base <ref>` (e.g. `origin/F44`) diffs from where HEAD split from that ref
 so a burst of local commits is covered (issue #675: a ref that moved on since the split is not
 diffed against itself, which would judge its own new changes, reversed, as the branch's; the plan
 line then names the split commit; a ref sharing no commit with HEAD is exit `2`), `--plan` prints the chosen checks without running them, `--files F...` names
@@ -5675,8 +5671,18 @@ the test's log line counts them. A `Join` whose leading root is a variable is re
 repository root, so a scratch file named like a repository file looks like a read: such a pair is
 listed, with why, in `goNotReads`, and a glob whose matches are only listed (their mode, not their
 content) in `goNotReadGlobs`. A package named on a row that matches only `src-go/` files must have
-a read there that diff mode does not reach, so a needless name fails too. All
-three tests live in `qa/changed`,
+a read there that diff mode does not reach, so a needless name fails too.
+
+A test that walks a tree names no file, so neither scan sees it (issue #737). Its files are on a row
+with the flag `walked`, and `treeWalkers` in `src-go/qa/changed/walkers_test.go` says what each walk
+opens: a file a walk opens whose change does not run the walking package fails. A Go test that lists
+files and is neither there nor in `ownTreeWalkers`, with the tree it lists, fails too. A package that
+names one file of a walked row needs a row of its own for that file. A test that judges the names of
+files and reads none has a row with `walked,names-only`, which matches only a file the change adds or
+deletes. A walk in a helper that is no
+`_test.go` file is not found by itself: give it a `treeWalkers` entry by hand.
+
+All these tests live in `qa/changed`,
 which a change to a Go test elsewhere does not run in diff mode: a new reader of an existing
 fixture, added with no fixture change, is caught by a full run, not by diff-mode QA.
 

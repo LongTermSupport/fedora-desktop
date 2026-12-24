@@ -444,8 +444,19 @@ Task detail, status notes and the repository-boundary decision are in
     requires them, the imports switch and the copies are deleted. `qa/lxcattach` and `qa/nokill` are deleted: each gate runs ccy's pinned release
     command, `qa-lxc-attach-streams` with `--trees` (v0.1.44) and `qa-nokill-containerwatch`
     (v0.1.75). `bashlimits` is exported from go-qa-ci.
+    - Order: issue #718 first, then one branch after ccy's own move, which is the worked example:
+      the kit's version, `proc`, `cmdmain` with `cmdmaintest`, `discovery`, and the copies go.
+    - `proc`: the kit's `Leftover` also counts a child still in the command's group that holds no
+      pipe, so a gate whose tool leaves one behind now fails. Issue #718 judges those readers.
+    - Three project rules name the path `qa/internal/proc` (`runnerverdict.go`, `groupkillseam.go`
+      and `execOwners` in `table.go`). Each follows the type to the kit with a red fixture for the
+      new path, or it goes blind without a word.
+    - `discovery` changes its callers: `--scripts` is gone, `Env.TreesFile` is required, and
+      `tracked-playbooks`, `tracked-helper-tests` and `tracked-plan-tests` become `Env.Extra`. It
+      waits for the kit release that refuses a root inside another checkout (issue #752). The tests
+      that run over this checkout stay here.
 - [x] ✅ **Task 4.5**: The seven wrong rows, `qa/internal/{emit,rootargs,rootpath,cmdmain,cmdmaintest,proc}`
-  and `qa/discovery` (the owner's yes, Q187).
+  and `qa/discovery` (the owner agreed to take them off the list).
   - Root problem: they were listed as moved to ccy while this repository still ran them, and no
     release holds this repository's code in a form it can import
     ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)). The freeze then held fixes back.
@@ -457,7 +468,7 @@ Task detail, status notes and the repository-boundary decision are in
     the list is a review rule, not a check: test and list are one file, so a change that adds a
     name can change the check too. A reviewer refuses it without the owner's yes.
   - Unit Q can start: the kit's v0.9.0 holds `qakit/proc`, `cmdmain`,
-    `cmdmaintest` and `discovery`, additions only over the v0.8.0 required here.
+    `cmdmaintest` and `discovery`. `discovery` is not a drop-in; Unit Q says what changes.
 - [ ] ⬜ **Task 4.6**: Move `matrixclients`' live readers onto ccy. ccy v0.1.62's public
   `matrixclients` package holds this repository's code plus `AppIDs`
   ([FROZEN-TREES-AUDIT.md](FROZEN-TREES-AUDIT.md)), so the row is right. `src-go/go.mod`

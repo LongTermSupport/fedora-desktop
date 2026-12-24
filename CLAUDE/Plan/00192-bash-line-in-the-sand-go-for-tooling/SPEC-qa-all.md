@@ -384,7 +384,7 @@ timeout, the interrupt, the table as data, the working directory), B14-B19, B24 
 visible in a recorded stub run, so each has its own Go test (`run_test.go`, `gate_test.go`,
 `guard_test.go`, `config_test.go`, `report_test.go`, `proc_test.go`, the real-tree tests).
 B7 reaches the stage that names the report: `qa-bash.bash` takes the path from
-`QA_RESULTS_JSON`, as the runner does (`realtable_test.go` pins it).
+`QA_RESULTS_JSON`, as the runner does (`real_table_test.go` pins it).
 
 K1 (**Keep**): a passing gate's capture is discarded, including its warnings. K2: hard-gate status
 1 and 2 are the same failure (the repo's exit-2 convention is for the stages; `qa-changed`'s "could
