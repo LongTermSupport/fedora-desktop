@@ -103,6 +103,27 @@ func runsPackage(p *plan, pkg string) bool {
 	})
 }
 
+// A changed shell script runs the Go tests that read it, never the whole Go gate. The plan's
+// "check go" line says neither, so the suite scripts/test-qa-changed.bash cannot see it. The trees
+// table, which can change every gate, is the contrast that keeps this test able to fail.
+func TestAShellScriptRunsOnlyTheGoTestsThatReadIt(t *testing.T) {
+	planFor := func(rel string) *plan {
+		s := realSession(t)
+		if err := s.classify(t.Context(), collected{existing: []string{rel}}); err != nil {
+			t.Fatal(err)
+		}
+		return s.plan
+	}
+	p := planFor("scripts/qa-bash.bash")
+	if len(p.goFull) > 0 || p.checks["go"] == nil || !slices.Contains(p.goPackages, "qa/all") {
+		t.Errorf("go check planned: %t, whole gate for %v, packages %v; want the readers alone, qa/all among them",
+			p.checks["go"] != nil, p.goFull, p.goPackages)
+	}
+	if len(planFor("scripts/qa-trees.tsv").goFull) == 0 {
+		t.Error("scripts/qa-trees.tsv no longer runs the whole gate, so this test needs another contrast")
+	}
+}
+
 // A fixture a Go test reads by path is routed to that test's package, so a change to the fixture
 // alone runs the test: go-qa's diff mode sees only src-go/, and a fixture edit that breaks its
 // rule's proof would otherwise pass diff-mode QA (issue #670). The reverse check,
