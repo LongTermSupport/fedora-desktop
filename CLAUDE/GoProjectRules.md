@@ -5752,15 +5752,21 @@ flagged: `"git"` compared with a program or passed as any other argument (an Ans
 name, a URL scheme). **Not caught**: an argv built element by element, or whose program comes
 from a variable that is not a constant; git run under another name (a path, a shell).
 
-**In the main module** the rule judges the gates its table names (`mainGatePkgs`: `checkout-gate`).
-They ask git through the kit's `gitx`, so each call of a method of its `Git` is flagged when the
-package nowhere calls `TopLevel`. **Not caught**: a gate that asks for the top level and does not
-compare it, or asks after its other questions; a new gate missing from the table. The other packages
-there are not judged: the prompt's tools ask about a directory that is rightly no top level.
+**In a test file of either module** it flags a question given word by word to the real runner,
+`proc.OS` or `execx.OS`: a suite that lists this repository's files is a gate. A command that makes or
+changes a repository (`gitWrites`) is clean, since a test only does that in one it made. In the main
+module a function that also asks `--show-toplevel` is clean. **Not caught**: git behind a helper that
+takes the words, or in a command held in a variable; a top level asked for and not compared.
+
+**In the main module** it judges every package. They ask git through the kit's `gitx`, so each call of a
+method of its `Git`, or of an interface `Git` satisfies, that takes a directory is flagged when the
+package nowhere calls `hostgit.CheckTop`. The prompt's two packages (`standingPkgs`) are left out: they
+show the work tree the shell stands in, so the tree git finds is the answer. **Not caught**: a package
+that calls `CheckTop` on another directory or after its other questions.
 
 **How to fix a violation.** Open the root with `gittree.Open` and build each command with the
-`Tree`'s `Cmd`; the gate's cannot-judge exit carries `Open`'s refusal. In the main module compare
-`Git.TopLevel` with the directory before any other question.
+`Tree`'s `Cmd`; the gate's cannot-judge exit carries `Open`'s refusal. A suite does the same over
+`proc.OS`. In the main module call `hostgit.CheckTop` on the directory before any other question.
 
 - Independent search before the rule (`CLAUDE/DBF/2026-12-23-gate-root-not-toplevel-search.md`):
   22 root-given instances and a cwd-based group; its `ghscopes/scan.go:113` (git as the head of a
@@ -5771,7 +5777,8 @@ there are not judged: the prompt's tools ask about a directory that is rightly n
   outside the qa module: clean).
 - Red, real tree: 32 findings in 29 files of the qa module.
 - The main module's part: red on `checkout-gate` as it stood before its fix (issue #789), 7
-  findings; its fixtures are `bad/internal/checkoutgate` (red) and `good/internal/checkoutgate`.
+  findings. Widened to every package and to the test files of both modules: 31 findings, 26 in five
+  packages of the main module and 5 in the qa module's suites.
 
 ### project_statfs_block_size
 

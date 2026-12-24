@@ -6,12 +6,20 @@ Defence Before Fix method specification 1.1.0, the cached copy the refresh scrip
 
 ## Toolchain
 
-- **Go**, the rule's main host: a project analyzer in `src-go/qa/rules`, run by the Go gate's
-  `analyzers` stage (`scripts/qa-go-qa.bash`).
-- **Bash:** a semgrep rule in `.semgrep/bash-conventions.yml`, run by `scripts/qa-patterns.bash`.
-- **Entry point:** `qa-changed.bash` and `qa-all.bash` run both, and so does CI.
-- **Listing:** the catalogues in `CLAUDE/GoProjectRules.md` and `CLAUDE/QA.md`. Calibration: blocking,
-  no inline suppression.
+| Language | Guide | Rule host | Run by |
+| -------- | ----- | --------- | ------ |
+| Go | `go.md` | a project analyzer in `src-go/qa/rules` | the Go gate's `analyzers` stage, `scripts/qa-go-qa.bash` |
+| Bash | `shell.md` | semgrep, `.semgrep/bash-conventions.yml` | `scripts/qa-patterns.bash` |
+| Python | `python.md` | a unit test that reads the suites with `ast`; the project has two such rules already | `scripts/qa-helper-tests.bash` |
+
+- **Entry point:** `qa-changed.bash` and `qa-all.bash` run all three, and so does CI.
+- **Toolchain specification versions:** the project declares none.
+- **Listing and identifier resolution:** no command. The catalogues are `CLAUDE/GoProjectRules.md` and
+  `CLAUDE/QA.md`, with a heading per rule id.
+- **Single-rule harness:** Go: `go test ./rules/ -run GitTree` in `src-go/qa`. Bash: the fixture
+  `.semgrep/bash-conventions.bash`, which the gate checks before each run. Python:
+  `python3 -m unittest tests.helpers.test_git_top`.
+- **Calibration:** blocking, no inline suppression.
 
 ## Defect and class
 
@@ -28,111 +36,166 @@ never read, or fails and names the wrong cause.
 **The reported behaviour is pinned too:** the gates' tests run them on a root inside another checkout and
 expect a refusal that names both directories.
 
+**A test suite counts as a gate.** Some suites judge the checkout they lie in, and they block.
+
 ## Rule
 
-- `project_qa_git_tree` (Go). In the QA module only `qa/internal/gittree` builds a git command. Its
-  `Open` refuses a root that is not the top level git names, and names both. In the main module it
-  judges the gate, `checkout-gate`: a package that asks `gitx`'s `Git` about a checkout and never for
-  its top level is flagged.
-- `qa-gate-bare-git` (bash). `scripts/qa-*.bash` runs no git without `-C`. The root comes from
-  `checked_top` (`scripts/lib/checked-top.bash`), which refuses in the same way.
-- `qa-suite-own-checkout-git` (bash). A test suite or gate does not ask git about `$REPO_ROOT`, the
-  checkout it lies in, until `checked_top` has checked it.
+| Identifier | Reads | Flags | Documented in |
+| ---------- | ----- | ----- | ------------- |
+| `project_qa_git_tree` | both Go modules, tests included | git asked outside the seam that checks the root (`gittree.Open`, or `hostgit.CheckTop` in the main module) | `CLAUDE/GoProjectRules.md` |
+| `qa-gate-bare-git` | the 83 scripts in `scripts/` that are not test suites | git with no `-C` | `CLAUDE/QA.md` |
+| `qa-suite-own-checkout-git` | the gates, the 78 bash suites, `scripts/git-hooks/`, `scripts/lib/` | git asked about `$REPO_ROOT`, and the list form `["git", "-C", X]` | `CLAUDE/QA.md` |
+| `suite-git-root-unchecked` | every Python file under `tests/`, 219 at this commit | git asked in a directory worked out from `__file__` | `CLAUDE/QA.md` |
 
-**The next wider Go rule, not built:** every package of the main module. See "Decisions referred to
-the owner".
+**What each prints:**
 
-**The next wider bash rule, not built:** every script. The scripts it would add judge no tree. "Scope
-decision" gives the reason for each group.
+- `project_qa_git_tree`: "git command built outside qa/internal/gittree: git answers for the work tree it
+  finds from the directory, which is the root's only when the root is its top level; open the root with
+  gittree.Open and build the command with the Tree's Cmd". A suite and a main-module package get the
+  same reason and their own seam.
+- `qa-gate-bare-git`: "git answers for the work tree it finds from the current directory, which may be
+  another checkout around the one to judge. Take the root from checked_top …"
+- `qa-suite-own-checkout-git`: "git asked about the script's own checkout, which nobody checked is its
+  work tree's top level …"
+- `suite-git-root-unchecked`: the file, line and directory, then "take the directory from
+  tests.helpers.git_top.checked_top".
+
+### Not caught
+
+This list is closed. It is the last widening made here: what a later search finds goes to an issue with a
+red case.
+
+- **Go, the QA module:** an argv built element by element; a program held in a variable; git under
+  another name.
+- **Go, the main module:** a package that calls `CheckTop` on another directory, or after its other
+  questions.
+- **Go suites:** git behind a helper that takes the words, or in a command held in a variable; a top level
+  asked for and not compared.
+- **Bash:** a `git -C` with an unchecked directory under a name other than `REPO_ROOT`; git through a
+  variable or by its path; git handed to another program than `xargs`; a line that starts with `> `.
+- **Python suites:** a directory under a name not worked out from `__file__`; a command built elsewhere
+  than in the call.
+- **Not read by any rule:** Python outside `tests/`, plan scripts and `run.bash` (issue #791).
+
+**The next wider rule, not built:** the plan scripts and `run.bash`. They are not QA gates, and most plan
+scripts belong to finished plans.
 
 ## Proof
 
-| Rule                              | Red                                                              | Command                                       |
-| --------------------------------- | ---------------------------------------------------------------- | --------------------------------------------- |
-| `project_qa_git_tree`, QA module  | `a4304bbfb`: 32 findings in 29 files, and the fixture's six      | `scripts/qa-go-qa.bash -t analyzers`          |
-| `project_qa_git_tree`, main module | the gate as it stood before `96e5ba3d4`: 7 findings              | `go vet -overlay … -vettool=<driver> -project_qa_git_tree ./internal/checkoutgate/` |
-| `qa-gate-bare-git`                | `203249f4e`: ten commands in 3 of the 63 scripts it reads        | `scripts/qa-patterns.bash`                    |
-| `qa-suite-own-checkout-git`       | `b765f27d3`: 3 lines in 2 suites                                 | `scripts/qa-patterns.bash`                    |
+| Rule | Red | Command |
+| ---- | --- | ------- |
+| `project_qa_git_tree`, first form | `a4304bbfb`: 32 findings in 29 files, and the fixture's six | `scripts/qa-go-qa.bash -t analyzers` |
+| `project_qa_git_tree`, `checkout-gate` | the gate as it stood before `96e5ba3d4`: 7 findings | `go vet -overlay … -vettool=<driver> -project_qa_git_tree ./internal/checkoutgate/` |
+| `project_qa_git_tree`, suites and every main package | `f7a7c05fa`: 5 findings in the QA module, 26 in the main module | `go vet -vettool=<driver> -project_qa_git_tree ./...` in each module |
+| `qa-gate-bare-git` | `203249f4e`: ten commands in 3 of the 63 gate scripts | `scripts/qa-patterns.bash` |
+| `qa-gate-bare-git`, every script | `f7a7c05fa`: 3 of the 83 scripts | the same |
+| `qa-suite-own-checkout-git` | `b765f27d3`: 3 lines in 2 suites; `f7a7c05fa`: 1 line, Python inside bash | the same |
+| `suite-git-root-unchecked` | `f7a7c05fa`: 5 suites | `python3 -m unittest tests.helpers.test_git_top` |
 
-Each red commit stands alone. The main module's part is the exception: `checkout-gate` was fixed first,
-so its red run used the old file, and no commit of the tree shows it. Its fixture is kept.
-
-**Green:** no rule finds anything at the tip, and every fixture still fires.
+Each red commit stands alone, with one exception. `checkout-gate` was fixed first, so its first red run
+used the old file and no commit shows it.
 
 **Tests seen red before their fix:** `qa-ansible`, `qa-bash-limits`, `discovery`, `qaverdict`, the new
-case in each of the three gates' shell suites, `checkout-gate`, the zero `Tree`, and the secret scanner's
-copy inside another checkout. The other gates' tests were written with their fixes. For those the rule's
-finding is the red proof.
+case in each of the three gates' shell suites, `checkout-gate`, the zero `Tree`, the secret scanner's
+copy inside another checkout, the ledger's commit and the freshness fetch. The other tests were written
+with their fixes. For those the rule's finding is the red proof.
 
 ## Independent search
 
-[2026-12-23-gate-root-not-toplevel-search.md](2026-12-23-gate-root-not-toplevel-search.md), made by the
-independent searcher before any rule existed. Its section "Which technique found what" says what
-text search and reading each found that the other could not.
+**First,** [2026-12-23-gate-root-not-toplevel-search.md](2026-12-23-gate-root-not-toplevel-search.md), made
+by the independent searcher before any rule existed. It found one shape the Go rule's first draft missed:
+git as the first word of a variadic argv (`ghscopes`). The rule was widened before its red commit.
 
-It found one shape the Go rule's first draft missed: git as the first word of a variadic argv
-(`ghscopes`). The rule was widened to catch it before its red commit. The draft is not in the history.
+**Second,** [2026-12-23-gate-root-not-toplevel-search-2.md](2026-12-23-gate-root-not-toplevel-search-2.md),
+made by another independent searcher, who was given no rule. It covers the areas the first left open. My
+own searches of them had missed the Go and Python suites and `release.bash`, so their result was wrong.
 
-**It left three areas open,** and the first conformance review added a fourth. Each was searched
-afterwards, by text and then by reading what the text found:
+| Technique | What only it found, in the second search |
+| --------- | ---------------------------------------- |
+| Text search | the literal git calls, over areas too large to read |
+| Reading | the ledger's two questions, whose call site has no word "git"; the fetch that runs before any check; that `--git-dir` and a derived `--show-toplevel` check nothing; the nine callers behind one site |
 
-| Area                                          | Instances found                                                       |
-| --------------------------------------------- | --------------------------------------------------------------------- |
-| The main Go module                            | `checkout-gate`                                                       |
-| The test suites                               | `test-secret-scan.bash` once, `test-ccy-container-version-hook.bash` twice |
-| The hook libraries' other callers             | `secret-scan.bash`, whose caller hands it a root                      |
-| Python, workflows, every other script         | none                                                                  |
-
-**Where the search stopped.** The last row is the last pass. Text search listed each git command there,
-and reading each one added nothing new.
+**Where the search stopped.** The second search is the last. It read every hit outside `CLAUDE/Plan/` and
+says its own result is weaker for that folder.
 
 ## Scope decision
 
-| Part of the class sentence               | Detected                | Shown by                                                      |
-| ---------------------------------------- | ----------------------- | ------------------------------------------------------------- |
-| A Go gate handed a root                  | yes                     | fixture `testdata/qagittree`, and the 32 findings             |
-| A Go gate that runs in its own directory | yes                     | the same: the rule does not ask where the directory came from |
-| A shell gate                             | in part, by the bash rules | the fixtures, and the 13 lines. Not a `git -C` with an unchecked directory under another name |
-| A gate of the main module                | yes, those the rule's table names | the fixtures, and the old `checkout-gate`            |
-| git started in a form neither rule reads | no                      | listed under Toolchain and detector gaps                      |
+**The class sentence,** unchanged: a QA gate that asks git about a directory it did not check is the top of
+its work tree.
 
-| Finding of the search                                                                | Decision                                                                                                   |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Rows 1 to 22                                                                         | Caught by the Go rule                                                                                      |
-| Row 23, the `qa-bash-limits` wrapper                                                 | Outside: it runs no git. The gate it calls now refuses a root git does not top                             |
-| `qa-ccy-merge-commits`, `qa-ccy-version-bump`, `qa-gitleaks`                         | Missed by the Go rule. The bash rule was written for them                                                  |
-| `privatenames`, `pushgate`, `nestedscratch`, `ciscope`, `unsigned`, `ccyversionbase` | Caught by the Go rule                                                                                      |
-| `pre-commit`, `commit-msg` and the libraries only they source                        | Outside: git starts a hook at the top level of the repository it judges, so the directory is the right one |
-| `secret-scan.bash`, which other code also sources                                    | Missed: Python inside bash, which no rule here reads. Fixed by hand, with a test                           |
-| `checkout-gate` in the main module (issue #789)                                      | Missed by the first Go rule. The rule was widened to it                                                    |
-| The suites that ask about their own checkout                                         | Missed by the first bash rule. `qa-suite-own-checkout-git` was written for them                            |
-| Deploy tools in `helpers/`, and `check-pinned-versions.bash`                         | Outside: they judge no tree. One deploys from the checkout it was started in, the other prints a report    |
-| Workflow steps                                                                       | Outside: a step runs at the top of the checkout the runner made                                            |
-| Suites' git in a repository they made themselves                                     | Outside: the suite made the directory a work tree's top level                                              |
+| Part of the sentence | Detected | Shown by |
+| -------------------- | -------- | -------- |
+| A Go gate handed a root, or run in its own directory | yes, in the forms not listed under Not caught | fixture `testdata/qagittree`, and the 32 findings |
+| A gate of the main module | yes, the same | fixtures, and the 26 findings |
+| A shell gate | in part | the fixtures, and the scripts found. Not an unchecked directory under another name |
+| A suite, in Go, bash or Python | in part, the same | the fixtures, and the findings of `f7a7c05fa` |
 
-The clause relied on (3.1): "If an independent search finds [Instances] the [Rule] missed, the [Class]
-was drawn too narrowly and the [Rule] MUST be widened until it catches them."
+**Findings of the first search**
+
+| Finding | Decision |
+| ------- | -------- |
+| Rows 1 to 22, `privatenames`, `pushgate`, `nestedscratch`, `ciscope`, `unsigned`, `ccyversionbase` | Caught by the Go rule |
+| Row 23, the `qa-bash-limits` wrapper | Outside: it runs no git. The gate it calls refuses a root git does not top |
+| `qa-ccy-merge-commits`, `qa-ccy-version-bump`, `qa-gitleaks` | Missed by the Go rule. `qa-gate-bare-git` was written for them |
+| `pre-commit`, `commit-msg` and the libraries only they source | Outside: git starts a hook at the top level of the repository it judges |
+
+**Findings of the second search**
+
+| Finding | Decision |
+| ------- | -------- |
+| Six Go suites | In class, missed. The Go rule reads suites since `f7a7c05fa` |
+| `release-plan` | In class, missed. The Go rule reads every main package since `f7a7c05fa` |
+| Four Python suites, and a fifth it had set aside | In class, missed. `suite-git-root-unchecked` was written for them |
+| `release.bash`, `mark-branches-superseded.bash`, `check-pinned-versions.bash` | Caught since `qa-gate-bare-git` reads every script |
+| The play ledger, the freshness fetch, the hooks-path handler | Not gates, but they record or judge by git's answer. Fixed by hand, with a test each |
+| 46 places in plan scripts, and two in `run.bash` | Not gates. Left, and listed in issue #791 |
+| Its section "Outside the class" | Outside, each for the reason given there |
+
+**Two more, from the reviews and the issue tracker**
+
+- `secret-scan.bash` holds Python inside bash. `qa-suite-own-checkout-git` now reads that list form there.
+- `checkout-gate` (issue #789) is read with the rest of the main module.
+
+The clause relied on for each widening (3.1): "If an independent search finds [Instances] the [Rule]
+missed, the [Class] was drawn too narrowly and the [Rule] MUST be widened until it catches them."
 
 For each row marked Outside (3.3, Part B): "If the excluded code **does not carry the [Hazard]**, the exclusion is
 precision and is required by clause 3.1's upper bound."
 
+The last two rows of the second table do carry the hazard. They are outside because the class is QA
+gates, and where a class ends is the practitioner's decision (section 4).
+
 ## Sweep and count
 
-| Rule or search                                  | Read                                         | Found | Left |
-| ----------------------------------------------- | -------------------------------------------- | ----- | ---- |
-| `project_qa_git_tree`                           | every package of the QA module               | 32    | 0    |
-| `project_qa_git_tree`                           | `checkout-gate`, before its fix              | 7     | 0    |
-| `qa-gate-bare-git`                              | the 63 `scripts/qa-*.bash`                   | 10    | 0    |
-| `qa-suite-own-checkout-git`                     | those, and every `scripts/test-*.bash`       | 3     | 0    |
-| Reading                                         | `secret-scan.bash`                           | 1     | 0    |
+| Rule or search | Read | Found | Left |
+| -------------- | ---- | ----- | ---- |
+| `project_qa_git_tree` | every package of both Go modules, tests included | 32, 7 and 31 | 0 |
+| `qa-gate-bare-git` | the 83 scripts | 10 commands, then 3 more scripts | 0 |
+| `qa-suite-own-checkout-git` | gates, suites, hook scripts and libraries | 4 lines | 0 |
+| `suite-git-root-unchecked` | every Python file under `tests/` | 5 suites | 0 |
+| Reading | `secret-scan.bash`, the ledger, the freshness fetch, the hooks-path handler | 4 | 0 |
+| The second search | plan scripts and `run.bash` | 48 | 48, issue #791 |
 
-`qa-patterns` walks every shell file, but each rule reads only the files its `paths` name. The message of
-`203249f4e` says "3 of 644" and is wrong in that: it was 3 of 63.
+The 7 of `checkout-gate` are counted again in the 31: the wider rule asks for `CheckTop`, which it did not
+call yet. The message of `203249f4e` says "3 of 644" and is wrong in that: it was 3 of 63.
 
 ## Fixes
 
-Each gate was examined and changed by hand, in small commits. None was changed by pattern, and no
-finding was suppressed.
+Each gate, suite and tool was examined and changed by hand. In `release.bash` and
+`mark-branches-superseded.bash` one pattern gave every git command its `-C`, and I read the whole result.
+No finding was suppressed.
+
+**What a tool does now in a copy inside another checkout:**
+
+- `release.bash`, `mark-branches-superseded.bash`, `release-plan` and `disk-triage --repo` refuse, and name
+  both directories.
+- `watchlist` refuses a clone whose `.git` git cannot read. Its clones lie inside this checkout, so git
+  would have fetched and moved this checkout instead.
+- The play ledger records a failure, not the other checkout's commit.
+- `check-pinned-versions.bash` asks git nothing. It reads its own checkout.
+
+**`mark-branches-superseded.bash` changed for its caller:** it works on the checkout it lies in, no longer
+on the one the caller stands in. It has no suite.
 
 **One instance left without a fix here.** `qa-nokill-containerwatch` moved to the ccy repository, and its
 copy here was deleted with the move. Read there, it still does not check its root:
@@ -158,34 +221,23 @@ there. A search of the scripts, hooks, workflows and Go code for both names foun
 
 ## Decisions referred to the owner
 
-**The next wider rule**, over every package of the main Go module. It would match the tools that ask git
-about a directory that is rightly not a top level, such as the shell prompt's. The bullet of section 4:
-"Leaving a [Rule] narrower than an independent search under clause 3.1 showed it should be, where the
-reason is that the wider check is harder to build without [False positives] rather than that the
-[Hazard] is absent from what it would add."
-
-- **Fixed there:** 1. **Remaining:** 0.
-- **Cost of the narrower rule:** a new gate in the main module is read only once its package is added to
-  the rule's table.
-- **The rule's state:** merged and blocking over the gates it does read. Nothing it reads is excused.
-- **What to try next:** a gate type in the main module that holds a checked directory, as `gittree` does
-  in the QA module. The rule could then ask for the type, not for a table.
+None. An earlier form of this record referred the packages of the main module that no rule read. The Go
+rule now reads all of them but the prompt's two, so nothing is left to decide.
 
 ## Permanence
 
-All three rules block in `qa-changed.bash` and `qa-all.bash`. CI runs those two:
+All four rules block in `qa-changed.bash` and `qa-all.bash`. CI runs those two:
 `.github/workflows/qa.yml` starts `qa-changed.bash` in diff mode on a `ci/` branch, and `qa-all.bash` on a
 release or on a change to what judges everything. A change to `checked-top.bash` runs the suites that
-name it.
+name it, and a change to any Python suite runs `suite-git-root-unchecked`.
+
+**Green through the entry point:** `qa-patterns.bash`, `qa-go-qa.bash -t analyzers` and the Python rule
+find nothing at the commit that holds this text. The landing merge's CI run is the full one.
 
 ## Toolchain and detector gaps
 
-- **Not seen by the Go rule:** an argv built element by element, a program held in a variable, git run
-  under another name, and in the main module a gate missing from its table or one that asks for the top
-  level without comparing it.
-- **Not seen by the bash rules:** a `git -C` with a directory nobody checked under a name other than
-  `REPO_ROOT`, git run through a variable or by its path, git handed to another program, and Python
-  inside bash.
+- The project has no command that lists its rules or resolves an identifier.
+- What each rule cannot see is under Rule, "Not caught".
 
 ## The original defect
 
@@ -214,4 +266,18 @@ green runs reproduce, and the remediation did not conform yet.
 | R4      | The scope table says "in part"                                                                       |
 | R5      | The headings are filled                                                                              |
 
-**Second review:** pending.
+**Second review,** of the work at `9c64275f0`
+([2026-12-23-gate-root-not-toplevel-review-2.md](2026-12-23-gate-root-not-toplevel-review-2.md)): the green
+runs pass, and the remediation did not conform yet.
+
+| Finding | What resolved it |
+| ------- | ---------------- |
+| V1 | `f7a7c05fa` reads the Go and Python suites, red. The next commit fixes each |
+| V2 | The same for `release.bash` and every other script. The false sentence is gone |
+| V3 | No referral is left: the rule reads the whole main module |
+| V4 | `qa-suite-own-checkout-git` reads the list form in the hook libraries |
+| V5 | The four forms are fixture lines, and match |
+| P1 | A second independent search replaces my own |
+| P2, P3, P4, P5 | The counts, the three sentences, the scope table and the headings are rewritten |
+
+**Third review:** pending.
