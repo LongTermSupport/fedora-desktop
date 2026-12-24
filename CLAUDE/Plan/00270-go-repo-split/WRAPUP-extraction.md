@@ -247,7 +247,10 @@ The inventory needs three corrections:
     land on this repository's own copies until Unit Q.
 04. **Task 4.4 Unit L-free.** One deletion unit removes 12 rows: `allowedhosts`, `boottime`,
     `compactfloor`, `compactwindow`, `hostcheckout`, `keyrelay`, `checkoutpin`, `registry`,
-    `restore`, `screen`, `tmuxccy` and `tokens`.
+    `restore`, `screen`, `tmuxccy` and `tokens`. Their rows in `src-go/qa/rules/table.go` and the
+    `compactwindow` paragraph of `src-go/CLAUDE.md` go with them. The four analyzers that judge
+    only this code (`checkoutpin`, `compactwindow`, `pinrecord`, `checkoutpath`) are a separate
+    change, with their `CLAUDE/GoProjectRules.md` entries: removing a rule is the owner's decision.
 05. **Unit D** (`ccy-start-claude` and `ccystart`, 2 rows), right after option (a).
 06. **The `qa/nokill` ruling** (Proposal: this repository's gate). Removing its rows frees 2.
 07. **ccy releases `container-images` and `teamchat-lightning`.** Then this repository installs

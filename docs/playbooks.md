@@ -614,6 +614,8 @@ pipx install ruff
   (a session can make the host run code) is fixed
 - `ccc` always works in `~/CCC`, a local git repository with no remote; it mounts only that
   folder and its own Claude state, signs in once into CCY's token pool, and needs no GitHub
+- Inside a `ccc` session the folder's `.git` is read-only, so `git add` and `git commit` fail
+  there; `ccc` commits the changed folder itself when the session ends
 - Core on every install; imports `play-podman.yml`, which is now for every audience
 - Design and the parity with CCY: `CLAUDE/Plan/00233-ccc-claude-code-for-consumers/PLAN.md`
 
