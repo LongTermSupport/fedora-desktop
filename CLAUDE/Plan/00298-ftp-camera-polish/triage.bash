@@ -35,6 +35,8 @@ PLAN_USAGE="usage: triage.bash [-h|--help]"
 plan_mode gather
 plan_parse_common_flags "$@"
 
+plan_require_host "it reads this machine's SELinux mode, labels and audit log"
+
 plan_start_log auto
 
 # A non-zero rc is data here (an absent tool, a refused read), so it is printed, never fatal.
@@ -53,16 +55,16 @@ probe "mode configured for the next boot" grep -E '^SELINUX=' /etc/selinux/confi
 probe "sestatus" sestatus
 probe "upload directory and its subtree: labels" ls -dZ "$UPLOAD_DIR" "$UPLOAD_DIR"/photos
 probe "what the policy says the directory should be" matchpathcon "$UPLOAD_DIR"
-probe "file context rules naming the upload directory" bash -c "semanage fcontext -l | grep -F ftp-camera"
+probe "file context rules naming the upload directory (needs root)" bash -c "sudo -n semanage fcontext -l | grep -F ftp-camera"
 probe "booleans for the ftpd domain" bash -c "getsebool -a | grep -E '^ftpd_'"
 probe "vsftpd process context, if a session is running" bash -c "ps -eZ | grep -E '[v]sftpd'"
 probe "domains set permissive on their own (needs root)" sudo -n semanage permissive -l
 
 echo "### AVC denials for vsftpd (needs root; each line's permissive= says whether it was only logged)"
 if sudo -n true 2>/dev/null; then
-    probe "ausearch, vsftpd, last 30 days" sudo -n ausearch -m avc -c vsftpd -ts "$(date -d '30 days ago' +%m/%d/%Y)"
+    probe "ausearch, vsftpd, this year" sudo -n ausearch -m avc -c vsftpd -ts this-year
     probe "the booleans or contexts those denials would want (audit2why)" bash -c \
-        "sudo -n ausearch -m avc -c vsftpd -ts '$(date -d '30 days ago' +%m/%d/%Y)' | audit2why"
+        "sudo -n ausearch -m avc -c vsftpd -ts this-year | audit2why"
 else
     echo "(not read: sudo needs a password here; run 'sudo ausearch -m avc -c vsftpd | audit2why' yourself)"
     echo

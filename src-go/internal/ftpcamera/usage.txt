@@ -96,8 +96,10 @@ like a clean finish with whatever bytes arrived. JPEGs
 are checked for their SOI/EOI markers; ARW and video are validated with
 exiftool. A fragment that fails the check is left in the upload root and
 does not enter the library; a cut-off file that still passes the check (a JPEG
-cut after its end marker, say) can be sorted until the camera's resend
-replaces the copy. If the camera re-sends the same frame endlessly, truncation is
+cut after its end marker, say) can be sorted; a later complete copy of the
+same name is then never put over it: it stays in the upload root and is
+reported as a collision, and the cut-off one stays in the library until you
+replace it. If the camera re-sends the same frame endlessly, truncation is
 why — it has never managed to complete one.
 
 Weak-link advisory: when transfers truncate, the same frame keeps arriving,
