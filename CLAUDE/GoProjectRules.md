@@ -5747,7 +5747,7 @@ never does.
 a constant `"git"` (a literal or a named constant) as the first element of a string slice
 literal (an argv, or the head of one built by `append`), as the program handed to a function
 that takes its arguments after it (a string parameter followed by `...string`, as `exec.Command`
-does), or as the first word of a `...string` argv given word by word (ghscopes' `runTool`). Not
+does), or as the first word of a `...string` argv given word by word (js's `runTool`). Not
 flagged: `"git"` compared with a program or passed as any other argument (an Ansible module
 name, a URL scheme). **Not caught**: an argv built element by element, or whose program comes
 from a variable that is not a constant; git run under another name (a path, a shell). The main

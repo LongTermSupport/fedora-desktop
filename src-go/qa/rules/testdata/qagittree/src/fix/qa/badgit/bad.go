@@ -25,7 +25,7 @@ func named(root string) Cmd {
 	return Cmd{Argv: []string{gitProgram, "rev-parse", "HEAD"}, Dir: root} // want `git command built outside qa/internal/gittree`
 }
 
-// runTool takes the program and then its arguments, as ghscopes' and patterns' runners do.
+// runTool takes the program and then its arguments, as js's and python's runners do.
 func runTool(dir, program string, args ...string) Cmd {
 	return Cmd{Argv: append([]string{program}, args...), Dir: dir}
 }
@@ -35,7 +35,7 @@ func handed(root string) Cmd {
 	return runTool(root, "git", "ls-files", "-z") // want `git command built outside qa/internal/gittree`
 }
 
-// runArgv takes the whole argv as its variadic tail, as ghscopes' runTool does.
+// runArgv takes the whole argv as its variadic tail, as js's runTool does.
 func runArgv(dir string, argv ...string) Cmd {
 	return Cmd{Argv: argv, Dir: dir}
 }

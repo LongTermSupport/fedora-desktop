@@ -146,7 +146,7 @@ func (g *gate) openTree(ctx context.Context) (gittree.Tree, error) {
 
 func (g *gate) gitList(ctx context.Context, tree gittree.Tree, flags ...string) ([]string, error) {
 	args := append([]string{"ls-files", "-z"}, flags...)
-	res, err := g.runCmd(ctx, gitTimeout, tree.Cmd(args...))
+	res, err := g.runTool(ctx, gitTimeout, tree.Cmd(args...))
 	if err == nil && res.Code != 0 {
 		err = fmt.Errorf("git exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))
 	}

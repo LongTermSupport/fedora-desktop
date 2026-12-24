@@ -37,7 +37,7 @@ Flagged in a package of the qa module outside qa/internal/gittree, test files as
 a command or the head of one built by append; and a constant "git" handed as the program to a
 function that takes its arguments after it (a string parameter followed by ...string, as
 exec.Command does), or as the first word of a ...string argv tail given word by word (as
-ghscopes' runTool takes it).
+js's runTool takes it).
 
 Not flagged: "git" compared with a program, or passed as any other argument; a slice whose first
 word is not git. Test files are not judged: they build the argv they expect a fake to see.
