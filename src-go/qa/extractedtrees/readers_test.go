@@ -177,8 +177,6 @@ var classifyMentions = []string{
 	"src-go/qa/discovery/run.go",
 	"src-go/qa/discovery/shebang.go",
 	"src-go/qa/internal/cmdmain/cmdmain.go",
-	"src-go/qa/internal/emit/emit.go",
-	"src-go/qa/internal/rootargs/rootargs.go",
 }
 
 func init() {

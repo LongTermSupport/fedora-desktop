@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
 )
 
 // The denylist mode writes the terms that block a commit as go-qa-ci's public-safety denylist:

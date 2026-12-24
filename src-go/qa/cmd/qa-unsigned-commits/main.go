@@ -13,9 +13,9 @@ import (
 	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/unsigned"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
 )
 
 // 0 every commit of the range is signed, 1 one is not, 2 the range could not be judged.

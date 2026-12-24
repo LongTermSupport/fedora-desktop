@@ -515,7 +515,9 @@ file the config names is asked of `ansible-config`, never opened) and the judgem
 script fetches ccy's release command `qa-nokill-containerwatch` at the pinned version, as
 `scripts/qa-lxc-attach-streams.bash` below does (`exec_release_gate` in
 `scripts/lib/ccy-test-release-pin.bash`); the tool's source and unit tests live in ccy's
-repository. Its spec is `SPEC-qa-nokill-containerwatch.md` (expectations E1-E15).
+repository. Its spec is `SPEC-qa-nokill-containerwatch.md` (expectations E1-E15). ccy builds it on
+its own fork of `qa/internal/proc`, which lacks the tree reaping of issue #610: that decides how the
+one `git ls-files` child is ended, not what the gate judges.
 
 `qa/teamchatseparate` + `qa/cmd/qa-teamchat-separate` (same nested module) are
 `scripts/qa-teamchat-separate.bash`, the gate `teamchat-keeps-off-v1` (Plan 00209 D 4.1): no
@@ -790,7 +792,7 @@ since each split from HEAD, by git plumbing only (`ls-tree`, `cat-file --batch`,
 dispatch and the session-start handler `plan_drift.py` runs the wrapper. Its tests build real
 fixture repositories ([QA.md](../CLAUDE/QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
 
-`qa/internal/rootpath` is the one place a gate turns `--root`/`--scripts` into its root: absolute,
+The kit's `qakit/rootpath` is the one place a gate turns `--root`/`--scripts` into its root: absolute,
 clean, symlink-free, an unresolvable root being exit 2. No gate resolves a root on its own; each
 carries a symlinked-root test, because an engine that prints realpaths leaks the checkout path
 when the root is stripped unresolved. A gate whose tests run on a fake tree takes the resolver as
@@ -808,8 +810,13 @@ directory, a wait that names the holder, inherited by nested runs): `qa-all`, `q
 `qa/cmd/qa-lock` (which `scripts/qa-go-qa.bash` runs go-qa under) take both
 ([QA.md](../CLAUDE/QA.md#qa-runs-one-at-a-time-the-qa-lock-and-low-priority)).
 
-A new gate's command and package are built on four shared packages under `qa/internal`, never on
-a copy of their code. `cmdmain` is for the `main`: every command's `run` starts with
+A new gate's command and package are built on five shared packages, never on a copy of their code:
+`cmdmain` and `cmdmaintest` under `qa/internal`, and `emit`, `rootargs` and `rootpath` from the
+kit's `qakit` (`github.com/LongTermSupport/lts-agentic-go-kit`, required by `qa/go.mod`).
+`qa/internal/rootpath` is a frozen copy only `qa/discovery`, itself frozen, still imports: never
+import it in a new gate.
+`qa/internal/qatrees` only says where the table of ungated trees lives; its reader is the kit's
+`qakit/qatrees`. `cmdmain` is for the `main`: every command's `run` starts with
 `cmdmain.RefuseClosedStdout()` (a closed stdout cannot carry the verdict: exit 2), and a command
 that writes a machine report wires `cmdmain.WriteReport` (mode 0644, read by other accounts) or
 `cmdmain.WriteReportPrivate` (0600) in a `newEnv` function, so a test can pin the choice with

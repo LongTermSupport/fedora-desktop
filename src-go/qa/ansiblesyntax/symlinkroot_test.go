@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// A root reached through a symlink is resolved once (qa/internal/rootpath) and the root is
+// A root reached through a symlink is resolved once (the kit's qakit/rootpath) and the root is
 // stripped from the engine's error, so no checkout path reaches stdout or the report whichever
 // spelling of the path the engine prints.
 func TestARootReachedThroughASymlinkNeverLeaksTheCheckoutPath(t *testing.T) {
