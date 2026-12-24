@@ -2,6 +2,7 @@ package changed
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -519,7 +520,8 @@ func TestEverySemgrepFileRoutesToTheGateThatReadsIt(t *testing.T) {
 }
 
 // publishedUnder lists the files under dir that git would publish (tracked, or untracked and not
-// ignored), the scope every gate uses, so a gitignored __pycache__ is not "in the tree".
+// ignored), the scope every gate uses, so a gitignored __pycache__ is not "in the tree". A tracked
+// file deleted and not yet staged is still in git's index, and is left out: there is nothing to read.
 func publishedUnder(t *testing.T, root, dir string) []string {
 	t.Helper()
 	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{
@@ -531,14 +533,20 @@ func publishedUnder(t *testing.T, root, dir string) []string {
 	}
 	var out []string
 	for f := range strings.SplitSeq(res.Stdout, "\x00") {
-		if f != "" {
-			out = append(out, f)
+		if f == "" {
+			continue
 		}
+		if _, err := os.Lstat(filepath.Join(root, f)); errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, f)
 	}
 	return out
 }
 
-func TestPublishedUnderSkipsIgnoredFilesButCatchesNewUntrackedOnes(t *testing.T) {
+func TestPublishedUnderSkipsIgnoredAndDeletedFilesButCatchesNewUntrackedOnes(t *testing.T) {
 	repo := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
@@ -550,7 +558,11 @@ func TestPublishedUnderSkipsIgnoredFilesButCatchesNewUntrackedOnes(t *testing.T)
 	git("init", "-q")
 	writeFile(t, repo, ".gitignore", "__pycache__/\n")
 	writeFile(t, repo, ".semgrep/tracked.yml", "x")
-	git("add", ".gitignore", ".semgrep/tracked.yml")
+	writeFile(t, repo, ".semgrep/deleted.yml", "x")
+	git("add", ".gitignore", ".semgrep/tracked.yml", ".semgrep/deleted.yml")
+	if err := os.Remove(filepath.Join(repo, ".semgrep/deleted.yml")); err != nil {
+		t.Fatal(err)
+	}
 	writeFile(t, repo, ".semgrep/__pycache__/x.pyc", "x")
 	writeFile(t, repo, ".semgrep/new-untracked.yml", "x")
 	got := publishedUnder(t, repo, ".semgrep")

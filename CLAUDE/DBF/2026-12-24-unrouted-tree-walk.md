@@ -55,7 +55,9 @@ The search found 52 tests that walk outside `src-go/`. The first draft of the ru
 **What the rule cannot see.** A test whose walk is made by a function it calls, in a file that is no
 `_test.go` file, is not found by itself. The search found such walks by reading. The ones it found
 have entries; a new one needs an entry by hand. Following calls would need whole-program analysis,
-which no detector here does.
+which no detector here does. Two more limits: the scope each entry of `treeWalkers` gives is a copy,
+made by hand, of what the test walks, so a walk that widens to a new tree fails no test; and an entry of
+`ownTreeWalkers` speaks for a whole file, so a listed file that later walks the checkout passes.
 
 **Rows 45, 46 and 48** judge the router over the name of every file in the tree, and so does the new
 walk test. A new file of an unusual kind can turn them red; an edit cannot. Row 46 hands real files to
@@ -86,4 +88,5 @@ Cost, measured in one local run: any edit now also runs `internal/checkoutguards
 ## Not verified
 
 - No conformance review has been run.
+- The red proof (22 walks) is a run recorded here. No test repeats it.
 - The added running time in CI is not measured; the times above are from this container.

@@ -73,7 +73,8 @@
 # the session's team seat, where the team declares one. New since v0.1.80: a session that has to be
 # killed keeps its record; and host cc refuses a team seat on a host teamchat older than v0.1.68,
 # naming the fix, which `ccy-sessions restore --check` reports too. New since v0.1.83:
-# `ccy-teams remove` takes a v1 team down with no v1 files in the checkout. This entry
+# `ccy-teams remove` takes a v1 team down with no v1 files in the checkout. New since v0.1.84: its
+# text says that the seats' conversation records go either way. This entry
 # runs ahead of the named plays below that build on it. Report the PLAY RECAP line
 # and what `ccy --version` prints (ccy version 0.1.85).
 playbooks/imports/play-claude-yolo.yml
