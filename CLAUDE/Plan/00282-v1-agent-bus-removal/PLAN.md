@@ -692,11 +692,12 @@ Each goes with v1, for the reason given. The review found recorded use for none 
 
 None blocks the removal (review section 5).
 
-**D1-D3 decided (owner, 24 Dec, Q196 item G):** asked to take this plan's written defaults for the
-three, so that the plan can delete the v1 installer, the owner approved it, to be passed through
-the rule that a change solves the problem and not its symptom. It covers those defaults and the
-installer's deletion. It does not take a team down, run the removal play or purge v1 state on a
-host: Tasks 0.2, 1.3 and 0.3 keep their own gates.
+**D1-D3 decided (owner, 24 Dec):** the owner agreed this plan's written defaults for the three, to
+be passed through the rule that a change solves the problem and not its symptom. It covers those
+three defaults and nothing else. Deleting the installer is Task 4.3, which rests on the decision
+of 4 December that v1 is to be fully removed and keeps its place in this plan's order. Nor does it
+take a team down, run the removal play or purge v1 state on a host: Tasks 0.2, 1.3 and 0.3 keep
+their own gates.
 
 - **Root problem it fixes:** two bus systems are kept in one tree, and the dead one still has root
   code with hidden-failure sites (issue #757) that would otherwise be repaired only to be deleted.

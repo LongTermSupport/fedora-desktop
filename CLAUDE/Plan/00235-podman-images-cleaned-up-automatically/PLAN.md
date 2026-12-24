@@ -126,7 +126,8 @@ Detail of every task: [PHASE-4.md](PHASE-4.md).
     Root problem: a check that asks who owns a file by its uid alone passes a file only whose
     gid is unmapped. What stops it coming back: the semgrep rule `find-owner-uid-only`
     (`scripts/qa-find-race.bash`), blocking and clean on this tree. It leaves out its own
-    fixture and the plan records, as the rule beside it does (the owner's yes, Q194).
+    fixture and the plan records, as the rule beside it does: the owner agreed that a new blocking
+    rule may skip its own examples and the old plan records.
   - [ ] ⬜ **4.7i** (issue #563): a host-side check that the scan and `podman system check`
     name the same layers (needs the check's output format from the reporter's evidence)
 - [x] ✅ **Task 4.8**: `tasks/podman-store-ownership-probe.yml` holds the timer off while
