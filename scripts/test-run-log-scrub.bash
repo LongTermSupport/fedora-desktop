@@ -54,11 +54,8 @@ check() {
     fi
 }
 
-# Literal substring count, and it cannot fail the way `grep -c` does when the count is zero.
-# index() is a substring search, not a regex, which is also what the thing under test must do.
-count_in() {
-    awk -v needle="$1" 'index($0, needle) { c++ } END { print c + 0 }' "$2"
-}
+# shellcheck source=scripts/lib/count-in.bash
+source "$REPO_ROOT/scripts/lib/count-in.bash" || exit 1
 
 # secret_file <name> <value> — a 0600 file holding one secret, trailing newline included,
 # because that is how a real secret file arrives.
@@ -83,30 +80,30 @@ artefact() {
 tok=$(secret_file tok "ghp_AbCdEf0123456789")
 log=$(artefact log1 "starting" "using token ghp_AbCdEf0123456789 now" "done")
 scrub_redact "$log" "$tok" "github-token"
-check "a known secret is removed" "0" "$(count_in 'ghp_AbCdEf0123456789' "$log")"
-check "the placeholder names which secret" "1" "$(count_in '[REDACTED:github-token]' "$log")"
+check "a known secret is removed" "0" "$(count_in "$log" -F -e 'ghp_AbCdEf0123456789')"
+check "the placeholder names which secret" "1" "$(count_in "$log" -F -e '[REDACTED:github-token]')"
 
 # Every occurrence, not just the first: a transcript repeats a token on every retry.
 tok2=$(secret_file tok2 "s3cret-value")
 log2=$(artefact log2 "a s3cret-value b" "c s3cret-value d" "e s3cret-value f")
 scrub_redact "$log2" "$tok2" "tok"
-check "every occurrence is redacted" "0" "$(count_in 's3cret-value' "$log2")"
+check "every occurrence is redacted" "0" "$(count_in "$log2" -F -e 's3cret-value')"
 
 # Regex metacharacters are matched LITERALLY. A secret is an opaque byte string; treating it as
 # a pattern would both miss the real value and redact things that are not secrets.
 tok3=$(secret_file tok3 'a.b*c[d]')
 log3=$(artefact log3 'harmless aXbbbcd line' 'real a.b*c[d] line')
 scrub_redact "$log3" "$tok3" "tok"
-check "the literal secret is gone" "0" "$(count_in 'a.b*c[d]' "$log3")"
+check "the literal secret is gone" "0" "$(count_in "$log3" -F -e 'a.b*c[d]')"
 # As a REGEX, `a.b*c[d]` matches "aXbbbcd" — so a pattern-based implementation would redact a
 # line containing no secret at all, and this assertion is what catches it.
-check "the non-secret a regex would have eaten survives" "1" "$(count_in 'aXbbbcd' "$log3")"
+check "the non-secret a regex would have eaten survives" "1" "$(count_in "$log3" -F -e 'aXbbbcd')"
 
 # A secret file's trailing newline is a property of the FILE, not of the value.
 tok4=$(secret_file tok4 "trailing-newline-value")
 log4=$(artefact log4 "inline trailing-newline-value here")
 scrub_redact "$log4" "$tok4" "tok"
-check "the trailing newline is not part of the secret" "0" "$(count_in 'trailing-newline-value' "$log4")"
+check "the trailing newline is not part of the secret" "0" "$(count_in "$log4" -F -e 'trailing-newline-value')"
 
 # Nothing to do is not an error: most artefacts of most runs contain no secret at all.
 tok5=$(secret_file tok5 "never-appears")
@@ -232,7 +229,7 @@ tokH=$(secret_file tokH "other-UNTOLD-value")
 logG=$(artefact logG "a value-front b" "c other-UNTOLD-value d")
 bash "$CLI" redact "$logG" "$tokG" "front"; rc=$?
 check "the front redacts" "0" "$rc"
-check "the front's redaction names its label" "1" "$(count_in '[REDACTED:front]' "$logG")"
+check "the front's redaction names its label" "1" "$(count_in "$logG" -F -e '[REDACTED:front]')"
 err=$(bash "$CLI" verify "$logG" "$tokG" "$tokH" 2>&1); rc=$?
 check "the front refuses a residual secret" "1" "$rc"
 case "$err" in

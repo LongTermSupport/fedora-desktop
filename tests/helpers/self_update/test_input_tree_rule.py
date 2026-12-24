@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 from helpers.play_ledger import group_vars as gv
 from helpers.self_update import affected_plays as ap
+from tests.helpers.git_top import checked_top
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 RULE_ID = "play-input-tree-untracked"
@@ -48,7 +49,7 @@ def _isolated_git_env() -> dict[str, str]:
 
 def _tracked_under(repo_root: str, prefix: str) -> list[str]:
     """The tracked files under `prefix`, matched as a string (a prefix can end inside a name)."""
-    listed = subprocess.run(["git", "-C", repo_root, "ls-files", "-z"], capture_output=True,
+    listed = subprocess.run(["git", "-C", checked_top(repo_root), "ls-files", "-z"], capture_output=True,
                             text=True, check=True, env=_isolated_git_env())
     return [path for path in listed.stdout.split("\0")
             if path.startswith(prefix) and posixpath.basename(path) != ".gitignore"]

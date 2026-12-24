@@ -56,6 +56,33 @@ class TestHeadCommit(unittest.TestCase):
         with self.assertRaises(ValueError):
             repo.head_commit("/repo", run=run)
 
+    def test_a_directory_inside_another_checkout_is_refused(self) -> None:
+        """git would answer with the outer checkout's HEAD, recorded as this run's commit."""
+        with tempfile.TemporaryDirectory() as outer:
+            for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c",
+                                          "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "outer"]):
+                subprocess.run(["git", "-C", outer, *args], check=True, capture_output=True)
+            inner = os.path.join(outer, "copy")
+            os.mkdir(inner)
+            self.assertRegex(repo.head_commit(outer), "^[0-9a-f]{40}$")
+            with self.assertRaisesRegex(ValueError, "not a 40-hex sha"):
+                repo.head_commit(inner)
+
+
+class TestHeadCommitWithARepositoryNamedInTheEnvironment(unittest.TestCase):
+    def test_a_copy_inside_the_named_repository_is_refused(self) -> None:
+        """With GIT_DIR set git calls any directory the top, so its prefix is empty."""
+        with tempfile.TemporaryDirectory() as outer:
+            copy = os.path.join(outer, "copy")
+            os.mkdir(copy)
+            for argv in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q",
+                                          "--allow-empty", "-m", "root"]):
+                subprocess.run(["git", "-C", outer, *argv], check=True, capture_output=True, text=True)
+            with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(outer, ".git")}):
+                with self.assertRaises(ValueError):
+                    repo.head_commit(copy)
+                self.assertRegex(repo.head_commit(outer), "^[0-9a-f]{40}$")
+
 
 class TestDirtyState(unittest.TestCase):
     def test_empty_porcelain_output_is_clean(self) -> None:
@@ -114,7 +141,7 @@ class TestDirtyState(unittest.TestCase):
             subprocess.run(["git", "-C", root, *args], check=True, capture_output=True, env=env)
 
         def run(argv, **kwargs):
-            return subprocess.run(argv, env=env, **kwargs)
+            return subprocess.run(argv, **{**kwargs, "env": env})
 
         with tempfile.TemporaryDirectory() as root:
             git(root, "init", "-q")

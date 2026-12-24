@@ -23,6 +23,8 @@
 //     release, and a breaking change on a released major is refused, as an error.
 //   - R7: a release whose branch release-<version> is already on the remote is not prepared a
 //     second time.
+//   - R8: a directory that is not the top level of its work tree is refused before any other
+//     question: git would answer for the tree around it.
 //
 // Every question that fails is an error: a release is never decided on an answer that was not
 // given.
@@ -36,6 +38,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/releasever"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 )
@@ -53,6 +56,7 @@ const (
 
 // Git is the questions Decide asks git; *gitx.Git answers them.
 type Git interface {
+	hostgit.TopLeveler
 	Tags(ctx context.Context, dir, pattern string) ([]string, error)
 	FirstParentLog(ctx context.Context, dir, rev string) ([]gitx.LogEntry, error)
 	SubjectsMatching(ctx context.Context, dir, rev, pattern string) ([]gitx.Subject, error)
@@ -97,6 +101,9 @@ const releaseGrep = `^Release [0-9]+[.][0-9]+[.][0-9]+$`
 func (d Decider) Decide(ctx context.Context) (Plan, error) {
 	major, err := releasever.BranchMajor(d.Branch)
 	if err != nil {
+		return Plan{}, err
+	}
+	if err := hostgit.CheckTop(ctx, d.Git, d.Dir); err != nil {
 		return Plan{}, err
 	}
 	tags, err := d.Git.Tags(ctx, d.Dir, fmt.Sprintf("%d.*", major))

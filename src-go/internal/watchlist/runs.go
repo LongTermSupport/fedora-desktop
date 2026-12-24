@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
@@ -420,6 +421,9 @@ func (a *App) runRow(ctx context.Context, e Entry, mode string, runs []run, stam
 	}
 	if !present {
 		return nil, false, fmt.Errorf("no clone at %s; run watchlist sync %s", dir, e.Repo)
+	}
+	if err := hostgit.CheckTop(ctx, a.git, dir); err != nil {
+		return nil, false, fmt.Errorf("top level: %w", err)
 	}
 	shallow, err := a.git.IsShallow(ctx, dir)
 	if err != nil {

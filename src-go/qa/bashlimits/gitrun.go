@@ -33,7 +33,8 @@ func (e *RefusedError) Error() string {
 
 // OSGit runs the git on PATH through the shared process seam, each command in a directory
 // gittree confirmed is the top level of its work tree (issue #752: a root inside another
-// checkout was answered for that checkout).
+// checkout was answered for that checkout). It asks for the top level before every command, one more
+// git process each time: the gate asks a handful of questions, about more than one directory.
 type OSGit struct {
 	// Runner is the seam; nil is proc.OS.
 	Runner proc.Runner

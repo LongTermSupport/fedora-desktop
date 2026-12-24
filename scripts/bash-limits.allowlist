@@ -62,14 +62,14 @@ files/var/local/docker-in-lxc	591	20	500	-
 files/var/local/ps1-prompt	76	6	78	-
 run.bash	2749	66	2701	assoc,data
 scripts/check-displaylink-status.sh	211	1	231	-
-scripts/check-pinned-versions.bash	133	3	127	data
+scripts/check-pinned-versions.bash	132	3	126	data
 scripts/collect-diagnostics.bash	352	9	365	-
 scripts/git-hooks/commit-msg	113	0	128	-
 scripts/git-hooks/lib/secret-scan.bash	214	6	122	assoc,data
 scripts/git-hooks/pre-commit	202	0	226	-
 scripts/lib/run-log-scrub.bash	130	4	69	data
 scripts/lint	257	6	246	data
-scripts/mark-branches-superseded.bash	235	12	222	-
-scripts/release.bash	225	8	269	data
+scripts/mark-branches-superseded.bash	235	12	221	-
+scripts/release.bash	221	8	265	data
 scripts/setup.bash	73	5	107	-
 vault.bash	167	11	162	data

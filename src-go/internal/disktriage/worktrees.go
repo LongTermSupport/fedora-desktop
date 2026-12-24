@@ -15,12 +15,14 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 )
 
 // Git is the part of gitx the worktree habit uses.
 type Git interface {
+	hostgit.TopLeveler
 	Worktrees(ctx context.Context, dir string) ([]gitx.Worktree, error)
 	BranchesMergedInto(ctx context.Context, dir, ref string) ([]string, error)
 	Dirty(ctx context.Context, dir string) (bool, error)
@@ -45,8 +47,12 @@ var cacheTagSignature = []byte("Signature: 8a477f597d28d172789f06886806bc55")
 // listed. A worktree is reclaimable only when it is unlocked, on a branch merged into base, has no
 // change git counts, and every file git ignores in it is provably regenerable: removing a
 // worktree deletes those ignored files with it, so a handover note or env file under an ignored
-// path keeps the worktree.
+// path keeps the worktree. A repo that is not the top level of its work tree is refused: git would
+// list, and a reclaim would remove, the worktrees of the repository around it.
 func Worktrees(ctx context.Context, g Git, disk Disk, repo, base string) ([]Worktree, error) {
+	if err := hostgit.CheckTop(ctx, g, repo); err != nil {
+		return nil, err
+	}
 	trees, err := g.Worktrees(ctx, repo)
 	if err != nil {
 		return nil, err

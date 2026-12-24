@@ -1,11 +1,13 @@
 package release_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/release"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/releasever"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
@@ -19,6 +21,7 @@ const (
 
 // fakeGit answers the four questions Decide asks, and records the range it was asked to log.
 type fakeGit struct {
+	top        string // the top level git names; "" is the directory asked about
 	tags       []string
 	tagsErr    error
 	log        []gitx.LogEntry
@@ -29,6 +32,10 @@ type fakeGit struct {
 	branches   map[string]bool
 	branchErr  error
 	asked      []string
+}
+
+func (f *fakeGit) TopLevel(_ context.Context, dir string) (string, error) {
+	return cmp.Or(f.top, dir), nil
 }
 
 func (f *fakeGit) Tags(_ context.Context, _, pattern string) ([]string, error) {
@@ -331,5 +338,16 @@ func TestAFailedQuestionIsAnErrorNotAnAnswer(t *testing.T) {
 		if _, err := decide(t, "F44", g, p); !errors.Is(err, boom) {
 			t.Fatalf("%s: got %v, want the failure carried", name, err)
 		}
+	}
+}
+
+// R8: in a directory git answers for from another tree nothing else is asked, and nothing decided.
+func TestADirectoryThatIsNotTheTopLevelIsRefused(t *testing.T) {
+	g := &fakeGit{top: t.TempDir(), tags: []string{"44.0.0"}}
+	d := release.Decider{Git: g, Pulls: &fakePulls{}, Dir: t.TempDir(), Branch: "F44", Remote: "origin"}
+	_, err := d.Decide(t.Context())
+	var notTop *hostgit.NotTopError
+	if !errors.As(err, &notTop) || len(g.asked) != 0 {
+		t.Fatalf("err %v, asked %q", err, g.asked)
 	}
 }

@@ -1661,8 +1661,49 @@ fixture_qa_gate_bare_git() {
     git --git-dir="$common" rev-parse HEAD
     # ok: qa-gate-bare-git
     git config --file "$scratch/config" user.name x
+    # A markdown quotation in a text the script writes: qa-gate-bare-git is silent.
+    cat <<'BANNER'
+# ruleid: ccy-host-git-unhardened
+> git fetch origin && git checkout F45
+BANNER
     # ok: qa-gate-bare-git
     echo "not in a git work tree (git status will not work); git ls-files needs one"
     # ok: qa-gate-bare-git
     # git ls-files here would list the enclosing checkout
+    # ruleid: qa-gate-bare-git
+    echo "listing"; git ls-files
+    # ruleid: qa-gate-bare-git
+    printf '%s' "$text" | git hash-object --stdin
+    # ruleid: qa-gate-bare-git
+    echo "on $branch" >&2 && git status
+    # ok: qa-gate-bare-git
+    echo 'the git log says why; git fetch may help' >&2
+    # ruleid: qa-gate-bare-git
+    echo "listing"; (git ls-files)
+    # ruleid: qa-gate-bare-git
+    echo "checking"; if git diff --quiet; then return 0; fi
+    # ruleid: qa-gate-bare-git
+    echo "status"; LC_ALL=C git status
+    # ruleid: qa-gate-bare-git
+    printf '%s\n' "$paths" | xargs -r git ls-files --
+    # ok: qa-gate-bare-git
+    echo "one; two" | grep -c 'git log'
+}
+
+# --- qa-suite-own-checkout-git ---
+fixture_suite_own_checkout() {
+    # ruleid: qa-suite-own-checkout-git, qa-gate-bare-git, ccy-host-git-unhardened
+    (cd "$REPO_ROOT" && git ls-files files) >"$work/files"
+    # ruleid: qa-suite-own-checkout-git, ccy-host-git-unhardened
+    git -C "${REPO_ROOT}" ls-files >"$work/files"
+    # ruleid: ccy-host-git-unhardened
+    git -C "$top" ls-files >"$work/files"
+    python3 - "$top" <<'PY'
+# ruleid: qa-suite-own-checkout-git
+listed = subprocess.run(["git", "-C", str(root), "ls-files"], check=True)
+# ok: qa-suite-own-checkout-git
+listed = subprocess.run(["git", "-C", str(top), "ls-files"], check=True)
+# ok: qa-suite-own-checkout-git
+asked = ["git", "-C", root, "rev-parse", "--show-toplevel", "--git-common-dir"]
+PY
 }

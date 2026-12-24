@@ -5727,6 +5727,10 @@ reach it, and QA does not run in one.
 
 ### project_qa_git_tree
 
+**It reports, and blocks with issue #791.** It is in `Reporting`, not in `All`
+(`src-go/qa/rules/table.go`): `scripts/qa-go-qa.bash` runs it after the blocking rules, prints a
+`REPORT` line per finding and does not fail on one, because the class still has known instances outside Go.
+
 **What it is about.** A QA gate asks git about the root it was given: what git would publish,
 HEAD, a base, the common directory, the hooks path. git answers for the work tree it finds from
 that directory, which is the root's own only when the root is that work tree's top level. A root
@@ -5734,8 +5738,8 @@ inside another checkout is judged by that checkout's answers, and a root below a
 by the whole tree's listing, so the gate can pass over files it never read, or fail naming the
 wrong cause. In the qa module a git command is therefore built only by `qa/internal/gittree`,
 whose `Open` asks git for the top level of the root and refuses a root that is not it (exit 2,
-cannot judge, naming the root and the top level git found); only the `Tree` it returns builds a
-command.
+cannot judge, naming the root and the top level git found), or for which `GIT_DIR` or `GIT_WORK_TREE`
+names another repository; only the `Tree` it returns builds a command. A `Tree` that `Open` did not make holds no directory, and its `Cmd` panics.
 
 **Why it exists.** Issue #752: a review ran QA gates in a copy of a commit placed in a directory
 inside another checkout. `qa-bash-limits` said the enclosing checkout's HEAD "has no allowlist"
@@ -5751,11 +5755,24 @@ that takes its arguments after it (a string parameter followed by `...string`, a
 does), or as the first word of a `...string` argv given word by word (js's `runTool`). Not
 flagged: `"git"` compared with a program or passed as any other argument (an Ansible module
 name, a URL scheme). **Not caught**: an argv built element by element, or whose program comes
-from a variable that is not a constant; git run under another name (a path, a shell). The main
-module is not judged: there `internal/gitx` and `project_git_unhardened` own git.
+from a variable that is not a constant; git run under another name (a path, a shell).
+
+**In a test file of either module** it flags a question given word by word to the real runner,
+`proc.OS` or `execx.OS`: a suite that lists this repository's files is a gate. A command that makes or
+changes a repository (`gitWrites`) is clean. In the main module a function that also asks
+`--show-toplevel` is clean. **Not caught**: git behind a helper that takes the words, or in a command
+held in a variable; a top level asked for and not compared; the reading forms of `gitWrites`, such as
+`config --get`, `tag --list`, `branch --show-current` and `remote get-url` (issue #791).
+
+**In the main module** it judges every package. They ask git through the kit's `gitx`, so each call of a
+method of its `Git`, or of an interface `Git` satisfies, that takes a directory is flagged when the
+package nowhere calls `hostgit.CheckTop`. The prompt's two packages (`standingPkgs`) are left out: they
+show the work tree the shell stands in, so the tree git finds is the answer. **Not caught**: a package
+that calls `CheckTop` on another directory or after its other questions.
 
 **How to fix a violation.** Open the root with `gittree.Open` and build each command with the
-`Tree`'s `Cmd`; the gate's cannot-judge exit carries `Open`'s refusal.
+`Tree`'s `Cmd`; the gate's cannot-judge exit carries `Open`'s refusal. A suite does the same over
+`proc.OS`. In the main module call `hostgit.CheckTop` on the directory before any other question.
 
 - Independent search before the rule (`CLAUDE/DBF/2026-12-23-gate-root-not-toplevel-search.md`):
   22 root-given instances and a cwd-based group; its `ghscopes/scan.go:113` (git as the head of a
@@ -5765,6 +5782,9 @@ module is not judged: there `internal/gitx` and `project_git_unhardened` own git
   comparison, an ordinary string argument, a list not headed by git, a test file and a package
   outside the qa module: clean).
 - Red, real tree: 32 findings in 29 files of the qa module.
+- The main module's part: red on `checkout-gate` as it stood before its fix (issue #789), 7
+  findings. Widened to every package and to the test files of both modules: 31 findings, 26 in five
+  packages of the main module and 5 in the qa module's suites.
 
 ### project_statfs_block_size
 

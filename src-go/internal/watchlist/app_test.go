@@ -43,6 +43,10 @@ func newWorld(t *testing.T, rows ...string) *world {
 	// Every verb that reaches a remote reads the git config first, and finds no program named
 	// and an https origin.
 	w.fake.On([]string{"git", "config", "--list"}, ok(originConfig))
+	// Every clone is the top level of its own work tree.
+	w.fake.OnFunc([]string{"git", "rev-parse", "--show-toplevel"}, func(c execx.Cmd) (execx.Result, error) {
+		return ok(c.Dir + "\n"), nil
+	})
 	// A clone writes a repository with an MIT LICENSE at its destination.
 	w.fake.OnFunc([]string{"git", "clone"}, func(c execx.Cmd) (execx.Result, error) {
 		dest := c.Args[len(c.Args)-1]
@@ -351,8 +355,8 @@ func TestSyncFetchesAndFastForwardsEachClone(t *testing.T) {
 		}
 		seen = append(seen, c.Args[0])
 	}
-	// Each verb that can start a program asks git first which programs the clone's config names.
-	if !slices.Equal(seen, []string{"config", "status", "rev-parse", "config", "fetch", "config", "merge"}) {
+	// The clone is checked to be a top level first. Each verb that can start a program asks git first which programs the clone's config names.
+	if !slices.Equal(seen, []string{"rev-parse", "config", "status", "rev-parse", "config", "fetch", "config", "merge"}) {
 		t.Fatalf("calls %v", seen)
 	}
 	if w.ran("gh") {

@@ -1259,8 +1259,10 @@ rules:
       confidence: HIGH
       dbf-class: a failed read of a file is explained by an existence test made after the read
 
-  # Rule: a QA gate asks git only about a root it checked (Defence Before Fix; CLAUDE/QA.md
-  # "qa-gate-bare-git"; issue #752).
+  # Rule: a script that judges a checkout asks git only about a root it checked (Defence Before Fix;
+  # CLAUDE/QA.md "qa-gate-bare-git"; issue #752): the QA gates, and the scripts beside them,
+  # some of which refuse, commit, tag or push on git's answers. The suites are left out: their plain
+  # git runs in repositories they made, and qa-suite-own-checkout-git reads the rest.
   #
   # git answers for the work tree it finds from the directory it runs in. A gate started in a copy
   # of a commit that lies inside another checkout is answered for that checkout: it passes over
@@ -1273,15 +1275,51 @@ rules:
   # read. The Go gates have the same rule as project_qa_git_tree. Not seen: a `git -C` with a
   # directory nobody checked, git run through a variable or by its path, or handed to another
   # program.
+  #
+  # A line that starts by printing is skipped, since its text may name git, unless it runs git in
+  # a substitution, or has the word git outside quotes after a ; & or | outside quotes (in a
+  # subshell, behind if, an assignment or xargs too).
   - id: qa-gate-bare-git
-    pattern-regex: '(?m)^(?![ \t]*#)(?![ \t]*(?:echo|printf|print_\w+|die)[ \t](?![^\n]*\$\([ \t]*git[ \t]))[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t])[ \t]*(?:(?!GIT_DIR=)[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|[^ \t\n]*)[ \t]+)*git[ \t]+(?!-C[ \t])(?!--git-dir[= ])(?!config[ \t]+--file[ \t])[^\n]*$'
+    pattern-regex: '(?m)^(?![ \t]*#)(?!>[ \t])(?![ \t]*(?:echo|printf|print_\w+|die)[ \t](?![^\n]*\$\([ \t]*git[ \t])(?!(?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*[;&|](?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*?\bgit[ \t]))[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t]|\bxargs(?:[ \t]+-[^ \t\n]+)*[ \t])[ \t]*(?:(?!GIT_DIR=)[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|[^ \t\n]*)[ \t]+)*git[ \t]+(?!-C[ \t])(?!--git-dir[= ])(?!config[ \t]+--file[ \t])[^\n]*$'
     message: >
       qa-gate-bare-git: git answers for the work tree it finds from the current directory, which
       may be another checkout around the one to judge. Take the root from checked_top
       (scripts/lib/checked-top.bash) and run git -C "$root". See CLAUDE/QA.md "qa-gate-bare-git".
     paths:
       include:
+        - 'scripts/*.bash'
+      exclude:
+        - 'scripts/test-*.bash'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
+
+  # A test suite is a gate too, and some judge the checkout they lie in. The suites and gates name
+  # that directory REPO_ROOT, worked out from the script's own path, which says nothing of what git
+  # finds there.
+  #
+  # RIGHT: top=$(cd "$REPO_ROOT" && checked_top test-x) || exit 2      git -C "$top" ls-files
+  #
+  # Python inside a script asks with a list, whatever the directory's name: only a name the checked
+  # root is kept in (top, checked_top) or a list that asks --show-toplevel is clean.
+  #
+  # Not seen: a shell command that has the directory under another name.
+  - id: qa-suite-own-checkout-git
+    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*(?:\bcd[ \t]+"?\$\{?REPO_ROOT\}?"?[ \t]*&&[ \t]*git[ \t]|\bgit[ \t]+-C[ \t]+"?\$\{?REPO_ROOT\}?"?[ \t]|["'']git["''],[ \t]*["'']-C["''],(?![ \t]*(?:str\()?(?:top|checked_top)\b)(?![^\n]*--show-toplevel))[^\n]*$'
+    message: >
+      qa-suite-own-checkout-git: git asked about the script's own checkout, which nobody checked is
+      its work tree's top level; in a copy inside another checkout git lists the other one's files.
+      Take the directory from checked_top (scripts/lib/checked-top.bash). See CLAUDE/QA.md
+      "qa-suite-own-checkout-git".
+    paths:
+      include:
         - 'scripts/qa-*.bash'
+        - 'scripts/test-*.bash'
+        - 'scripts/git-hooks/**'
+        - 'scripts/lib/**'
     languages: [generic]
     severity: ERROR
     metadata:

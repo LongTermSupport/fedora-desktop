@@ -238,9 +238,11 @@ yaml.SafeLoader.add_constructor("!vault", _vault)
 
 yml_path, allow_path, root = sys.argv[1:4]
 if not os.path.isfile(yml_path):
-    # Gitignored, so a linked worktree has none: read its main checkout's (fedora-desktop#313).
-    git = ["git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"]
-    common = subprocess.run(git, check=True, capture_output=True, text=True).stdout.strip()
+    # Gitignored, so a linked worktree has none: read its main checkout's (fedora-desktop#313, #752). With GIT_DIR set git calls any directory the top.
+    git = ["env", "-u", "GIT_DIR", "-u", "GIT_WORK_TREE", "git", "-C", root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]
+    top, common = subprocess.run(git, check=True, capture_output=True, text=True).stdout.splitlines()
+    if not os.path.samefile(top, root):
+        sys.exit(f"{root} is not the top level of the work tree git finds there ({top})")
     yml_path = os.path.join(common, "..", os.path.relpath(yml_path, root))
     if not os.path.isfile(yml_path):
         sys.exit(2)
@@ -265,9 +267,7 @@ def add(field, value):
     if isinstance(value, VaultTag) or value is None:
         return
     s = str(value).strip()
-    if len(s) < 4:
-        return
-    if s.lower() in allow:
+    if len(s) < 4 or s.lower() in allow:
         return
     out.setdefault(s, field)
 

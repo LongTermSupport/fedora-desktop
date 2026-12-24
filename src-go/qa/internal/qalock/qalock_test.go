@@ -491,15 +491,11 @@ func TestPathRefusesWhatGitCannotAnswer(t *testing.T) {
 }
 
 func TestPathOfThisCheckoutIsTheSharedCommonDirectory(t *testing.T) {
-	wd, err := os.Getwd()
+	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	top, err := (proc.OS{}).Run(context.Background(), proc.Cmd{Argv: []string{"git", "rev-parse", "--show-toplevel"}, Dir: wd})
-	if err != nil || top.Code != 0 {
-		t.Fatalf("%v %+v", err, top)
-	}
-	path, err := Path(context.Background(), proc.OS{}, filepath.EvalSymlinks, strings.TrimSpace(top.Stdout))
+	path, err := Path(context.Background(), proc.OS{}, filepath.EvalSymlinks, root)
 	if err != nil {
 		t.Fatal(err)
 	}

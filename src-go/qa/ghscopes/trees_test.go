@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/qatrees"
 )
@@ -66,7 +67,11 @@ func tableExcluded(t *testing.T) (string, []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{Argv: []string{"git", "ls-files", "-z", "--cached"}, Dir: root})
+	tree, err := gittree.Open(context.Background(), proc.OS{}, filepath.EvalSymlinks, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := proc.OS{}.Run(context.Background(), tree.Cmd("ls-files", "-z", "--cached"))
 	if err != nil || res.Code != 0 {
 		t.Fatalf("git ls-files: %v %+v", err, res)
 	}

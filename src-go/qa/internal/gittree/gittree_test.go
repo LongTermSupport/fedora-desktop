@@ -151,3 +151,57 @@ func TestOpenWithTheRealGit(t *testing.T) {
 		t.Fatalf("a directory inside the work tree: err = %v, want a NotTopLevelError", err)
 	}
 }
+
+// A Tree that Open did not make holds no directory, and git run with none answers for the
+// gate's own (issue #752). Its Cmd must stop the gate, never build that command.
+func TestAZeroTreeBuildsNoCommand(t *testing.T) {
+	defer func() {
+		got, isText := recover().(string)
+		if !isText || !strings.Contains(got, "a Tree that Open did not make") {
+			t.Errorf("a zero Tree's Cmd did not stop the gate: %q", got)
+		}
+	}()
+	cmd := Tree{}.Cmd("status")
+	t.Errorf("a zero Tree built %v in directory %q", cmd.Argv, cmd.Dir)
+}
+
+// git takes GIT_DIR before it looks for a work tree, and then calls the current directory the top. It
+// sets the variable itself for a hook in a linked worktree.
+func TestOpenWithARepositoryNamedInTheEnvironment(t *testing.T) {
+	outer, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, own := filepath.Join(outer, "copy"), filepath.Join(outer, "own")
+	for _, dir := range []string{outer, copied, own} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{outer, own} {
+		res, err := (proc.OS{}).Run(t.Context(), proc.Cmd{Argv: []string{"git", "init", "-q", "."}, Dir: dir})
+		if err != nil || res.Code != 0 {
+			t.Fatalf("git init in %s: %v %+v", dir, err, res)
+		}
+	}
+	for _, c := range []struct {
+		name, root, gitDir string
+		ok                 bool
+	}{
+		{"a copy, the outer repository named", copied, filepath.Join(outer, ".git"), false},
+		{"a top level, another repository named", own, filepath.Join(outer, ".git"), false},
+		{"a top level, its own repository named", own, filepath.Join(own, ".git"), true},
+		{"a top level, its own named from there", own, ".git", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("GIT_DIR", c.gitDir)
+			_, err := Open(t.Context(), proc.OS{}, filepath.EvalSymlinks, c.root)
+			if (err == nil) != c.ok {
+				t.Fatalf("Open = %v, want accepted: %v", err, c.ok)
+			}
+			if err != nil && !strings.Contains(err.Error(), "GIT_DIR") {
+				t.Fatalf("message %q does not name GIT_DIR", err)
+			}
+		})
+	}
+}

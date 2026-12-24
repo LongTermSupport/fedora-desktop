@@ -31,16 +31,24 @@ FIX = (
 _GIT_TIMEOUT_SECONDS = 10
 
 
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """git in root, without GIT_DIR and GIT_WORK_TREE: with either set it calls any directory the top."""
+    env = {name: value for name, value in os.environ.items() if name not in ("GIT_DIR", "GIT_WORK_TREE")}
+    return subprocess.run(["git", *args], cwd=root, check=False, capture_output=True, text=True,
+                          timeout=_GIT_TIMEOUT_SECONDS, env=env)
+
+
 def _hooks_path(root: Path) -> str | None:
-    """core.hooksPath as a hook run in the checkout reads it, or None when it is not set."""
-    done = subprocess.run(
-        ["git", "config", "--get", "core.hooksPath"],
-        cwd=root,
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=_GIT_TIMEOUT_SECONDS,
-    )
+    """core.hooksPath as a hook run in the checkout reads it, or None when it is not set.
+
+    Raises when root is inside another checkout and not its top: the value read would be that
+    checkout's (issue #752)."""
+    top = _git(root, "rev-parse", "--show-prefix")
+    if top.returncode != 0:
+        raise RuntimeError(f"git rev-parse exited {top.returncode}: {top.stderr.strip()}")
+    if top.stdout.strip():
+        raise RuntimeError(f"{root} is inside a git checkout, not the top of one")
+    done = _git(root, "config", "--get", "core.hooksPath")
     if done.returncode == 0:
         return done.stdout.rstrip("\n")
     if done.returncode == 1 and not (done.stdout + done.stderr).strip():
