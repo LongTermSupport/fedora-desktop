@@ -51,8 +51,9 @@ check() {
     fi
 }
 
-mkdir -p "$REPO_ROOT/untracked/scratch"
-SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/shutdown-with-update-test.XXXXXX")"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+SCRATCH="$(suite_work_make "$REPO_ROOT" shutdown-with-update-test)" || exit 1
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
 # The contract group's tmux socket directory is short-named under the system temp directory: a
 # socket path under the scratch tree can pass the 108 bytes a socket address holds.

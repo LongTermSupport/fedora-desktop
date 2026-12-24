@@ -90,8 +90,9 @@ field_of() {
 }
 
 # Every filesystem case runs against a private state directory, never the real one.
-mkdir -p "$REPO_ROOT/untracked/scratch"
-SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/registry-test.XXXXXX")"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+SCRATCH="$(suite_work_make "$REPO_ROOT" registry-test)" || exit 1
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
 cleanup() { rm -rf "$SCRATCH"; }
 trap cleanup EXIT

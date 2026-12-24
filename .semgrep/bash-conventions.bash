@@ -633,6 +633,17 @@ work=$(mktemp -d "$REPO_ROOT/untracked/scratch/askpass-test.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
 
+# The shared helper makes the directory in the checkout too (issue #787), so it needs the ceiling.
+# ruleid: bash-test-scratch-inside-checkout
+SCRATCH="$(suite_work_make "$REPO_ROOT" registry-test)" || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+mkdir -p "$SCRATCH/home"
+mkdir -p "$SCRATCH/bin"
+
+# ok: bash-test-scratch-inside-checkout
+SCRATCH="$(suite_work_make "$REPO_ROOT" registry-test)" || exit 1
+export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
+
 # A directory outside the checkout has no enclosing repository to read.
 # ok: bash-test-scratch-inside-checkout
 SCRATCH="$(mktemp -d)"

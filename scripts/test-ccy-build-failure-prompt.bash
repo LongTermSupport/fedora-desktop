@@ -43,8 +43,10 @@ has() {
     fi
 }
 
-work="$REPO_ROOT/untracked/scratch/test-ccy-build-failure-prompt.$$"
-mkdir -p "$work"
+# shellcheck source=scripts/lib/_suite-work.inc.bash
+source "$REPO_ROOT/scripts/lib/_suite-work.inc.bash" || exit 1
+work="$(suite_work_make "$REPO_ROOT" test-ccy-build-failure-prompt)" || exit 1
+export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"
 trap 'rm -rf "$work"' EXIT
 log="$work/build.log"
 for i in $(seq 1 60); do printf 'build line %s\n' "$i"; done > "$log"
