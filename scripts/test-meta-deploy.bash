@@ -262,7 +262,7 @@ out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --only 00099-gone 2>&1)"
 status=$?
 check "--only refuses an unknown entry, naming it" 64 "00099-gone" "${status}" "${out}"
 check "--only lists the queued entries when it refuses" 64 "00007-steps" "${status}" "${out}"
-queued="$(grep -c . "${SCRATCH}/CLAUDE/Plan/meta-deploy.list")"
+queued="$(awk 'length { n++ } END { print n + 0 }' "${SCRATCH}/CLAUDE/Plan/meta-deploy.list")"
 check "--only leaves the queue file as it was" 0 "3" 0 "${queued}"
 
 rm -f "${SCRATCH}/CLAUDE/Plan/meta-deploy.list"

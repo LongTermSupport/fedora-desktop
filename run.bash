@@ -6,7 +6,7 @@
 # Version history lives in docs/run-bash-changelog.md — NOT here. This comment reached 4,791
 # characters on one line before Plan 00074 moved it out: a changelog wearing a comment's
 # clothes, unreadable in an editor and unreviewable in a diff. Add new entries to that file.
-RUN_BASH_VERSION="1.42.0"
+RUN_BASH_VERSION="1.42.1"
 
 # ── Sourced-shell pollution guard (H4) ───────────────────────────────────────
 # The documented install is `(source <(curl ... run.bash))` — sourced INSIDE a
@@ -676,15 +676,15 @@ _hl_github_block_filter() {
 # aborts. Without a file it only validates (preflight); with one it makes the file declare
 # exactly one line per set input, rewritten only when it differs (byte-identical repeat).
 hl_reconcile_bools() {
-  local yml="${1:-}" input key want tmp bool=(false true)
+  local yml="${1:-}" input key want have tmp bool=(false true)
   for input in RUN_BASH_CCY_RESTORE_SESSIONS RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS; do
-    key="${input#RUN_BASH_}"
-    key="${key,,}"
+    key="${input#RUN_BASH_}" key="${key,,}"
     [[ "${!input:-0}" == [01] ]] || headless_fail "${input}='${!input}' is not 0 or 1." \
       "Set 1 to declare ${key}: true in localhost.yml, 0 for false, or leave it unset to keep what localhost.yml declares."
     [[ -n "${!input:-}" && -n "$yml" ]] || continue
     want="${key}: ${bool[${!input}]}"
-    if [[ "$(grep -c "^${key}:" "$yml")" == "1" ]] && grep -qxF "$want" "$yml"; then
+    have=$(grep "^${key}:" "$yml") || [[ $? -eq 1 ]] || headless_fail "${yml} could not be read (grep's words are above)." "Make it readable by this user, then run again."
+    if [[ "$have" == "$want" ]]; then
       info "Headless: localhost.yml already declares ${want}"
     else
       tmp=$(mktemp "${yml}.XXXXXX")
@@ -707,10 +707,11 @@ hl_reconcile_bools() {
 # what a play appended) preserved. Without that, a box first provisioned with
 # RUN_BASH_GITHUB_ACCOUNTS=none never picks up an account declared on a later run.
 hl_write_localhost_yml() {
-  local yml="$1"
-  local src="${RUN_BASH_CONFIG_SOURCE:-none}"
+  local yml="$1" src="${RUN_BASH_CONFIG_SOURCE:-none}" configured=""
+  # A file that cannot be read stops here: read as "not configured", it would be written over.
+  [[ ! -f "$yml" ]] || configured=$(grep -m1 -E '(!vault|github_accounts)' "$yml") || [[ $? -eq 1 ]] || headless_fail "${yml} could not be read (grep's words are above)." "Make it readable by this user, then run again."
   if [[ -n "$src" && "$src" != "none" ]]; then
-    if [[ -f "$yml" ]] && grep -qE '(!vault|github_accounts)' "$yml"; then
+    if [[ -n "$configured" ]]; then
       info "Headless: keeping existing configured localhost.yml"
       return 0
     fi
@@ -718,7 +719,7 @@ hl_write_localhost_yml() {
     hl_pull_config_source "$yml" "$src"
     return 0
   fi
-  if [[ -f "$yml" ]] && grep -qE '(!vault|github_accounts)' "$yml"; then
+  if [[ -n "$configured" ]]; then
     local want have tmp
     want=$(hl_render_github_block)
     # The file's CURRENT GitHub half, in the renderer's shape.
@@ -1341,12 +1342,10 @@ assert_clean_worktree(){
   dirty="$(git -C "$dir" status --porcelain)"
   if [[ -n "$dirty" ]]; then
     error "Working tree at $dir has uncommitted changes"
-    echo -e "${YELLOW}${ARROW} run.bash needs a clean working tree before pulling updates.${NC}"
-    echo -e "${YELLOW}${ARROW} Inspect:${NC}   ${BOLD}cd $dir && git status${NC}"
-    echo -e "${YELLOW}${ARROW} Resolve by committing:${NC}"
-    echo -e "     ${BOLD}git add -p && git commit${NC}"
-    echo -e "${YELLOW}${ARROW} Or by temporarily stashing (remember to restore afterwards):${NC}"
-    echo -e "     ${BOLD}git stash push -m 'pre-run.bash' && ./run.bash && git stash pop${NC}"
+    printf '%b\n' "${YELLOW}${ARROW} run.bash needs a clean working tree before pulling updates.${NC}" \
+      "${YELLOW}${ARROW} Inspect:${NC}   ${BOLD}cd $dir && git status${NC}" \
+      "${YELLOW}${ARROW} Resolve by committing:${NC}" "     ${BOLD}git add -p && git commit${NC}" \
+      "${YELLOW}${ARROW} Or by temporarily stashing (remember to restore afterwards):${NC}" "     ${BOLD}git stash push -m 'pre-run.bash' && ./run.bash && git stash pop${NC}"
     exit 1
   fi
 }
@@ -1362,8 +1361,11 @@ fedora_desktop_https_url="https://github.com/LongTermSupport/fedora-desktop.git"
 # (scripts/consumer-install.bash) replaces this process. Root falls through to the refusal below.
 _rb_host_vars=~/Projects/fedora-desktop/environment/localhost/host_vars/localhost.yml
 CONSUMER_BOX=false
-if grep -qsx 'install_audience: consumer' "$_rb_host_vars"; then
+if [[ -e "$_rb_host_vars" ]] && grep -qx 'install_audience: consumer' "$_rb_host_vars"; then
   CONSUMER_BOX=true
+elif [[ $? -gt 1 ]]; then
+  echo -e "${RED}${CROSS} $_rb_host_vars could not be read (grep's words are above), so whether this is a consumer install is not known${NC}" >&2
+  exit 1
 elif [[ "$CONSUMER" == "true" && -e "$_rb_host_vars" ]]; then
   echo -e "${RED}${CROSS} $_rb_host_vars has no 'install_audience: consumer' line: this is a developer install. Run ./run.bash without --consumer${NC}" >&2
   exit 1
@@ -1422,8 +1424,7 @@ fi
 
 ## Assertions
 if [[ "$(whoami)" == "root" ]]; then
-  echo -e "\n${RED}${BOLD}${CROSS} ERROR${NC}"
-  echo -e "${RED}Please do not run this as root${NC}\n"
+  printf '%b\n' "\n${RED}${BOLD}${CROSS} ERROR${NC}" "${RED}Please do not run this as root${NC}\n"
   echo -e "Simply run as your normal user\n"
   exit 1
 fi
@@ -1434,10 +1435,9 @@ fi
 # stdout is a real terminal — the [[ -t 1 ]] guard keeps fail-fast intact while
 # skipping the clear when there is no tty.
 [[ -t 1 ]] && clear
-echo -e "${BLUE}${BOLD}╔══════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${BLUE}${BOLD}║          FEDORA DESKTOP CONFIGURATION INSTALLER             ║${NC}"
-echo -e "${BLUE}${BOLD}╚══════════════════════════════════════════════════════════════╝${NC}"
-echo -e "  ${CYAN}run.bash v${RUN_BASH_VERSION}${NC}\n"
+printf '%b\n' "${BLUE}${BOLD}╔══════════════════════════════════════════════════════════════╗${NC}" \
+  "${BLUE}${BOLD}║          FEDORA DESKTOP CONFIGURATION INSTALLER             ║${NC}" \
+  "${BLUE}${BOLD}╚══════════════════════════════════════════════════════════════╝${NC}" "  ${CYAN}run.bash v${RUN_BASH_VERSION}${NC}\n"
 
 # Detect actual Fedora version (version check happens after repo clone)
 fedora_version=$(grep "^VERSION_ID=" /etc/os-release | cut -d= -f2)
@@ -1637,11 +1637,10 @@ prompt_github_accounts_yaml(){
   [[ "${HEADLESS:-}" == "true" ]] && hl_abort "unattended GitHub-accounts prompt reached" \
     "headless reached the interactive GitHub username prompt" \
     "the headless path must build github_accounts from RUN_BASH_GITHUB_ACCOUNTS — a missing wiring here is a run.bash bug"
-  printf '%b\n' "\n${CYAN}${ARROW}${NC} Enter your GitHub username(s)" "   These are the usernames you log into github.com with." 1>&2
-  echo -e "   For multiple accounts, prefix each with a short alias and colon." 1>&2
-  echo -e "" 1>&2
-  echo -e "   ${BOLD}One account:${NC}      johndoe" 1>&2
-  echo -e "   ${BOLD}Multiple accounts:${NC} personal:johndoe,work:johndoe-corp" 1>&2
+  printf '%b\n' "\n${CYAN}${ARROW}${NC} Enter your GitHub username(s)" "   These are the usernames you log into github.com with." \
+    "   For multiple accounts, prefix each with a short alias and colon." "" \
+    "   ${BOLD}One account:${NC}      johndoe" \
+    "   ${BOLD}Multiple accounts:${NC} personal:johndoe,work:johndoe-corp" 1>&2
   local github_accounts_raw _account_count _has_unaliased _alias _username _valid
   # Re-prompt until the entry validates — a malformed accounts string must NOT
   # kill the run (it used to `exit 1` on a missing alias or a duplicate alias).
@@ -2568,11 +2567,11 @@ prompt_verified_vault_password(){
     fi
     echo 1>&2
     if [[ "$vp" == "abort" ]]; then
-      echo -e "   ${RED}${CROSS} Aborting at your request.${NC}" 1>&2
-      echo -e "   ${YELLOW}${ARROW}${NC} The vault password is the one you set when this machine (or its" 1>&2
-      echo -e "      config) was first provisioned. Look for it in your password manager." 1>&2
-      echo -e "   ${YELLOW}${ARROW}${NC} If it is truly lost you must reset the vault: re-encrypt the values" 1>&2
-      echo -e "      in localhost.yml with a new password (ansible-vault), then re-run." 1>&2
+      printf '%b\n' "   ${RED}${CROSS} Aborting at your request.${NC}" \
+        "   ${YELLOW}${ARROW}${NC} The vault password is the one you set when this machine (or its" \
+        "      config) was first provisioned. Look for it in your password manager." \
+        "   ${YELLOW}${ARROW}${NC} If it is truly lost you must reset the vault: re-encrypt the values" \
+        "      in localhost.yml with a new password (ansible-vault), then re-run." 1>&2
       return 1
     fi
     if [[ -z "$vp" ]]; then
@@ -2947,12 +2946,18 @@ for account in json.load(sys.stdin).get("hosts", {}).get("github.com", []):
   fi
 }
 
+# gh answers 4 with no login here, and GitHub 401 to a login it refuses; anything else (no network)
+# says nothing about the login, so none is asked for on that ground.
+_gh_rc=0
+_gh_said="$(gh api user --jq .login 2>&1)" || _gh_rc=$?
+[[ "$_gh_rc" == [04] || "$_gh_said" == *"(HTTP 401)"* ]] || fatal "GitHub login" "GitHub could not be asked who is logged in here" "check network access to api.github.com, then run ./run.bash again; gh said: ${_gh_said}"
+
 # Headless: authenticate to GitHub non-interactively with the provided token BEFORE the
 # interactive block below — which then sees an authenticated gh and no-ops into its
 # "Already authenticated" branch. `gh auth login --with-token` reads the PAT from STDIN
 # (never argv/env); set git_protocol=ssh so the SSH clone uses the key just loaded. LOUD.
 if [[ "$HEADLESS" == "true" ]]; then
-  if _gh_status_out="$(gh auth status 2>&1)"; then
+  if [[ "$_gh_rc" -eq 0 ]]; then
     info "Headless: already authenticated with GitHub"
   else
     info "Headless: authenticating to GitHub with the provided token"
@@ -2961,10 +2966,9 @@ if [[ "$HEADLESS" == "true" ]]; then
         "gh auth login --with-token was rejected — check the PAT in RUN_BASH_GITHUB_TOKEN_FILE (it needs every scope in vars/github-required-scopes.yml)" \
         "gh said: ${_gh_login_out}"
     fi
-    unset _gh_login_out
+    _gh_login_out="" _gh_rc=0
     success "GitHub authentication successful (token)"
   fi
-  unset _gh_status_out
   if ! _gh_proto_out="$(gh config set -h github.com git_protocol ssh 2>&1)"; then
     hl_abort "set gh git protocol" "could not set gh git_protocol=ssh (needed for the SSH clone)" "gh said: ${_gh_proto_out}"
   fi
@@ -2976,12 +2980,8 @@ if ! gh_scopes_dir="$(gh_scopes_repo)"; then
     "run.bash reads the required GitHub scopes from the fedora-desktop repository; see the error above, and check network access to github.com"
 fi
 
-if ! gh auth status > /dev/null 2>&1; then
-  echo -e "\n${YELLOW}${BOLD}┌─────────────────────────────────────────────────┐${NC}"
-  echo -e "${YELLOW}${BOLD}│                    IMPORTANT                    │${NC}"
-  echo -e "${YELLOW}${BOLD}│   YOU MUST CHOOSE SSH WHEN ASKED FOR THE       │${NC}"
-  echo -e "${YELLOW}${BOLD}│   PREFERRED PROTOCOL FOR GIT OPERATIONS        │${NC}"
-  echo -e "${YELLOW}${BOLD}└─────────────────────────────────────────────────┘${NC}\n"
+if [[ "$_gh_rc" -ne 0 ]]; then
+  echo -e "\n${YELLOW}${BOLD}IMPORTANT: choose SSH when gh asks for the preferred protocol for Git operations${NC}"
 
   # Never kill the run on a fumbled answer — re-ask until SSH is acknowledged.
   # Default Yes: pressing Enter proceeds (SSH is the only supported path here).
@@ -3034,9 +3034,10 @@ gh_request_missing_scopes "$gh_scopes_dir" "$GH_REPO"
 # fingerprint — so the old fingerprint comparison never matched and a re-run kept
 # trying to re-upload the key, hitting a GitHub 422 and aborting. Extract the blob
 # (field 2 of the .pub line) and look for it literally in the keys listing.
-ssh_key_blob=$(awk '{print $2}' ~/.ssh/id.pub)
+ssh_key_blob=$(awk 'NF > 1 {print $2; found = 1; exit} END {exit !found}' ~/.ssh/id.pub) || fatal "GitHub SSH access" "$HOME/.ssh/id.pub holds no public key" "check the key pair in ~/.ssh, then run ./run.bash again"
 # Use gh api to check for SSH keys without triggering signing key scope warning
-if ! $GH_REPO api user/keys 2>/dev/null | grep -qF "$ssh_key_blob"; then
+_gh_keys="$($GH_REPO api user/keys)" || fatal "GitHub SSH access" "the SSH keys on the GitHub account could not be listed (gh's words are above)" "check network access to api.github.com, then run ./run.bash again"
+if [[ "$_gh_keys" != *"$ssh_key_blob"* ]]; then
   # Add SSH key for authentication only (not signing)
   # Titled by hostname so two boxes given hostnames and set up on the same day are
   # distinguishable in /user/keys, which is what makes per-box revocation possible.
@@ -3136,10 +3137,7 @@ else
 # gh api returns non-zero when a resource doesn't exist — that's expected
 # for probe-then-act checks, not an error to propagate. Every call here is
 # gh_primary: the repo is private to the primary account.
-has_config_repo=false
-has_remote_config=false
-raw_content=""
-config_source_label=""
+has_config_repo=false has_remote_config=false raw_content="" config_source_label=""
 # Whether this machine already has a usable local config. Read once: nothing below writes
 # localhost.yml before the last test of this flag.
 _has_local_config=false
@@ -3770,22 +3768,25 @@ show_menu() {
 
 # Hardware detection function
 check_hardware() {
-  local playbook="$1"
-  local pb_name
+  local playbook="$1" pb_name pci mods usb
   pb_name=$(basename "$playbook")
   
   case "$pb_name" in
     *nvidia*)
-      if lspci 2>/dev/null | grep -qi nvidia; then
+      if ! pci=$(lspci 2>&1) || { [[ "${pci,,}" != *nvidia* ]] && ! mods=$(lsmod 2>&1); }; then
+        echo "${YELLOW}[COULD NOT LOOK]${NC}"
+      elif [[ "${pci,,}" == *nvidia* ]]; then
         echo "${GREEN}[RECOMMENDED]${NC}"
-      elif lsmod 2>/dev/null | grep -qi nouveau; then
+      elif [[ "${mods,,}" == *nouveau* ]]; then
         echo "${YELLOW}[MAYBE]${NC}"
       else
         echo "${RED}[NOT DETECTED]${NC}"
       fi
       ;;
     *displaylink*)
-      if lsusb 2>/dev/null | grep -qi displaylink; then
+      if ! usb=$(lsusb 2>&1); then
+        echo "${YELLOW}[COULD NOT LOOK]${NC}"
+      elif [[ "${usb,,}" == *displaylink* ]]; then
         echo "${GREEN}[RECOMMENDED]${NC}"
       else
         echo "${YELLOW}[MANUAL CHECK]${NC}"
@@ -3922,11 +3923,9 @@ echo -e "\n${GREEN}${BOLD}╔═════════════════
 echo -e "${GREEN}${BOLD}║                    ALL DONE!                                ║${NC}"
 echo -e "${GREEN}${BOLD}╚══════════════════════════════════════════════════════════════╝${NC}\n"
 
-echo -e "${CYAN}${BOLD}Optional next steps${NC} (run after reboot):"
-echo -e "  ${ARROW} Optional setup scripts (rclone cloud storage, etc.):"
-echo -e "    ${BOLD}cd ~/Projects/fedora-desktop${NC}"
-echo -e "    ${BOLD}./scripts/setup.bash${NC}"
-echo
+printf '%b\n' "${CYAN}${BOLD}Optional next steps${NC} (run after reboot):" \
+  "  ${ARROW} Optional setup scripts (rclone cloud storage, etc.):" \
+  "    ${BOLD}cd ~/Projects/fedora-desktop${NC}" "    ${BOLD}./scripts/setup.bash${NC}" ""
 
 # Mark setup complete so the GNOME autostart doesn't re-fire after reboot
 mkdir -p ~/.local/state

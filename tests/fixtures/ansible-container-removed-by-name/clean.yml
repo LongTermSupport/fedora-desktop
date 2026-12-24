@@ -1,0 +1,66 @@
+---
+# Fixture for the container-removed-by-name rule of src-go/qa/ansible: nothing here is a finding.
+# The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  tasks:
+    - name: Look at the directory the old install made
+      ansible.builtin.stat:
+        path: /opt/example-tool
+      register: example_dir
+
+    - name: Removed only where the old install's own directory stands
+      ansible.builtin.command: podman rmi example-tool:latest
+      when: example_dir.stat.exists
+      changed_when: true
+
+    - name: Ask for the label this repository gives its containers
+      ansible.builtin.command: podman ps -aq --filter label=com.example.tool --filter name=example-tests
+      register: example_ours
+      changed_when: false
+
+    - name: Removed only when it carries the label
+      ansible.builtin.command: podman rm example-tests
+      when: example_ours.stdout != ''
+      changed_when: true
+
+    - name: Read everything the engine knows of the container
+      containers.podman.podman_container_info:
+        name: example-tests
+      register: example_info
+
+    - name: Removed only when the label itself is read
+      ansible.builtin.command: podman rm example-tests
+      when: example_info.containers[0].Config.Labels['com.example.tool'] is defined
+      changed_when: true
+
+    - name: Every container that carries the label
+      ansible.builtin.command: podman rm --all --filter label=com.example.tool
+      changed_when: true
+
+    - name: The evidence on the block
+      when: example_dir.stat.exists
+      block:
+        - name: The container module
+          containers.podman.podman_container:
+            name: example-tests
+            state: absent
+
+    - name: Names taken from a list the play asked for
+      ansible.builtin.command: podman rm {{ item }}
+      loop: "{{ example_ours.stdout_lines }}"
+      changed_when: true
+
+    - name: A file, not a container
+      ansible.builtin.command: rm /opt/example-tool/stamp
+      changed_when: true
+
+    - name: The verb as text
+      ansible.builtin.command: echo podman rm example-tests
+      changed_when: false
+
+    - name: A container made, not removed
+      containers.podman.podman_container:
+        name: example-tests
+        image: example-tool
+        state: started

@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.125.30"  # Container 2.84.744, the container the pinned ccy v0.1.83 requires (ccy-release-drift holds the two equal): its image's teamchat is v0.1.72, src-go's module is teamchat v0.1.72, src-go builds on go-kit v0.5.0; see docs/ccy-changelog.md
+CCY_VERSION="3.125.31"  # Container 2.84.744, the container the pinned ccy v0.1.84 requires (ccy-release-drift holds the two equal): its image's teamchat is v0.1.72, src-go's module is teamchat v0.1.72, src-go builds on go-kit v0.5.0; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

@@ -121,6 +121,14 @@ run_case "$home" --consumer --changed
 check "with --changed too: exit 1" "1" "$?"
 check "with --changed too: nothing run" "0" "$(wc -l <"$LOG")"
 
+echo "=== host_vars that cannot be read: stops, never taken for a developer box ==="
+# A directory stands in for the unreadable file: a run as root can read any file.
+home="$SCRATCH/home-unreadable"
+mkdir -p "$home/Projects/fedora-desktop/environment/localhost/host_vars/localhost.yml"
+STUB_SUDO_REFUSES=1 run_case "$home"
+check "exit 1, saying what is not known" "1 1" "$? $(grep -c 'whether this is a consumer install is not known' "$SCRATCH/out")"
+check "nothing run" "0" "$(wc -l <"$LOG")"
+
 # A single play and --changed stay with run.bash's own play runner. They run from a
 # throwaway checkout (the real run.bash and lock helper, a stand-in judge for --changed
 # that names one play) so a play can fail: ansible-playbook exits 4. stdin answers "y" to

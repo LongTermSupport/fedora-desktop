@@ -214,7 +214,7 @@ preflight_checks() {
         die "/etc/grub.d does not exist. Is GRUB installed?"
     fi
 
-    if ! mountpoint -q /boot 2>/dev/null && [[ ! -d /boot/grub2 ]]; then
+    if [[ ! -d /boot/grub2 ]] && ! probe_ok 32 mountpoint -q /boot; then
         die "/boot does not appear to be mounted or configured"
     fi
 
@@ -228,12 +228,11 @@ preflight_checks() {
 
         # Check Btrfs free space (need MIN_BTRFS_FREE_GIB before attempting SHRINK_SIZE_GIB shrink)
         local btrfs_avail_bytes
-        btrfs_avail_bytes=$(btrfs filesystem usage -b / 2>/dev/null \
-            | awk '/Free \(estimated\):/{print $3}') || btrfs_avail_bytes=""
-        if [[ -z "$btrfs_avail_bytes" ]] || [[ ! "$btrfs_avail_bytes" =~ ^[0-9]+$ ]]; then
-            local avail_kb
-            avail_kb=$(df --output=avail / | tail -1 | tr -d ' ')
-            btrfs_avail_bytes=$(( avail_kb * 1024 ))
+        btrfs_avail_bytes=$(btrfs filesystem usage -b / \
+            | awk '/Free \(estimated\):/{print $3}') || die "The free space of / could not be read (btrfs's words are above)"
+        # Not df's number instead: on btrfs it counts space a shrink cannot take.
+        if [[ ! "$btrfs_avail_bytes" =~ ^[0-9]+$ ]]; then
+            die "btrfs filesystem usage gives no free space for / (no 'Free (estimated)' number)"
         fi
         local min_bytes=$(( MIN_BTRFS_FREE_GIB * 1024 * 1024 * 1024 ))
         if [[ "$btrfs_avail_bytes" -lt "$min_bytes" ]]; then
@@ -476,7 +475,7 @@ remove_fdinst_partition() {
     echo "  Removing FDINST partition (${fdinst_dev})..."
 
     # Unmount if mounted
-    if mountpoint -q "$FDINST_MOUNT" 2>/dev/null; then
+    if [[ -d "$FDINST_MOUNT" ]] && probe_ok 32 mountpoint -q "$FDINST_MOUNT"; then
         umount "$FDINST_MOUNT"
     fi
     if probe_ok 1 -e '^$' findmnt -rno TARGET "$fdinst_dev" >/dev/null; then
@@ -511,7 +510,7 @@ release_device() {
     local dev="$1"
     sync
     # Unmount from expected mountpoint
-    if mountpoint -q "$FDINST_MOUNT" 2>/dev/null; then
+    if [[ -d "$FDINST_MOUNT" ]] && probe_ok 32 mountpoint -q "$FDINST_MOUNT"; then
         echo "  Releasing: unmounting ${FDINST_MOUNT}..."
         attempt fuser -mk "$FDINST_MOUNT"
         attempt umount "$FDINST_MOUNT"
@@ -585,9 +584,8 @@ mount_fdinst() {
 }
 
 unmount_fdinst() {
-    if ! mountpoint -q "$FDINST_MOUNT" 2>/dev/null; then
-        return
-    fi
+    [[ -d "$FDINST_MOUNT" ]] || return 0
+    probe_ok 32 mountpoint -q "$FDINST_MOUNT" || return 0
     sync
     if ! umount "$FDINST_MOUNT" 2>/dev/null; then
         # Kill processes holding the mount, then retry
@@ -1246,23 +1244,23 @@ case "${1:-}" in
         do_setup "$TARGET_VERSION"
         ;;
     --help|-h)
-        echo "Usage: sudo bash $0"
-        echo "       sudo bash $0 --non-interactive"
-        echo "       sudo bash $0 --clean"
-        echo "       sudo bash $0 --remove"
-        echo ""
-        echo "Sets up a GRUB boot entry for Fedora install from local ISOs."
-        echo "Creates a 4GB partition for the netinstall ISO + squashfs.img,"
-        echo "extracts boot files to /boot, and configures GRUB."
-        echo "No USB key or PXE server needed."
-        echo ""
-        echo "  -n, --non-interactive"
-        echo "            Dies if any step would require interactive input"
-        echo "            (e.g. LUKS passphrase). FDINST partition must exist."
-        echo "  --clean   Reformat FDINST partition (keep partition, wipe files)"
-        echo "  --remove  Remove FDINST partition and reclaim disk space"
-        echo ""
-        echo "Uses the version from vars/fedora-version.yml."
+        printf '%s\n' "Usage: sudo bash $0" \
+          "       sudo bash $0 --non-interactive" \
+          "       sudo bash $0 --clean" \
+          "       sudo bash $0 --remove" \
+          "" \
+          "Sets up a GRUB boot entry for Fedora install from local ISOs." \
+          "Creates a 4GB partition for the netinstall ISO + squashfs.img," \
+          "extracts boot files to /boot, and configures GRUB." \
+          "No USB key or PXE server needed." \
+          "" \
+          "  -n, --non-interactive" \
+          "            Dies if any step would require interactive input" \
+          "            (e.g. LUKS passphrase). FDINST partition must exist." \
+          "  --clean   Reformat FDINST partition (keep partition, wipe files)" \
+          "  --remove  Remove FDINST partition and reclaim disk space" \
+          "" \
+          "Uses the version from vars/fedora-version.yml."
         exit 0
         ;;
     *)

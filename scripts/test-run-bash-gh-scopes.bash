@@ -216,7 +216,7 @@ check "no browser flow is started" "" "$REFRESHES"
 contains "names every missing scope at once" "repo,workflow" "$OUT"
 
 echo "== run.bash: the first login asks for every scope"
-login_line="$(grep -nE '^[[:space:]]*if ! gh auth login' "$RUN_BASH" | grep -v -- '--with-token')"
+login_line="$(awk '/^[[:space:]]*if ! gh auth login/ && !/--with-token/ { print NR ":" $0 }' "$RUN_BASH")"
 contains "the interactive gh auth login carries --scopes" "--scopes" "$login_line"
 # grep's 1 is no such line; a run.bash grep cannot read is an UNREADABLE line, never "".
 check "no private scope table remains (ghCheckTokenPermission)" "" \
@@ -404,7 +404,7 @@ HOME="$setup_home" XDG_CACHE_HOME="$cache_home" LOCALHOST_YML="$setup_yml" \
     "$SETUP" --setup-all >"$work/term.out" 2>&1 </dev/null &
 setup_pid=$!
 waited=0
-while [ ! -f "$STUB_DIR/login-started" ] && [ "$waited" -lt 1200 ] && kill -0 "$setup_pid" 2>/dev/null; do
+while [ ! -f "$STUB_DIR/login-started" ] && [ "$waited" -lt 1200 ] && [ -d "/proc/$setup_pid" ]; do
     sleep 0.1
     waited=$((waited + 1))
 done

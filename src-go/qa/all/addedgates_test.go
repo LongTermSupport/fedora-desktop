@@ -79,6 +79,9 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"docker-in-lxc", "issue #719, Defence Before Fix: docker-in-lxc had no suite, and read a failed probe as its answer; its own suite proves each probe's no is told from its failure"},
 	{"rdt", "issue #719, Defence Before Fix: rdt had no suite, and read a failed firewall-cmd or systemctl probe as its no (#754: off said OFF with a rule open); its own suite proves each probe's no is told from its failure"},
 	{"collect-diagnostics", "issue #719, Defence Before Fix: collect-diagnostics had no suite, and its grep for a probe's clean words matched the header quoting them, so every failure read as clean; its own suite proves only the probe's own output makes a failure clean"},
+	{"ssh-key-helpers", "issue #719, Defence Before Fix: ssh-agent-start, ssh-keys-rekey and ssh-with-agent.bash had no suite, and read an agent that could not be reached as empty and a key that could not be read as no key; its own suite proves each no is told from its failure"},
+	{"run-bash-probes", "issue #719, Defence Before Fix: run.bash read a gh, lspci, lsmod or lsusb that failed as its no; its own suite proves each no is told from its failure"},
+	{"setup-netinstall-boot", "issue #719, Defence Before Fix: setup-netinstall-boot.bash had no suite, and read a mountpoint or btrfs that failed as its no before touching a disk; its own suite proves each no is told from its failure"},
 }
 
 func isAddedAfterPort(name string) bool {

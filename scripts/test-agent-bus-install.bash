@@ -149,11 +149,27 @@ stub() {
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$name \$*" >>"\$STUB_DIR/log"
+if [[ -e \$STUB_DIR/fault-$name ]]; then
+    { read -r fault_rc && read -r fault_args; } <"\$STUB_DIR/fault-$name"
+    if [[ "\$*" =~ \$fault_args ]]; then echo "$name stub: this call cannot answer" >&2; exit "\$fault_rc"; fi
+fi
 HEAD
         cat
     } >"$STUBS/$name"
     chmod 0755 "$STUBS/$name"
 }
+
+# fault NAME EXIT ERE: until `mend NAME`, that stub's calls whose arguments match ERE exit EXIT.
+fault() { printf '%s\n%s\n' "$2" "$3" >"$STUB_DIR/fault-$1"; }
+mend() { rm "$STUB_DIR/fault-$1"; }
+
+if ! REAL_CMP="$(command -v cmp)" || ! REAL_GREP="$(type -P grep)"; then
+    echo "FAIL: cmp or grep is not on PATH; this test needs both" >&2
+    exit 1
+fi
+stub cmp <<EOF
+exec "$REAL_CMP" "\$@"
+EOF
 
 stub systemctl <<'EOF'
 units=$STUB_DIR/units
@@ -850,6 +866,95 @@ run remove --team alpha
 check "remove then succeeds" "0" "$RC"
 check "  and deletes the rule the failed run added" "0" "$(count . "$STUB_DIR/fw/permanent.public")"
 check "  from the runtime configuration too" "0" "$(count . "$STUB_DIR/fw/runtime.public")"
+
+echo "== a look that fails is not a no (#757)"
+new_root looks
+team_file alpha '["192.0.2.10"]' '["198.51.100.0/24"]' >"$TF"
+run software --source "$SOURCE"
+check "software for the failed-look cases" "0" "$RC"
+LOOKS_RECORD=$ROOT/var/lib/agent-bus-install/alpha/firewalld.rules
+LOOKS_HS=$STUB_DIR/units/agent-bus-hs@alpha.service
+LOOKS_TIMER=$STUB_DIR/units/agent-bus-backup@alpha.timer
+# looks_team LABEL: the team installed whole again, so each case below starts from the same state.
+looks_team() {
+    run team --team-file "$TF"
+    check "the team is whole before: $1" "0 yes yes 1" \
+        "$RC $(exists "$LOOKS_HS.enabled") $(exists "$LOOKS_HS.active") $(count . "$STUB_DIR/fw/permanent.public")"
+}
+
+looks_team "remove cannot ask whether a unit is enabled"
+rm -f "$LOOKS_HS.active" "$LOOKS_TIMER.active"
+fault systemctl 1 'is-enabled|UnitFileState'
+run remove --team alpha
+check "remove stops when it cannot ask whether a unit is enabled" "1" "$RC"
+mend systemctl
+run remove --team alpha
+check "  and the next remove disables it" "0 no no" "$RC $(exists "$LOOKS_HS.enabled") $(exists "$LOOKS_TIMER.enabled")"
+
+looks_team "remove cannot ask whether a unit is running"
+rm -f "$LOOKS_HS.enabled" "$LOOKS_TIMER.enabled"
+fault systemctl 1 'ActiveState'
+run remove --team alpha
+check "remove stops when it cannot ask whether a unit is running" "1" "$RC"
+mend systemctl
+
+looks_team "remove cannot query firewalld"
+fault firewall-cmd 252 '--query-rich-rule'
+run remove --team alpha
+check "remove stops when firewalld cannot be queried" "1" "$RC"
+check "  naming the query and its exit" "yes" "$(says "query-rich-rule=.*exited 252" "$ERR")"
+check "  and the rule stays in the record" "yes" "$(exists "$LOOKS_RECORD")"
+mend firewall-cmd
+run remove --team alpha
+check "  so the next remove takes the rule out of both configurations" "0 0 0" \
+    "$RC $(count . "$STUB_DIR/fw/permanent.public") $(count . "$STUB_DIR/fw/runtime.public")"
+
+looks_team "team and check cannot look"
+fault firewall-cmd 252 '--query-rich-rule'
+run check --team alpha
+check "check stops when firewalld cannot be queried" "1 yes" "$RC $(says "query-rich-rule=.*exited 252" "$ERR")"
+check "  and does not call the rule missing" "0" "$(count 'missing from the permanent' "$OUT")"
+run team --team-file "$TF"
+check "team stops when firewalld cannot be queried" "1 yes" "$RC $(says "query-rich-rule=.*exited 252" "$ERR")"
+check "  and adds no rule" "0" "$(count '^firewall-cmd .*--add-rich-rule' "$(LOG)")"
+mend firewall-cmd
+fault systemctl 1 'is-enabled|UnitFileState'
+run team --team-file "$TF"
+check "team stops when it cannot ask whether a unit is enabled" "1" "$RC"
+check "  and enables nothing" "0" "$(count '^systemctl enable' "$(LOG)")"
+mend systemctl
+# A grep that cannot answer must not decide what is wanted: neither a rule nor the interface.
+stub grep <<EOF
+exec "$REAL_GREP" "\$@"
+EOF
+fault grep 2 '-- ([a-z]+[[:space:]]rule family|agentbus0)'
+run team --team-file "$TF"
+check "a failing grep takes no wanted rule away" "0 0 1" \
+    "$RC $(count '^firewall-cmd .*--remove-rich-rule' "$(LOG)") $(count . "$STUB_DIR/fw/permanent.public")"
+run software --source "$SOURCE" --bus-address 192.0.2.77
+run software --source "$SOURCE" --bus-address 192.0.2.77
+check "  and adds the bus interface no second time" "0 0" "$RC $(count '^nmcli connection add' "$(LOG)")"
+mend grep
+rm "$STUBS/grep"
+for compared in pending rules; do
+    fault cmp 2 "-- [^ ]*/firewalld[.]$compared "
+    run team --team-file "$TF"
+    check "team stops when cmp cannot read firewalld.$compared" "1 yes" "$RC $(says "firewalld[.]$compared .*exited 2" "$ERR")"
+done
+fault cmp 2 'tuwunel[.]pin'
+run software --source "$SOURCE"
+check "software stops when cmp cannot read an installed file" "1 yes" "$RC $(says "tuwunel[.]pin.*exited 2" "$ERR")"
+mend cmp
+fault rpm 2 '-q'
+run software --source "$SOURCE"
+check "software stops when rpm cannot answer" "1 yes" "$RC $(says "rpm -q .*exited 2" "$ERR")"
+check "  and installs nothing" "0" "$(count '^dnf ' "$(LOG)")"
+mend rpm
+fault getent 3 'passwd'
+run software --source "$SOURCE"
+check "software stops when getent cannot answer" "1 yes" "$RC $(says "getent passwd .*exited 3" "$ERR")"
+check "  and adds no user" "0" "$(count '^useradd ' "$(LOG)")"
+mend getent
 
 echo "== team: a port another team holds"
 new_root ports

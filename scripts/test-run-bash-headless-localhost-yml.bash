@@ -246,6 +246,32 @@ input=RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS
     check "${key} valid, no file: validates silently" "0:" "$?:${got}"
 }
 
+echo "=== a localhost.yml that cannot be read stops the run, and is left as it is ==="
+# A run as root can read any file, so grep is a stand-in that cannot read *.unreadable.
+grep() {
+    if [[ "${*: -1}" == *.unreadable ]]; then
+        echo "grep: ${*: -1}: Permission denied" >&2
+        return 2
+    fi
+    command grep "$@"
+}
+yml="$work/localhost.unreadable"
+printf 'ccy_restore_sessions: true\ngithub_accounts:\n  bot: "kept"\n' > "$yml"
+before=$(digest "$yml")
+got=$(HL_GITHUB_ACCOUNTS="none" HL_GITHUB_SSH_443="0" hl_write_localhost_yml "$yml" 2>&1)
+check "inputs as the declaration: stops" "1 1" "$? $(command grep -c 'HEADLESS_FAIL: .*could not be read' <<<"$got")"
+check "  and nothing is written" "yes" "$(unchanged "$before" "$(digest "$yml")")"
+got=$(RUN_BASH_CONFIG_SOURCE="my-host" HL_GITHUB_ACCOUNTS="none" HL_GITHUB_SSH_443="0" hl_write_localhost_yml "$yml" 2>&1)
+check "a config source: stops, and never imports over it" "1 1 0" \
+    "$? $(command grep -c 'HEADLESS_FAIL: .*could not be read' <<<"$got") $(command grep -c 'must not be called' <<<"$got")"
+got=$(export RUN_BASH_CCY_RESTORE_SESSIONS=1; hl_reconcile_bools "$yml" 2>&1)
+check "a declared key: stops, never read as not declared" "1 1" "$? $(command grep -c 'HEADLESS_FAIL: .*could not be read' <<<"$got")"
+check "  and nothing is written" "yes" "$(unchanged "$before" "$(digest "$yml")")"
+unset -f grep
+got=$(export RUN_BASH_CCY_RESTORE_SESSIONS=1; hl_reconcile_bools "$work/no-such.yml" 2>&1)
+check "a key declared for a file that is not there: stops" "1 1" "$? $(grep -c 'HEADLESS_FAIL: .*could not be read' <<<"$got")"
+check "  and makes none" "no" "$([ -e "$work/no-such.yml" ] && echo yes || echo no)"
+
 # The v1 agent bus's sudoers input is gone with the v1 play from the main run (Plan 00282
 # Task 1.1): setting it declares nothing.
 echo "=== hl_reconcile_bools: the retired v1 input ==="

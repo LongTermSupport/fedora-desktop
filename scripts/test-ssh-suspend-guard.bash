@@ -94,8 +94,8 @@ if ! PATH="${STUBS}:${PATH}" bash -c 'source "$1"' _ "$FUNCS"; then
 fi
 
 # Sourcing brings the guard's own `set -euo pipefail` into this shell, and that is left
-# alone rather than switched off: every assertion below calls ssh_session_active as an `if`
-# CONDITION, and errexit does not fire on a command in a condition. A deliberately-false
+# alone rather than switched off: every assertion below calls ssh_session_active on the left
+# of `||`, and errexit does not fire there. A deliberately-false
 # case is therefore an answer, not an abort.
 # shellcheck source=/dev/null
 source "$FUNCS"
@@ -113,9 +113,16 @@ is() {
     fi
 }
 
-# active <text> — "yes"/"no", so a failure prints a word rather than an exit status.
+# active <text> — "yes"/"no", so a failure prints a word rather than an exit status. Any status but
+# 0 and 1 is the function failing, never "no session".
 active() {
-    if ssh_session_active "$1"; then echo yes; else echo no; fi
+    local rc=0
+    ssh_session_active "$1" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: exit $rc" ;;
+    esac
 }
 
 echo "ssh-suspend-guard: session detection"
