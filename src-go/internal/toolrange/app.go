@@ -74,13 +74,14 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 var errRed = errors.New("a tool needs somebody")
 
 func (a App) dispatch(ctx context.Context, p *term.Printer, args []string) (err error) {
-	if len(args) == 0 {
-		return fmt.Errorf("%w: name a command", errUsage)
+	if err := a.judge(args); err != nil {
+		return err
 	}
-	if slices.Contains([]string{"update", "rollback", "hold", "release"}, args[0]) {
-		release, err := a.PlayLock(ctx)
-		if err != nil {
-			return err
+	verb, rest := args[0], args[1:]
+	if verb != "status" && verb != "check" {
+		release, lockErr := a.PlayLock(ctx)
+		if lockErr != nil {
+			return lockErr
 		}
 		defer func() { err = errors.Join(err, release()) }()
 	}
@@ -88,21 +89,66 @@ func (a App) dispatch(ctx context.Context, p *term.Printer, args []string) (err 
 	if err != nil {
 		return err
 	}
-	verb, rest := args[0], args[1:]
-	switch {
-	case verb == "status" && len(rest) == 0:
+	switch verb {
+	case "status":
 		return a.status(p, l)
-	case verb == "check":
+	case "check":
 		return a.each(l, rest, func(group []Row) error { return a.check(ctx, p, l, group) })
-	case verb == "update":
+	case "update":
 		return a.each(l, rest, func(group []Row) error { return a.update(ctx, p, group) })
-	case verb == "rollback" && len(rest) == 1:
+	case "rollback":
 		return a.each(l, rest, func(group []Row) error { return a.rollBack(ctx, p, group) })
-	case (verb == "hold" || verb == "release") && len(rest) == 2:
-		return a.hold(ctx, p, l, verb, rest[0], rest[1])
 	default:
+		return a.hold(ctx, p, l, verb, rest[0], rest[1])
+	}
+}
+
+// judge refuses a command line no lock file could make right, before the play lock is waited for.
+func (a App) judge(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("%w: name a command", errUsage)
+	}
+	tools, whole := args[1:], false
+	switch args[0] {
+	case "status":
+		whole = len(tools) == 0
+	case "check", "update":
+		whole = true
+	case "rollback":
+		whole = len(tools) == 1
+	case "hold", "release":
+		if whole = len(tools) == 2; whole {
+			if _, err := asked(tools[1]); err != nil {
+				return err
+			}
+			tools = tools[:1]
+		}
+	}
+	if !whole {
 		return fmt.Errorf("%w: %q", errUsage, args)
 	}
+	for _, tool := range tools {
+		if _, err := a.row(tool); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a App) row(tool string) (Row, error) {
+	at := slices.IndexFunc(a.Rows, func(r Row) bool { return r.Tool == tool })
+	if at < 0 {
+		return Row{}, fmt.Errorf("%w: %q is no tool of the range file", errUsage, tool)
+	}
+	return a.Rows[at], nil
+}
+
+func asked(version string) (releasever.Version, error) {
+	v, err := releasever.ParseVersion(version)
+	if err != nil {
+		return v, fmt.Errorf("%w: %q is not a version", errUsage, version)
+	}
+	return v, nil
 }
 
 // each calls do for every group of tools that change together: the named ones and those on this
@@ -134,11 +180,11 @@ func (a App) each(l Lock, names []string, do func([]Row) error) error {
 // leads refuses a name that no change can start from: an unknown tool, or a follower whose leader
 // is on this host and was not named with it.
 func (a App) leads(l Lock, names []string, name string) error {
-	at := slices.IndexFunc(a.Rows, func(r Row) bool { return r.Tool == name })
-	if at < 0 {
-		return fmt.Errorf("%w: %q is no tool of the range file", errUsage, name)
+	row, err := a.row(name)
+	if err != nil {
+		return err
 	}
-	leader := a.Rows[at].Follows
+	leader := row.Follows
 	if l[leader].here() && !slices.Contains(names, leader) {
 		return fmt.Errorf("%w: %s takes the version %s names; name %s", errUsage, name, leader, leader)
 	}
@@ -221,13 +267,13 @@ func (a App) rollBack(ctx context.Context, p *term.Printer, group []Row) error {
 }
 
 func (a App) hold(ctx context.Context, p *term.Printer, l Lock, verb, tool, version string) error {
-	at := slices.IndexFunc(a.Rows, func(r Row) bool { return r.Tool == tool })
-	if at < 0 {
-		return fmt.Errorf("%w: %q is no tool of the range file", errUsage, tool)
-	}
-	v, err := releasever.ParseVersion(version)
+	row, err := a.row(tool)
 	if err != nil {
-		return fmt.Errorf("%w: %q is not a version", errUsage, version)
+		return err
+	}
+	v, err := asked(version)
+	if err != nil {
+		return err
 	}
 	c := l[tool].Confirmed
 	switch {
@@ -243,7 +289,7 @@ func (a App) hold(ctx context.Context, p *term.Printer, l Lock, verb, tool, vers
 	if err := a.Updater.Host.WriteLock(ctx, a.Updater.Path, l); err != nil {
 		return err
 	}
-	return a.now(p, a.Rows[at])
+	return a.now(p, row)
 }
 
 // now prints the status of rows after a change.

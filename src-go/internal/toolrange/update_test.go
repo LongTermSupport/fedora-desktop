@@ -45,7 +45,7 @@ func (h *host) Install(_ context.Context, steps []toolrange.Step) error {
 }
 
 func (h *host) WriteLock(_ context.Context, path string, l toolrange.Lock) error {
-	return l.Write(path)
+	return writeLock(l, path)
 }
 
 func (h *host) Probe(_ context.Context, _ string, e toolrange.Entry) error {
@@ -76,7 +76,7 @@ func on(t *testing.T, w *world, version string) (*host, toolrange.Updater) {
 			t.Fatal(err)
 		}
 		e := got.Chosen.Entry()
-		if err := (toolrange.Lock{"teamchat": {Confirmed: &e}}).Write(h.path); err != nil {
+		if err := writeLock(toolrange.Lock{"teamchat": {Confirmed: &e}}, h.path); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -174,7 +174,7 @@ func TestARunCutShortIsSettledFirst(t *testing.T) {
 		}
 		s, err := l["teamchat"].Propose(entry(t, "0.1.80"))
 		l["teamchat"] = must(t, s, err)
-		if err := l.Write(h.path); err != nil {
+		if err := writeLock(l, h.path); err != nil {
 			t.Fatal(err)
 		}
 		if err := acts[name](u); err != nil {
@@ -260,7 +260,7 @@ func TestAnEntryFromThePinIsReplacedByTheSignedOne(t *testing.T) {
 		h, u := on(t, w, "")
 		pinned := entry(t, "0.1.79")
 		pinned.KeyID, pinned.Sums = toolrange.LegacyPin, map[string]string{tc.file: tc.sum}
-		if err := (toolrange.Lock{"teamchat": {Confirmed: &pinned}}).Write(h.path); err != nil {
+		if err := writeLock(toolrange.Lock{"teamchat": {Confirmed: &pinned}}, h.path); err != nil {
 			t.Fatal(err)
 		}
 		got, err := u.Update(context.Background(), row(t, "^0.1.72"))

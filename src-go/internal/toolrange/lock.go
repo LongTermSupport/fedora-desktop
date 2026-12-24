@@ -174,11 +174,8 @@ func (e Entry) check() error {
 	return nil
 }
 
-// Write replaces the lock file in one step. Everyone may read it: the plays run as the user.
-func (l Lock) Write(path string) error {
+// Text is the lock file's content.
+func (l Lock) Text() ([]byte, error) {
 	data, err := json.MarshalIndent(l, "", "  ")
-	if err != nil {
-		return err
-	}
-	return fsx.WriteAtomic(path, "the tool lock", append(data, '\n'), 0o644)
+	return append(data, '\n'), err
 }

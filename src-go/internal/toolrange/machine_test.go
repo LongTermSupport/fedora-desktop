@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,7 +43,10 @@ func newRig(t *testing.T) *rig {
 	}
 	r.fake.OnFunc([]string{"sudo", "-n", "install"}, func(c execx.Cmd) (execx.Result, error) {
 		from, to := c.Args[len(c.Args)-2], c.Args[len(c.Args)-1]
-		data, err := os.ReadFile(from)
+		if from != "/dev/stdin" {
+			t.Errorf("root reads the lock from %s, which its writer's user can change", from)
+		}
+		data, err := io.ReadAll(c.Stdin)
 		if err != nil {
 			return execx.Result{}, err
 		}
@@ -182,10 +187,84 @@ func TestTheProbeOfTeamchat(t *testing.T) {
 		"":                    false,
 	} {
 		r := newRig(t)
-		e := r.put(teamchatAdmin, "teamchat-admin-linux-amd64", "0.1.72")
+		e := r.putTeamchat()
 		r.fake.On([]string{teamchatFront, "--version"}, execx.Result{Stdout: []byte(says)})
 		if err := r.m.Probe(context.Background(), "teamchat", e); (err == nil) != ok {
 			t.Errorf("%q: %v", says, err)
+		}
+	}
+}
+
+func (r *rig) putTeamchat() toolrange.Entry {
+	r.t.Helper()
+	e := r.put(teamchatAdmin, "teamchat-admin-linux-amd64", "0.1.72")
+	maps.Copy(e.Sums, r.put(teamchatFront, "teamchat-linux-amd64", "0.1.72").Sums)
+	return e
+}
+
+func TestBothTeamchatProgramsAreTheRelease(t *testing.T) {
+	for _, path := range []string{teamchatAdmin, teamchatFront} {
+		r := newRig(t)
+		e := r.putTeamchat()
+		r.fake.On([]string{teamchatFront, "--version"}, execx.Result{Stdout: []byte("v0.1.72 0123abcd\n")})
+		if err := os.WriteFile(filepath.Join(r.m.Files, path), []byte("else"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.m.Probe(context.Background(), "teamchat", e); !errors.Is(err, toolrange.ErrProbe) {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+// The plays run inside the lock this command holds, and outside it once it is let go.
+func TestThePlaysRunInsideTheHeldPlayLock(t *testing.T) {
+	r := newRig(t)
+	path := filepath.Join(t.TempDir(), "plays.lock")
+	if err := os.WriteFile(path, []byte("pid=1 what=an-older-and-much-longer-holder since=then\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.fake.On([]string{"python3", "-m", "helpers.play_lock.lock", "path"}, execx.Result{Stdout: []byte(path + "\n")})
+	r.fake.On([]string{"python3", "-m", "helpers.play_lock.lock", "wait", "--fd", "3"}, execx.Result{})
+	release, err := r.m.TakePlayLock(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note, err := os.ReadFile(path); err != nil || !strings.HasPrefix(string(note), "pid=") || strings.Count(string(note), "\n") != 1 || !strings.Contains(string(note), "what=tool-versions ") {
+		t.Errorf("%q %v", note, err)
+	}
+	steps := []toolrange.Step{{Tool: "ccy"}}
+	if err := errors.Join(r.m.Install(context.Background(), steps), release(), r.m.Install(context.Background(), steps)); err != nil {
+		t.Fatal(err)
+	}
+	const handed = "FEDORA_DESKTOP_PLAY_LOCK_FD=3"
+	runs := r.ran("./run.bash")
+	if len(runs) != 2 || len(runs[0].ExtraFiles) != 1 || !slices.Contains(runs[0].Env, handed) {
+		t.Fatalf("%+v", runs)
+	}
+	if len(runs[1].ExtraFiles) != 0 || slices.Contains(runs[1].Env, handed) {
+		t.Errorf("a released lock was handed on: %+v", runs[1])
+	}
+}
+
+func TestAPlayLockThatCannotBeTakenIsAnError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plays.lock")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := path + ".link"
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct{ path, wait execx.Result }{
+		"no place for it":   {path: execx.Result{ExitCode: 3}},
+		"a link":            {path: execx.Result{Stdout: []byte(link + "\n")}},
+		"another run's yet": {path: execx.Result{Stdout: []byte(path + "\n")}, wait: execx.Result{ExitCode: 75}},
+	} {
+		r := newRig(t)
+		r.fake.On([]string{"python3", "-m", "helpers.play_lock.lock", "path"}, tc.path)
+		r.fake.On([]string{"python3", "-m", "helpers.play_lock.lock", "wait"}, tc.wait)
+		if release, err := r.m.TakePlayLock(context.Background()); err == nil || release != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

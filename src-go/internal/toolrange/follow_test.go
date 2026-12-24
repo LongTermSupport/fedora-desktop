@@ -74,7 +74,7 @@ func (p *pair) WriteLock(_ context.Context, path string, l toolrange.Lock) error
 	if p.inApp && !p.held {
 		p.t.Error("the lock file was written without the play lock")
 	}
-	return l.Write(path)
+	return writeLock(l, path)
 }
 
 func (p *pair) Probe(_ context.Context, tool string, e toolrange.Entry) error {
@@ -252,7 +252,7 @@ func (p *pair) hold(tool, version string) {
 		p.t.Fatal(err)
 	}
 	l[tool] = l[tool].Hold(entry(p.t, version).Version)
-	if err := l.Write(p.u.Path); err != nil {
+	if err := writeLock(l, p.u.Path); err != nil {
 		p.t.Fatal(err)
 	}
 }
@@ -294,7 +294,7 @@ func TestARollbackWithNoFollowerToGoBackToIsRefused(t *testing.T) {
 	s := l["teamchat"]
 	s.Previous = nil
 	l["teamchat"] = s
-	if err := l.Write(p.u.Path); err != nil {
+	if err := writeLock(l, p.u.Path); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.u.RollBack(context.Background(), p.rows[0], p.rows[1]); !errors.Is(err, toolrange.ErrNothing) || !strings.Contains(err.Error(), "teamchat 0.1.79") {
@@ -322,7 +322,7 @@ func TestARollbackToALeaderThatRecordsNoPairIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	l["ccy"].Previous.With = nil
-	if err := l.Write(p.u.Path); err != nil {
+	if err := writeLock(l, p.u.Path); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.u.RollBack(context.Background(), p.rows[0], p.rows[1]); !errors.Is(err, toolrange.ErrNothing) || !strings.Contains(err.Error(), "does not say which teamchat") {

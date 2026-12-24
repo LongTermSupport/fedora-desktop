@@ -129,7 +129,7 @@ func TestCheckAfterARunCutShortWritesNothing(t *testing.T) {
 	s := l["ccy"]
 	s.Pending = &next
 	l["ccy"] = s
-	if err := l.Write(p.u.Path); err != nil {
+	if err := writeLock(l, p.u.Path); err != nil {
 		t.Fatal(err)
 	}
 	p.run("check").want(t, term.ExitOK, "ccy 0.1.5: 0.1.6 can be installed")
@@ -176,6 +176,40 @@ func TestEveryToolIsTriedAndAnyFailureIsTheExit(t *testing.T) {
 	p.run("update").want(t, term.ExitFailure, "ccy 0.1.6", "teamchat 0.1.80: installed")
 	p.did = nil
 	p.want("0.1.5 - -", "0.1.80 - 0.1.79")
+}
+
+func TestAPlayLockThatIsNotReleasedIsAFailure(t *testing.T) {
+	p := started(t)
+	var out, errs bytes.Buffer
+	app := toolrange.App{Out: &out, Err: &errs, Rows: p.rows, Updater: p.u, PlayLock: func(context.Context) (func() error, error) {
+		return func() error { return errPlay }, nil
+	}}
+	if code := app.Run(context.Background(), []string{"hold", "ccy", "0.1.9"}); code != term.ExitFailure || !strings.Contains(errs.String(), errPlay.Error()) {
+		t.Errorf("exit %d, %q", code, errs.String())
+	}
+}
+
+// Another play run can hold the lock for long: a command line that cannot work does not wait.
+func TestAWrongCommandLineIsRefusedBeforeThePlayLock(t *testing.T) {
+	p := started(t)
+	for _, args := range [][]string{
+		{"update", "gone"},
+		{"rollback"},
+		{"rollback", "gone"},
+		{"hold", "ccy"},
+		{"hold", "gone", "0.1.9"},
+		{"hold", "ccy", "new"},
+		{"release", "ccy", "new"},
+	} {
+		var out, errs bytes.Buffer
+		app := toolrange.App{Out: &out, Err: &errs, Rows: p.rows, Updater: p.u, PlayLock: func(context.Context) (func() error, error) {
+			t.Errorf("%q took the play lock", args)
+			return nil, errPlay
+		}}
+		if code := app.Run(context.Background(), args); code != term.ExitUsage {
+			t.Errorf("%q: exit %d, %q", args, code, errs.String())
+		}
+	}
 }
 
 func TestAPlayLockThatIsNotTakenChangesNothing(t *testing.T) {

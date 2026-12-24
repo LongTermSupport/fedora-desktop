@@ -20,6 +20,14 @@ func entry(t *testing.T, version string) toolrange.Entry {
 	return toolrange.Entry{Version: v, Commit: commitA, KeyID: "SHA256:x", Sums: map[string]string{"tool": sum([]byte(version))}}
 }
 
+func writeLock(l toolrange.Lock, path string) error {
+	text, err := l.Text()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, text, 0o600)
+}
+
 func must(t *testing.T, s toolrange.State, err error) toolrange.State {
 	t.Helper()
 	if err != nil {
@@ -121,16 +129,12 @@ func TestTheLockFileReadsBackWhatWasWritten(t *testing.T) {
 	}
 	now, before := entry(t, "0.1.80"), entry(t, "0.1.79")
 	want := toolrange.Lock{"ccy": {Confirmed: &now, Previous: &before, Held: []releasever.Version{{Major: 0, Minor: 1, Patch: 81}}}}
-	if err = want.Write(path); err != nil {
+	if err = writeLock(want, path); err != nil {
 		t.Fatal(err)
 	}
 	got, err := toolrange.ReadLock(path)
 	if err != nil || at(got["ccy"]) != "0.1.80 - 0.1.79 held 0.1.81" || got["ccy"].Confirmed.Sums["tool"] != now.Sums["tool"] {
 		t.Fatalf("%v %v", got, err)
-	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o644 {
-		t.Fatalf("the plays read it as the user: %v %v", info.Mode(), err)
 	}
 }
 

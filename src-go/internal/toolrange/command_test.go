@@ -25,10 +25,9 @@ func command(t *testing.T, ranges string, inContainer bool) (env toolrange.Env, 
 		}
 	}
 	out, errs = &bytes.Buffer{}, &bytes.Buffer{}
-	runtimeDir := t.TempDir()
 	return toolrange.Env{
 		Getenv: func(k string) string {
-			return map[string]string{toolrange.RootEnv: root, "XDG_RUNTIME_DIR": runtimeDir}[k]
+			return map[string]string{toolrange.RootEnv: root}[k]
 		},
 		InContainer: func() bool { return inContainer }, LockPath: filepath.Join(root, "lock.json"),
 		Out: out, Err: errs,
@@ -77,12 +76,23 @@ func TestTheCommandOutsideItsWrapperIsRefused(t *testing.T) {
 // Ending a hold that is not there takes the play lock and lets it go, and needs no root.
 func TestAChangingVerbTakesTheRealPlayLock(t *testing.T) {
 	env, out, errs := command(t, pairText, false)
+	helpers, err := filepath.Abs("../../../helpers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtimeDir := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+	t.Setenv("FEDORA_DESKTOP_PLAY_LOCK_WAIT", "0") // a lock the first run kept fails the second
+	if err := os.Symlink(helpers, filepath.Join(env.Getenv(toolrange.RootEnv), "helpers")); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
+		errs.Reset()
 		if code := env.Run(context.Background(), []string{"release", "ccy", "0.1.5"}); code != term.ExitUsage || !strings.Contains(errs.String(), "not held back") {
 			t.Fatalf("exit %d, out %q, err %q", code, out, errs)
 		}
 	}
-	if note, err := os.ReadFile(filepath.Join(env.Getenv("XDG_RUNTIME_DIR"), "fedora-desktop-plays.lock")); err != nil || !strings.Contains(string(note), "what=tool-versions") {
+	if note, err := os.ReadFile(filepath.Join(runtimeDir, "fedora-desktop-plays.lock")); err != nil || !strings.Contains(string(note), "what=tool-versions") {
 		t.Errorf("%q %v", note, err)
 	}
 }
