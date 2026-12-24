@@ -238,6 +238,26 @@ func TestAFileSemgrepDidNotScanIsExitTwo(t *testing.T) {
 	w.want(ExitCannotRun, w.run())
 }
 
+// In JSON mode semgrep writes why it failed into the report, not on stderr; a run a signal killed
+// has the runner's -1, never a status of semgrep's own.
+func TestAFailedSemgrepRunSaysWhy(t *testing.T) {
+	w := newWorld(t, nil)
+	w.fake.scan = func([]string) proc.Result {
+		return proc.Result{Code: 2, Stdout: `{"results":[],"errors":[{"type":"Fatal","message":"bad rule in ` + w.root + `/x.yml"}],"paths":{"scanned":[]}}`}
+	}
+	w.want(ExitCannotRun, w.run(), "semgrep failed (exit 2)", "bad rule in x.yml")
+	w = newWorld(t, nil)
+	w.fake.scan = func(argv []string) proc.Result {
+		res := reportFor(t, handed(argv), nil)
+		res.Code = -1
+		return res
+	}
+	w.want(ExitCannotRun, w.run(), "semgrep was killed by a signal")
+	w = newWorld(t, nil)
+	w.fake.scan = func([]string) proc.Result { return proc.Result{} }
+	w.want(ExitCannotRun, w.run(), "semgrep wrote no report on the Python files (exit 0)")
+}
+
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }

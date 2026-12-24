@@ -203,11 +203,23 @@ func (g *gate) run(paths []string) (ExitCode, error) {
 	return g.finish(sets, found), nil
 }
 
-// runTool runs one process with a time limit. A command that could not start or timed out is an
-// error; one that ran and exited non-zero is a Result.
-func (g *gate) runTool(ctx context.Context, limit time.Duration, argv ...string) (proc.Result, error) {
-	ctx, cancel := context.WithTimeout(ctx, limit)
+// semgrepVersion runs `semgrep --version` under its bound.
+func (g *gate) semgrepVersion(ctx context.Context) (proc.Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
+	return g.runTool(ctx, versionTimeout, "semgrep", "--version")
+}
+
+// runSemgrep runs one semgrep scan or self-test under its bound.
+func (g *gate) runSemgrep(ctx context.Context, argv []string) (proc.Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, semgrepTimeout)
+	defer cancel()
+	return g.runTool(ctx, semgrepTimeout, argv...)
+}
+
+// runTool runs one process under ctx, whose bound is limit. A command that could not start or
+// timed out is an error; one that ran and exited non-zero is a Result.
+func (g *gate) runTool(ctx context.Context, limit time.Duration, argv ...string) (proc.Result, error) {
 	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: argv, Dir: g.root})
 	switch {
 	case err != nil:
@@ -218,6 +230,12 @@ func (g *gate) runTool(ctx context.Context, limit time.Duration, argv ...string)
 		return res, fmt.Errorf("%s left a process holding its output open", argv[0])
 	}
 	return res, nil
+}
+
+// scrub is semgrep's own text with the checkout path taken out: it names files by their absolute
+// path, and no checkout path may reach the output.
+func (g *gate) scrub(text string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(text, g.root+"/", ""), g.root, ".")
 }
 
 // path is a file of the repository under the root.

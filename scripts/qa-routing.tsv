@@ -250,7 +250,8 @@ also	.semgrep/prompt-git.yml,.semgrep/prompt-git.fixture	go	-	qa/cmd/qa-prompt-g
 # The probe-exit gate (scripts/qa-probe-exit-rules.bash) has no qa-changed check and no
 # scripts/qa-gates.tsv row until its sweep is done (issue #719), so nothing applies the rule to
 # the tree. These two files are covered all the same: they are the Python rule and its fixture,
-# and these packages' tests run the real semgrep with the one over the other.
+# and these packages' tests run the real semgrep with the one over the other. Those tests do not
+# skip: where semgrep is missing they fail.
 also	.semgrep/probe-exit.yml,.semgrep/probe-exit.py	go	covered	qa/cmd/qa-probe-exit-rules,qa/probeexitrules
 also	.semgrep/secret-screen.*	go	-	qa/cmd/qa-secret-screen
 also	.semgrep/temp-exclusive.*	go	-	qa/cmd/qa-temp-exclusive
