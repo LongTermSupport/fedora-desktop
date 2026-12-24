@@ -120,7 +120,7 @@ Detail of every task: [PHASE-4.md](PHASE-4.md).
   - [ ] 🚫 **4.7h-ccy** (issue #563, DBF, open, the owner's call): the same class in ccy's relabel
     preflight, which read the uid map only, so a workspace entry with a mapped uid but an
     unmapped gid still blocks the `:z` relabel. The code is ccy's and is fixed there
-    (lts-agentic-ccy#287, released in v0.1.77); the pin is at v0.1.80, so a host has the fix once
+    (lts-agentic-ccy#287, released in v0.1.77); the pin is at v0.1.83, so a host has the fix once
     the first entry of `meta-deploy.list` has run there.
     The preflight's suite is ccy's too, so its copy here is deleted (Plan 00270 Task 4.4).
     The blocking semgrep rule `find-owner-uid-only` is written, proven on its fixture and clean
