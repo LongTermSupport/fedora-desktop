@@ -39,7 +39,7 @@ files/usr/local/bin/agent-bus	119	9	124	-
 files/usr/local/bin/compress	96	2	63	-
 files/usr/local/bin/shutdown-with-update	253	10	276	-
 files/usr/local/bin/uncompress	106	2	80	-
-files/usr/local/sbin/agent-bus-install	983	62	1152	assoc,data
+files/usr/local/sbin/agent-bus-install	978	61	1151	assoc,data
 files/usr/local/sbin/fedora-desktop-self-update	92	2	99	-
 files/var/local/claude-code/cc	167	2	180	-
 files/var/local/claude-code/cc-teams.bash	52	4	110	-
