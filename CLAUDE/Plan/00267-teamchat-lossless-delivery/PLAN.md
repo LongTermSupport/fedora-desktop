@@ -163,6 +163,14 @@ file and line.
   replay, so stale, rate and budget never refuse it; a trust refusal is `untrusted` naming the
   reason, a gone item `not-found`), adds it to pending with its verdict, takes it off the
   ledger and keeps the floors below it, in one store write. Tests: `engine/dropped_test.go`.
+  Checked again on 24 December, in the teamchat repository, where this code now lives: the other
+  build of this phase (branch `rescue/wt267`) carried one correction this one lacked. A redelivered
+  relayed human answer kept no account of its relay, so a demotion could drop it. It is on that
+  repository's main: `redeliveredItem` keeps the relay's account and a later slot, and the two
+  tests the branch had and this build did not (`TestRedeliverOfADropWhoseBounceIsOwed`,
+  `TestARedeliveredItemsProofOwesItsDeliveredReceipt`) landed in its merge 2448f249. The branch's
+  `HeldWhy` has no successor: the pending item there has no such field. Nothing of the branch is
+  left to land here.
 - [x] ✅ **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
   status count (R71). Built: the `member` record's `kit` (from `Team.Kits`), `help status`
   defining each count by the record's own keys and each receipt state

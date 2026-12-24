@@ -16,7 +16,9 @@ is a bodge on a bodge, and no gate exemption is made for one. A freeze is at mos
 handover while the last reader is moved.
 
 - `src-go/extracted-trees.tsv` lists the moved trees. A deleted tree keeps its row, so it cannot
-  come back; `qa-extracted-trees` refuses a file added or modified under a listed tree. It is
+  come back; `qa-extracted-trees` refuses a file added or modified under a listed tree. A tree
+  is listed in the commit that deletes it here: a row for a tree still here fails, but for the
+  handovers named in `qa/extractedtrees/table_test.go`, a list that only shrinks. It is
   scaffolding, and Plan 00270's last task removes it once no frozen tree is left.
 - Versions are tracked: ccy's and teamchat's commands install from their signed release at the
   pinned version (`files/usr/local/share/ccy/ccy-release.pin`), checked against the release
@@ -809,8 +811,8 @@ directory, a wait that names the holder, inherited by nested runs): `qa-all`, `q
 A new gate's command and package are built on five shared packages, never on a copy of their code:
 `cmdmain` and `cmdmaintest` under `qa/internal`, and `emit`, `rootargs` and `rootpath` from the
 kit's `qakit` (`github.com/LongTermSupport/lts-agentic-go-kit`, required by `qa/go.mod`).
-`qa/internal/rootpath` is a frozen copy only `qa/discovery`, itself frozen, still imports: never
-import it in a new gate.
+`qa/internal/rootpath` is an older copy that only `qa/discovery` still imports: never import it in
+a new gate.
 `qa/internal/qatrees` only says where the table of ungated trees lives; its reader is the kit's
 `qakit/qatrees`. `cmdmain` is for the `main`: every command's `run` starts with
 `cmdmain.RefuseClosedStdout()` (a closed stdout cannot carry the verdict: exit 2), and a command
