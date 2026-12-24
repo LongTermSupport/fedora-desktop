@@ -32,12 +32,21 @@ def run(argv: list[str], stdin: str) -> tuple[int, str]:
 
 
 def unlocks_with_empty(key: str) -> bool:
-    """Whether the key opens with no passphrase (a literal empty -P is no secret)."""
+    """Whether the key opens with no passphrase (a literal empty -P is no secret).
+
+    False only on ssh-keygen's own "incorrect passphrase" words: it exits 255 for a missing or
+    unreadable key too, which must fail the test, never read as "needs a passphrase".
+    """
     res = subprocess.run(
         ["ssh-keygen", "-y", "-P", "", "-f", key],
         stdin=subprocess.DEVNULL, capture_output=True, check=False,
+        env={**os.environ, "LC_ALL": "C"},
     )
-    return res.returncode == 0
+    if res.returncode == 0:
+        return True
+    if b"incorrect passphrase supplied to decrypt private key" in res.stderr:
+        return False
+    raise AssertionError(f"ssh-keygen could not judge {key} (exit {res.returncode}): {res.stderr!r}")
 
 
 class TestRealSshKeygen(unittest.TestCase):

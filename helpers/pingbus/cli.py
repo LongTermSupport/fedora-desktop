@@ -562,13 +562,27 @@ _GITHUB_URL_RE = re.compile(
     r"(?:git@github\.com[^:/]*:|ssh://git@github\.com[^/]*/|https://github\.com/)"
     r"(?P<owner>[^/]+)/(?P<repo>[^/]+?)(?:\.git)?/?")
 
+# git 2.47's words (C locale) for a checkout with no upstream to name: outside a checkout,
+# a detached head, an unborn branch, no upstream set, one on no remote-tracking ref, or one
+# whose remote-tracking ref has not been fetched.
+_NO_UPSTREAM_MESSAGES = (
+    "not a git repository",
+    "HEAD does not point to a branch",
+    "no such branch:",
+    "no upstream configured for branch",
+    "not stored as a remote-tracking branch",
+    "unknown revision or path not in the working tree",
+)
+
 
 def checkout_upstream(cwd: str) -> tuple[str, str] | None:
     """The `OWNER/REPO` (lowercase) of the checkout's `origin` on GitHub and the branch its
     current branch tracks there, or None when there is no such pair: no checkout, a
     detached head, no upstream, an upstream on another remote, or an origin that is not a
     GitHub repository. `pingbus send` names that branch in a ping (D64), so an agent never
-    types it; when it cannot be found the receiver falls back to the default branch."""
+    types it; when it cannot be found the receiver falls back to the default branch.
+    Git runs in the C locale and exits 128 for every one of those answers and for its own
+    failures alike, so each answer is told by its message; any other failure is raised."""
     git_env = {**os.environ, "LC_ALL": "C"}
     try:
         upstream = subprocess.run(
@@ -576,15 +590,23 @@ def checkout_upstream(cwd: str) -> tuple[str, str] | None:
             capture_output=True, text=True, check=False, env=git_env,
         )
     except FileNotFoundError:
+        raise config.ConfigError("pingbus send needs git to read the checkout's upstream") from None
+    if upstream.returncode == 128 and any(answer in upstream.stderr for answer in _NO_UPSTREAM_MESSAGES):
         return None
+    if upstream.returncode != 0:
+        raise config.ConfigError(f"git rev-parse @{{upstream}} failed: {upstream.stderr.strip()}")
     remote, _, branch = upstream.stdout.strip().partition("/")
-    if upstream.returncode != 0 or remote != "origin" or not protocol.is_branch_name(branch):
+    if remote != "origin" or not protocol.is_branch_name(branch):
         return None
     url = subprocess.run(
         ["git", "-C", cwd, "remote", "get-url", "origin"],
         capture_output=True, text=True, check=False, env=git_env,
     )
-    match = _GITHUB_URL_RE.fullmatch(url.stdout.strip()) if url.returncode == 0 else None
+    if url.returncode == 2:  # git: no such remote
+        return None
+    if url.returncode != 0:
+        raise config.ConfigError(f"git remote get-url origin failed: {url.stderr.strip()}")
+    match = _GITHUB_URL_RE.fullmatch(url.stdout.strip())
     if match is None:
         return None
     repo = f"{match['owner']}/{match['repo']}".lower()

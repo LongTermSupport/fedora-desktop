@@ -22,7 +22,8 @@
 #
 # Usage: ./remove-v1-acceptance.bash [--expect-purged] [-h|--help]
 #
-# EXIT CODES: 0 ACCEPTED (every declared check ran and passed); 1 REJECTED; 64 usage error.
+# EXIT CODES: 0 ACCEPTED (every declared check ran and passed); 1 REJECTED (a check failed,
+# could not be judged, or never ran); 64 usage error.
 set -euo pipefail
 
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -51,7 +52,7 @@ gone (use it after remove-v1.bash --purge-state).
 
 EXIT STATUS
   0  ACCEPTED — every declared check ran and passed
-  1  REJECTED — a check failed, or a declared check never ran
+  1  REJECTED — a check failed, could not be judged ([FATAL]), or never ran
  64  usage error"
 
 plan_mode gather
@@ -124,13 +125,21 @@ if [[ -n "${roots}" ]]; then
     records="$(sudo -n find "${rootList[@]}" -name firewalld.rules -type f)"
 fi
 activeRules=""
+# The query's "no" is exit 1 with "no" on stdout. sudo's refusal is also 1, firewalld down is
+# another exit, and neither is an answer: a rule not judged must never pass check 5.
 while IFS= read -r record; do
     [[ -n "${record}" ]] || continue
     recordText="$(sudo -n cat "${record}")"
     while IFS=$'\t' read -r zone rule; do
         [[ -n "${zone}" ]] || continue
-        if sudo -n firewall-cmd --zone="${zone}" --query-rich-rule="${rule}" >/dev/null; then
+        queryStatus=0
+        answer="$(sudo -n firewall-cmd --zone="${zone}" --query-rich-rule="${rule}")" || queryStatus=$?
+        if [[ "${queryStatus}" -eq 0 ]]; then
             activeRules="${activeRules}${zone}: ${rule}"$'\n'
+        elif [[ "${queryStatus}" -ne 1 || "${answer}" != "no" ]]; then
+            printf '[FATAL] check 5 could not judge: sudo -n firewall-cmd --zone=%s --query-rich-rule=%s failed with exit %s (stdout: %s)\n' \
+                "${zone}" "${rule}" "${queryStatus}" "${answer:-none}" >&2
+            exit 1
         fi
     done <<<"${recordText}"
 done <<<"${records}"

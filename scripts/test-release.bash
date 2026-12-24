@@ -79,13 +79,33 @@ case "$1 $2" in
         esac
         git rev-list --all | awk -v run="$run" 'BEGIN { printf "[" } NR > 1 { printf "," } { printf "{\"headSha\":\"%s\",%s}", $0, run } END { print "]" }' ;;
     "pr create") echo "https://example.invalid/pull/1" ;;
-    "release view") [ "${RELEASE_TEST_RELEASE_EXISTS:-0}" = 1 ] || exit 1 ;;
+    "release view")
+        case "${RELEASE_TEST_RELEASE_EXISTS:-0}" in
+            1) ;;
+            error) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;;
+            *) echo "release not found" >&2; exit 1 ;;
+        esac ;;
     "release create") [ "${RELEASE_TEST_RELEASE_FAIL:-0}" = 0 ] || exit 1 ;;
     *) echo "stub gh: unexpected $*" >&2; exit 99 ;;
 esac
 STUB
 chmod 755 "$work/bin/gh"
 export RELEASE_TEST_GH_LOG="$work/gh.log"
+
+# A git that fails its own way on cat-file when RELEASE_TEST_CATFILE_FAIL=1 (put first on PATH
+# for one case only); every other call goes to the real git.
+RELEASE_TEST_REAL_GIT="$(command -v git)"
+export RELEASE_TEST_REAL_GIT
+mkdir -p "$work/gitwrap"
+cat >"$work/gitwrap/git" <<'STUB'
+#!/usr/bin/env bash
+if [ "${1:-}" = cat-file ] && [ "${RELEASE_TEST_CATFILE_FAIL:-0}" = 1 ]; then
+    echo "fatal: injected failure of git itself" >&2
+    exit 128
+fi
+"$RELEASE_TEST_REAL_GIT" "$@"
+STUB
+chmod 755 "$work/gitwrap/git"
 
 # ok CMD...: true when the command succeeds; its output is kept in last.out, not discarded.
 ok() {
@@ -97,8 +117,9 @@ fixture() {
     local dir="$work/$1"
     git init -q --bare "$dir.git"
     git init -q -b F44 "$dir"
-    mkdir -p "$dir/scripts"
+    mkdir -p "$dir/scripts/lib"
     cp "$TOOL" "$dir/scripts/release.bash"
+    cp "$SCRIPT_DIR/lib/probe.bash" "$dir/scripts/lib/probe.bash"
     git -C "$dir" config user.name Owner
     git -C "$dir" config user.email "$PRINCIPAL"
     git -C "$dir" config gpg.format ssh
@@ -113,6 +134,18 @@ fixture() {
     git -C "$dir" push -q origin F44 || setup_fail "push base"
     : >"$RELEASE_TEST_GH_LOG"
     echo "$dir"
+}
+
+# gh_never PATTERN: yes when the gh stub's log holds no such call (grep's 1), no when it does,
+# and an error word, which check counts as a failure, when grep cannot read the log.
+gh_never() {
+    local rc=0
+    grep -q -e "$1" -- "$RELEASE_TEST_GH_LOG" || rc=$?
+    case "$rc" in
+        0) echo no ;;
+        1) echo yes ;;
+        *) echo "error-grep-exit-$rc" ;;
+    esac
 }
 
 # setup_fail WHAT: a fixture step failed; the cases after it would test nothing.
@@ -254,11 +287,8 @@ if [ -z "$(git -C "$dir" branch --list 'release-*')" ] && [ -z "$(git -C "$dir" 
 else
     check "--dry-run creates no branch and changes nothing" no
 fi
-if grep -q "pr create" "$RELEASE_TEST_GH_LOG"; then
-    check "--dry-run opens no pull request" no
-else
-    check "--dry-run opens no pull request" yes
-fi
+pr_never="$(gh_never "pr create")"
+check "--dry-run opens no pull request" "$pr_never" "$pr_never"
 
 echo "== prepare"
 dir="$(fixture prepare)"
@@ -305,6 +335,10 @@ assert "the tag is pushed" git --git-dir="$dir.git" rev-parse -q --verify refs/t
 assert "a GitHub Release is created from it" grep -q "release create 44.0.0" "$RELEASE_TEST_GH_LOG"
 RELEASE_TEST_RELEASE_EXISTS=1 run "$dir" tag 44.0.0 --yes
 expect "tagging a released version again is refused" 1 "already exists"
+: >"$RELEASE_TEST_GH_LOG"
+RELEASE_TEST_RELEASE_EXISTS=error run "$dir" tag 44.0.0 --yes
+expect "a release query that fails is refused, never read as no release (#719)" 1 "HTTP 502: Bad Gateway"
+lacks "...and no GitHub Release is created" "$(cat "$RELEASE_TEST_GH_LOG")" "release create"
 
 echo "== tag: dry run, resume, terminal, other keys, missing entry"
 dir="$(fixture tag-dry)"
@@ -314,7 +348,8 @@ merge_release "$dir" 44.0.0
 run "$dir" tag 44.0.0 --dry-run
 expect "tag --dry-run says what it would do" 0 "would tag 44.0.0"
 same "tag --dry-run creates no tag" "$(git -C "$dir" tag --list)" ""
-if grep -q "release create" "$RELEASE_TEST_GH_LOG"; then check "tag --dry-run creates no GitHub Release" no; else check "tag --dry-run creates no GitHub Release" yes; fi
+release_never="$(gh_never "release create")"
+check "tag --dry-run creates no GitHub Release" "$release_never" "$release_never"
 tag_no_tty_out="$(cd "$dir" && PATH="$work/bin:$PATH" bash scripts/release.bash tag 44.0.0 </dev/null 2>&1)"
 tag_no_tty_rc=$?
 out="$tag_no_tty_out" rc="$tag_no_tty_rc" expect "without --yes and without a terminal it refuses" 1 "terminal"
@@ -364,6 +399,22 @@ same "...with a clean tree" "$(git -C "$dir" status --porcelain)" ""
 same "...and no release branch left behind" "$(git -C "$dir" branch --list 'release-*')" ""
 lacks "(no pull request was opened)" "$(cat "$RELEASE_TEST_GH_LOG")" "pr create"
 : "$declined_out"
+
+# Whether CHANGELOG.md is tracked decides how a stopped prepare puts it back. A git that fails
+# while that is asked must stop the run with git's words and still leave the tree as it was:
+# the changelog restored and no release branch (issue #719).
+dir="$(fixture catfile-fails)"
+printf '# Changelog\n\n## 43.0.0 - earlier\n' >"$dir/CHANGELOG.md"
+git -C "$dir" add CHANGELOG.md || setup_fail "add changelog"
+git -C "$dir" commit -q -S -m "changelog" || setup_fail "commit changelog"
+git -C "$dir" push -q origin F44 || setup_fail "push changelog"
+changelog_before="$(cat "$dir/CHANGELOG.md")"
+RELEASE_TEST_CATFILE_FAIL=1 EDITOR=false PATH="$work/gitwrap:$PATH" run "$dir" prepare first
+expect "a git that fails on cat-file stops prepare with git's words" 128 "injected failure of git itself"
+same "...leaves the F44 branch checked out" "$(git -C "$dir" branch --show-current)" "F44"
+same "...with the changelog as it was" "$(cat "$dir/CHANGELOG.md")" "$changelog_before"
+same "...and a clean tree" "$(git -C "$dir" status --porcelain)" ""
+same "...and no release branch left behind" "$(git -C "$dir" branch --list 'release-*')" ""
 
 dir="$(fixture leftover)"
 git -C "$dir" branch release-44.0.0

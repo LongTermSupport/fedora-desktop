@@ -38,17 +38,32 @@ def _write_extension(root, shell_versions, uuid=UUID):
     return str(root)
 
 
-def _fake_run(*, info_rc, info_stdout, shell_version="GNOME Shell 50.1", list_rc=0):
-    def run(cmd, **_kwargs):
+NO_SHELL = "Failed to connect to GNOME Shell\n"
+NO_SUCH_EXTENSION = f'Extension "{UUID}" doesn\'t exist\n'
+
+
+def _fake_run(
+    *,
+    info_rc,
+    info_stdout,
+    shell_version="GNOME Shell 50.1",
+    list_rc=0,
+    list_stderr=NO_SHELL,
+    info_stderr=NO_SUCH_EXTENSION,
+):
+    def run(cmd, **kwargs):
         argv = [part for part in cmd if part not in ("dbus-run-session", "--")]
         prog = pathlib.Path(argv[0]).name
         if prog == "gnome-shell":
             return subprocess.CompletedProcess(cmd, 0, shell_version + "\n", "")
         if prog == "gnome-extensions":
+            if kwargs["env"].get("LC_ALL") != "C":
+                raise AssertionError("gnome-extensions must run in the C locale")
             if argv[1] == "list":
-                return subprocess.CompletedProcess(cmd, list_rc, "", "")
+                stderr = list_stderr if list_rc else ""
+                return subprocess.CompletedProcess(cmd, list_rc, "", stderr)
             if info_rc != 0:
-                return subprocess.CompletedProcess(cmd, info_rc, "", "no such extension")
+                return subprocess.CompletedProcess(cmd, info_rc, "", info_stderr)
             return subprocess.CompletedProcess(cmd, 0, info_stdout, "")
         raise AssertionError(f"unexpected command: {cmd}")
 
@@ -64,6 +79,8 @@ class TestVerifyMain(unittest.TestCase):
         info_stdout,
         shell_version="GNOME Shell 50.1",
         list_rc=0,
+        list_stderr=NO_SHELL,
+        info_stderr=NO_SUCH_EXTENSION,
     ):
         with tempfile.TemporaryDirectory() as tmp:
             ext_root = _write_extension(tmp, shell_versions)
@@ -75,6 +92,8 @@ class TestVerifyMain(unittest.TestCase):
                     info_stdout=info_stdout,
                     shell_version=shell_version,
                     list_rc=list_rc,
+                    list_stderr=list_stderr,
+                    info_stderr=info_stderr,
                 ),
             ):
                 out = io.StringIO()
@@ -112,10 +131,47 @@ class TestVerifyMain(unittest.TestCase):
     def test_no_session_skips(self):
         # `list` fails: there is genuinely nothing to ask.
         rc, out = self._main(
-            shell_versions=["50"], info_rc=1, info_stdout="", list_rc=1
+            shell_versions=["50"], info_rc=2, info_stdout="", list_rc=2
         )
         self.assertEqual(rc, 0)
         self.assertIn("no GNOME session", out)
+
+    def test_a_list_that_fails_for_its_own_reason_is_an_error_not_no_session(self):
+        # The same exit 2, from a bus that could not be started or a broken tool:
+        # reading it as "no session" skipped every check with a pass.
+        with self.assertRaises(SystemExit) as caught:
+            self._main(
+                shell_versions=["50"],
+                info_rc=0,
+                info_stdout=self._ACTIVE,
+                list_rc=2,
+                list_stderr="Failed to execute message bus daemon\n",
+            )
+        self.assertIn("Failed to execute message bus daemon", str(caught.exception.code))
+
+    def test_an_info_that_fails_for_its_own_reason_is_an_error_not_pending_scan(self):
+        with self.assertRaises(SystemExit) as caught:
+            self._main(
+                shell_versions=["50"],
+                info_rc=2,
+                info_stdout="",
+                info_stderr="Failed to connect to GNOME Shell\n",
+            )
+        self.assertIn("without saying the shell has no such extension", str(caught.exception.code))
+
+    def test_a_gnome_shell_version_that_fails_is_an_error_not_unknown(self):
+        def run(cmd, **kwargs):
+            if cmd[0] == "gnome-shell":
+                raise subprocess.CalledProcessError(1, cmd, "", "boom")
+            return _fake_run(info_rc=0, info_stdout=self._OUT_OF_DATE)(cmd, **kwargs)
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(ve.subprocess, "run", run),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            ve.main(["--uuid", UUID, "--extensions-dir", _write_extension(tmp, ["50"])])
 
     def test_a_live_session_that_does_not_know_the_uuid_is_pending_scan_not_no_session(self):
         # THE regression this split exists to prevent. `list` succeeds, `info`
@@ -123,7 +179,7 @@ class TestVerifyMain(unittest.TestCase):
         # "no session" here is how a nine-iteration gate reported OK having judged
         # nothing on a fresh install.
         rc, out = self._main(
-            shell_versions=["50"], info_rc=1, info_stdout="", list_rc=0
+            shell_versions=["50"], info_rc=2, info_stdout="", list_rc=0
         )
         self.assertEqual(rc, 0)
         self.assertIn("pending_scan", out)

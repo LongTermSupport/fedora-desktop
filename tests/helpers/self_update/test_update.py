@@ -294,6 +294,23 @@ class TestTheGate(UpdateCase):
         self.assertTrue(os.path.isabs(pinned["gpg.ssh.program"]))
         self.assertEqual(pinned["gpg.ssh.allowedSignersFile"], os.path.abspath(self.fx.allowed))
 
+    def test_only_a_quiet_one_from_merge_base_is_not_an_ancestor(self) -> None:
+        """`merge-base --is-ancestor` says "no" with a quiet 1; a 1 that carries git's
+        words is git failing, and is refused rather than read as "not an ancestor"."""
+        git = update._Git(self.fx.deploy, self.fx.allowed, self.fx.env)
+
+        def answer(code: int, stderr: str) -> mock.Mock:
+            return mock.Mock(return_value=subprocess.CompletedProcess([], code, "", stderr))
+
+        with mock.patch.object(git, "run", answer(0, "")):
+            self.assertTrue(git.is_ancestor("a", "b"))
+        with mock.patch.object(git, "run", answer(1, "")):
+            self.assertFalse(git.is_ancestor("a", "b"))
+        for code, stderr in ((1, "error: object file is empty"), (128, "fatal: Not a valid commit name a")):
+            with mock.patch.object(git, "run", answer(code, stderr)), self.assertRaises(update.Refusal) as caught:
+                git.is_ancestor("a", "b")
+            self.assertIn(stderr, str(caught.exception))
+
     def test_the_repos_own_ssh_program_and_signers_file_are_not_used(self) -> None:
         marker = os.path.join(self.fx.root, "ssh-program-ran")
         evil = os.path.join(self.fx.root, "evil-ssh")

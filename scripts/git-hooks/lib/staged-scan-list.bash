@@ -17,7 +17,14 @@ set -euo pipefail
 
 echo "🔍 Scanning staged changes for sensitive information..." >&2
 gate="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/qa-go-deps.bash"
-if ! git diff --cached --quiet -- src-go/vendor; then
+# --quiet's 1 is "changes staged"; any other non-zero is git failing, never read as either answer.
+vendor_rc=0
+git diff --cached --quiet -- src-go/vendor || vendor_rc=$?
+if [ "$vendor_rc" -gt 1 ]; then
+    echo "✗ git diff --cached could not compare src-go/vendor (exit $vendor_rc)" >&2
+    exit 1
+fi
+if [ "$vendor_rc" -eq 1 ]; then
     staged="$(mktemp -d)"
     trap 'rm -rf "$staged"' EXIT
     git ls-files -z -- src-go | git checkout-index -z --stdin --prefix="$staged/"

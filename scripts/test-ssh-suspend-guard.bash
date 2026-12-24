@@ -49,14 +49,24 @@ fi
 # that matches zero times or more than once is a hard failure: sourcing the whole file would
 # run the daemon loop, and guessing the cut point would source a different part of it.
 MARKER='^# --- main loop'
-matches="$(grep -c "$MARKER" "$GUARD")"
+# grep's 1 is zero matches (an error below); any other status is grep failing on the guard.
+marker_rc=0
+matches="$(grep -c -e "$MARKER" -- "$GUARD")" || marker_rc=$?
+if [ "$marker_rc" -gt 1 ]; then
+    echo "ERROR: grep could not read $GUARD (exit $marker_rc)" >&2
+    exit 1
+fi
 if [ "$matches" -ne 1 ]; then
     echo "ERROR: the main-loop marker matches $matches lines in $GUARD, expected exactly 1." >&2
     echo "  This test cuts the file there to source the functions without starting the" >&2
     echo "  daemon loop. Restore the marker, or update this test deliberately." >&2
     exit 1
 fi
-CUT_LINE="$(grep -n "$MARKER" "$GUARD" | cut -d: -f1)"
+marker_hit="$(grep -n -e "$MARKER" -- "$GUARD")" || {
+    echo "ERROR: grep could not find the marker it just counted in $GUARD" >&2
+    exit 1
+}
+CUT_LINE="${marker_hit%%:*}"
 
 FUNCS="$(mktemp -t ssh-suspend-guard-funcs.XXXXXX.bash)"
 STUBS="$(mktemp -d -t ssh-suspend-guard-stubs.XXXXXX)"

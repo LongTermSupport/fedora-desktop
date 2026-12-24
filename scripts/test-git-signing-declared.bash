@@ -292,16 +292,25 @@ git_value() {
         printf 'unset'
         return
     fi
-    if value=$(git config --file "$config" --get "$2"); then
-        printf '%s' "$value"
-    else
-        printf 'unset'
-    fi
+    # git config --get exits 1 only for a key that is not set; any other status is its own failure.
+    local rc=0
+    value=$(git config --file "$config" --get "$2") || rc=$?
+    case "$rc" in
+        0) printf '%s' "$value" ;;
+        1) printf 'unset' ;;
+        *) printf 'error: git config exit %s on %s' "$rc" "$config" ;;
+    esac
 }
 
-# recorded <case> — how many git_signing_public_key lines the play wrote to host_vars.
+# recorded <case> — how many git_signing_public_key lines the play wrote to host_vars; grep's 1
+# is 0 lines, any other exit an UNREADABLE line no check expects.
 recorded() {
-    grep -c '^git_signing_public_key: ' "$work/case-$1/root/environment/localhost/host_vars/localhost.yml"
+    local file="$work/case-$1/root/environment/localhost/host_vars/localhost.yml" n rc=0
+    n="$(grep -c -e '^git_signing_public_key: ' -- "$file")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s\n' "$n" ;;
+        *) printf 'UNREADABLE(grep exit %s on %s)\n' "$rc" "$file" ;;
+    esac
 }
 
 if [ "$gates" != "1" ]; then

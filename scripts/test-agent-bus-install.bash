@@ -55,8 +55,53 @@ yes_if() {
 says() {
     yes_if grep -qE -- "$1" "$2"
 }
+# count <ERE> <file> — the number of matching lines; grep's 1 is none, any other failure (a file
+# it cannot read) is an error line, which no check expects, never 0.
 count() {
-    grep -cE -- "$1" "$2"
+    local n rc=0
+    n="$(grep -cE -- "$1" "$2")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s\n' "$n" ;;
+        *) echo "error: exit $rc from grep on $2" ;;
+    esac
+}
+# count_fixed <text> <file> — as count, for a fixed text.
+count_fixed() {
+    local n rc=0
+    n="$(grep -cF -- "$1" "$2")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s\n' "$n" ;;
+        *) echo "error: exit $rc from grep on $2" ;;
+    esac
+}
+# user_backup_tars — how many tars are in the agent-bus user's backups/, or an error line when
+# find cannot read it.
+user_backup_tars() {
+    local found
+    if ! found="$(find "$ROOT/var/lib/agent-bus/alpha/backups" -name '*.tar')"; then
+        echo "error: find could not read the agent-bus user's backups/"
+        return
+    fi
+    if [ -z "$found" ]; then echo 0; else grep -c '' <<<"$found"; fi
+}
+# first_line_no <ERE> <file> — the number of the first matching line, 0 when none, or an error line.
+first_line_no() {
+    local hit rc=0
+    hit="$(grep -nm1 -E -- "$1" "$2")" || rc=$?
+    case "$rc" in
+        0) printf '%s\n' "${hit%%:*}" ;;
+        1) echo 0 ;;
+        *) echo "error: exit $rc from grep on $2" ;;
+    esac
+}
+# sha_of <file> — its sha256, or stops the test: a fixture that cannot be hashed has no pin.
+sha_of() {
+    local sum
+    if ! sum="$(sha256sum "$1")"; then
+        echo "FAIL: could not hash $1" >&2
+        exit 1
+    fi
+    printf '%s\n' "${sum%% *}"
 }
 
 if ! SCRATCH="$(mktemp -d)"; then
@@ -85,7 +130,7 @@ cp -r "$REPO_ROOT/files/opt/claude-yolo/optional/agent-bus" "$SOURCE/files/opt/c
 cp "$TOOL" "$SOURCE/files/usr/local/sbin/"
 ASSET="$SCRATCH/asset.zst"
 printf 'not really tuwunel, a test fixture\n' >"$ASSET"
-ASSET_SHA=$(sha256sum "$ASSET" | awk '{print $1}')
+ASSET_SHA=$(sha_of "$ASSET") || exit 1
 write_pin() {
     cat >"$SOURCE/files/usr/local/share/agent-bus/tuwunel.pin" <<EOF
 # test pin
@@ -446,7 +491,9 @@ check "the binary is the verified asset, decompressed" "yes" "$(same "$L/tuwunel
 check "tuwunel points at the pinned version" "tuwunel-1.9.3" "$(readlink "$L/tuwunel")"
 check "agent-bus.pyz is built" "755" "$(mode "$L/agent-bus.pyz")"
 check "pingbus.pyz is built" "755" "$(mode "$L/pingbus.pyz")"
-check "the agent-bus zipapp runs" "agent-bus" "$(python3 -I "$L/agent-bus.pyz" version | awk '{print $1}')"
+version_rc=0
+version_out="$(python3 -I "$L/agent-bus.pyz" version)" || version_rc=$?
+check "the agent-bus zipapp runs" "0 agent-bus" "$version_rc ${version_out%% *}"
 check "/usr/local/bin/pingbus points at the zipapp" "$L/pingbus.pyz" "$(readlink -f "$ROOT/usr/local/bin/pingbus")"
 check "the admin wrapper is installed" "yes" "$(same "$ROOT/usr/local/bin/agent-bus" "$REPO_ROOT/files/usr/local/bin/agent-bus")"
 check "the installer installs itself" "755" "$(mode "$ROOT/usr/local/sbin/agent-bus-install")"
@@ -539,7 +586,8 @@ check "first install" "0" "$RC"
 NEW_ASSET="$SCRATCH/asset2.zst"
 printf 'a rebuilt release asset\n' >"$NEW_ASSET"
 cp "$NEW_ASSET" "$STUB_DIR/serve-asset"
-write_pin 1.9.3 "$(sha256sum "$NEW_ASSET" | awk '{print $1}')"
+NEW_ASSET_SHA=$(sha_of "$NEW_ASSET") || exit 1
+write_pin 1.9.3 "$NEW_ASSET_SHA"
 run software --source "$SOURCE"
 check "a changed pinned hash downloads again" "1" "$(count '^curl .*releases/download' "$(LOG)")"
 check "and installs the new bytes" "yes" "$(same "$ROOT/usr/local/lib/agent-bus/tuwunel-1.9.3" "$NEW_ASSET")"
@@ -610,15 +658,16 @@ check "the backup timer is enabled" "yes" "$(says '^systemctl enable agent-bus-b
 check "the health check timer is enabled (Plan 00203)" "yes" "$(says '^systemctl enable agent-bus-hs-health@alpha.timer' "$(LOG)")"
 check "  and started" "1" "$(count '^systemctl start agent-bus-hs-health@alpha.timer' "$(LOG)")"
 check "the homeserver is started" "1" "$(count '^systemctl (start|restart) agent-bus-hs@alpha.service' "$(LOG)")"
-hs_line=$(grep -nm1 '^systemctl start agent-bus-hs@alpha.service' "$(LOG)" | cut -d: -f1)
-timer_line=$(grep -nm1 '^systemctl start agent-bus-backup@alpha.timer' "$(LOG)" | cut -d: -f1)
+hs_line=$(first_line_no '^systemctl start agent-bus-hs@alpha.service' "$(LOG)")
+timer_line=$(first_line_no '^systemctl start agent-bus-backup@alpha.timer' "$(LOG)")
 check "  before the backup timer, whose missed run needs it up" "yes" \
     "$(yes_if test "${hs_line:-0}" -gt 0 -a "${hs_line:-0}" -lt "${timer_line:-0}")"
 check "readiness is polled" "yes" "$(says '^curl .*http://127.0.0.1:8448/_tuwunel/server_version' "$(LOG)")"
 check "bootstrap runs" "yes" "$(says '^agent-bus bootstrap alpha$' "$(LOG)")"
 check "the run says CHANGED" "yes" "$(says $'^CHANGED\t' "$OUT")"
 check "stdout carries only CHANGED lines" "0" "$(grep -cv $'^CHANGED\t' "$OUT")"
-check "no secret reaches stdout or stderr" "0" "$(cat "$OUT" "$ERR" | grep -cF "$SECRET_BEFORE")"
+check "no secret reaches stdout or stderr" "0 0" \
+    "$(count_fixed "$SECRET_BEFORE" "$OUT") $(count_fixed "$SECRET_BEFORE" "$ERR")"
 STAMP=$ROOT/var/lib/agent-bus-applied/alpha.json
 check "the applied stamp is readable by its group only (D65)" "640" "$(mode "$STAMP")"
 check "  in a directory only its group may enter" "750" "$(mode "$ROOT/var/lib/agent-bus-applied")"
@@ -858,17 +907,20 @@ check "backup-now succeeds" "0" "$RC"
 [[ $RC -eq 0 ]] || cat "$ERR" >&2
 check "it signals the homeserver" "yes" "$(says '^systemctl kill --kill-whom=main --signal=SIGUSR2 agent-bus-hs@alpha.service' "$(LOG)")"
 # A Tuwunel signalled before its handler is installed dies of SIGUSR2 (measured on the host).
-first_poll=$(grep -nm1 '^curl .*_tuwunel/server_version' "$(LOG)" | cut -d: -f1)
-first_kill=$(grep -nm1 '^systemctl kill --kill-whom=main --signal=SIGUSR2' "$(LOG)" | cut -d: -f1)
+first_poll=$(first_line_no '^curl .*_tuwunel/server_version' "$(LOG)")
+first_kill=$(first_line_no '^systemctl kill --kill-whom=main --signal=SIGUSR2' "$(LOG)")
 check "  only once the homeserver answers" "yes" "$(yes_if test "${first_poll:-0}" -gt 0 -a "${first_poll:-0}" -lt "${first_kill:-0}")"
 TARS=$ROOT/var/lib/agent-bus-install/alpha/backups
 TAR=$TARS/agent-bus-state-1.tar
 check "the state tar is in root's own directory, 0600" "600" "$(mode "$TAR")"
 check "  which is 0700" "700" "$(mode "$TARS")"
 check "  and not in the agent-bus user's backups/" "0" \
-    "$(find "$ROOT/var/lib/agent-bus/alpha/backups" -name '*.tar' | wc -l)"
-check "it holds the shared secret" "1" "$(tar -tf "$TAR" | grep -cx 'secrets/registration_shared_secret')"
-check "it holds team.json" "1" "$(tar -tf "$TAR" | grep -cx 'team.json')"
+    "$(user_backup_tars)"
+if ! TAR_LIST="$(tar -tf "$TAR")"; then
+    TAR_LIST="error: tar could not list $TAR"
+fi
+check "it holds the shared secret" "1" "$(grep -cx 'secrets/registration_shared_secret' <<<"$TAR_LIST")"
+check "it holds team.json" "1" "$(grep -cx 'team.json' <<<"$TAR_LIST")"
 check "it says which backup" "yes" "$(says $'^CHANGED\tbackup 1 of team alpha' "$OUT")"
 
 echo "== backups"

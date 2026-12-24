@@ -181,9 +181,12 @@ class _Git:
 
     def is_ancestor(self, older: str, newer: str) -> bool:
         result = self.run("merge-base", "--is-ancestor", older, newer)
-        if result.returncode not in (0, 1):
-            raise Refusal(EXIT_GIT_FAILED, f"git merge-base failed: {result.stderr.strip()}")
-        return result.returncode == 0
+        if result.returncode == 0:
+            return True
+        # Only a quiet 1 is "not an ancestor": a 1 that says something is git failing.
+        if result.returncode == 1 and not result.stderr.strip():
+            return False
+        raise Refusal(EXIT_GIT_FAILED, f"git merge-base failed ({result.returncode}): {result.stderr.strip()}")
 
 
 def _verdict(git: _Git, sha: str, principal: str, stderr: TextIO) -> str:

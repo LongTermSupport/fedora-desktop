@@ -404,8 +404,13 @@
           # internal IP (10.89.x.x) is unreachable, so we set the host's LAN IP
           # @see https://help.ui.com/hc/en-us/articles/204909754
           update_inform_host() {
-            local lan_ip
-            lan_ip=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
+            local route lan_ip
+            # Only "Network is unreachable" is no LAN to detect; any other ip failure stops the start.
+            if ! route=$(LC_ALL=C ip -4 route get 1.1.1.1 2>&1) && [[ "$route" != *"Network is unreachable"* ]]; then
+              echo "ERROR: ip route get failed: $route" >&2
+              exit 1
+            fi
+            lan_ip=$(awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' <<<"$route")
             if [ -z "$lan_ip" ]; then
               echo "WARNING: Could not detect LAN IP — APs may not be able to reach the controller" >&2
               return
@@ -430,7 +435,10 @@
           }
 
           start_stack() {
-            if [ "$(podman compose -f "$COMPOSE_DIR/docker-compose.yml" ps -q 2>/dev/null | wc -l)" -ge 2 ]; then
+            local running
+            # A listing that fails stops the start (set -e), never reads as "not running".
+            running=$(podman compose -f "$COMPOSE_DIR/docker-compose.yml" ps -q)
+            if [ "$(grep -c . <<<"$running")" -ge 2 ]; then
               echo "UniFi stack already running"
             else
               update_inform_host

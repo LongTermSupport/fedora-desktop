@@ -29,13 +29,19 @@ echo "## Current Sample Rates (pw-top snapshot)"
 pw-top -b | head -30
 echo ""
 echo "## hifi-rs Process Info"
-if pgrep -f hifi-rs > /dev/null; then
-    echo "hifi-rs PID: $(pgrep -f hifi-rs)"
-else
-    echo "hifi-rs not running"
-fi
+# pgrep: 0 found, 1 none; any other exit is pgrep failing, not an answer.
+pgrep_rc=0
+hifi_pids=$(pgrep -f hifi-rs) || pgrep_rc=$?
+case "$pgrep_rc" in
+    0) echo "hifi-rs PID: $hifi_pids" ;;
+    1) echo "hifi-rs not running" ;;
+    *) echo "could not ask whether hifi-rs runs: pgrep exited $pgrep_rc" >&2 ;;
+esac
 echo ""
 echo "## PipeWire Graph Info for hifi-rs"
-if ! pw-dump | jq '.[] | select(.info.props."application.name" == "PipeWire ALSA [hifi-rs]") | {name: .info.props."application.name", api: .info.props."client.api", node: .info.props."node.name"}' 2>/dev/null; then
-    echo "hifi-rs not found in PipeWire graph"
+# jq's select prints nothing when hifi-rs is absent; a failed pw-dump or jq is said as such.
+if hifi_nodes=$(pw-dump | jq '.[] | select(.info.props."application.name" == "PipeWire ALSA [hifi-rs]") | {name: .info.props."application.name", api: .info.props."client.api", node: .info.props."node.name"}'; exit "$((PIPESTATUS[0] | PIPESTATUS[1]))"); then
+    echo "${hifi_nodes:-hifi-rs not found in PipeWire graph}"
+else
+    echo "could not read the PipeWire graph (pw-dump or jq failed)" >&2
 fi

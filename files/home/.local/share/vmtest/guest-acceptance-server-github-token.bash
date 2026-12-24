@@ -101,12 +101,26 @@ fi
 # text is never captured, so it cannot reach the transcript by accident. -F because a secret
 # is opaque bytes and not a pattern; -q because here even a filename can be sensitive; -s so
 # an unreadable path is silent rather than noisy on stderr.
+#
+# grep's 2 is a file it could not read. Another user's entry (permission denied) or one removed
+# during the walk cannot hold what this user's run left; any other error is a search that did
+# not finish, which must never read as "no secret here", so it fails. Only the count of such
+# lines is printed: a filename can be sensitive too.
 needle_hits() {
-    local target="${1:?}" needle hits=0
+    local target="${1:?}" needle hits=0 rc errors
     for needle in "${needles[@]}"; do
-        if grep -r -F -q -s -- "${needle}" "${target}"; then
-            hits=$((hits + 1))
-        fi
+        rc=0
+        errors="$(grep -r -F -q -- "${needle}" "${target}" 2>&1 >/dev/null)" || rc=$?
+        case "${rc}" in
+            0) hits=$((hits + 1)) ;;
+            1) ;;
+            *)
+                if grep -qvE ': (Permission denied|No such file or directory)$' <<<"${errors}"; then
+                    echo "ERROR: the secret search of ${target} failed (grep exit ${rc}, $(grep -c . <<<"${errors}") error line(s))" >&2
+                    return 1
+                fi
+                ;;
+        esac
     done
     printf '%s' "${hits}"
 }
@@ -142,11 +156,14 @@ fi
 
 # ── 3. localhost.yml carries the identity (the inverse of the no-identity path) ───────
 localhost_yml="${REPO}/environment/localhost/host_vars/localhost.yml"
-if grep -sqE '^github_accounts:' "${localhost_yml}" &&
-    ! grep -sqE '^github_accounts: \{\}$' "${localhost_yml}"; then
+localhost_text=""
+if ! localhost_text="$(<"${localhost_yml}")"; then
+    check fail localhost-yml-has-identity "could not read ${localhost_yml}"
+elif grep -qE '^github_accounts:' <<<"${localhost_text}" &&
+    ! grep -qE '^github_accounts: \{\}$' <<<"${localhost_text}"; then
     check pass localhost-yml-has-identity
 else
-    check fail localhost-yml-has-identity "github_accounts is absent or empty in localhost.yml"
+    check fail localhost-yml-has-identity "github_accounts is not declared, or is {}, in localhost.yml"
 fi
 
 # ── 4. gh authenticated non-interactively with the scoped token ───────────────────────
@@ -182,11 +199,17 @@ fi
 # argv can never be the thing it finds.
 agents=0
 agent_count=""
-if agent_count="$(pgrep -u "$(id -u)" -c -x ssh-agent)"; then
-    agents="${agent_count}"
-fi
+pgrep_rc=0
+agent_count="$(pgrep -u "$(id -u)" -c -x ssh-agent)" || pgrep_rc=$?
+case "${pgrep_rc}" in
+    0) agents="${agent_count}" ;;
+    1) ;;
+    *) agents=-1 ;;
+esac
 if [[ "${agents}" -eq 0 ]]; then
     check pass no-ssh-agent-left-running
+elif [[ "${agents}" -lt 0 ]]; then
+    check fail no-ssh-agent-left-running "pgrep could not look for ssh-agent (exit ${pgrep_rc})"
 else
     check fail no-ssh-agent-left-running "${agents} ssh-agent process(es) still running for this user"
 fi
@@ -218,17 +241,26 @@ fi
 # file. One left behind is a reader for a secret that should also be gone.
 # A glob for the same reason as check 7: nothing here may depend on a search's exit status,
 # because the answer this check reports must not be producible by failing to look.
+# grep's 1 is "not a helper"; its 2 on an executable still there is a file this check could
+# not read, which is not "no helper".
 askpass=0
+unread=0
 shopt -s nullglob
 for candidate in /tmp/*; do
-    if [[ -f "${candidate}" && -x "${candidate}" ]] &&
-        grep -sqE '^cat (--)? *"?\$?HL_' "${candidate}"; then
-        askpass=$((askpass + 1))
-    fi
+    [[ -f "${candidate}" && -x "${candidate}" ]] || continue
+    grep_rc=0
+    grep -sqE '^cat (--)? *"?\$?HL_' "${candidate}" || grep_rc=$?
+    case "${grep_rc}" in
+        0) askpass=$((askpass + 1)) ;;
+        1) ;;
+        *) if [[ -e "${candidate}" ]]; then unread=$((unread + 1)); fi ;;
+    esac
 done
 shopt -u nullglob
-if [[ "${askpass}" -eq 0 ]]; then
+if [[ "${askpass}" -eq 0 && "${unread}" -eq 0 ]]; then
     check pass no-askpass-helper-left
+elif [[ "${askpass}" -eq 0 ]]; then
+    check fail no-askpass-helper-left "${unread} executable file(s) under /tmp could not be read"
 else
     check fail no-askpass-helper-left "${askpass} askpass-shaped helper(s) under /tmp"
 fi
@@ -238,14 +270,29 @@ fi
 # process is readable by anything running as that user. -a because environ is NUL-separated
 # and grep would otherwise treat it as binary; -q and -s so neither a match nor an
 # unreadable entry produces output.
+# Each environ is read alone: another user's is not readable by this user, so it cannot carry
+# the leak this check is about, and is skipped by its permission; grep's 2 on a readable one is
+# a process that exited meanwhile (gone, so skipped) or a read that failed (counted, a failure).
 env_hits=0
+env_unread=0
 for needle in "${needles[@]}"; do
-    if grep -q -F -a -s -- "${needle}" /proc/[0-9]*/environ; then
-        env_hits=$((env_hits + 1))
-    fi
+    needle_found=0
+    for environ in /proc/[0-9]*/environ; do
+        [[ -r "${environ}" ]] || continue
+        grep_rc=0
+        grep -q -F -a -s -- "${needle}" "${environ}" || grep_rc=$?
+        case "${grep_rc}" in
+            0) needle_found=1 ;;
+            1) ;;
+            *) if [[ -e "${environ}" ]]; then env_unread=$((env_unread + 1)); fi ;;
+        esac
+    done
+    env_hits=$((env_hits + needle_found))
 done
-if [[ "${env_hits}" -eq 0 ]]; then
+if [[ "${env_hits}" -eq 0 && "${env_unread}" -eq 0 ]]; then
     check pass no-secret-bytes-in-process-environment
+elif [[ "${env_hits}" -eq 0 ]]; then
+    check fail no-secret-bytes-in-process-environment "${env_unread} readable process environment(s) could not be read"
 else
     check fail no-secret-bytes-in-process-environment "${env_hits} of ${#needles[@]} secret(s) found in a process environment"
 fi
@@ -257,7 +304,8 @@ fi
 cloud_hits=0
 for cloud_path in /var/lib/cloud/instance/user-data.txt /var/lib/cloud/instance/user-data.txt.i; do
     if [[ -r "${cloud_path}" ]]; then
-        cloud_hits=$((cloud_hits + $(needle_hits "${cloud_path}")))
+        path_hits=$(needle_hits "${cloud_path}") || exit 70
+        cloud_hits=$((cloud_hits + path_hits))
     fi
 done
 if [[ "${cloud_hits}" -eq 0 ]]; then
