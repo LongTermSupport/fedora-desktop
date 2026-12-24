@@ -412,6 +412,11 @@ Task detail, status notes and the repository-boundary decision are in
     installs the release's `ccc` (`ccc-linux-<arch>` in the pin, from ccy v0.1.69) and asserts
     the release launcher requires the container the image is built as; both trees are deleted.
     `acceptance-43.bash` checks `~/.local/bin/ccc` against the pin.
+  - [ ] 🔄 `acceptance-43.bash` failed on every server for want of `ccc`, whose play ends there
+    (issue #785). Root problem: which commands a host may lack was a list kept by hand. It is
+    now read from the installing play's `scope` and place. Which play installs which command is
+    still a small map in the script. What stops it coming back: the test fails unless the play
+    the map names has an install import for each command of the real pin.
   - [x] ✅ Unit L-free, the twelve packages nothing imported any more: `allowedhosts`, `boottime`,
     `checkoutpin`, `compactfloor`, `compactwindow`, `hostcheckout`, `keyrelay`, `registry`,
     `restore`, `screen`, `tmuxccy` and `tokens`, with the rows that excused or routed them.

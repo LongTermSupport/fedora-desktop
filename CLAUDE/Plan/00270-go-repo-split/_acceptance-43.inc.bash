@@ -112,10 +112,45 @@ a43_install_path() {
   esac
 }
 
-# a43_optional COMMAND: true for a command only an optional play installs (play-podfreeze.yml,
-# play-lxcfreeze.yml), which a host that never ran that play does not have.
-a43_optional() {
-  [[ "$1" == podfreeze || "$1" == lxcfreeze ]]
+# a43_install_play COMMAND: the play that installs a release command, from the repository root.
+a43_install_play() {
+  case "$1" in
+    ccc) printf 'playbooks/imports/play-claude-code-consumer.yml\n' ;;
+    podfreeze | lxcfreeze) printf 'playbooks/imports/optional/common/play-%s.yml\n' "$1" ;;
+    *) printf 'playbooks/imports/play-claude-yolo.yml\n' ;;
+  esac
+}
+
+# a43_profile TARGET: the provisioning_profile of a host whose `systemctl get-default` is TARGET,
+# as environment/localhost/group_vars/desktop.yml decides it.
+a43_profile() {
+  if [[ "$1" == graphical.target ]]; then printf 'desktop\n'; else printf 'server\n'; fi
+}
+
+# a43_why_absent COMMAND PROFILE ROOT: why a host of PROFILE may rightly lack COMMAND, or nothing
+# when it must have it. Read from the play that installs it, never from a list of commands: an
+# optional play may not have run, and a play whose scope is the other profile ends without
+# installing anything. A play that cannot be read, or states no known scope, is a failure.
+a43_why_absent() {
+  local play line scope
+  play="$(a43_install_play "$1")"
+  line="$(grep -m1 -E '^    scope: ' "$3/${play}")" || {
+    printf '[FATAL] no scope could be read from %s, which installs %s\n' "${play}" "$1" >&2
+    return 1
+  }
+  read -r _ scope _ <<<"${line}"
+  case "${scope}:$2" in
+    gnome:server | server:desktop)
+      printf '%s has scope %s and installs nothing on a %s host\n' "${play##*/}" "${scope}" "$2"
+      ;;
+    general:desktop | general:server | gnome:desktop | server:server)
+      [[ "${play}" != */optional/* ]] || printf 'its optional play %s has not run on this host\n' "${play##*/}"
+      ;;
+    *)
+      printf '[FATAL] scope %s of %s or profile %s is not known\n' "${scope}" "${play}" "$2" >&2
+      return 1
+      ;;
+  esac
 }
 
 # a43_qa_tool COMMAND: true for a release command no play installs, because a QA gate fetches it
