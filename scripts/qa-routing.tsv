@@ -331,8 +331,9 @@ also	.github/workflows/*.yml,.github/workflows/*.yaml,.github/actions/*/action.y
 # ccy_image_go_floor in the same file, and reads the image's Go from the ccy release pin's
 # ccy_image_go line, so a pin change runs it too. The suites' PATH isolation (src-go/qa/gates)
 # hides every command the pin names, and qa-all's isolation tests build a tree holding one, so a
-# pin change runs their tests as well.
-also	vars/golang.yml,files/usr/local/share/ccy/ccy-release.pin,playbooks/imports/optional/common/play-md-viewer.yml	go	-	qa/toolchain,qa/gates,qa/all,qa/commandclass
+# pin change runs their tests as well. qa/ansible's cccrelease_test.go holds the pin to name ccc
+# for every architecture (issue #736).
+also	vars/golang.yml,files/usr/local/share/ccy/ccy-release.pin,playbooks/imports/optional/common/play-md-viewer.yml	go	-	qa/toolchain,qa/gates,qa/all,qa/commandclass,qa/ansible
 # ccy-release-drift (src-go/qa/toolchain) holds the container version this tree's Dockerfile and
 # launcher record, and the host teamchat pin, to the ccy release pin's lines, so a change to any of
 # them runs it (the pin itself is routed above).

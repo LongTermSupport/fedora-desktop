@@ -5038,6 +5038,27 @@ Never edit a pin line to match the tree.
 release, so a pin bump that leaves them stale passes here and is refused only when a host runs the
 play (`tasks/ccy-release-tree.yml`). The bump itself reads them from the tarball.
 
+### teamchat-pin-floor
+
+**What it is.** A teamchat pin below the oldest release the team may still run: `teamchat_version`
+in `files/usr/local/share/teamchat/teamchat-release.pin` (the hosts) or `ccy_teamchat_version` in
+`files/usr/local/share/ccy/ccy-release.pin` (the image) that is below `teamchatFloor`, missing, or
+not a plain `vX.Y.Z`. The rule is `TestTheTeamchatPinsAreAtOrAboveTheFloor` in
+`src-go/qa/toolchain`, run by the Go gate, with its fixtures beside it. Run it alone with
+`go -C src-go/qa test ./toolchain -run 'Teamchat.*Floor|UnreadableTeamchatPin'`.
+
+**Why it exists.** A teamchat release that writes a new key into its store is safe only when every
+seat already runs a release that reads the key. teamchat tags such a release only after this
+repository and ccy's each report their pins at or above the floor (teamchat's Plan 00002).
+`ccy-release-drift` cannot stand in for it: two equal pins can both be too old.
+
+**How to fix a finding.** Bump the pins to the floor or later, both together, as
+[ccy-release-drift](#ccy-release-drift) says. The floor only rises, when teamchat's repository
+names a new one.
+
+**What it does not see.** A teamchat no pin names: a hand-placed binary, or an older image that is
+still running.
+
 ### ccy-image-go-behind
 
 **What it is.** A ccy image whose Go is older than a Go module the team works on from ccy

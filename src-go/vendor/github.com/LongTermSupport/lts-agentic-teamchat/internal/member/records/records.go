@@ -195,13 +195,19 @@ type Carried struct {
 	PossibleDuplicate bool    `json:"possible_duplicate"`
 }
 
-// Fact is one of A 13.1's trailing lines as a record.
+// FactSummary names the fact that ends a liaison's read of the reports room (Plan 00004 Task 3.1):
+// its Text is the open thread index and the reports read, as plain lines.
+const FactSummary = "summary"
+
+// Fact is one of A 13.1's trailing lines as a record. Text is set only by the summary fact and is
+// left out of the line otherwise.
 type Fact struct {
 	Team  paths.TeamID `json:"team"`
 	Fact  string       `json:"fact"`
 	From  *string      `json:"from"`
 	Count *int64       `json:"count"`
 	ID    *string      `json:"id"`
+	Text  *string      `json:"text,omitempty"`
 }
 
 // Outbox is one ping this member sent that expects or recently had an answer.

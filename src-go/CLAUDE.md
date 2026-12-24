@@ -387,12 +387,13 @@ optional ldflags. ccy's commands are not built here: `play-claude-yolo.yml` and
 the launcher's front `claude-yolo`, `ccy-teams`, `ccy-sessions`, `cc-project-dir`, `cc-claude`,
 `cc-token`, `ccy-token-usable`, `ccy-network-policy`, `podfreeze` and `lxcfreeze` from the pinned
 `lts-agentic-ccy` release (`tasks/ccy-release-command.yml`, each refused unless its sha256 is
-the one `files/usr/local/share/ccy/ccy-release.pin` gives); the trees still here for some of
-them are not deployed, and those of `claude-yolo`, `ccy-teams` and `ccy-sessions` are gone. A
+the one `files/usr/local/share/ccy/ccy-release.pin` gives), and `play-claude-code-consumer.yml`
+installs `ccc` from the same release, after asserting the release launcher requires the
+container the image was built as (issue #736); the trees still here for some of them are not
+deployed, and those of `claude-yolo`, `ccy-teams`, `ccy-sessions` and `ccc` are gone. A
 test here that needs one of them runs the pinned release's binary, fetched and sha256-checked by
 `scripts/lib/ccy-test-release-pin.bash`. `build-go-command.yml` is imported by `play-claude-yolo.yml` for `chat-client-info`,
-by `play-claude-code-consumer.yml` for `ccc` (its required image version read from the release's
-launcher), and by
+and by
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,
