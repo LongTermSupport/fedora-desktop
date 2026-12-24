@@ -153,7 +153,8 @@ installs from it.
   commit was added after that. Phase 2 is built against test files in these forms. No host is
   switched to ranges (Phase 3) before what is open here is done:
   - teamchat: each release has a file `teamchat-<tag>.version`, listed in the signed sums, holding
-    the tag and the source commit. Not released yet.
+    the tag, the source commit and, on a third line, the source tree's id (the plays name the
+    installed programs by it). Not released yet.
   - ccy (its issue 282): each release has a JSON manifest, listed in the signed sums and generated
     from one source: `schema` (1), `version`, `commit`, `teamchat`, `container`, `go`, `libs` (paths
     from the tarball's root) and `commands` (asset, installed name, and whether it goes on the PATH
@@ -194,11 +195,15 @@ then point at a launcher that was never written. A team with `client:` set is no
     not a refusal.
   - The reader follows every page of the release list, takes the signed bytes of a tag exactly as
     git signed them (a fixture made by `git tag -s` proves it), and refuses a lightweight tag.
-- [ ] ⬜ **Task 2.3**: The plays and `tasks/` files read the lock, behind one switch,
-  `tool_ranges_enabled`, which is `false` in this repository. Off, every play reads today's pins
-  and makes no lock; tests cover both states. It is turned on only when Task 1.2 is done and the
-  owner has said yes. Then a host with no lock gets its first one from today's pin, so the
-  change-over moves no version.
+- [ ] 🔄 **Task 2.3**: The plays and `tasks/` files read the lock, behind one switch,
+  `tool_ranges_enabled` in `vars/tool-ranges.yml`: off while it is `false` or that file does not
+  exist, as today. Off, every play reads today's pins and makes no lock; tests cover both states.
+  It is turned on only when Task 1.2 is done and the owner has said yes. Then a host with no lock
+  gets its first one from today's pin, if the installed files are the pinned ones, so the
+  change-over moves no version. Built; open is the review, and CI on the landing.
+  - The plays name the pin in `lookup('tool_release', …)`, so what finds a play's inputs still
+    sees it. The reader is an input of those plays too.
+  - Only an update's own play run reads a pending entry.
 - [ ] ⬜ **Task 2.4**: The self-update and the table's checks. A check on today's pins stays while the
   switch can be off. Dropping a check under `qa/` loosens a
   rule, so each one goes to the owner by name before it is removed. The pin-floor test reads the two

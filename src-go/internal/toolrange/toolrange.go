@@ -139,11 +139,12 @@ type Candidate struct {
 	Sums    map[string]string // sha256 by file name
 	// Identity is the signed file that names the release, already checked: ccy's manifest.
 	Identity []byte
+	Facts    map[string]any // what Identity says of the release, for the plays
 }
 
 // Entry is what the lock records of c.
 func (c Candidate) Entry() Entry {
-	return Entry{Version: c.Version, Commit: c.Commit, KeyID: c.KeyID, Sums: c.Sums}
+	return Entry{Version: c.Version, Commit: c.Commit, KeyID: c.KeyID, Sums: c.Sums, Facts: c.Facts}
 }
 
 // CheckAsset reports whether data is the file the signed sums list under name.
@@ -319,7 +320,7 @@ func (r Resolver) inspect(ctx context.Context, row Row, v releasever.Version) (C
 	if err = c.CheckAsset(name, c.Identity); err != nil {
 		return Candidate{}, err
 	}
-	if c.Commit, err = identity(name, tag, c.Identity); err != nil {
+	if c.Commit, c.Facts, err = identity(name, tag, c.Identity); err != nil {
 		return Candidate{}, err
 	}
 	return c, r.checkTag(ctx, row, c)
@@ -400,24 +401,39 @@ func parseSums(text string) (map[string]string, error) {
 var fullCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // identity reads the commit from the file that names the release, once that file names tag: a
-// JSON manifest (version without its v, and commit), or two lines, the tag and the commit.
-func identity(name, tag string, data []byte) (string, error) {
+// JSON manifest (version without its v, and commit), or lines: the tag, the commit and, from the
+// first release that has it, the source tree's id.
+func identity(name, tag string, data []byte) (string, map[string]any, error) {
 	version, commit := "", ""
+	var facts map[string]any
 	if strings.HasSuffix(name, ".json") {
 		var m struct{ Version, Commit string }
 		if err := json.Unmarshal(data, &m); err != nil {
-			return "", fmt.Errorf("%w: %s is not JSON: %w", ErrIdentity, name, err)
+			return "", nil, fmt.Errorf("%w: %s is not JSON: %w", ErrIdentity, name, err)
 		}
-		version, commit = "v"+m.Version, m.Commit
+		manifest, err := ReadManifest(data)
+		if err != nil {
+			return "", nil, fmt.Errorf("%s: %w", name, err)
+		}
+		version, commit, facts = "v"+m.Version, m.Commit, manifest.Facts()
 	} else {
-		first, second, _ := strings.Cut(string(data), "\n")
-		version, commit = first, strings.TrimSuffix(second, "\n")
+		lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+		if len(lines) != 2 && len(lines) != 3 {
+			return "", nil, fmt.Errorf("%w: %s has %d lines, not 2 or 3", ErrIdentity, name, len(lines))
+		}
+		version, commit = lines[0], lines[1]
+		if len(lines) == 3 {
+			if !fullCommit.MatchString(lines[2]) {
+				return "", nil, fmt.Errorf("%w: %s says %q, which is no full tree id", ErrIdentity, name, lines[2])
+			}
+			facts = map[string]any{sourceTree: lines[2]}
+		}
 	}
 	if version != tag {
-		return "", fmt.Errorf("%w: %s says %q, the tag is %s", ErrIdentity, name, version, tag)
+		return "", nil, fmt.Errorf("%w: %s says %q, the tag is %s", ErrIdentity, name, version, tag)
 	}
 	if !fullCommit.MatchString(commit) {
-		return "", fmt.Errorf("%w: %s says %q, which is no full commit id", ErrIdentity, name, commit)
+		return "", nil, fmt.Errorf("%w: %s says %q, which is no full commit id", ErrIdentity, name, commit)
 	}
-	return commit, nil
+	return commit, facts, nil
 }

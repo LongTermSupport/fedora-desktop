@@ -24,13 +24,15 @@ func command(t *testing.T, ranges string, inContainer bool) (env toolrange.Env, 
 			t.Fatal(err)
 		}
 	}
+	copyPins(t, root)
 	out, errs = &bytes.Buffer{}, &bytes.Buffer{}
 	return toolrange.Env{
 		Getenv: func(k string) string {
 			return map[string]string{toolrange.RootEnv: root}[k]
 		},
 		InContainer: func() bool { return inContainer }, LockPath: filepath.Join(root, "lock.json"),
-		Out: out, Err: errs,
+		Files: t.TempDir(),
+		Out:   out, Err: errs,
 	}, out, errs
 }
 
@@ -75,7 +77,7 @@ func TestTheCommandOutsideItsWrapperIsRefused(t *testing.T) {
 
 // Ending a hold that is not there takes the play lock and lets it go, and needs no root.
 func TestAChangingVerbTakesTheRealPlayLock(t *testing.T) {
-	env, out, errs := command(t, pairText, false)
+	env, out, errs := command(t, "tool_ranges_enabled: true\n"+pairText, false)
 	helpers, err := filepath.Abs("../../../helpers")
 	if err != nil {
 		t.Fatal(err)

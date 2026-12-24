@@ -671,6 +671,7 @@ def search_path_environment(*, clone: str, collections_dir: str) -> dict[str, st
     """Every code search path a play's ansible uses, pinned away from the user's home."""
     plugin_paths = {name: f"/usr/share/ansible/plugins/{kind}" for name, kind in _SYSTEM_PLUGIN_ENV.items()}
     plugin_paths["ANSIBLE_CALLBACK_PLUGINS"] = f"{clone}/callback_plugins:/usr/share/ansible/plugins/callback"
+    plugin_paths["ANSIBLE_LOOKUP_PLUGINS"] = f"{clone}/lookup_plugins:/usr/share/ansible/plugins/lookup"
     return {
         **plugin_paths,
         "ANSIBLE_ROLES_PATH": f"{clone}/roles/vendor",

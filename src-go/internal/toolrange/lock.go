@@ -34,6 +34,8 @@ type Entry struct {
 	Sums    map[string]string  `json:"sums"`
 	// With is the version of each following tool this one goes with.
 	With map[string]releasever.Version `json:"with,omitempty"`
+	// Facts are what the plays read about this version, from its signed identity file.
+	Facts map[string]any `json:"facts,omitempty"`
 }
 
 // State is one tool on this host. Its methods return the next state and write nothing.
@@ -159,7 +161,7 @@ func (e Entry) check() error {
 	switch {
 	case e.Version == releasever.Version{}:
 		return errors.New("an entry with no version")
-	case !fullCommit.MatchString(e.Commit):
+	case !fullCommit.MatchString(e.Commit) && (e.KeyID != LegacyPin || e.Commit != ""): // teamchat's pin names none
 		return fmt.Errorf("%s: %q is no full commit id", e.Version, e.Commit)
 	case e.KeyID == "":
 		return fmt.Errorf("%s names no key", e.Version)

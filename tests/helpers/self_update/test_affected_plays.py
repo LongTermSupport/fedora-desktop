@@ -211,6 +211,45 @@ class TestInputs(FixtureCase):
         self.assertTrue(ap.affects(inputs, "helpers/alpha/cli.py"))
         self.assertTrue(ap.affects(inputs, "helpers/beta/core.py"))
 
+    def test_a_lookup_plugin_of_the_checkout_brings_itself_and_what_it_runs(self) -> None:
+        """Ansible runs the plugin while it templates the play: a change to it, to the helper it
+        imports or to the data that helper reads changes what the play deploys (Plan 00299)."""
+        self.fx.file("lookup_plugins/release_of.py", "def run():\n    from helpers.rel import reader\n")
+        self.fx.file("helpers/rel/reader.py", 'RANGES = "vars/ranges.yml"\n')
+        self.fx.file("vars/ranges.yml")
+        for call in ("lookup('release_of', 'x')", 'query("release_of", "x")', "q( 'release_of' )"):
+            with self.subTest(call=call):
+                play = self.fx.play("playbooks/imports/play-a.yml", f"""
+                    - hosts: desktop
+                      vars:
+                        release: >-
+                          {{{{ {call} }}}}
+                """)
+                inputs = ap.play_inputs(self.fx.root, play)
+                for path in ("lookup_plugins/release_of.py", "helpers/rel/reader.py", "vars/ranges.yml"):
+                    self.assertTrue(ap.affects(inputs, path), path)
+
+    def test_a_with_loop_runs_the_lookup_it_names(self) -> None:
+        self.fx.file("lookup_plugins/release_of.py", "X = 1\n")
+        play = self.fx.play("playbooks/imports/play-a.yml", """
+            - hosts: desktop
+              tasks:
+                - ansible.builtin.debug:
+                  with_release_of: [x]
+        """)
+        self.assertTrue(ap.affects(ap.play_inputs(self.fx.root, play), "lookup_plugins/release_of.py"))
+
+    def test_a_lookup_ansible_ships_is_no_input(self) -> None:
+        self.fx.file("lookup_plugins/other.py", "X = 1\n")
+        play = self.fx.play("playbooks/imports/play-a.yml", """
+            - hosts: desktop
+              vars:
+                shown: "{{ lookup('env', 'DISPLAY') }}"
+        """)
+        inputs = ap.play_inputs(self.fx.root, play)
+        self.assertFalse(ap.affects(inputs, "lookup_plugins/other.py"))
+        self.assertEqual(inputs.unresolved, [])
+
     def test_a_sibling_module_the_run_module_never_imports_is_not_an_input(self) -> None:
         """Plan 00141: play-gnome-shell-extensions runs helpers.gnome.apply_enabled_extensions,
         and was judged stale when the play ledger changed, because a QA module beside it,

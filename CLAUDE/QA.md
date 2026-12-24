@@ -4432,7 +4432,10 @@ files it reaches), finds each checkout reference on a non-comment line, `{{ root
 and reports one whose path is not an input `helpers/self_update/affected_plays.play_inputs`
 gives that play and is not named by an UNRESOLVED entry for its line. A reference to a Go module
 root (a directory holding `go.mod`) counts as accounted for when the mapper took it as that
-module's Go builds. The bare checkout root (`chdir: "{{ root_dir }}"`) is not judged. Run by
+module's Go builds. The bare checkout root (`chdir: "{{ root_dir }}"`) is not judged. A lookup
+plugin of this checkout (`lookup('<name>', …)` with `lookup_plugins/<name>.py`) is code a play runs
+without naming its path: the mapper follows it as a helper module, held by
+`tests/helpers/self_update/test_affected_plays.py`. Run by
 `tests/helpers/self_update/test_dropped_input_rule.py` (in `qa-helper-tests.bash`), which proves
 the rule against its fixtures first.
 
@@ -4531,7 +4534,8 @@ deploys on purpose).
 **What it is.** A host play whose helper Python inputs are not exactly the helper modules it
 runs. The rule computes, with its own code (`ast`), the modules a play can execute: the modules
 its YAML files name as `helpers.<pkg>.<module>` or as a rooted `{{ root_dir }}/helpers/...` path
-(a directory is every module in it), and the modules a bash script the play runs (a rooted path
+(a directory is every module in it), what a lookup plugin of the checkout that they call imports,
+and the modules a bash script the play runs (a rooted path
 off a `src:` line) runs with `python3 -m`, then, transitively, every `import` and `from ... import`
 anywhere in each module (relative ones too), every `helpers.x.y` and every `helpers/...` checkout
 path a non-docstring string in it names (a child's `-m` argv, a directory a module packages). A

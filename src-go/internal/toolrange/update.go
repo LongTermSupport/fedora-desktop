@@ -38,7 +38,8 @@ type Host interface {
 type Updater struct {
 	Resolver Resolver
 	Host     Host
-	Path     string // the lock file
+	Path     string           // the lock file
+	Pins     map[string]Entry // what a tool with no lock entry may be on; see read
 }
 
 // Outcome is what an update did to one tool.
@@ -149,7 +150,7 @@ func take(l Lock, tool string, e Entry) (now Entry, changed, signed bool, err er
 // RollBack puts the version of row before the confirmed one back, and with it the version of each
 // follower that it goes with. After a run cut short, it puts back what was confirmed.
 func (u Updater) RollBack(ctx context.Context, row Row, followers ...Row) error {
-	l, err := ReadLock(u.Path)
+	l, err := u.read(ctx)
 	if err != nil {
 		return err
 	}
@@ -215,7 +216,7 @@ func (l Lock) pending() []string {
 
 // settled is the lock with nothing pending: what a run cut short left is given up.
 func (u Updater) settled(ctx context.Context) (Lock, error) {
-	l, err := ReadLock(u.Path)
+	l, err := u.read(ctx)
 	if err != nil || len(l.pending()) == 0 {
 		return l, err
 	}

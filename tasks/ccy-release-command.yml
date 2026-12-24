@@ -31,7 +31,7 @@
 #   ccy_command_owner  optional; the installed file's owner and group, the login user when unset
 - name: Install the {{ ccy_command_name }} Command From the Pinned ccy Release
   vars:
-    ccy_pin: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/ccy/ccy-release.pin') | from_yaml }}"
+    ccy_pin: "{{ lookup('tool_release', root_dir ~ '/files/usr/local/share/ccy/ccy-release.pin') }}"
     ccy_goarch: "{{ (lookup('ansible.builtin.file', root_dir ~ '/vars/ccy-arch.yml') | from_yaml).ccy_release_goarch }}"
     ccy_asset: "{{ ccy_command_name }}-linux-{{ ccy_goarch[ansible_facts['architecture']] | default('') }}"
     ccy_cache: "/home/{{ user_login }}/.cache/ccy-release/{{ ccy_pin.ccy_version }}"

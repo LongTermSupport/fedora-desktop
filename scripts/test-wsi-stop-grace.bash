@@ -304,9 +304,10 @@ start_wsi() {
 #----------------------------------------------------------------------------
 echo "=== the readiness wait: a log created while it looks is waited for ==="
 #----------------------------------------------------------------------------
-# The worst moment, made certain: gdbus writes the log just after a grep that found none, or
-# during the pause between two looks. Neither is a log that cannot be read. This script stands
-# in for the living wsi the wait watches.
+# gdbus writes the log during the pause between two looks: that is a log to wait for, not one that
+# cannot be read. The wait never greps a log that is not there, so the grep below writes the log
+# only if that order is lost again: just after a grep that found none, the worst moment. This
+# script stands in for the living wsi the wait watches.
 reset_events
 WSI_PID=$$
 got=$(
