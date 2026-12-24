@@ -673,10 +673,13 @@ printf '%s %s\n' "$GH_SHAPED" "$CLAUDE_SHAPED" >"$DEBUG_TMP/shaped"
     T_CALLER_TOKEN="$TOKEN" bash "$SCRATCH/debug-driver.bash" >"$DEBUG_TMP/out" 2>&1)
 DEBUG_LOG_FILE="$DEBUG_TMP/no-name-written"
 [ ! -f "$DEBUG_TMP/name" ] || DEBUG_LOG_FILE="$(cat "$DEBUG_TMP/name")"
-# The log is written by a tee the driver left behind: wait for its last line, while the file is
-# not there yet (grep's 2) or not finished (1).
+# The log is written by a tee the driver left behind: wait until it is there and holds its
+# last line.
 for _ in $(seq 50); do
-    [ "$(count_in "$DEBUG_LOG_FILE" -e 'DEBUG-DRIVER-END' 2>/dev/null)" = 1 ] && break
+    if [ -f "$DEBUG_LOG_FILE" ]; then
+        ended="$(count_in "$DEBUG_LOG_FILE" -e 'DEBUG-DRIVER-END')"
+        [ "$ended" = 1 ] && break
+    fi
     sleep 0.1
 done
 check "the debug log was written" "1" "$(count_in "$DEBUG_LOG_FILE" -e 'DEBUG-DRIVER-END')"

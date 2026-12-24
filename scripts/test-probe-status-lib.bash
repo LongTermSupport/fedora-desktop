@@ -79,7 +79,7 @@ check "the message names the status" "$(has "${ERR}" "status 2")" yes
 case_in 'if probe_yes 1 stub 2; then echo yes; else echo "no"; fi; echo after'
 check "another status stops the script inside if" "$(stopped)" stopped
 
-PRELUDE=':' case_in 'probe_yes 1 stub 2 || echo "no"; echo after'
+PRELUDE=':' case_in 'probe_yes 1 stub 2 || answer=no; echo after'
 check "it stops without errexit too" "$(stopped)" stopped
 
 case_in 'if probe_yes 1 stub TERM; then echo yes; else echo "no"; fi; echo after'

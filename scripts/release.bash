@@ -222,7 +222,7 @@ if [[ "${step}" == "prepare" ]]; then
     fi
     restoreChangelog=("${undo[@]}")
     git switch --quiet -c "${releaseBranch}"
-    [[ -f CHANGELOG.md ]] || echo '# Changelog' >CHANGELOG.md
+    if [[ ! -f CHANGELOG.md ]]; then echo '# Changelog' >CHANGELOG.md; fi
     newFile="$(mktemp)"
     awk -v entry="${entryFile}" 'NR == 1 { print; print ""; while ((getline line < entry) > 0) print line; print ""; next } NR == 2 && $0 == "" { next } { print }' \
         CHANGELOG.md >"${newFile}"
