@@ -1,5 +1,8 @@
 # Runner verdicts dropped (issue #718): the two sites in frozen trees
 
+**Settled on 24 December 2026: no choice is left.** The first site is deleted, and the second is no longer in
+a frozen tree. What follows is how it stood on 23 December.
+
 The facts for the owner's choice on landing #718. The landing's CI run failed one gate,
 `extracted-trees`; every other gate in the full run passed. Two of the 41 fixed sites are in trees
 that now live in the `lts-agentic-ccy` repository and are frozen here

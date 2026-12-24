@@ -277,7 +277,7 @@ it: red `b7c79ba78` (`TestACutShortTeamchatStatusIsNotTakenForBusy`), then the f
 
 ## Decisions referred to the owner
 
-Four decisions. The rule half of each of the first three falls under section 4's last bullet: "Leaving a [Rule]
+Three decisions. The rule half of each falls under section 4's last bullet: "Leaving a [Rule]
 narrower than an independent search under clause 3.1 showed it should be, where the reason is
 that the wider check is harder to build without [False positives] rather than that the [Hazard]
 is absent from what it would add. The [Instances] the search found are fixed regardless; what
@@ -285,25 +285,17 @@ stays with the [Owner] is the [Class] left partly undefended."
 
 ### 1. The `execx` part
 
-Its known instance also falls under "Accepting a known [Instance] as unfixed for any reason."
 Its wider check is harder to build here because it has another shape: a field-read detector
 would match nothing in `execx`'s callers. It needs one that follows error values.
 
-- **What:** `internal/metadeploy/batch.go:130-141`, in the main module, treats `execx`'s
-  `ErrWaitDelay` as status 0. That is a run cut short taken for the command's own exit. Its
-  comment at lines 138-139 gives a reason (the unit "exited 0 while a process it started still
-  held its output"), for the owner to weigh. It is
-  the one known instance the search found of the hazard in the sibling `execx` class (issue
-  #762), which this rule does not cover (Scope decision).
+- **What:** `internal/metadeploy/batch.go` took `execx`'s `ErrWaitDelay` as status 0 and said nothing. It is
+  the one known instance the search found of the hazard in the sibling `execx` class (issue #762), which this
+  rule does not cover (Scope decision).
 
-- **Counts:** fixed 0, remaining 1.
+- **Counts:** fixed 1, remaining 0 known instances. `11b8cf2e9d`, landed since, reports the process that was
+  left behind. The unit still passes, because it ended with status 0 by itself.
 
-- **What stopped it:** it belongs to a class of its own, whose detector follows error values
-  rather than field reads. Its fix is on a branch the owner holds, named in issue #762, which
-  this remediation did not read.
-
-- **What to try next:** the sibling class's own remediation under issue #762 (its rule, sweep
-  and fix), once the owner decides on the held branch.
+- **What is left:** the sibling class's rule and sweep, under issue #762. It waits on no decision now.
 
 ### 2. Runs assigned on two branches, judged on one
 
@@ -327,34 +319,29 @@ would match nothing in `execx`'s callers. It needs one that follows error values
 - **What to try next:** following each verdict read's value into a branch condition or a
   returned error, on the same control-flow work as decision 2.
 
-### 4. Two fixed sites in frozen trees (found at landing)
+### Settled: the two sites in frozen trees
 
-This decision was found at landing. It falls under "Accepting a known [Instance] as unfixed for any
-reason." and "Suppressing an [Instance], or removing or disabling an existing [Rule] (clauses 3.4
-and 3.5)." It is also under the project's own freeze of extracted trees, which allows only
-deletions under such a tree.
+The first landing's CI run failed the `extracted-trees` gate on two fixed sites. That gate "refuses a change
+that adds or modifies a file under a listed tree" (`src-go/extracted-trees.tsv`). Neither site is one now:
 
-- **What:** the landing's CI run failed the `extracted-trees` gate. Two of the 41 fixed sites,
-  `qa-nokill-containerwatch` `main.go` and `cmdmaintest.Child`, are in trees that now live in
-  `lts-agentic-ccy` and are frozen here. The sites, the exact lines and the options are in
-  `2026-12-23-runner-verdict-dropped-frozen-sites.md`.
-- **Counts:** both are fixed in the branch (`a1ef33b96`). If the fixes are taken out, 2 remain.
-- **What stopped it:** the freeze refuses the added lines, and the rule flags the two sites if
-  the fixes are taken out.
-- **What to try next:** the owner's choice among the three options in that file. Option (a) is
-  recommended: the fixes are made in the trees' own repository, which has queued them, and the
-  rule skips the frozen trees here until Plan 00270 deletes them.
+- `src-go/qa/cmd/qa-nokill-containerwatch/main.go` was deleted in `1d7929af01`, when the no-kill gate began to
+  run the released command.
+- `src-go/qa/internal/cmdmaintest` left the list in `b9e1300d2d` (Plan 00270 Task 4.5, one of seven rows that
+  were wrong), so its fix stands.
+
+Nothing is left to decide, and no instance remains. `2026-12-23-runner-verdict-dropped-frozen-sites.md` keeps
+the facts as they were.
 
 The draft's referral of the loop case is withdrawn, because the case is now built (Scope
 decision). This rule is merged at full width for everything else. Nothing is weakened.
 
 ## Permanence
 
-The rule is in `All()` (97 rules), scoped generic in `ruleScopes`, and runs in go-qa's analyzer
+The rule is in `All()` (99 rules that block), scoped generic in `ruleScopes`, and runs in go-qa's analyzer
 stage over both modules. go-qa blocks on a finding, and it runs in `qa-all.bash`,
 `qa-changed.bash` and CI (`.github/workflows/qa.yml`, read, not changed). The green run through
 the project's own entry point will be CI's QA on the landing merge commit. CI run `51269453887`,
-on the merge `bf7e9c63f`, passed every gate but `extracted-trees` (Decisions 4). go-qa's
+on the merge `bf7e9c63f`, passed every gate but `extracted-trees` (settled since, above). go-qa's
 analyzer stage, with this rule, passed in that run. A sub-agent may not run go-qa whole, and the full local run is held
 for load. So before landing, the reproduction is the rule's own harness and the driver sweep
 (above).
@@ -409,3 +396,6 @@ Third review, of the work at `da4f45139` and this report at `12aa554e9`: **the w
 report conform**, with no work findings and no open report findings
 (`2026-12-23-runner-verdict-dropped-review-3.md`). It also found `p := &res; p.Code` flagged, an
 over-report of the same family as the copy case, which hides nothing.
+
+After the third review the rule's code did not change: only the constant `procPkg` moved to the file of the
+rule beside it, when F44's own runner-verdict rule was merged.
