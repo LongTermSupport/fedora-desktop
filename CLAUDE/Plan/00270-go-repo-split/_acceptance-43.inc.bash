@@ -119,10 +119,12 @@ a43_optional() {
 }
 
 # a43_qa_tool COMMAND: true for a release command no play installs, because a QA gate fetches it
-# from the release and checks its sha256 on each run (scripts/qa-lxc-attach-streams.bash, through
-# scripts/lib/ccy-test-release-pin.bash). A host has no installed copy of it to compare.
+# from the release and checks its sha256 on each run (scripts/qa-lxc-attach-streams.bash and
+# scripts/qa-nokill-containerwatch.bash, through scripts/lib/ccy-test-release-pin.bash). A host has
+# no installed copy of it to compare. By name, never by the qa- prefix: a new one is refused as a
+# command with no known install path until it is listed here.
 a43_qa_tool() {
-  [[ "$1" == qa-lxc-attach-streams ]]
+  [[ "$1" == qa-lxc-attach-streams || "$1" == qa-nokill-containerwatch ]]
 }
 
 # a43_in_checkout PATH CHECKOUT: prints `inside` when a resolved installed path lies in CHECKOUT,

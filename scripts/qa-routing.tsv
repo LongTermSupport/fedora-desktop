@@ -292,8 +292,9 @@ also	src-go/command-classes.tsv	go	-	qa/commandclass
 also	src-go/extracted-trees.tsv	go	-	internal/checkoutguards,qa/extractedtrees,qa/rules
 also	@listed:bash-limits.allowlist	bash-limits	-
 # The no-kill gate judges the container-watch watchdog and the two panel files that show it, and
-# runs whole when its own script or Go package changes (so it is not also picked as a suite).
-also	scripts/qa-nokill-containerwatch.bash,src-go/qa/nokill/*,src-go/qa/cmd/qa-nokill-containerwatch/*,helpers/containerwatch/*,extensions/fedora-desktop@fedora-desktop/containerReport.js,extensions/fedora-desktop@fedora-desktop/sections/containers.js,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	nokill-containerwatch	-
+# runs whole when its own script, the library that fetches it or the pin that names its release
+# changes (so it is not also picked as a suite).
+also	scripts/qa-nokill-containerwatch.bash,scripts/lib/ccy-test-release-pin.bash,files/usr/local/share/ccy/ccy-release.pin,helpers/containerwatch/*,extensions/fedora-desktop@fedora-desktop/containerReport.js,extensions/fedora-desktop@fedora-desktop/sections/containers.js	nokill-containerwatch	-
 # The teamchat-keeps-off-v1 gate (Plan 00209 D 4.1) runs whole when a file v2 owns changes or is
 # deleted, or its own wrapper, Go package or command; its name list and allowlist are its own data
 # and count as covered.

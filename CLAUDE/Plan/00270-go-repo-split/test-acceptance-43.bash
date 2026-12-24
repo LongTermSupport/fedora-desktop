@@ -105,6 +105,8 @@ check "ccc, which play-claude-code-consumer.yml installs" ${home}/.local/bin/ccc
 refuses "a command with no known install path is refused" a43_install_path brand-new "${home}" "${libmap}"
 refuses "a QA tool has no install path" a43_install_path qa-lxc-attach-streams "${home}" "${libmap}"
 if a43_qa_tool qa-lxc-attach-streams; then check "the attach-streams gate is a QA tool" yes yes; else check "the attach-streams gate is a QA tool" yes no; fi
+if a43_qa_tool qa-nokill-containerwatch; then check "the no-kill gate is a QA tool" yes yes; else check "the no-kill gate is a QA tool" yes no; fi
+refuses "an unlisted qa- command is not a QA tool" a43_qa_tool qa-brand-new
 refuses "ccy-teams is not a QA tool" a43_qa_tool ccy-teams
 refuses "ccc is not a QA tool" a43_qa_tool ccc
 if a43_optional lxcfreeze; then check "a freeze tool is optional" yes yes; else check "a freeze tool is optional" yes no; fi

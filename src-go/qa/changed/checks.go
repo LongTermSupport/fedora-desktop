@@ -85,7 +85,7 @@ var checkDefs = []checkDef{
 	{id: "docs", fixed: "whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runDocs},
 	{id: "go", fixed: "go-qa, both modules (diff mode on a git change)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runGoGate},
 	{id: "bash-limits", fixed: "whole gate (tooling is Go; allowlist ratchet)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runBashLimits},
-	{id: "nokill-containerwatch", fixed: "whole gate (the container-watch watchdog never signals a process)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runNoKillContainerWatch},
+	{id: "nokill-containerwatch", fixed: "whole gate (the container-watch watchdog never signals a process)", gate: true, whole: true, tools: []string{toolBash, toolCurl}, run: runNoKillContainerWatch},
 	{id: "teamchat-keeps-off-v1", fixed: "whole gate (no file v2 of the agent-team bus owns holds a v1 name)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runTeamchatKeepsOffV1},
 	{id: "seat-number-text", fixed: "whole gate (no doc, help or launcher message asks a person for a seat number)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runSeatNumberText},
 	{id: "command-class", fixed: "whole gate (every command installed onto PATH declares its class; a MACHINE one is _<family>- named)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: func(ctx context.Context, s *session, cp *checkPlan) (checkResult, error) {

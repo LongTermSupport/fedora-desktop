@@ -429,9 +429,9 @@ Task detail, status notes and the repository-boundary decision are in
   - [ ] ⏳ Unit Q, this repository's QA plumbing (`qa/internal/{proc,emit,rootargs,rootpath,cmdmain,cmdmaintest}`
     and `qa/discovery`): its single home is `lts-agentic-go-kit`. It stays frozen until go-kit
     publishes the packages; then `qa/go.mod` requires them, the imports switch and the copies are
-    deleted. `qa/lxcattach` is deleted: the gate runs ccy's pinned release command
-    `qa-lxc-attach-streams` with `--trees` (v0.1.44); `qa/nokill` goes the same way in its own
-    unit. `bashlimits` is exported from go-qa-ci.
+    deleted. `qa/lxcattach` and `qa/nokill` are deleted: each gate runs ccy's pinned release
+    command, `qa-lxc-attach-streams` with `--trees` (v0.1.44) and `qa-nokill-containerwatch`
+    (v0.1.75). `bashlimits` is exported from go-qa-ci.
 - [ ] ⬜ **Task 4.5**: Remove the five wrong rows. `qa/internal/{emit,rootargs,cmdmain,proc}`
   and `qa/discovery` are listed as moved to ccy, but no release anywhere holds this repository's
   code in a form it can import. The evidence is in

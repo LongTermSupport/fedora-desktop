@@ -511,11 +511,11 @@ file the config names is asked of `ansible-config`, never opened) and the judgem
 `SPEC-qa-ansible-syntax.md` (S1-S15); its unit tests and the real-engine tests in
 `qa/cmd/qa-ansible-syntax` are the proof.
 
-`qa/nokill` + `qa/cmd/qa-nokill-containerwatch` (same nested module) are
-`scripts/qa-nokill-containerwatch.bash`, the no-kill gate for the container-watch watchdog: the
-script only builds and runs the command. Its spec is `SPEC-qa-nokill-containerwatch.md`
-(expectations E1-E15), proven by unit tests over a fake tree and a real work tree; the one
-`git ls-files` it needs is run by the command through the seam.
+`scripts/qa-nokill-containerwatch.bash` is the no-kill gate for the container-watch watchdog: the
+script fetches ccy's release command `qa-nokill-containerwatch` at the pinned version, as
+`scripts/qa-lxc-attach-streams.bash` below does (`exec_release_gate` in
+`scripts/lib/ccy-test-release-pin.bash`); the tool's source and unit tests live in ccy's
+repository. Its spec is `SPEC-qa-nokill-containerwatch.md` (expectations E1-E15).
 
 `qa/teamchatseparate` + `qa/cmd/qa-teamchat-separate` (same nested module) are
 `scripts/qa-teamchat-separate.bash`, the gate `teamchat-keeps-off-v1` (Plan 00209 D 4.1): no
