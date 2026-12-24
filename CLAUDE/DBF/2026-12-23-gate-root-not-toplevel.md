@@ -361,4 +361,6 @@ landing.
 | F3, the Go reporting run was outside the lock and the pinned toolchain | It runs under both, and has tests |
 | N3, the extensionless scripts | Named under Not caught |
 
-**Confirming review:** pending.
+**Sixth review, confirming,** of the work at `2fbb099f2`
+([2026-12-23-gate-root-not-toplevel-review-6.md](2026-12-23-gate-root-not-toplevel-review-6.md)): "Part one may
+land as part one." Its one finding, a wrong function name in issue #791, is corrected there.
