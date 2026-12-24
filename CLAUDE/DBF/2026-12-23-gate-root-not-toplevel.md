@@ -248,7 +248,7 @@ there. A search of the scripts, hooks, workflows and Go code for both names foun
 ## Decisions referred to the owner
 
 One instance is in code this project may not change: `CLAUDE/Plan/mkplan.bash` belongs to the hooks daemon,
-which replaces it on every upgrade. Its fix belongs there. "An [Instance] in code the [Practitioner] is not
+which replaces it on every upgrade. Its fix belongs there, as hooks-daemon #1148. "An [Instance] in code the [Practitioner] is not
 permitted to change is reported the same way, as a blocked decision with its count" (section 4). Count: 1.
 
 The other 48 are to be fixed in issue #791, not accepted. Leaving any of them there would need the owner:
