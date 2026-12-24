@@ -103,6 +103,14 @@ installs from it.
    sums. A teamchat fix then needs a ccy release, but none here. teamchat's own row keeps a range
    as a sanity bound: `update` fails by name when ccy names a teamchat outside it.
 
+   - On a host that has both, teamchat never changes without ccy. A host with teamchat alone
+     updates it in its own range.
+   - `update` also fails when ccy names a teamchat older than the locked one. The way down is an
+     `except` list: teamchat's own, or ccy's when ccy itself steps down.
+   - A rollback of the pair holds back only the ccy version it left. If teamchat was the cause, the
+     next ccy may name the same one again: bar it with `except` here, or on one host with `hold`,
+     which takes any tool.
+
 6. **What replaces today's checks.**
 
    | Today                                                    | With ranges                                                                           |

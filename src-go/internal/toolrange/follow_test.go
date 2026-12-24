@@ -183,6 +183,10 @@ func TestAFollowerThatIsNotAllowedStopsTheUpdate(t *testing.T) {
 			p.teamchat.publish(spec{version: "0.1.79", content: "else"})
 			p.release("0.1.7", "0.1.79")
 		}, toolrange.ErrResummed, "0.1.79"},
+		"older than the locked one": {func(p *pair) {
+			p.teamchat.publish(spec{version: "0.1.78"})
+			p.release("0.1.7", "0.1.78")
+		}, toolrange.ErrNotAllowed, "older than the locked 0.1.79"},
 	} {
 		p := started(t)
 		tc.set(p)
@@ -194,6 +198,42 @@ func TestAFollowerThatIsNotAllowedStopsTheUpdate(t *testing.T) {
 			teamchat += " held 0.1.80"
 		}
 		p.want("0.1.5 - -", teamchat)
+	}
+}
+
+// The except list is the way down for the follower, on its own row or on the leader's.
+func TestAFollowerStepsDownOnlyFromAnExceptedVersion(t *testing.T) {
+	p := started(t)
+	p.mustUpdate()
+	p.release("0.1.7", "0.1.79")
+	p.rows[1].Except = append(p.rows[1].Except, entry(t, "0.1.80").Version)
+	p.mustUpdate()
+	p.want("0.1.7 - 0.1.6", "0.1.79 - -")
+
+	p = started(t)
+	p.mustUpdate()
+	p.rows[0].Except = append(p.rows[0].Except, entry(t, "0.1.6").Version)
+	p.mustUpdate()
+	p.want("0.1.5 - -", "0.1.79 - -")
+}
+
+func TestAFollowerDoesNotChangeWithoutItsLeader(t *testing.T) {
+	p := started(t)
+	p.mustUpdate()
+	if _, err := p.u.Update(context.Background(), p.rows[1]); !errors.Is(err, toolrange.ErrNotAllowed) || !strings.Contains(err.Error(), "only with ccy") {
+		t.Errorf("update: %v", err)
+	}
+	if err := p.u.RollBack(context.Background(), p.rows[1]); !errors.Is(err, toolrange.ErrNotAllowed) || !strings.Contains(err.Error(), "only with ccy") {
+		t.Errorf("rollback: %v", err)
+	}
+	p.want("0.1.6 - 0.1.5", "0.1.80 - 0.1.79")
+}
+
+func TestExactOnAHostWithNoLock(t *testing.T) {
+	p := started(t)
+	c, err := p.u.Resolver.Exact(context.Background(), p.rows[1], entry(t, "0.1.80").Version, nil)
+	if err != nil || c.Version.String() != "0.1.80" {
+		t.Fatal(c.Version, err)
 	}
 }
 

@@ -117,9 +117,6 @@ func (a App) each(l Lock, names []string, do func([]Row) error) error {
 	return nil
 }
 
-// here is whether this host has the tool, or was getting it when a run was cut short.
-func (s State) here() bool { return s.Confirmed != nil || s.Pending != nil }
-
 // leads refuses a name that no change can start from: an unknown tool, or a follower whose leader
 // is on this host and was not named with it.
 func (a App) leads(l Lock, names []string, name string) error {

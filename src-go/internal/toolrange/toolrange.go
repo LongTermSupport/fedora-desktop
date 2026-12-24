@@ -16,7 +16,9 @@
 //     list. The locked version published again with other sums ends the run.
 //   - T6: a tool that follows another takes the version the other's verified manifest names, and
 //     no other. That version is held to the tool's own range, keys and holds; when it fails, the
-//     run ends and neither tool changes.
+//     run ends and neither tool changes. T5 holds for it too, except when the other tool itself
+//     steps down from a version on its except list. It never changes without the other tool on a
+//     host that has both.
 package toolrange
 
 import (
@@ -205,9 +207,12 @@ func (r Resolver) Resolve(ctx context.Context, row Row, lock *Locked) (Result, e
 	return out, fmt.Errorf("%w: %s %s", ErrNone, row.Tool, row.Range)
 }
 
-// Exact is release v of row, for a tool whose version another tool's release names (T6). It may be
-// older than the locked one.
+// Exact is release v of row, for a tool whose version another tool's release names (T6). Whether v
+// may be older than the locked one is the caller's to judge.
 func (r Resolver) Exact(ctx context.Context, row Row, v releasever.Version, lock *Locked) (Candidate, error) {
+	if lock == nil {
+		lock = &Locked{}
+	}
 	r.Source = readOnce{Source: r.Source, files: map[string]func() ([]byte, error){}}
 	wrong := outside(row, v)
 	if v != lock.Version && slices.Contains(lock.Held, v) {

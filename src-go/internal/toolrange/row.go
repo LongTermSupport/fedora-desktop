@@ -27,7 +27,7 @@ func ParseRange(s string) (Range, error) {
 		return Range{}, fmt.Errorf("%w: %q is not ^<major>.<minor>.<patch>", ErrRow, s)
 	}
 	low, err := releasever.ParseVersion(number)
-	if err != nil {
+	if err != nil || low == (releasever.Version{}) { // the zero Version is "none" in a lock
 		return Range{}, fmt.Errorf("%w: %q is not ^<major>.<minor>.<patch>", ErrRow, s)
 	}
 	high := releasever.Version{Major: low.Major + 1}

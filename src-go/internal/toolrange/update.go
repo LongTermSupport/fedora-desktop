@@ -66,15 +66,20 @@ func (u Updater) Update(ctx context.Context, row Row, followers ...Row) (Outcome
 
 // plan is l with the change Update would make pending, and what that change is. It writes nothing.
 func (u Updater) plan(ctx context.Context, l Lock, row Row, followers []Row) (Lock, Outcome, error) {
-	found, err := u.Resolver.Resolve(ctx, row, l[row.Tool].Locked())
+	if err := l.alone(row); err != nil {
+		return nil, Outcome{Tool: row.Tool}, err
+	}
+	was := l[row.Tool].Locked()
+	found, err := u.Resolver.Resolve(ctx, row, was)
 	out := Outcome{Tool: row.Tool, Refused: found.Refused}
 	if err != nil {
 		return nil, out, err
 	}
 	lead := found.Chosen.Entry()
+	down := lead.Version.Compare(was.Version) < 0
 	picked := make([]Entry, len(followers))
 	for i, f := range followers {
-		c, err := u.follow(ctx, found.Chosen, f, l[f.Tool].Locked())
+		c, err := u.follow(ctx, found.Chosen, down, f, l[f.Tool].Locked())
 		if err != nil {
 			return nil, out, fmt.Errorf("%s %s: %w", row.Tool, lead.Version, err)
 		}
@@ -98,11 +103,25 @@ func (u Updater) plan(ctx context.Context, l Lock, row Row, followers []Row) (Lo
 	return next, out, nil
 }
 
-// follow is the release of row that lead's manifest names.
-func (u Updater) follow(ctx context.Context, lead Candidate, row Row, lock *Locked) (Candidate, error) {
+// here is whether this host has the tool, or was getting it when a run was cut short.
+func (s State) here() bool { return s.Confirmed != nil || s.Pending != nil }
+
+// alone refuses a change that starts from a follower whose leader is on this host.
+func (l Lock) alone(row Row) error {
+	if row.Follows != "" && l[row.Follows].here() {
+		return fmt.Errorf("%w: %s changes only with %s", ErrNotAllowed, row.Tool, row.Follows)
+	}
+	return nil
+}
+
+// follow is the release of row that lead's manifest names; down is lead going back itself.
+func (u Updater) follow(ctx context.Context, lead Candidate, down bool, row Row, lock *Locked) (Candidate, error) {
 	v, err := lead.names(row.Tool)
 	if err != nil {
 		return Candidate{}, err
+	}
+	if v.Compare(lock.Version) < 0 && !down && !row.excepts(lock.Version) {
+		return Candidate{}, fmt.Errorf("it goes with %s %s: %w: older than the locked %s", row.Tool, v, ErrNotAllowed, lock.Version)
 	}
 	c, err := u.Resolver.Exact(ctx, row, v, lock)
 	if err != nil {
@@ -131,6 +150,9 @@ func take(l Lock, tool string, e Entry) (now Entry, changed, signed bool, err er
 func (u Updater) RollBack(ctx context.Context, row Row, followers ...Row) error {
 	l, err := ReadLock(u.Path)
 	if err != nil {
+		return err
+	}
+	if err := l.alone(row); err != nil {
 		return err
 	}
 	if len(l.pending()) > 0 {

@@ -39,7 +39,7 @@ func TestTheCaretRange(t *testing.T) {
 			}
 		}
 	}
-	for _, bad := range []string{"", "0.1.72", "~0.1.72", ">=0.1", "^0.1", "^v0.1.72", "*"} {
+	for _, bad := range []string{"", "0.1.72", "~0.1.72", ">=0.1", "^0.1", "^v0.1.72", "*", "^0.0.0"} {
 		if _, err := toolrange.ParseRange(bad); !errors.Is(err, toolrange.ErrRow) {
 			t.Errorf("%q: %v", bad, err)
 		}
