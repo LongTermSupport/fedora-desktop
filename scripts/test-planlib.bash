@@ -1201,7 +1201,7 @@ fi
 # Matched with a pattern rather than a literal, because `</dev/tty` and `< /dev/tty` are
 # the same redirect and the literal form failed on the second spelling — a false failure
 # about whitespace, in a test whose subject is where the reply is read from.
-if grep -Eq '<[[:space:]]*/dev/tty' <<<"$(printf '%s\n' "${CONFIRM_BODY}")"; then
+if [[ "${CONFIRM_BODY}" =~ \<[[:space:]]*/dev/tty ]]; then
     pass "plan_confirm reads the reply from /dev/tty (ansible drains stdin)"
 else
     fail "plan_confirm reads the reply from /dev/tty (ansible drains stdin)" \

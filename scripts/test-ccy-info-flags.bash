@@ -45,7 +45,9 @@ if [ ! -d "$REPO_ROOT/files/var/local/claude-yolo/lib" ]; then
     exit 1
 fi
 
-WANT_VERSION=$(grep -m1 '^CCY_VERSION=' "$LAUNCHER" | cut -d'"' -f2)
+# launcher_version <launcher>: the version it carries, or nothing.
+launcher_version() { awk -F'"' '/^CCY_VERSION=/ { print $2; exit }' "$1"; }
+WANT_VERSION=$(launcher_version "$LAUNCHER")
 if [ -z "$WANT_VERSION" ]; then
     echo "FAIL: could not read CCY_VERSION from $LAUNCHER" >&2
     exit 1
@@ -312,7 +314,7 @@ echo ""
 echo "=== [release] the pin and the release agree ==="
 check "[release] the tarball's VERSION is the pinned version" "$RELEASE_VERSION" "$(cat "$RELEASE_TREE/VERSION")"
 check "[release] the tarball's launcher carries the pinned version" "$RELEASE_VERSION" \
-    "$(grep -m1 '^CCY_VERSION=' "$RELEASE_TREE/files/var/local/claude-yolo/claude-yolo" | cut -d'"' -f2)"
+    "$(launcher_version "$RELEASE_TREE/files/var/local/claude-yolo/claude-yolo")"
 check "[release] the tarball's source-commit is the pinned commit" "$(pin_value ccy_source_commit)" \
     "$(cat "$RELEASE_TREE/files/var/local/claude-yolo/source-commit")"
 

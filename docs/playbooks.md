@@ -592,6 +592,10 @@ pipx install ruff
   checkout (`chat-client-info`)
 - Removes the per-container Go caches older launchers kept (`~/.cache/ccy/<container>/go` and
   its lock); a link there is refused rather than followed
+- Removes what the retired `claude-browser` left, its image only while `/opt/claude-browser` is
+  still there to show whose image it is. A `claude-browser:latest` image without that directory
+  stays, and so does a distrobox container called `playwright-tests`: nothing on the host shows
+  who made either (rule `container-removed-by-name`)
 - **CCY (YOLO Mode)**: General-purpose development container with browser automation built in
 - Unified token management
 - Custom Dockerfile support per project
@@ -970,7 +974,9 @@ Element Desktop for watching an agent team bus (Plan 00161):
 #### play-claude-devtools.yml
 
 Claude DevTools (ccdt) — retired. The play now only removes what its old install made: the
-`ccdt` command, its shell alias, the `claude-devtools` image and `/opt/claude-devtools`.
+`ccdt` command, its shell alias, `/opt/claude-devtools`, and the `claude-devtools` image while
+that directory is still there to show whose image it is. Where the directory has already gone,
+the image stays.
 
 #### play-clean-paste.yml
 

@@ -18,6 +18,8 @@ import (
 // to check but may still owe a whole gate), and one note per git-listed path that is neither.
 type collected struct {
 	existing, deleted, notes []string
+	// added are the existing files the base does not have, a renamed file's new name among them.
+	added []string
 }
 
 // sessionRunner runs a command as the session does, isolated, so the top-level question is asked
@@ -128,11 +130,13 @@ func (s *session) collectGit(ctx context.Context, base string) (collected, error
 	fail := func(err error) (collected, error) {
 		return collected{}, fmt.Errorf("cannot list changed files vs %s: %w", base, err)
 	}
-	present, err := s.git(ctx, "diff", "--name-only", "-z", "--diff-filter=d", base, "--")
+	// One diff gives every file with its status, so an edit made while this runs cannot put a file in
+	// one list and not in another. Without renames, a renamed file is one deleted and one added.
+	diff, err := s.git(ctx, "diff", "--name-status", "-z", "--no-renames", base, "--")
 	if err != nil {
 		return fail(err)
 	}
-	removed, err := s.git(ctx, "diff", "--name-only", "-z", "--diff-filter=D", base, "--")
+	present, removed, created, err := byStatus(diff)
 	if err != nil {
 		return fail(err)
 	}
@@ -140,7 +144,9 @@ func (s *session) collectGit(ctx context.Context, base string) (collected, error
 	if err != nil {
 		return fail(err)
 	}
-	names := nulList(present + "\x00" + untracked)
+	loose := nulList(untracked)
+	fresh := slices.Concat(created, loose)
+	names := slices.Concat(present, loose)
 	slices.Sort(names)
 	var out collected
 	for _, name := range slices.Compact(names) {
@@ -150,18 +156,43 @@ func (s *session) collectGit(ctx context.Context, base string) (collected, error
 		}
 		if regular {
 			out.existing = append(out.existing, name)
+			if slices.Contains(fresh, name) {
+				out.added = append(out.added, name)
+			}
 		} else {
 			out.notes = append(out.notes, name+": not a regular file (a directory, submodule or dangling link), not checked")
 		}
 	}
-	gone := nulList(removed)
-	slices.Sort(gone)
-	for _, name := range slices.Compact(gone) {
+	slices.Sort(removed)
+	for _, name := range slices.Compact(removed) {
 		if !slices.Contains(out.existing, name) {
 			out.deleted = append(out.deleted, name)
 		}
 	}
 	return out, nil
+}
+
+// byStatus splits git's --name-status -z output (a status, then its path) into the files that are
+// there, those of them the base lacks, and the deleted ones.
+func byStatus(diff string) (present, removed, created []string, err error) {
+	fields := nulList(diff)
+	if len(fields)%2 != 0 {
+		return nil, nil, nil, fmt.Errorf("git diff --name-status gave a status without a path: %q", fields[len(fields)-1])
+	}
+	for pair := range slices.Chunk(fields, 2) {
+		switch status, name := pair[0], pair[1]; status {
+		case "D":
+			removed = append(removed, name)
+		case "A":
+			created = append(created, name)
+			present = append(present, name)
+		case "M", "T", "U":
+			present = append(present, name)
+		default:
+			return nil, nil, nil, fmt.Errorf("git diff --name-status gave %s an unknown status %q", name, status)
+		}
+	}
+	return present, removed, created, nil
 }
 
 // isRegular is whether path is a regular file, following symlinks; a path that is not there is

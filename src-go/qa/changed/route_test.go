@@ -201,6 +201,40 @@ func TestLoadRoutingRefusesABadGoPackagesColumn(t *testing.T) {
 	}
 }
 
+func TestNamesOnlyNeedsAWalkedRow(t *testing.T) {
+	r, err := loadRouting(writeFile(t, t.TempDir(), "r.tsv", "also\t*\tgo\twalked,names-only\tqa/changed\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.also[0].namesOnly || !r.also[0].walked {
+		t.Fatalf("got %+v", r.also[0])
+	}
+	if _, err := loadRouting(writeFile(t, t.TempDir(), "r.tsv", "also\t*\tgo\tnames-only\tqa/changed\n")); err == nil || !strings.Contains(err.Error(), "names-only belongs to") {
+		t.Fatalf("want names-only refused, got %v", err)
+	}
+}
+
+// A walked row names packages whose tests walk a tree, so it needs those names.
+func TestLoadRoutingReadsTheWalkedFlag(t *testing.T) {
+	r, err := loadRouting(writeFile(t, t.TempDir(), "r.tsv", "also\ttasks/*\tgo\twalked\tqa/ansible\nalso\ttasks/a.yml\tgo\t-\tqa/docs\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.also[0].walked || r.also[1].walked {
+		t.Fatalf("walked: %v, %v; want true, false", r.also[0].walked, r.also[1].walked)
+	}
+	for name, body := range map[string]string{
+		"whole gate":  "also\ttasks/*\tgo\twalked\t@full\n",
+		"no go check": "also\ttasks/*\tbash-limits\twalked\n",
+		"no packages": "also\tsrc-go/*\tgo\twalked\n",
+		"first row":   "first\ttasks/*\tgo\twalked\tqa/ansible\n",
+	} {
+		if _, err := loadRouting(writeFile(t, t.TempDir(), "r.tsv", body)); err == nil || !strings.Contains(err.Error(), "walked belongs to") {
+			t.Errorf("%s: want walked refused, got %v", name, err)
+		}
+	}
+}
+
 // A check planned by two rules with different rel would keep the first rel silently
 // (plan.add), so the table may not say two things about one check.
 func TestLoadRoutingRefusesOneCheckWithTwoRels(t *testing.T) {

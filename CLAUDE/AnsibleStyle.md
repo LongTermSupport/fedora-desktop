@@ -148,9 +148,8 @@ because a play run unattended in a batch hangs on any `ansible.builtin.pause`. A
 must `register:` an answer the play uses, or carry `# PAUSE-OK: <reason>`
 ([pause-without-register](QA.md#pause-without-register)).
 
-**A new or changed `register:` needs its census row.** Before landing, run `go test ./ansible/`
-in `src-go/qa`: a play-only CI run does not reach that test yet. What a row says, and the rule for
-whoever lands the play: [the register census](QA.md#probe-exit-read-as-answer).
+**A new or changed `register:` needs its census row**, or `go test ./ansible/` in `src-go/qa` fails;
+CI runs it for every changed play. What a row says: [the register census](QA.md#probe-exit-read-as-answer).
 
 ### Preflight Assertions
 

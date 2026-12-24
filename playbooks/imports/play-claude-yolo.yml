@@ -1687,6 +1687,16 @@
       tags:
         - cleanup
 
+    # The name alone does not say who built the image: the old install's own directory does, and it
+    # is removed below, after the image.
+    - name: Look for the Old claude-browser Build Context
+      ansible.builtin.stat:
+        path: /opt/claude-browser
+      register: claude_browser_context
+      tags:
+        - cleanup
+        - browser
+
     - name: Probe for claude-browser:latest Container Image
       ansible.builtin.command: "{{ container_engine }} images -q claude-browser:latest"
       register: claude_browser_image_probe
@@ -1698,7 +1708,7 @@
 
     - name: Remove claude-browser:latest Container Image
       ansible.builtin.command: "{{ container_engine }} rmi claude-browser:latest"
-      when: claude_browser_image_probe.stdout != ''
+      when: claude_browser_context.stat.exists and claude_browser_image_probe.stdout != ''
       changed_when: claude_browser_image_probe.stdout != ''
       tags:
         - cleanup
@@ -1775,25 +1785,6 @@
       ansible.builtin.file:
         path: /home/{{ user_login }}/.bashrc-includes/claude-yolo-browser.bash
         state: absent
-      tags:
-        - cleanup
-        - distrobox
-
-    # distrobox rm --force exits 0 for a missing container, so probe first to stay idempotent.
-    - name: Probe for playwright-tests Distrobox Container
-      ansible.builtin.command: podman container exists playwright-tests
-      register: playwright_container_probe
-      changed_when: false
-      check_mode: false
-      failed_when: playwright_container_probe.rc not in [0, 1]  # FAIL-FAST-OK: probe-then-fail, rc 1 means absent and anything else fails
-      tags:
-        - cleanup
-        - distrobox
-
-    - name: Remove playwright-tests Distrobox Container
-      ansible.builtin.command: distrobox rm playwright-tests --force
-      when: playwright_container_probe.rc == 0
-      changed_when: playwright_container_probe.rc == 0
       tags:
         - cleanup
         - distrobox

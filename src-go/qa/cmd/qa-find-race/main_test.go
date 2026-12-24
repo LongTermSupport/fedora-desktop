@@ -73,7 +73,8 @@ const (
 	unguardedProbe = "- name: Find\n  ansible.builtin.command:\n    argv:\n      - find\n      - /store\n" +
 		"      - -xdev\n      - -ignore_readdir_race\n      - \"!\"\n      - -uid\n      - \"0\"\n      - -print\n"
 	guardedProbe = "- name: Find\n  ansible.builtin.command:\n    argv:\n      - find\n      - /store\n" +
-		"      - -xdev\n      - -ignore_readdir_race\n      - -links\n      - \"+0\"\n      - \"!\"\n      - -uid\n      - \"0\"\n      - -print\n"
+		"      - -xdev\n      - -ignore_readdir_race\n      - -links\n      - \"+0\"\n      - \"(\"\n      - \"!\"\n" +
+		"      - -uid\n      - \"0\"\n      - -o\n      - \"!\"\n      - -gid\n      - \"0\"\n      - \")\"\n      - -print\n"
 )
 
 func TestTheRealEngineFindsTheUnguardedProbeAndPassesTheGuardedOne(t *testing.T) {
@@ -84,7 +85,8 @@ func TestTheRealEngineFindsTheUnguardedProbeAndPassesTheGuardedOne(t *testing.T)
 		// Daemon-deployed: the trees table keeps it out of every gate (qa-trees-drift).
 		"CLAUDE/Plan/mkplan.bash": "find \"$d\" -ignore_readdir_race " + negation + " -user root -print\n",
 	})
-	if code != ghscopes.ExitFailed || !strings.Contains(stdout, "tasks/probe.yml:7  find-race-negated-stat-test") || !strings.Contains(stdout, "passed: 7 failed: 1") || strings.Contains(stdout, "mkplan") {
+	if code != ghscopes.ExitFailed || !strings.Contains(stdout, "tasks/probe.yml:7  find-race-negated-stat-test") ||
+		!strings.Contains(stdout, "tasks/probe.yml:4  find-owner-uid-only") || !strings.Contains(stdout, "passed: 7 failed: 1") || strings.Contains(stdout, "mkplan") {
 		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 	code, stdout, stderr = realRun(t, map[string]string{"tasks/clean.yml": guardedProbe})

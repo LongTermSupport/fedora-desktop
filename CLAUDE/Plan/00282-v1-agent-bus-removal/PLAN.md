@@ -1,7 +1,7 @@
 # Plan 00282: v1 agent bus removal
 
 **Status**: In Progress (Task 0.1 and Port 1 built; Task 1.1 built, its host run queued; Task 1.4's image half built; owner
-decisions D1-D3 open, D4 decided 3 Dec; 4 Dec: v1 is to be fully removed, Phase 1 proceeds; 7 Dec: the owner
+decisions D1-D3 decided 24 Dec, each by its written default, D4 decided 3 Dec; 4 Dec: v1 is to be fully removed, Phase 1 proceeds; 7 Dec: the owner
 chose deactivation over removal for now (D5, Task 0.4), and plain `create` is to make a v2 team only)
 **Created**: 2026-12-02
 **Owner**: dev
@@ -649,7 +649,9 @@ In the sweep's order (Part D 5), each step one commit with QA green:
 ### Phase 5: Verification
 
 - [ ] ⬜ **Task 5.1**: `git grep -i -E 'agent-bus|agent_bus|agentbus|pingbus'` outside
-  `CLAUDE/Plan`, changelogs and the separation gate's name list finds nothing.
+  `CLAUDE/Plan`, changelogs and the separation gate's name list finds nothing. The search is a
+  standing gate over tracked paths and contents, not one run: it lands no later than Task 4.3,
+  with a list of allowed places that may only shrink, and is proved red on a v1 file put back.
 - [ ] ⬜ **Task 5.2**: CI green on the full `qa-all.bash`; `qa-reviewer` run over the plan's diff
   with every BLOCK and FIX-BEFORE-MERGE finding resolved.
 - [ ] ⬜ **Task 5.3**: Host acceptance through `meta-deploy.bash`: the main playbook runs clean,
@@ -684,10 +686,26 @@ Each goes with v1, for the reason given. The review found recorded use for none 
 | Compact before a cold wake                                   | never built anywhere; needs upstream changes                                         |
 | `ccy-teams for-checkout`                                     | no caller in the tree (review section 5); revisit if Task 0.1's history shows use    |
 | v1 plumbing (sweep "Plumbing only")                          | no user value once v1 is gone; the dual-bus session and v1 coexistence are moot      |
+| The question `--type` and its title icon                     | D3 (owner, 24 Dec); v2's required `Why a human:` field replaces part of it           |
 
 ## Owner decisions
 
 None blocks the removal (review section 5).
+
+**D1-D3 decided (owner, 24 Dec):** the owner agreed this plan's written defaults for the three, to
+be passed through the rule that a change solves the problem and not its symptom. It covers those
+three defaults and nothing else. Deleting the installer is Task 4.3, which rests on the decision
+of 4 December that v1 is to be fully removed and keeps its place in this plan's order. Nor does it
+take a team down, run the removal play or purge v1 state on a host: Tasks 0.2, 1.3 and 0.3 keep
+their own gates.
+
+- **Root problem it fixes:** two bus systems are kept in one tree, and the dead one still has root
+  code with hidden-failure sites (issue #757) that would otherwise be repaired only to be deleted.
+- **What stops it coming back:** Task 5.1's search becomes a standing gate over every tracked file,
+  with a list of allowed places that may only shrink. `teamchat-keeps-off-v1` alone does not do it:
+  it judges only the files v2 owns.
+- Issue #757's condition is now live: its ten sites are fixed if `agent-bus-install` is still in the
+  tree once D1-D3 are answered, and not carried again.
 
 - **D1**: whether v2 software-enforces "no agent text to a human in the main room", or keeps it
   as a written rule only. v1 refused it (Plan 00211 Task 2.14, the owner's own defect report). v2
@@ -695,15 +713,19 @@ None blocks the removal (review section 5).
   a human's reply under a member's event is delivered to that member
   (`tc/proto/verdict.go:405-409`). The rule survives as coordinator-skill text only. Default if
   not decided: written rule only.
+  **Decided (owner, 24 Dec): the default.** A written rule only; v2 gets no software refusal.
 - **D2**: whether `teamchat run --kind lxc` or `--kind other` refuses to run beside a human's
   Matrix client profile. v1's `agent-bus-claude` refused there; the host `cc` route keeps v1's
   behaviour (consent in the chooser, deny rules). An LXC seat runs as its own user, so the
   exposed case is a `--kind other` member on a desktop. Default if not decided: no refusal,
   recorded as a decision.
+  **Decided (owner, 24 Dec): the default.** No refusal for `--kind lxc` or `--kind other`.
 - **D3**: the question `--type` and its title icon: port or drop. An owner request of 2026-11-17
   that reached a host for at most a week; v2's required `Why a human:` field replaces part of it.
   Task 0.1's export count shows whether any question ever carried a type. Default if not
   decided: drop.
+  **Decided (owner, 24 Dec): the default.** Dropped; it is on the drop list above. The count is
+  not read yet: Task 0.2's host runs give it. A count above none goes to the owner before v1 goes.
 - **D4**: who approves a v2 team's coordinator change. `teamchat-admin` has no per-member verb to
   make, stop or replace a coordinator (`member set` takes only `--human-text`; `role apply`
   re-pushes the applied `team.json`), so a coordinator is changed by editing the team's
