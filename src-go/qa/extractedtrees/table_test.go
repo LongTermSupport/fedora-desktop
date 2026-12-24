@@ -41,6 +41,12 @@ func TestParseRefusesABadRowNamingItsLine(t *testing.T) {
 		"root as tree":     ".\tgithub.com/example/kit\n",
 		"space in repo":    "src-go/internal/clock\tgithub.com/example kit\n",
 		"duplicate":        "# h\nsrc-go/internal/clock\ta/b\nsrc-go/internal/clock/\tc/d\n",
+		"star in tree":     "src-go/internal/*\tgithub.com/example/kit\n",
+		"question in tree": "src-go/internal/cloc?\tgithub.com/example/kit\n",
+		"class in tree":    "src-go/internal/[a-c]lock\tgithub.com/example/kit\n",
+		"braces in tree":   "src-go/internal/{clock,bus}\tgithub.com/example/kit\n",
+		"space in tree":    "src-go/internal/clock \tgithub.com/example/kit\n",
+		"backslash":        "src-go\\internal\tgithub.com/example/kit\n",
 	} {
 		_, err := Parse(text)
 		if err == nil {
@@ -87,7 +93,8 @@ func TestTheShippedTableParses(t *testing.T) {
 
 // handovers are the trees listed as moved whose copy is still in this checkout, because their last
 // readers here are still moving (Plan 00270). The list only shrinks: a tree leaves it in the
-// commit that deletes the tree.
+// commit that deletes the tree, and the test holds that. That no name is added is held by review:
+// a name added here freezes a live tree, which is the owner's decision.
 var handovers = []string{
 	"src-go/cmd/agent-bus-lightning",
 	"src-go/cmd/ccy-start-claude",

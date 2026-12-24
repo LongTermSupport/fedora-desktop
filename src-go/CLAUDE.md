@@ -811,8 +811,8 @@ directory, a wait that names the holder, inherited by nested runs): `qa-all`, `q
 A new gate's command and package are built on five shared packages, never on a copy of their code:
 `cmdmain` and `cmdmaintest` under `qa/internal`, and `emit`, `rootargs` and `rootpath` from the
 kit's `qakit` (`github.com/LongTermSupport/lts-agentic-go-kit`, required by `qa/go.mod`).
-`qa/internal/rootpath` is a frozen copy only `qa/discovery`, itself frozen, still imports: never
-import it in a new gate.
+`qa/internal/rootpath` is an older copy that only `qa/discovery` still imports: never import it in
+a new gate.
 `qa/internal/qatrees` only says where the table of ungated trees lives; its reader is the kit's
 `qakit/qatrees`. `cmdmain` is for the `main`: every command's `run` starts with
 `cmdmain.RefuseClosedStdout()` (a closed stdout cannot carry the verdict: exit 2), and a command
