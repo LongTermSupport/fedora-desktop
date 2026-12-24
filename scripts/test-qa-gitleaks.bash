@@ -10,7 +10,7 @@
 #   - the token in an ignored file (what untracked/ is) is not scanned, as CI never sees it;
 #   - push mode scans each pushed commit's own tree: the token there is exit 1 whatever the work
 #     tree holds, a clean commit passes, and a deleted ref scans nothing;
-#   - no gitleaks on PATH, or bad usage, is exit 2, never a pass.
+#   - no gitleaks on PATH, bad usage, or a directory inside another checkout is exit 2, never a pass.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -141,6 +141,16 @@ PATH="${nopath}" scan "${REPO}"
 check "no gitleaks is exit 2" "${RC}" 2
 scan "${REPO}" sideways
 check "bad usage is exit 2" "${RC}" 2
+
+# A copy inside another checkout: git would answer for that checkout, so nothing is judged (#752);
+# scripts/lib/checked-top.bash refuses it.
+REPO="${TMPROOT}/outer"
+new_repo "${REPO}"
+mkdir "${REPO}/copy"
+printf 'token = "%s"\n' "${TOKEN}" >"${REPO}/copy/config.txt"
+scan "${REPO}/copy"
+check "a directory inside another checkout is exit 2" "${RC}" 2
+check "the refusal says what the directory is not" "$(count "is not the top level")" 1
 
 printf '\npassed: %d   failed: %d\n' "${PASSED}" "${FAILED}"
 [[ "${FAILED}" -eq 0 ]]

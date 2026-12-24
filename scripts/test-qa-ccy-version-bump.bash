@@ -77,6 +77,12 @@ judge() {
 
 echo "=== qa-ccy-version-bump (issue #428) ==="
 
+# A copy inside another checkout: git would answer for that checkout, so nothing is judged (#752);
+# scripts/lib/checked-top.bash refuses it.
+m=$(repo)
+mkdir "$m/copy"
+check "a directory inside another checkout cannot be judged" "2 yes" "$(judge "$m/copy" HEAD HEAD) $(has 'is not the top level')"
+
 # An image source changed with no bump, committed past the hook: the range is refused.
 m=$(repo)
 base=$(git -C "$m" rev-parse HEAD)
