@@ -113,6 +113,10 @@ refuses "ccc is not a QA tool" a43_qa_tool ccc
 # Which commands a host may lack, read from the play that installs each.
 check "a graphical host is a desktop" desktop "$(a43_profile graphical.target)"
 check "any other host is a server" server "$(a43_profile multi-user.target)"
+# a43_profile repeats the plays' own rule, so a change of that rule fails here.
+check "the plays decide the profile the same way" \
+  "provisioning_profile: \"{{ 'desktop' if _systemd_default_target == 'graphical.target' else 'server' }}\"" \
+  "$(grep -E '^provisioning_profile:' "${repoRoot}/environment/localhost/group_vars/desktop.yml")"
 check "a server may lack ccc" \
   "play-claude-code-consumer.yml has scope gnome and installs nothing on a server host" \
   "$(a43_why_absent ccc server "${repoRoot}")"
@@ -146,10 +150,12 @@ for arch in amd64 arm64; do
     elif path="$(a43_install_path "${command}" "${home}" "${realMap}" 2>&1)"; then
       printf 'ok   the real pin: %s-linux-%s installs as %s\n' "${command}" "${arch}" "${path}"
       play="$(a43_install_play "${command}")"
-      if grep -q -F -e "${command}" "${repoRoot}/${play}"; then
-        printf 'ok   the real pin: %s names %s\n' "${play##*/}" "${command}"
+      # The variable each install import is given, whole line: a comment or a task about the
+      # command does not count.
+      if grep -q -E "^        (ccy_command_name|freeze_tool): ${command}\$" "${repoRoot}/${play}"; then
+        printf 'ok   the real pin: %s installs %s\n' "${play##*/}" "${command}"
       else
-        printf 'FAIL the real pin: %s is said to install %s and does not name it\n' "${play}" "${command}"
+        printf 'FAIL the real pin: %s is said to install %s and has no install import for it\n' "${play}" "${command}"
         failures=$((failures + 1))
       fi
     else
