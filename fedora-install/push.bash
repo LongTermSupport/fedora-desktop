@@ -447,21 +447,19 @@ push_projects() {
     for _gh_user in "${!_user_key_map[@]}"; do
         local _kalias="${_user_key_map[$_gh_user]}"
         # An account gh is not logged in to is skipped; any other failure of the switch stops (#719).
-        probe_ok 1 -e "not logged in to github\.com account .*" gh auth switch --hostname github.com --user "$_gh_user" || continue
-        # A failed lookup would leave this account's orgs unmapped, so their repositories would
-        # be pushed under the wrong key: stop, with the selected account active again (#295).
-        # Captured first, since a wait "$!" after < <(...) can fail falsely under load (#321).
-        _org_logins=$(gh api /user/memberships/orgs --paginate \
-            --jq '.[] | select(.role == "admin") | .organization.login') || { gh auth switch --hostname github.com --user "$selected_account"
-            die "Listing the orgs of @${_gh_user} failed. If its login needs renewing: gh auth refresh -h github.com -u ${_gh_user}"; }
-        while IFS= read -r _org_login; do
-            [[ -z "$_org_login" ]] && continue
-            if [[ -z "${_org_candidates[$_org_login]:-}" ]]; then
-                _org_candidates["$_org_login"]="$_kalias"
-            else
-                _org_candidates["$_org_login"]+=" $_kalias"
-            fi
-        done <<<"$_org_logins"
+        if probe_ok 1 -e "not logged in to github\.com account .*" gh auth switch --hostname github.com --user "$_gh_user"; then
+            # A failed lookup would leave this account's orgs unmapped, so their repositories would
+            # be pushed under the wrong key: stop, with the selected account active again (#295).
+            # Captured first, since a wait "$!" after < <(...) can fail falsely under load (#321).
+            _org_logins=$(gh api /user/memberships/orgs --paginate \
+                --jq '.[] | select(.role == "admin") | .organization.login') || { gh auth switch --hostname github.com --user "$selected_account"
+                die "Listing the orgs of @${_gh_user} failed. If its login needs renewing: gh auth refresh -h github.com -u ${_gh_user}"; }
+            while IFS= read -r _org_login; do
+                [[ -z "$_org_login" ]] && continue
+                # A second account's key is appended after a space.
+                _org_candidates["$_org_login"]+="${_org_candidates[$_org_login]:+ }$_kalias"
+            done <<<"$_org_logins"
+        fi
     done
 
     gh auth switch --hostname github.com --user "$selected_account"

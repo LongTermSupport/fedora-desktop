@@ -16,7 +16,7 @@
 CLAUDE/Plan/_planlib.inc.bash	394	25	430	-
 extensions/scripts/gnome-shell-extract-js.bash	85	6	105	-
 fedora-install/pull-projects.bash	220	5	247	-
-fedora-install/push.bash	432	9	392	assoc,data
+fedora-install/push.bash	429	9	388	assoc,data
 fedora-install/setup-netinstall-boot.bash	943	30	1134	-
 files/etc/profile.d/zz_lts-fedora-desktop.bash	82	8	89	-
 files/home/.local/bin/_bash-history-rank	68	1	46	-
@@ -66,10 +66,10 @@ scripts/check-pinned-versions.bash	133	3	127	data
 scripts/collect-diagnostics.bash	352	9	365	-
 scripts/git-hooks/commit-msg	113	0	128	-
 scripts/git-hooks/lib/secret-scan.bash	214	6	122	assoc,data
-scripts/git-hooks/pre-commit	206	0	230	-
+scripts/git-hooks/pre-commit	202	0	226	-
 scripts/lib/run-log-scrub.bash	130	4	69	data
 scripts/lint	257	6	246	data
 scripts/mark-branches-superseded.bash	235	12	222	-
-scripts/release.bash	226	8	269	data
+scripts/release.bash	225	8	269	data
 scripts/setup.bash	73	5	107	-
 vault.bash	167	11	162	data

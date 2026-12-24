@@ -186,11 +186,9 @@ if [ ${#CCY_STAGED[@]} -gt 0 ]; then
     ccy_staged_src=$(git show ":$CCY_SCRIPT")
     STAGED_VERSION=$(awk -F'"' '/^CCY_VERSION=/{print $2; exit}' <<<"$ccy_staged_src")
 
-    # The base's version (empty if the file does not exist there).
-    HEAD_VERSION=""
-    if ccy_head_src=$(git show "$ccy_base:$CCY_SCRIPT" 2>/dev/null); then
-        HEAD_VERSION=$(awk -F'"' '/^CCY_VERSION=/{print $2; exit}' <<<"$ccy_head_src")
-    fi
+    # The base's version (empty if the file does not exist there; git failing stops the hook).
+    ccy_head_src=$("${HOOK_LIB%/*}/file-at-revision.bash" "$ccy_base" "$CCY_SCRIPT")
+    HEAD_VERSION=$(awk -F'"' '/^CCY_VERSION=/{print $2; exit}' <<<"$ccy_head_src")
 
     # If file exists in the base and version hasn't changed
     if [ -n "$HEAD_VERSION" ] && [ "$STAGED_VERSION" = "$HEAD_VERSION" ]; then
@@ -245,10 +243,8 @@ if [ ${#CCY_IMAGE_STAGED[@]} -gt 0 ]; then
     STAGED_LABEL=$(awk -F'"' '/^LABEL claude-yolo-version=/{print $2; exit}' <<<"$staged_dockerfile")
     staged_launcher=$(git show ":$CCY_SCRIPT")
     STAGED_REQUIRED=$(awk -F'"' '/^REQUIRED_CONTAINER_VERSION=/{print $2; exit}' <<<"$staged_launcher")
-    HEAD_LABEL=""
-    if head_dockerfile=$(git show "$ccy_base:$CCY_DOCKERFILE" 2>/dev/null); then
-        HEAD_LABEL=$(awk -F'"' '/^LABEL claude-yolo-version=/{print $2; exit}' <<<"$head_dockerfile")
-    fi
+    head_dockerfile=$("${HOOK_LIB%/*}/file-at-revision.bash" "$ccy_base" "$CCY_DOCKERFILE")
+    HEAD_LABEL=$(awk -F'"' '/^LABEL claude-yolo-version=/{print $2; exit}' <<<"$head_dockerfile")
     if [ "$STAGED_LABEL" != "$STAGED_REQUIRED" ]; then
         echo -e "${RED}COMMIT REJECTED: the Dockerfile LABEL claude-yolo-version ($STAGED_LABEL) and the launcher's REQUIRED_CONTAINER_VERSION ($STAGED_REQUIRED) differ.${NC}"
         echo "Bump both together; stage $CCY_DOCKERFILE and $CCY_SCRIPT."

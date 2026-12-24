@@ -321,9 +321,14 @@ after the sweep, and this section is where the wait is recorded.
   with old uncommitted changes, any stash. It waits on Plan 00245 Task 2.2, the sweep of
   `untracked/` and of the local branches and work trees.
 
-**Local only:** a clean checkout has no `untracked/` and no work in progress, so CI cannot run
-this gate; it would also be a no-op there. `--policy FILE` reads the policy from another file,
-for a checkout that does not carry it yet.
+  **Local only:** a clean checkout has no `untracked/` and no work in progress, so CI cannot run
+  this gate; it would also be a no-op there. `--policy FILE` reads the policy from another file,
+  for a checkout that does not carry it yet.
+
+- The probe-exit rule (`scripts/qa-probe-exit-rules.bash`; issue #719;
+  [probe-exit-read-as-answer-shell](#probe-exit-read-as-answer-shell)) reports 1121 findings in
+  197 files. Issue #719 holds the groups, their counts and their order; whether plan folders are
+  in scope is the owner's open question. Its Go tests and its fixture run in the Go gate now.
 
 `qa-helper-tests.bash` and `check_extension_compat` were **documented here as gates and
 not run by `qa-all.bash`** until Plan 00081. Following this document's own "ALWAYS and
@@ -3518,6 +3523,41 @@ session on the host (issue #640).
 the task on the probe having succeeded (`r.rc == 0 and ...`). If running the step on an unknown
 state is ever wanted, make it an explicit opt-in variable that defaults to off, never the
 default path.
+
+### probe-exit-read-as-answer-shell
+
+**What it is.** In a shell file, a shell template, or the bash a play runs or writes, an answer
+read from an exit status that also means "I could not look". A finding names its form:
+
+- `probe`: a probe's exit tested (`if systemctl is-active x`, `git show REV:PATH || ...`). The
+  probes and which of their calls count are the table in `src-go/qa/internal/probeexit/table.go`.
+- `pipe`: a producer piped into a filter whose exit is tested (`find ... | grep -q x`).
+- `value`: any command's failure turned into a negative value or answer (`x=$(cmd) || x=""`,
+  `cmd || continue`, `cmd || say "not installed"`).
+- `capture`: a captured probe or pipeline whose failure is lost.
+- `function`: a probe's exit returned as a function's own answer.
+
+A site where every non-zero status ends the run is not a finding. Python has the same rule in
+`.semgrep/probe-exit.yml` (`probe-exit-read-as-answer-python`), and Ansible tasks have
+[probe-exit-read-as-answer](#probe-exit-read-as-answer). Run by `scripts/qa-probe-exit-rules.bash [PATH...]`, proven against `tests/fixtures/probe-exit-shell/`. No gate runs it yet: see
+[Gates waiting on a sweep](#gates-waiting-on-a-sweep-red-until-swept).
+
+**Why it exists.** The reason is the one under
+[probe-exit-read-as-answer](#probe-exit-read-as-answer): when the probe could not run, the script
+skips, removes or changes something on a reading nobody made (issue #719).
+
+**How to fix a finding.** The first of these that fits:
+
+- Ask in a way whose failure is separate from "no": `git ls-tree REV -- PATH`, `git ls-files`,
+  `git tag --list` and `git config --default ''` print nothing and exit 0 for "not there".
+- Let the failure stop the script: `x=$(cmd)` alone under `set -e`, then test `$x`.
+- Name the probe's own "no" code with `probe_ok` or `probe_capture` from `scripts/lib/probe.bash`,
+  as the condition of an `if` whose body is the "yes" side: any other status stops the script.
+  With "no" on the failing side (`probe_ok ... || continue`) the helper's call is reported, as
+  the rule does not know the helper's name.
+
+**Never** add an exemption or drop a program from the table to clear a finding; that is the
+owner's decision.
 
 ### probe-exit-read-as-answer
 
