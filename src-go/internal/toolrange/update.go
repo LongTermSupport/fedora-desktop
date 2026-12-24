@@ -4,10 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 )
 
-// ErrBroken is a failed change whose old version did not go back on either.
-var ErrBroken = errors.New("the version before did not go back on")
+var (
+	// ErrBroken is a failed change whose old version did not go back on either.
+	ErrBroken = errors.New("the version before did not go back on")
+	// ErrNotAllowed is a rollback to a version the range file no longer allows.
+	ErrNotAllowed = errors.New("the version before this one is no longer allowed")
+)
 
 // Host runs a tool's plays and asks the installed tool for its version and self-check. The plays
 // read the lock file: the pending entry when there is one, else the confirmed one.
@@ -28,6 +33,7 @@ type Updater struct {
 type Outcome struct {
 	Now     Entry
 	Changed bool
+	Signed  bool      // the entry made from the pin was replaced by the signed one, nothing installed
 	Refused []Refusal // newer releases that were not taken
 }
 
@@ -46,6 +52,7 @@ func (u Updater) Update(ctx context.Context, row Row) (Outcome, error) {
 	out.Now = found.Chosen.Entry()
 	if s.Confirmed != nil && s.Confirmed.Version == out.Now.Version {
 		if s.Confirmed.KeyID != out.Now.KeyID { // it was a pin's, or signed by a key since replaced
+			out.Signed = s.Confirmed.KeyID == LegacyPin
 			s.Confirmed = &out.Now
 			l[row.Tool] = s
 			return out, l.Write(u.Path)
@@ -61,7 +68,8 @@ func (u Updater) Update(ctx context.Context, row Row) (Outcome, error) {
 
 // RollBack puts the version before the confirmed one back. After a run cut short, that is the
 // confirmed one itself.
-func (u Updater) RollBack(ctx context.Context, tool string) error {
+func (u Updater) RollBack(ctx context.Context, row Row) error {
+	tool := row.Tool
 	l, err := ReadLock(u.Path)
 	if err != nil {
 		return err
@@ -73,6 +81,13 @@ func (u Updater) RollBack(ctx context.Context, tool string) error {
 	s, err := l[tool].RollBack()
 	if err != nil {
 		return fmt.Errorf("%s: %w", tool, err)
+	}
+	wrong, err := faults(row, *s.Pending, u.Resolver.Verifier)
+	if err != nil {
+		return err
+	}
+	if len(wrong) > 0 {
+		return fmt.Errorf("%w: %s %s: %s", ErrNotAllowed, tool, s.Pending.Version, strings.Join(wrong, "; "))
 	}
 	return u.apply(ctx, l, tool, s)
 }

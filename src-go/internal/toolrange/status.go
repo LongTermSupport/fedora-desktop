@@ -44,23 +44,12 @@ func report(row Row, s State, v Verifier) (Report, error) {
 	text = c.Version.String() + ", signed by " + c.KeyID
 	if c.KeyID == LegacyPin {
 		text = c.Version.String() + ", from the pin (" + LegacyPin + ")"
-	} else {
-		listed, err := listed(row, c.KeyID, v)
-		if err != nil {
-			return Report{}, err
-		}
-		if !listed {
-			wrong = append(wrong, "that key is no longer listed")
-		}
 	}
-	switch {
-	case c.Version.Compare(row.Range.Low) < 0:
-		wrong = append(wrong, "below the range "+row.Range.String())
-	case !row.Range.Holds(c.Version):
-		wrong = append(wrong, "above the range "+row.Range.String())
-	case row.excepts(c.Version):
-		wrong = append(wrong, "on the except list")
+	more, err := faults(row, c, v)
+	if err != nil {
+		return Report{}, err
 	}
+	wrong = append(wrong, more...)
 	if s.Previous != nil {
 		notes = append(notes, "before it: "+s.Previous.Version.String())
 	}
@@ -68,6 +57,29 @@ func report(row Row, s State, v Verifier) (Report, error) {
 		notes = append(notes, "holds back "+h.String())
 	}
 	return Report{Tool: row.Tool, Red: len(wrong) > 0, Text: strings.Join(slices.Concat([]string{text}, wrong, notes), "; ")}, nil
+}
+
+// faults is why row does not allow e; none is allowed. An entry made from the pin has no key.
+func faults(row Row, e Entry, v Verifier) ([]string, error) {
+	var wrong []string
+	if e.KeyID != LegacyPin {
+		ok, err := listed(row, e.KeyID, v)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			wrong = append(wrong, "its key is no longer listed")
+		}
+	}
+	switch {
+	case e.Version.Compare(row.Range.Low) < 0:
+		wrong = append(wrong, "below the range "+row.Range.String())
+	case !row.Range.Holds(e.Version):
+		wrong = append(wrong, "above the range "+row.Range.String())
+	case row.excepts(e.Version):
+		wrong = append(wrong, "on the except list")
+	}
+	return wrong, nil
 }
 
 func listed(row Row, id string, v Verifier) (bool, error) {

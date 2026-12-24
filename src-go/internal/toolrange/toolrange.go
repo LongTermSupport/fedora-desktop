@@ -98,7 +98,7 @@ type Verifier interface {
 	ID(key string) (string, error)
 }
 
-// Locked is what the host has.
+// Locked is what the host has; the zero Version is nothing.
 type Locked struct {
 	Version releasever.Version
 	Sums    map[string]string
@@ -181,7 +181,7 @@ func (r Resolver) Resolve(ctx context.Context, row Row, lock *Locked) (Result, e
 		return Result{}, fmt.Errorf("%s: its releases could not be listed: %w", row.Tool, err)
 	}
 	if lock != nil && row.excepts(lock.Version) {
-		lock = nil // T5: the locked version is a bad one, so the host may step down from it
+		lock = &Locked{Held: lock.Held} // T5: the locked version is a bad one, so the host may step down
 	}
 	versions := candidates(row, list, lock)
 	if err = r.lockedUnchanged(ctx, row, versions, lock); err != nil {

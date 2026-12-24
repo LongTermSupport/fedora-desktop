@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // GitHub is the Source for a public repository. It sends no token, so a host needs no sign-in.
@@ -17,8 +18,22 @@ type GitHub struct {
 	Client    *http.Client
 }
 
-// maxFile bounds one download; every file of our releases is far below it.
-const maxFile = 512 << 20
+// NewGitHub is the real GitHub. A redirect off https is refused.
+func NewGitHub() GitHub {
+	return GitHub{API: "https://api.github.com", Downloads: "https://github.com", Client: &http.Client{
+		Timeout: time.Minute,
+		CheckRedirect: func(next *http.Request, via []*http.Request) error {
+			if next.URL.Scheme != "https" || len(via) >= 10 {
+				return fmt.Errorf("%s: not followed: not https, or too many redirects", next.URL)
+			}
+			return nil
+		},
+	}}
+}
+
+// maxFile bounds one answer. Only lists, sums, signatures and manifests are read here: a page of
+// a hundred releases with all their files is the largest.
+const maxFile = 32 << 20
 
 // errNotFound is GitHub's 404. A request it refuses for another reason (its rate limit is a 403)
 // says nothing about what is there.
@@ -110,6 +125,9 @@ func (g GitHub) get(ctx context.Context, url string) (body []byte, header http.H
 	case http.StatusNotFound:
 		return nil, nil, fmt.Errorf("%s: %w", url, errNotFound)
 	default:
+		if res.Header.Get("X-RateLimit-Remaining") == "0" {
+			return nil, nil, fmt.Errorf("%s: GitHub's rate limit for this address is used up; try again within the hour", url)
+		}
 		return nil, nil, fmt.Errorf("%s: GitHub answered %s", url, res.Status)
 	}
 	body, err = io.ReadAll(io.LimitReader(res.Body, maxFile+1))

@@ -43,10 +43,10 @@ type State struct {
 	Held []releasever.Version `json:"held,omitempty"`
 }
 
-// Locked is what Resolve compares with: nil on a host that has nothing confirmed.
+// Locked is what Resolve compares with. A host with nothing confirmed can still hold versions back.
 func (s State) Locked() *Locked {
 	if s.Confirmed == nil {
-		return nil
+		return &Locked{Held: s.Held}
 	}
 	c := s.Confirmed
 	return &Locked{Version: c.Version, Sums: c.Sums, Held: s.Held, SomeFiles: c.KeyID == LegacyPin}
@@ -136,6 +136,9 @@ func ReadLock(path string) (Lock, error) {
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%w: %s has more after its end", ErrLock, path)
+	}
+	if l == nil {
+		return nil, fmt.Errorf("%w: %s holds null", ErrLock, path)
 	}
 	for tool, s := range l {
 		for _, e := range []*Entry{s.Confirmed, s.Pending, s.Previous} {

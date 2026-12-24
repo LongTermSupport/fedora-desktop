@@ -127,7 +127,7 @@ func TestAFailureToGoBackNamesBothVersions(t *testing.T) {
 	}
 	h.want("0.1.79 0.1.79 -", "install 0.1.80 (0.1.79 0.1.80 -)", "install 0.1.79 (0.1.79 0.1.79 -)")
 	h.failInstall = nil
-	if err := u.RollBack(context.Background(), "teamchat"); err != nil {
+	if err := u.RollBack(context.Background(), row(t, "^0.1.72")); err != nil {
 		t.Fatal(err)
 	}
 	h.want("0.1.79 - -", "install 0.1.79 (0.1.79 0.1.79 -)", "probe 0.1.79 (0.1.79 0.1.79 -)")
@@ -153,7 +153,7 @@ func TestARunCutShortIsSettledFirst(t *testing.T) {
 			_, err := u.Update(context.Background(), row(t, "^0.1.72"))
 			return err
 		},
-		"rollback": func(u toolrange.Updater) error { return u.RollBack(context.Background(), "teamchat") },
+		"rollback": func(u toolrange.Updater) error { return u.RollBack(context.Background(), row(t, "^0.1.72")) },
 	} {
 		w := newWorld()
 		w.publish(spec{version: "0.1.79"})
@@ -183,7 +183,7 @@ func TestARollbackGoesBackAndTheNextUpdateStaysThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.did = nil
-	if err := u.RollBack(context.Background(), "teamchat"); err != nil {
+	if err := u.RollBack(context.Background(), row(t, "^0.1.72")); err != nil {
 		t.Fatal(err)
 	}
 	h.want("0.1.79 - - held 0.1.80", "install 0.1.79 (0.1.80 0.1.79 0.1.79 held 0.1.80)", "probe 0.1.79 (0.1.80 0.1.79 0.1.79 held 0.1.80)")
@@ -191,8 +191,33 @@ func TestARollbackGoesBackAndTheNextUpdateStaysThere(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	h.want("0.1.79 - - held 0.1.80")
-	if err := u.RollBack(context.Background(), "teamchat"); !errors.Is(err, toolrange.ErrNothing) {
+	if err := u.RollBack(context.Background(), row(t, "^0.1.72")); !errors.Is(err, toolrange.ErrNothing) {
 		t.Fatalf("%v", err)
+	}
+}
+
+// The entry before may have been banned since: a rollback does not put it back.
+func TestARollbackDoesNotGoBackToAVersionNoLongerAllowed(t *testing.T) {
+	good := row(t, "^0.1.72")
+	revoked := good
+	revoked.ReleaseKeys = []string{otherKey}
+	for says, r := range map[string]toolrange.Row{
+		"on the except list": row(t, "^0.1.72", "0.1.79"),
+		"below the range":    row(t, "^0.1.80"),
+		"no longer listed":   revoked,
+	} {
+		w := newWorld()
+		w.publish(spec{version: "0.1.79"})
+		h, u := on(t, w, "0.1.79")
+		w.publish(spec{version: "0.1.80"})
+		if _, err := u.Update(context.Background(), good); err != nil {
+			t.Fatal(err)
+		}
+		h.did = nil
+		if err := u.RollBack(context.Background(), r); !errors.Is(err, toolrange.ErrNotAllowed) || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v", says, err)
+		}
+		h.want("0.1.80 - 0.1.79")
 	}
 }
 
@@ -226,8 +251,9 @@ func TestAnEntryFromThePinIsReplacedByTheSignedOne(t *testing.T) {
 		if err := (toolrange.Lock{"teamchat": {Confirmed: &pinned}}).Write(h.path); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := u.Update(context.Background(), row(t, "^0.1.72")); !errors.Is(err, tc.want) {
-			t.Fatalf("%s: %v", name, err)
+		got, err := u.Update(context.Background(), row(t, "^0.1.72"))
+		if !errors.Is(err, tc.want) || got.Signed != (tc.want == nil) || got.Changed {
+			t.Fatalf("%s: %+v %v", name, got, err)
 		}
 		h.want("0.1.79 - -")
 		l, err := toolrange.ReadLock(h.path)

@@ -83,6 +83,36 @@ func TestAnAssetIsReadWholeAndOnlyAMissingOneIsAVerdict(t *testing.T) {
 	}
 }
 
+func TestTheRateLimitIsNamedAndOnlyHTTPSIsFollowed(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.WriteHeader(http.StatusForbidden)
+	})
+	mux.HandleFunc("/get/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/plain", http.StatusFound) })
+	mux.HandleFunc("/plain", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("/big/", func(w http.ResponseWriter, _ *http.Request) {
+		// The reader stops at its bound and hangs up, so a failed write here is what is wanted.
+		if _, err := w.Write(make([]byte, 40<<20)); err != nil {
+			return
+		}
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	g := toolrange.NewGitHub()
+	g.API, g.Downloads = server.URL, server.URL+"/get"
+	if _, err := g.Releases(context.Background(), "example/ccy"); err == nil || !strings.Contains(err.Error(), "rate limit") {
+		t.Errorf("rate limit: %v", err)
+	}
+	if _, err := g.Asset(context.Background(), "example/ccy", "v0.1.0", "x"); err == nil || !strings.Contains(err.Error(), "https") {
+		t.Errorf("a hop to plain http: %v", err)
+	}
+	g.Downloads = server.URL + "/big"
+	if _, err := g.Asset(context.Background(), "example/ccy", "v0.1.0", "x"); err == nil || !strings.Contains(err.Error(), "larger") {
+		t.Errorf("an endless file: %v", err)
+	}
+}
+
 const (
 	refAt = "/repos/example/ccy/git/ref/tags/v0.1.0"
 	tagAt = "/repos/example/ccy/git/tags/" + commitB

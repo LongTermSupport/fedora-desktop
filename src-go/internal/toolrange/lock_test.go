@@ -87,6 +87,7 @@ func TestARollbackGoesBackOneAndHoldsTheVersionLeft(t *testing.T) {
 	if _, err = s.RollBack(); !errors.Is(err, toolrange.ErrNothing) {
 		t.Fatalf("nothing to go back to: %v", err)
 	}
+	wantAt(t, s.Hold(now.Version), "0.1.79 - - held 0.1.80")
 	wantAt(t, s.Release(now.Version), "0.1.79 - -")
 }
 
@@ -104,6 +105,12 @@ func TestAHeldVersionIsNotChosenAndDoesNotStepTheHostDown(t *testing.T) {
 	s.Held = append(s.Held, on.Version)
 	got, err = resolve(w, row(t, "^0.1.72"), s.Locked())
 	wantChosen(t, got, err, "0.1.79")
+	// The holds stay when the locked version is a bad one, and on a host with none.
+	got, err = resolve(w, row(t, "^0.1.72", "0.1.79"), s.Locked())
+	wantChosen(t, got, err, "0.1.78")
+	s.Confirmed = nil
+	got, err = resolve(w, row(t, "^0.1.72"), s.Locked())
+	wantChosen(t, got, err, "0.1.78")
 }
 
 func TestTheLockFileReadsBackWhatWasWritten(t *testing.T) {
@@ -143,7 +150,8 @@ func TestADamagedLockIsRefused(t *testing.T) {
 	for name, change := range map[string][2]string{
 		"cut short":       {`}}}}`, ``},
 		"more after it":   {`}}}}`, `}}}}{}`},
-		"unknown field":   {`"key"`, `"kee"`},
+		"unknown field":   {`"key"`, `"kee":"k","key"`},
+		"null":            {good, `null`},
 		"no version":      {`"version":"0.1.80",`, ``},
 		"not a version":   {`0.1.80`, `0.1`},
 		"a short commit":  {commitA, "aaaa"},
