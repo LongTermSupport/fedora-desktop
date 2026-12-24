@@ -213,6 +213,10 @@ check "the context file is private to the user" "600" "$(stat -c %a "$state/cont
 echo "== nohist=1"
 PROFILE="$REPO_ROOT/files/etc/profile.d/zz_lts-fedora-desktop.bash"
 ignore_line="$(awk '/^export HISTIGNORE=/ { print; exit }' "$PROFILE")"
+if [ -z "$ignore_line" ]; then
+    echo "FAIL: $PROFILE has no 'export HISTIGNORE=' line, or could not be read" >&2
+    exit 1
+fi
 printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK_DIR/bin/histclean"
 chmod +x "$WORK_DIR/bin/histclean"
 nohist_home="$WORK_DIR/nohist-home"

@@ -80,7 +80,7 @@ rows_with() { awk -v text="$1" 'index($0, text) { n++ } END { print n + 0 }' "$w
 
 echo "--- every repository has a release"
 check "exit status (pins behind the stub's tag)" 1 "$(run_subject env GH_STUB_RELEASES=ok)"
-rows="$(rows_with "")"
+rows="$(awk 'END { print NR }' "$work/rows")"
 check "at least one automated row" yes "$([ "$rows" -gt 0 ] && echo yes || echo no)"
 check "no row claims the tag order" 0 "$(grep -cF -- "$LABEL" "$work/out")"
 first_repo="$(awk 'NR == 1 {print $1}' "$work/rows")"
