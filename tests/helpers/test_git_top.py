@@ -23,6 +23,7 @@ import subprocess
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 from tests.helpers.git_top import checked_top
 
@@ -138,6 +139,18 @@ class TestCheckedTop(unittest.TestCase):
         os.mkdir(inner)
         with self.assertRaisesRegex(AssertionError, "is not the top level"):
             checked_top(inner)
+
+    def test_a_repository_named_in_the_environment_must_be_the_directorys_own(self) -> None:
+        """With GIT_DIR set git calls any directory the top; it sets it for a linked worktree's hook."""
+        own, inner = os.path.join(self.outer, "own"), os.path.join(self.outer, "copy")
+        os.mkdir(inner)
+        subprocess.run(["git", "init", "-q", own], check=True)
+        with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(self.outer, ".git")}):
+            for directory in (inner, own):
+                with self.subTest(directory=directory), self.assertRaisesRegex(AssertionError, "GIT_DIR"):
+                    checked_top(directory)
+        with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(own, ".git")}):
+            self.assertEqual(checked_top(own), own)
 
 
 if __name__ == "__main__":

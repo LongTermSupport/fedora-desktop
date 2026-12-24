@@ -151,6 +151,12 @@ printf 'token = "%s"\n' "${TOKEN}" >"${REPO}/copy/config.txt"
 scan "${REPO}/copy"
 check "a directory inside another checkout is exit 2" "${RC}" 2
 check "the refusal says what the directory is not" "$(count "is not the top level")" 1
+# With GIT_DIR set, as git sets it for a linked worktree's hook, git calls any directory the top.
+GIT_DIR="${REPO}/.git" scan "${REPO}/copy"
+check "the same with that checkout named in GIT_DIR is exit 2" "${RC}" 2
+check "the refusal names GIT_DIR" "$(count "GIT_DIR")" 1
+GIT_DIR="${REPO}/.git" scan "${REPO}"
+check "a checkout with its own GIT_DIR is judged" "$([[ "${RC}" -ne 2 ]] && echo judged)" judged
 
 printf '\npassed: %d   failed: %d\n' "${PASSED}" "${FAILED}"
 [[ "${FAILED}" -eq 0 ]]

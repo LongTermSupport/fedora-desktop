@@ -243,6 +243,13 @@ cp "$dir/scripts/release.bash" "$dir/copy/scripts/release.bash"
 cp "$dir/scripts/lib/"*.bash "$dir/copy/scripts/lib/"
 run "$dir/copy" prepare first --yes
 expect "a copy inside another checkout is refused, naming that checkout" 1 "is not the top level of the work tree git finds there ($dir)"
+run "$dir/copy" --help
+expect "the help needs no checkout" 0 "usage: scripts/release.bash"
+# Its sibling pushes to every retired branch, so it checks its own checkout the same way.
+cp "$SCRIPT_DIR/mark-branches-superseded.bash" "$dir/copy/scripts/"
+out="$(bash "$dir/copy/scripts/mark-branches-superseded.bash" --dry-run --current F44 2>&1)"
+rc=$?
+expect "mark-branches-superseded.bash refuses such a copy too" 2 "is not the top level of the work tree git finds there ($dir)"
 
 dir="$(fixture dirty)"
 echo more >>"$dir/file"
