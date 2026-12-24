@@ -213,7 +213,10 @@ handover while the last reader is moved.
   release of our own tools a host takes from a version range, the newest allowed one whose signed
   sums, signed tag and own version file agree; a root-owned lock of what is on, `update` through
   the owning play inside the play lock, a probe, and `rollback`. It refuses to run while the
-  checkout has no `vars/tool-ranges.yml`, and no play reads its lock yet.
+  checkout has no `vars/tool-ranges.yml`, and to change anything while that file's
+  `tool_ranges_enabled` is not `true`. The plays read a release through
+  `lookup('tool_release', <pin path>)` (`lookup_plugins/`, `helpers/tool_release`): the pin while
+  the switch is off, the lock when it is on.
 - `internal/tlstrust/` — `tls-trust-check` (Plan 00254 Task 4.2, T1-T10 in its package doc): a
   TLS handshake to one https url verified against exactly the roots `SSL_CERT_FILE` and
   `SSL_CERT_DIR` name, as Lightning's rustls reads them, with no Common Name fallback. Built

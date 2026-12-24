@@ -299,9 +299,11 @@ class TestPlayEnvironment(unittest.TestCase):
 
     def test_the_clones_own_plugins_and_roles_still_load(self) -> None:
         # The env beats the clone's ansible.cfg, so it must name what that file names:
-        # callback_plugins = ./callback_plugins (the play ledger) and roles_path = ./roles/vendor.
+        # callback_plugins = ./callback_plugins (the play ledger), lookup_plugins = ./lookup_plugins
+        # (the release a play installs) and roles_path = ./roles/vendor.
         env = self.env()
         self.assertIn(f"{self.CLONE}/callback_plugins", env["ANSIBLE_CALLBACK_PLUGINS"].split(":"))
+        self.assertIn(f"{self.CLONE}/lookup_plugins", env["ANSIBLE_LOOKUP_PLUGINS"].split(":"))
         self.assertEqual(env["ANSIBLE_ROLES_PATH"], f"{self.CLONE}/roles/vendor")
 
     def test_the_users_python_site_packages_are_not_imported(self) -> None:

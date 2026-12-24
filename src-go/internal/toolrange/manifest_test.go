@@ -10,7 +10,7 @@ import (
 )
 
 const ccyManifest = `{"schema":1,"version":"0.2.0","commit":"c","teamchat":"v0.1.72","container":"2.84.744","go":"1.27.5",
-"libs":["files/var/local/claude-yolo/lib/common.bash","files/var/local/claude-yolo/lib/ssh_agent_filter.py"],
+"libs":["src/lib/one.bash","src/lib/two.py"],
 "commands":[{"asset":"claude-yolo","name":"claude-yolo","class":"launcher-lib","optional":false},
 {"asset":"ccy-ssh-alias","name":"_ccy-ssh-alias","class":"user-bin","optional":false},
 {"asset":"ccc","name":"ccc","class":"user-bin","optional":true},
@@ -23,7 +23,7 @@ func TestAManifestGivesTheFactsThePinHolds(t *testing.T) {
 	}
 	want := map[string]any{
 		"ccy_teamchat_version": "v0.1.72", "ccy_container_version": "2.84.744", "ccy_image_go": "1.27.5",
-		"ccy_libs":         []string{"common.bash", "ssh_agent_filter.py"},
+		"ccy_libs":         []string{"one.bash", "two.py"},
 		"ccy_lib_commands": map[string]string{"ccy-ssh-alias": "_ccy-ssh-alias"},
 	}
 	if got := m.Facts(); !reflect.DeepEqual(got, want) {
@@ -39,9 +39,9 @@ func TestAManifestThatCannotBeTrustedIsRefused(t *testing.T) {
 		"a teamchat without a v":    {`"v0.1.72"`, `"0.1.72"`},
 		"no container":              {`"container":"2.84.744",`, ``},
 		"a go that is a flag":       {`"1.27.5"`, `"-x"`},
-		"no libs":                   {`["files/var/local/claude-yolo/lib/common.bash","files/var/local/claude-yolo/lib/ssh_agent_filter.py"]`, `[]`},
-		"a lib that is a folder":    {`lib/common.bash`, `lib/..`},
-		"a lib listed twice":        {`lib/ssh_agent_filter.py`, `lib/common.bash`},
+		"no libs":                   {`["src/lib/one.bash","src/lib/two.py"]`, `[]`},
+		"a lib that is a folder":    {`lib/one.bash`, `lib/..`},
+		"a lib listed twice":        {`lib/two.py`, `lib/one.bash`},
 		"a name that leaves":        {`"name":"ccc"`, `"name":"../ccc"`},
 		"an asset that is a flag":   {`"asset":"ccc"`, `"asset":"-ccc"`},
 		"an asset listed twice":     {`"asset":"ccc"`, `"asset":"claude-yolo"`},
