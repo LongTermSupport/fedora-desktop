@@ -2,13 +2,16 @@
 
 ## Specification followed
 
-Defence Before Fix 1.1.0. The independent search ran before any rule existed:
-[2026-12-23-gate-root-not-toplevel-search.md](2026-12-23-gate-root-not-toplevel-search.md).
+Defence Before Fix method specification 1.1.0, the cached copy the refresh script printed.
 
 ## Toolchain
 
-- Go: a project analyzer in `src-go/qa/rules`, run by the Go gate's `analyzers` stage.
-- Bash: a semgrep rule in `.semgrep/bash-conventions.yml`, run by `qa-patterns.bash`.
+- **Go**, the rule's main host: a project analyzer in `src-go/qa/rules`, run by the Go gate's
+  `analyzers` stage (`scripts/qa-go-qa.bash`).
+- **Bash:** a semgrep rule in `.semgrep/bash-conventions.yml`, run by `scripts/qa-patterns.bash`.
+- **Entry point:** `qa-changed.bash` and `qa-all.bash` run both, and so does CI.
+- **Listing:** the catalogues in `CLAUDE/GoProjectRules.md` and `CLAUDE/QA.md`. Calibration: blocking,
+  no inline suppression.
 
 ## Defect and class
 
@@ -20,6 +23,9 @@ in a copy of a commit that lay inside another checkout, and git had answered for
 **Hazard:** git answers for the work tree it finds from that directory. The gate passes over files it
 never read, or fails and names the wrong cause.
 
+**The reported behaviour is pinned too:** the gates' tests run them on a root inside another checkout and
+expect a refusal that names both directories.
+
 ## Rule
 
 - `project_qa_git_tree` (Go): in the QA module only `qa/internal/gittree` builds a git command. Its
@@ -27,37 +33,93 @@ never read, or fails and names the wrong cause.
 - `qa-gate-bare-git` (bash): `scripts/qa-*.bash` runs no git without `-C`. The root comes from
   `checked_top` (`scripts/lib/checked-top.bash`), which refuses in the same way.
 
-Every gate that lists files through `qa/discovery` is covered by the check in `discovery`.
-
-## Scope
-
-| Part of the search                             | Decision                                                                                                   |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Rows 1 to 22, a root handed to a Go gate       | In the class, caught by the Go rule, fixed: the root is opened with `gittree.Open`                         |
-| Row 23, the `qa-bash-limits` wrapper           | No git call. The gate now refuses the root it hands over when git does not top it                          |
-| The Go gates that run in their own directory   | In the class, caught, fixed: they open that directory in the same way                                      |
-| The three shell gates that run in their own    | In the class, missed by the Go rule. The bash rule was written for them: red on all three, then fixed      |
-| The git hooks and the libraries they source    | Outside: git starts a hook at the top level of the repository it judges, so its directory is the right one |
-| The main Go module, which the search left open | Searched afterwards. One instance, `checkout-gate`, is issue #789                                          |
-
-**A first answer that was wrong.** The gates that run in their own directory first took the top level
-git names, through `gittree.Find`. That is this defect again: in a copy inside another checkout git
-names the other checkout. `Find` is gone. `qa-bash-limits` with no `--root` no longer climbs from a
-subdirectory; it is refused there.
-
-**What the rules cannot see.** Go: an argv built element by element, a program held in a variable, and
-git run under another name. Bash: a `git -C` with a directory nobody checked, and git handed to
-another program. Neither rule reads the main Go module. Issue #789 asks whether the Go one can.
+**The next wider rule, not built:** one that reads the main Go module as well. See
+"Decisions referred to the owner".
 
 ## Proof
 
-- Go rule, red: 32 findings in 29 files of the QA module, and the fixture's six. Green after the sweep.
-- Bash rule, red: 3 of 644 scripts, ten commands. Green after the fixes, with its fixture.
-- Seen red before its fix: the tests of `qa-ansible`, `qa-bash-limits`, `discovery` and `qaverdict`, and
-  the new case in each of the three shell suites. The other gates' tests were written with their fixes;
-  for those the rule's finding is the proof.
+- **Go rule, red:** `a4304bbfb`, a commit of its own: 32 findings in 29 files of the QA module, and the
+  fixture's six.
+- **Bash rule, red:** `203249f4e`, a commit of its own: 3 of 644 scripts, ten commands, and its fixture.
+- **Green:** both rules find nothing at the tip, and both fixtures still fire.
+- **Tests seen red before their fix:** `qa-ansible`, `qa-bash-limits`, `discovery`, `qaverdict`, the new
+  case in each of the three shell suites, and `checkout-gate`. The other gates' tests were written with
+  their fixes. For those the rule's finding is the red proof.
 
-## Not verified
+## Independent search
 
-- No conformance review has been run.
-- No other repository that uses the kit's `discovery` was searched. The kit takes a port of `gittree`.
+[2026-12-23-gate-root-not-toplevel-search.md](2026-12-23-gate-root-not-toplevel-search.md), made by the
+independent searcher before any rule existed. Its section "Which technique found what" says what
+text search and reading each found that the other could not.
+
+It found one shape the Go rule's first draft missed: git as the first word of a variadic argv
+(`ghscopes`). The rule was widened to catch it before its red commit.
+
+## Scope decision
+
+| Part of the class sentence               | Detected                | Shown by                                                      |
+| ---------------------------------------- | ----------------------- | ------------------------------------------------------------- |
+| A Go gate handed a root                  | yes                     | fixture `testdata/qagittree`, and the 32 findings             |
+| A Go gate that runs in its own directory | yes                     | the same: the rule does not ask where the directory came from |
+| A shell gate                             | yes, by the second rule | the bash fixture, and the ten commands                        |
+| git started in a form neither rule reads | no                      | listed under Toolchain and detector gaps                      |
+
+| Finding of the search                                                                | Decision                                                                                                   |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Rows 1 to 22                                                                         | Caught by the Go rule                                                                                      |
+| Row 23, the `qa-bash-limits` wrapper                                                 | Outside: it runs no git. The gate it calls now refuses a root git does not top                             |
+| `qa-ccy-merge-commits`, `qa-ccy-version-bump`, `qa-gitleaks`                         | Missed by the Go rule. The bash rule was written for them                                                  |
+| `privatenames`, `pushgate`, `nestedscratch`, `ciscope`, `unsigned`, `ccyversionbase` | Caught by the Go rule                                                                                      |
+| `pre-commit`, `commit-msg` and the libraries they source                             | Outside: git starts a hook at the top level of the repository it judges, so the directory is the right one |
+| The main Go module, which the search left open                                       | Searched afterwards. One gate there had the defect: `checkout-gate`, issue #789, fixed here                |
+
+The clause relied on (3.1): "If an independent search finds [Instances] the [Rule] missed, the [Class]
+was drawn too narrowly and the [Rule] MUST be widened until it catches them."
+
+For the hooks (3.3, Part B): "If the excluded code **does not carry the [Hazard]**, the exclusion is
+precision and is required by clause 3.1's upper bound."
+
+## Sweep and count
+
+- Both Go modules' QA code by the Go rule: 32 instances, 0 left.
+- All 644 shell files by the bash rule: 10 commands in 3 gates, 0 left.
+- The main Go module by reading each user of the kit's `gitx`: 1 instance, 0 left. The others ask about
+  the prompt's own directory by design, list repositories they found themselves, ask a remote, or only
+  propose a tag.
+
+## Fixes
+
+Each gate was changed by hand, in small commits. No finding was suppressed.
+
+**A first answer that was wrong.** The gates that run in their own directory first took the top level git
+names, through `gittree.Find`. That is this defect again: in a copy inside another checkout git names
+the other checkout. `Find` is gone. `qa-bash-limits` with no `--root` no longer climbs from a
+subdirectory; it is refused there.
+
+## Decisions referred to the owner
+
+**The next wider rule**, over the main Go module. It would match the tools that ask git about a
+directory that is rightly not a top level, such as the shell prompt's. The bullet of section 4: "Leaving
+a [Rule] narrower than an independent search under clause 3.1 showed it should be, where the reason is
+that the wider check is harder to build without [False positives] rather than that the [Hazard] is
+absent from what it would add." Fixed there: 1. Remaining: 0.
+
+## Permanence
+
+Both rules block in `qa-changed.bash`, `qa-all.bash` and CI. A change to `checked-top.bash` runs the three
+gates' suites.
+
+## Toolchain and detector gaps
+
+Not seen by the Go rule: an argv built element by element, a program held in a variable, git run under
+another name. Not seen by the bash rule: a `git -C` with a directory nobody checked, git run through a
+variable or by its path, git handed to another program.
+
+## The original defect
+
+`qa-bash-limits` and `qa-ansible` now refuse a root inside another checkout, exit 2, naming both
+directories. Their tests reproduce the report.
+
+## Conformance review
+
+Pending.

@@ -2,8 +2,11 @@ package checkoutgate_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -26,10 +29,12 @@ type world struct {
 	ahead       int
 	behind      int
 	brokenGit   string // the argv prefix (after git) that fails as a fault
+	top         string // the work tree's top level; empty is checkout
 }
 
 func (w world) fake() *execx.Fake {
 	f := &execx.Fake{}
+	f.On([]string{"git", "rev-parse", "--show-toplevel"}, execx.Result{Stdout: []byte(cmp.Or(w.top, checkout) + "\n")})
 	f.On([]string{"git", "status"}, execx.Result{Stdout: []byte(w.status)})
 	if w.detached {
 		f.On([]string{"git", "symbolic-ref"}, execx.Result{ExitCode: 1})
@@ -241,7 +246,7 @@ func TestG12ForceOverNothing(t *testing.T) {
 
 // G13: a git that cannot answer is a fault: exit 1 with git's words, --force or not.
 func TestG13AGitFaultIsNotForceable(t *testing.T) {
-	for _, broken := range []string{"status", "symbolic-ref", "config", "rev-list"} {
+	for _, broken := range []string{"rev-parse --show-toplevel", "status", "symbolic-ref", "config", "rev-list"} {
 		for _, args := range [][]string{{checkout, "--changed"}, {"--force", checkout, "--changed"}} {
 			r := run(t, world{brokenGit: broken}, args...)
 			if r.code != term.ExitFailure {
@@ -249,6 +254,51 @@ func TestG13AGitFaultIsNotForceable(t *testing.T) {
 			}
 			r.says(t, "cannot judge the checkout", "fatal: broken")
 		}
+	}
+}
+
+// G16: in a directory inside another checkout git answers for that checkout, so the gate cannot
+// judge it, --force or not, and asks git nothing more.
+func TestG16ADirectoryInsideAnotherCheckoutIsNotJudged(t *testing.T) {
+	outer := t.TempDir()
+	inner := filepath.Join(outer, "copy")
+	if err := os.Mkdir(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{inner, "--changed"}, {"--force", inner, "--changed"}} {
+		r := run(t, world{top: outer}, args...)
+		if r.code != term.ExitFailure {
+			t.Fatalf("%v: exit %d: %s", args, r.code, r.stderr)
+		}
+		r.says(t, "cannot judge the checkout at "+inner, "git answers for "+outer)
+		if n := len(r.git.Calls()); n != 1 {
+			t.Fatalf("%v: %d git commands, want only the question of the top level", args, n)
+		}
+	}
+}
+
+// G16: the same directory reached by a symlink is the top level.
+func TestG16ASymlinkToTheTopLevelIsJudged(t *testing.T) {
+	top := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(top, link); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(t, world{top: top}, link, "--changed"); r.code != term.ExitOK {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+}
+
+// G16: a directory that cannot be compared with the top level is a fault, never a pass.
+func TestG16ADirectoryThatCannotBeReadIsAFault(t *testing.T) {
+	top := t.TempDir()
+	gone := filepath.Join(top, "gone")
+	for _, w := range []struct{ dir, top string }{{gone, top}, {top, gone}} {
+		r := run(t, world{top: w.top}, w.dir, "--changed")
+		if r.code != term.ExitFailure {
+			t.Fatalf("%+v: exit %d: %s", w, r.code, r.stderr)
+		}
+		r.says(t, "cannot judge the checkout", "gone")
 	}
 }
 
