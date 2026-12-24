@@ -44,6 +44,34 @@ func builtHere(task *yaml.Node) string {
 	return ""
 }
 
+// hereBuilt is one task that builds a command from this checkout.
+type hereBuilt struct {
+	path    string
+	line    int
+	command string
+}
+
+// buildsUnder is every task of the plays and task files under root that builds a command here.
+func buildsUnder(t *testing.T, root string) []hereBuilt {
+	t.Helper()
+	var builds []hereBuilt
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() || filepath.Ext(path) != ".yml" {
+			return err
+		}
+		for _, task := range playbookTaskNodes(t, path) {
+			if command := builtHere(task); command != "" {
+				builds = append(builds, hereBuilt{path: path, line: task.Line, command: command})
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return builds
+}
+
 // A command the pinned ccy release ships has its source in ccy. Building it here as well installs a
 // second copy that ccy's fixes never reach, and whichever play ran last decides which one a host has.
 // Only what the pin names is seen: a command the release ships and the pin leaves out is not (issue #783).
@@ -56,32 +84,16 @@ func TestNoPlayBuildsACommandThePinnedCcyReleaseShips(t *testing.T) {
 	if !shipped["ccc"] {
 		t.Fatalf("%s: ccc is not among the commands read from it (%v)", ccyReleasePin, shipped)
 	}
-	builds := 0
-	for _, dir := range []string{"playbooks", "tasks"} {
-		root := filepath.Join("..", "..", "..", dir)
-		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || !entry.Type().IsRegular() || filepath.Ext(path) != ".yml" {
-				return err
-			}
-			for _, task := range playbookTaskNodes(t, path) {
-				command := builtHere(task)
-				if command == "" {
-					continue
-				}
-				builds++
-				if shipped[command] {
-					t.Errorf("%s:%d builds %s from this checkout, and the pinned ccy release ships it: "+
-						"install it with tasks/ccy-release-command.yml", path, task.Line, command)
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
+	builds := buildsUnder(t, filepath.Join("..", "..", "..", "playbooks"))
+	builds = append(builds, buildsUnder(t, filepath.Join("..", "..", "..", "tasks"))...)
+	if len(builds) < 20 {
+		t.Fatalf("only %d builds found under playbooks/ and tasks/: the search no longer sees them", len(builds))
 	}
-	if builds < 20 {
-		t.Fatalf("only %d builds found under playbooks/ and tasks/: the search no longer sees them", builds)
+	for _, b := range builds {
+		if shipped[b.command] {
+			t.Errorf("%s:%d builds %s from this checkout, and the pinned ccy release ships it: "+
+				"install it with tasks/ccy-release-command.yml", b.path, b.line, b.command)
+		}
 	}
 }
 
