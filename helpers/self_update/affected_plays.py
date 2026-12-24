@@ -150,7 +150,7 @@ _KEY = re.compile(
 _LIST_ITEM = re.compile(r"^(\s*)-\s+(.*)$")
 _HELPER_TOKEN = re.compile(r"(?<![\w.])helpers(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 #: A lookup by its short name, called or run by a `with_<name>:` loop.
-_LOOKUP = re.compile(r"""\b(?:lookup|query|q)\(\s*['"]([a-z_]+)['"]|^\s*(?:-\s+)?with_([a-z_]+)\s*:""")
+_LOOKUP = re.compile(r"""\b(?:lookup|query|q)\(\s*['"](\w+)['"]|^\s*(?:-\s+)?with_(\w+)\s*:""")
 _TEMPLATE_HEAD = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)")
 _URL = re.compile(r"^[a-z][a-z0-9+.-]*://")
 _REGISTER = re.compile(r"^\s*register:\s*([A-Za-z_][A-Za-z0-9_]*)\s*$", re.MULTILINE)
