@@ -391,12 +391,11 @@ Task detail, status notes and the repository-boundary decision are in
       halves are unchanged.
     - Checks: the report's Checks section has the `qa-changed` results, each environment-only
       failure named with its reason; the full gate is judged by CI on the landing merge.
-    - Open (owner): the three frozen trees `checkoutpin`, `matrixclients` and `playlock` stay
-      (`pingbus/statusline`, the fourth, is deleted: Plan 00282 Task 4.1). `matrixclients` and
-      `playlock` are released public packages of ccy v0.1.30, but every importer a move must edit
-      (`lightning`, `containerimages`) is itself frozen; `checkoutpin` has no release
-      (`internal/` in ccy). Their dead symbols keep go-qa red (deadcode: five; golangci: `darkBackgrounds`). Statusline's test files that
-      read `internal/teams` are deleted whole.
+    - Open (owner): the frozen trees `matrixclients` and `playlock` stay (`pingbus/statusline` is
+      deleted: Plan 00282 Task 4.1; `checkoutpin` with unit L-free). Both are released public
+      packages of ccy v0.1.30, but every importer a move must edit (`lightning`,
+      `containerimages`) is itself frozen. Statusline's test files that read `internal/teams`
+      are deleted whole.
     - Plans 00194, 00161 (slice M2) and 00203: their host legs that read ccy-teams' session
       label and membership directories are retired with v1 (Plan 00282 Task 4.6 names the
       coverage); the pinned release exposes neither value.
@@ -412,8 +411,14 @@ Task detail, status notes and the repository-boundary decision are in
   - [x] ✅ Unit P1, `cmd/ccc` and `internal/ccc` (issue #736): `play-claude-code-consumer.yml`
     installs the release's `ccc` (`ccc-linux-<arch>` in the pin, from ccy v0.1.69) and asserts
     the release launcher requires the container the image is built as; both trees are deleted.
-    `keyrelay`, `checkoutpin` and `compactwindow`, which only `ccc` imported, wait with unit L.
     `acceptance-43.bash` checks `~/.local/bin/ccc` against the pin.
+  - [x] ✅ Unit L-free, the twelve packages nothing imported any more: `allowedhosts`, `boottime`,
+    `checkoutpin`, `compactfloor`, `compactwindow`, `hostcheckout`, `keyrelay`, `registry`,
+    `restore`, `screen`, `tmuxccy` and `tokens`, with the rows that excused or routed them.
+    `scripts/test-ccy-relabel-preflight.bash` goes too: ccy's repository tests that code. The
+    project rules that judged only these packages stay, since dropping a rule is the owner's.
+    The hook that refuses an edit of a deployed file names the pin for every file ccy's release
+    installs. Unit D still owes the `qa-seat-text` scope change (commit c3730e37e), a narrowing.
   - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `container-images`
     (P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.

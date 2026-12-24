@@ -1591,7 +1591,7 @@ nothing; CCY's 600,000 is a deliberate cost ceiling for the 1M-context models th
 runs. The effective threshold is `min(this value, the model's context window)`.
 
 The environment variable beats Claude Code's `autoCompactWindow` setting, so it is not always
-set. ccy, `cc` and `ccc` decide the same way (`internal/compactwindow`), and each launch
+set. ccy, `cc` and `ccc` decide the same way, and each launch
 prints the window in force and where it came from:
 
 | Situation                                                                                        | Window                                                          |
