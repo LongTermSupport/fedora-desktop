@@ -390,9 +390,9 @@
     - name: Say the SELinux mode vsftpd runs under
       ansible.builtin.debug:
         msg: >-
-          SELinux is {{ ftp_camera_selinux_mode.stdout }}. The upload directory is labelled
-          public_content_rw_t and ftpd_anon_write is on, so vsftpd's writes are allowed in
-          enforcing mode too. This play does not change the mode.
+          SELinux is {{ ftp_camera_selinux_mode.stdout }}. ftpd_anon_write is on, so vsftpd's
+          writes to the upload directory are allowed. Whether ftpd_t may read the tool's own
+          config file is still being checked (issue 723). This play does not change the mode.
 
     - name: Disable vsftpd auto-start (started and stopped by the ftp-camera command)
       ansible.builtin.systemd:
