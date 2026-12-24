@@ -34,6 +34,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -96,8 +97,8 @@ func run(ctx context.Context, args []string, env Env, out, errOut *emit.Emitter)
 		errOut.Block(usageText)
 		return ExitUsage
 	}
-	// The pre-commit hook judges the repository it runs in: its work tree is the one git finds.
-	tree, err := gittree.Find(ctx, env.Runner, env.Cwd)
+	// The pre-commit hook judges the repository it runs in, from its top level.
+	tree, err := gittree.Open(ctx, env.Runner, filepath.EvalSymlinks, env.Cwd)
 	if err != nil {
 		errOut.Line("ERROR: qa-ccy-version-base: " + err.Error())
 		return ExitCannotRun

@@ -46,6 +46,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -356,10 +357,10 @@ func git(ctx context.Context, env Env, args ...string) (proc.Result, error) {
 	if env.tree == nil {
 		return proc.Result{}, errors.New("git asked outside a decision: no work tree to ask in")
 	}
-	// CI runs this in the checkout it judges: its work tree is the one git finds from there,
-	// found at the first question, so a decision that needs no git asks none.
+	// CI runs this at the top level of the checkout it judges, opened at the first question, so a
+	// decision that needs no git asks none.
 	if env.tree.Top() == "" {
-		tree, err := gittree.Find(ctx, env.Runner, env.Cwd)
+		tree, err := gittree.Open(ctx, env.Runner, filepath.EvalSymlinks, env.Cwd)
 		if err != nil {
 			return proc.Result{}, err
 		}

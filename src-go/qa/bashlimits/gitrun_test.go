@@ -21,12 +21,6 @@ func (f fakeGit) Run(_ context.Context, _ string, args ...string) (string, error
 	return reply, nil
 }
 
-// TopLevel answers as the call "rev-parse --show-toplevel" would.
-func (f fakeGit) TopLevel(ctx context.Context, dir string) (string, error) {
-	out, err := f.Run(ctx, dir, "rev-parse", "--show-toplevel")
-	return strings.TrimSpace(out), err
-}
-
 func TestListFilesDropsDuplicates(t *testing.T) {
 	r := gitRepo{fakeGit{"ls-files -z": "a\x00b\x00a\x00"}, "."}
 	got, err := r.listFiles(context.Background())
@@ -35,13 +29,6 @@ func TestListFilesDropsDuplicates(t *testing.T) {
 	}
 	if _, err := (gitRepo{fakeGit{}, "."}).listFiles(context.Background()); err == nil {
 		t.Fatal("a failed ls-files was not an error")
-	}
-}
-
-func TestTopLevel(t *testing.T) {
-	got, err := gitRepo{fakeGit{"rev-parse --show-toplevel": "/srv/x\n"}, "."}.topLevel(context.Background())
-	if err != nil || got != "/srv/x" {
-		t.Fatalf("got %q, %v", got, err)
 	}
 }
 

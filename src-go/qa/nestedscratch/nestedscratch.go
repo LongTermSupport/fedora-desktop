@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -134,11 +135,10 @@ type app struct {
 	work *gittree.Tree
 }
 
-// git runs git in the work tree it runs in: the hooks and CI that run this judge the repository
-// they run in, so the tree is the one git finds from Cwd.
+// git runs git in the repository this runs in: the hooks and CI start it at the top level.
 func (a app) git(stdin io.Reader, argv ...string) (string, error) {
 	if a.work.Top() == "" {
-		found, err := gittree.Find(a.ctx, a.env.Run, a.env.Cwd)
+		found, err := gittree.Open(a.ctx, a.env.Run, filepath.EvalSymlinks, a.env.Cwd)
 		if err != nil {
 			return "", err
 		}

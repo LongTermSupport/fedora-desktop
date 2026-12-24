@@ -294,11 +294,15 @@ func TestDeletedTrackedFileIsSkipped(t *testing.T) {
 	}
 }
 
-func TestRootDefaultsToTheGitTopLevel(t *testing.T) {
+// The root defaults to the working directory. Below a work tree's top git would answer for another
+// tree than the one given, so the gate refuses there (issue #752).
+func TestRootDefaultsToTheWorkingDirectory(t *testing.T) {
 	root := repo(t)
 	put(t, root, "files/bin/long", script(81))
-	sub := filepath.Join(root, "files", "bin")
-	wantFail(t, "from a subdirectory", run(t, sub), "grew past")
+	wantFail(t, "from the top level", run(t, root), "grew past")
+	if r := run(t, filepath.Join(root, "files", "bin")); r.code != ExitCannotRun || !strings.Contains(r.err, "is not the top level") {
+		t.Fatalf("from a subdirectory: exit %d: %s", r.code, r.err)
+	}
 }
 
 func TestExplicitRootAndAllowlist(t *testing.T) {

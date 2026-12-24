@@ -30,6 +30,7 @@ import (
 	"io"
 	"net/url"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -289,10 +290,10 @@ func protected(pol branchhygiene.Policy, ref string) string {
 }
 
 // gitCmd is git with args in the checkout's work tree. The pre-push hook judges the repository it
-// runs in, so the tree is the one git finds from Cwd, found at the first question (issue #752).
+// runs in and starts at its top level, which is checked at the first question (issue #752).
 func (g *gate) gitCmd(ctx context.Context, args ...string) (proc.Cmd, error) {
 	if g.tree == nil {
-		tree, err := gittree.Find(ctx, g.env.Runner, g.env.Cwd)
+		tree, err := gittree.Open(ctx, g.env.Runner, filepath.EvalSymlinks, g.env.Cwd)
 		if err != nil {
 			return proc.Cmd{}, err
 		}

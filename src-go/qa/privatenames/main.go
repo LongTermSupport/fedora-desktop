@@ -204,12 +204,11 @@ type boundRunner func(proc.Cmd) (proc.Result, error)
 
 func (r boundRunner) Run(_ context.Context, c proc.Cmd) (proc.Result, error) { return r(c) }
 
-// gitCmd is git with argv in the work tree the command runs in. Its hooks and CI judge the
-// repository they run in, so the tree is the one git finds from Cwd, found at the first question
-// (issue #752).
+// gitCmd is git with argv in the repository the command runs in. Its hooks and CI start it at the
+// top level, which is checked at the first question (issue #752).
 func (a app) gitCmd(argv ...string) (proc.Cmd, error) {
 	if a.work.Top() == "" {
-		found, err := gittree.Find(context.Background(), boundRunner(a.run), a.env.Cwd)
+		found, err := gittree.Open(context.Background(), boundRunner(a.run), filepath.EvalSymlinks, a.env.Cwd)
 		if err != nil {
 			return proc.Cmd{}, err
 		}

@@ -18,8 +18,6 @@ import (
 type Git interface {
 	// Run runs git with args in dir, which must be the top level of its work tree.
 	Run(ctx context.Context, dir string, args ...string) (string, error)
-	// TopLevel is the top level of the work tree containing dir.
-	TopLevel(ctx context.Context, dir string) (string, error)
 }
 
 // RefusedError is git running and exiting non-zero, as against git being unable to start.
@@ -54,21 +52,10 @@ func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error
 	return res.Stdout, nil
 }
 
-// TopLevel implements Git.
-func (OSGit) TopLevel(ctx context.Context, dir string) (string, error) {
-	tree, err := gittree.Find(ctx, proc.OS{}, dir)
-	return tree.Top(), err
-}
-
 // gitRepo answers the questions the gate asks git about one working directory.
 type gitRepo struct {
 	git Git
 	dir string
-}
-
-// topLevel is the root of the work tree containing dir.
-func (r gitRepo) topLevel(ctx context.Context) (string, error) {
-	return r.git.TopLevel(ctx, r.dir)
 }
 
 // listFiles is the files git knows in the work tree: tracked, plus untracked and not ignored,
