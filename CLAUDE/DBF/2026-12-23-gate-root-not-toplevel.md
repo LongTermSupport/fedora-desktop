@@ -1,5 +1,9 @@
 # DBF record: a gate that asks git about a root it did not check (issue #752)
 
+**State: part one of two. Not finished.** The specification lets a remediation come in several changes
+(section 4). This part defends and fixes the gates, the suites, `scripts/` and the Go tools. Part two is
+issue #791: 48 known instances to fix and the rules to widen to them. No instance is accepted as unfixed.
+
 ## Specification followed
 
 Defence Before Fix method specification 1.1.0, the cached copy the refresh script printed.
@@ -62,23 +66,27 @@ expect a refusal that names both directories.
 
 ### Not caught
 
-This list is closed. It is the last widening made here: what a later search finds goes to an issue with a
-red case.
+What is known to be missed. Each form is a case of issue #791, where the rules are widened to it. The third
+review found the ones marked (3) with probe files, and saw no live instance behind them.
 
 - **Go, the QA module:** an argv built element by element; a program held in a variable; git under
   another name.
 - **Go, the main module:** a package that calls `CheckTop` on another directory, or after its other
   questions.
 - **Go suites:** git behind a helper that takes the words, or in a command held in a variable; a top level
-  asked for and not compared.
+  asked for and not compared; the reading forms of `config`, `tag`, `branch`, `remote` and `worktree` (3).
 - **Bash:** a `git -C` with an unchecked directory under a name other than `REPO_ROOT`; git through a
-  variable or by its path; git handed to another program than `xargs`; a line that starts with `> `.
-- **Python suites:** a directory under a name not worked out from `__file__`; a command built elsewhere
-  than in the call.
-- **Not read by any rule:** Python outside `tests/`, plan scripts and `run.bash` (issue #791).
+  variable or by its path; git handed to another program than `xargs`; a line that starts with `> `; git
+  in backticks, in a `case` arm after its `)`, or written `'git'` (3); git with no `-C` in a suite after a
+  `cd` (3).
+- **Python suites:** a directory under a name not worked out from `__file__`, or worked out from it in a
+  function, a class or an `if`, or imported (3); a command built elsewhere than in the call; `args=`, a
+  shell string, `--git-dir`, and no directory at all (3).
+- **Not read by any rule:** Python outside `tests/`; plan scripts; `run.bash`; bare git in the 22 bash
+  files below `scripts/`, except what `qa-suite-own-checkout-git` reads (3).
 
-**The next wider rule, not built:** the plan scripts and `run.bash`. They are not QA gates, and most plan
-scripts belong to finished plans.
+**The next wider rule, not built yet:** the plan scripts, `run.bash` and Python outside `tests/`. That is
+issue #791, the next unit of work. The four rules block only over code that no longer breaks them.
 
 ## Proof
 
@@ -116,7 +124,8 @@ own searches of them had missed the Go and Python suites and `release.bash`, so 
 | Reading | the ledger's two questions, whose call site has no word "git"; the fetch that runs before any check; that `--git-dir` and a derived `--show-toplevel` check nothing; the nine callers behind one site |
 
 **Where the search stopped.** The second search is the last. It read every hit outside `CLAUDE/Plan/` and
-says its own result is weaker for that folder.
+says its own result is weaker for that folder. It still found new instances, so a third technique is owed
+(3.1). It is part of issue #791. Until then the count of 48 is not corroborated.
 
 ## Scope decision
 
@@ -147,8 +156,8 @@ its work tree.
 | `release-plan` | In class, missed. The Go rule reads every main package since `f7a7c05fa` |
 | Four Python suites, and a fifth it had set aside | In class, missed. `suite-git-root-unchecked` was written for them |
 | `release.bash`, `mark-branches-superseded.bash`, `check-pinned-versions.bash` | Caught since `qa-gate-bare-git` reads every script |
-| The play ledger, the freshness fetch, the hooks-path handler | Not gates, but they record or judge by git's answer. Fixed by hand, with a test each |
-| 46 places in plan scripts, and two in `run.bash` | Not gates. Left, and listed in issue #791 |
+| The play ledger, the freshness fetch, the hooks-path handler | They carry the hazard and no rule reads them. Fixed by hand, with a test each; the rule is issue #791 |
+| 46 places in plan scripts, and two in `run.bash` | They carry the hazard. Fixed, and the rules widened to them, in issue #791 |
 | Its section "Outside the class" | Outside, each for the reason given there |
 
 **Two more, from the reviews and the issue tracker**
@@ -162,8 +171,11 @@ missed, the [Class] was drawn too narrowly and the [Rule] MUST be widened until 
 For each row marked Outside (3.3, Part B): "If the excluded code **does not carry the [Hazard]**, the exclusion is
 precision and is required by clause 3.1's upper bound."
 
-The last two rows of the second table do carry the hazard. They are outside because the class is QA
-gates, and where a class ends is the practitioner's decision (section 4).
+The two rows sent to issue #791 are not outside. An earlier form of this record called them so, and that
+was wrong: "If the excluded code **carries the [Hazard]**, the exclusion is [Suppression] and is forbidden
+to the [Practitioner]" (3.3, Part B). The clause relied on is section 4's: "A remediation MAY be delivered
+across several changes where the volume warrants it, **provided the [Rule] does not become [Blocking] until
+every [Instance] is fixed**". So the wider rules block only when issue #791 has fixed what they find.
 
 ## Sweep and count
 
@@ -195,7 +207,15 @@ No finding was suppressed.
 - `check-pinned-versions.bash` asks git nothing. It reads its own checkout.
 
 **`mark-branches-superseded.bash` changed for its caller:** it works on the checkout it lies in, no longer
-on the one the caller stands in. It has no suite.
+on the one the caller stands in. `test-release.bash` checks that it refuses a copy.
+
+**`disk-triage` and `release-plan` refuse a plain subdirectory** of their own repository, where git's answer
+was right before. Both say so in their help. The release workflow starts `release-plan` at the top.
+
+**A checked root with `GIT_DIR` set.** With `GIT_DIR` or `GIT_WORK_TREE` in the environment git calls any
+directory the top level, so `checked_top` and `gittree.Open` accepted a copy. git sets `GIT_DIR` itself for
+a hook in a linked worktree. Both now ask again without the two variables and refuse when git finds
+another repository, test first. The main module's `gitx` drops them for every command.
 
 **One instance left without a fix here.** `qa-nokill-containerwatch` moved to the ccy repository, and its
 copy here was deleted with the move. Read there, it still does not check its root:
@@ -221,8 +241,8 @@ there. A search of the scripts, hooks, workflows and Go code for both names foun
 
 ## Decisions referred to the owner
 
-None. An earlier form of this record referred the packages of the main module that no rule read. The Go
-rule now reads all of them but the prompt's two, so nothing is left to decide.
+None. The 48 instances left are to be fixed in issue #791, not accepted. Leaving any of them there would
+need the owner: "Accepting a known [Instance] as unfixed for any reason" (section 4).
 
 ## Permanence
 
@@ -280,4 +300,20 @@ runs pass, and the remediation did not conform yet.
 | P1 | A second independent search replaces my own |
 | P2, P3, P4, P5 | The counts, the three sentences, the scope table and the headings are rewritten |
 
-**Third review:** pending.
+**Third review,** of the work at `f8ddec32f`
+([2026-12-23-gate-root-not-toplevel-review-3.md](2026-12-23-gate-root-not-toplevel-review-3.md)): every red and
+green run reproduces, every check it switched off failed its own tests, and the remediation did not
+conform.
+
+| Finding | What resolved it |
+| ------- | ---------------- |
+| 1, the 48 sites | This record claims part one only. Issue #791 fixes them |
+| 2, Python outside `tests/` | The same issue, by name |
+| 3, the list of what is missed | Every form is listed, and the two false sentences are gone |
+| 4, `GIT_DIR` | The commit after `e150795cf`, test first |
+| 5, `disk-triage` and `release-plan` | Said in their help and under Fixes |
+| 6, the release tools | The refusal's text, `--help`, and a test of `mark-branches-superseded.bash` |
+| 7, saturation | A third technique is owed in issue #791, and the count is called uncorroborated |
+| 8, the late scope decision | Cannot be repaired |
+
+**Confirming review:** pending.

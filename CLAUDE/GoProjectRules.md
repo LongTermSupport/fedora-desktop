@@ -5733,8 +5733,8 @@ inside another checkout is judged by that checkout's answers, and a root below a
 by the whole tree's listing, so the gate can pass over files it never read, or fail naming the
 wrong cause. In the qa module a git command is therefore built only by `qa/internal/gittree`,
 whose `Open` asks git for the top level of the root and refuses a root that is not it (exit 2,
-cannot judge, naming the root and the top level git found); only the `Tree` it returns builds a
-command. A `Tree` that `Open` did not make holds no directory, and its `Cmd` panics.
+cannot judge, naming the root and the top level git found), or for which `GIT_DIR` or `GIT_WORK_TREE`
+names another repository; only the `Tree` it returns builds a command. A `Tree` that `Open` did not make holds no directory, and its `Cmd` panics.
 
 **Why it exists.** Issue #752: a review ran QA gates in a copy of a commit placed in a directory
 inside another checkout. `qa-bash-limits` said the enclosing checkout's HEAD "has no allowlist"
@@ -5754,9 +5754,10 @@ from a variable that is not a constant; git run under another name (a path, a sh
 
 **In a test file of either module** it flags a question given word by word to the real runner,
 `proc.OS` or `execx.OS`: a suite that lists this repository's files is a gate. A command that makes or
-changes a repository (`gitWrites`) is clean, since a test only does that in one it made. In the main
-module a function that also asks `--show-toplevel` is clean. **Not caught**: git behind a helper that
-takes the words, or in a command held in a variable; a top level asked for and not compared.
+changes a repository (`gitWrites`) is clean. In the main module a function that also asks
+`--show-toplevel` is clean. **Not caught**: git behind a helper that takes the words, or in a command
+held in a variable; a top level asked for and not compared; the reading forms of `gitWrites`, such as
+`config --get`, `tag --list`, `branch --show-current` and `remote get-url` (issue #791).
 
 **In the main module** it judges every package. They ask git through the kit's `gitx`, so each call of a
 method of its `Git`, or of an interface `Git` satisfies, that takes a directory is flagged when the

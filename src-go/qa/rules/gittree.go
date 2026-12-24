@@ -36,8 +36,8 @@ const checkoutParam = "dir"
 // qaProcPkg is the qa module's process runner.
 const qaProcPkg = "qa/internal/proc"
 
-// gitWrites are the git commands a test makes or changes a repository of its own with. Every other
-// one is a question about the tree git finds.
+// gitWrites are the git commands a test makes or changes a repository of its own with. Some also read
+// (config --get, tag --list, branch --show-current, remote get-url), and those forms are not caught.
 var gitWrites = []string{"add", "branch", "checkout", "clone", "commit", "config", "init", "merge", "push", "remote", "switch", "tag", "update-index", "update-ref", "worktree"}
 
 // gitValueOptions are git's own options that take the next word as their value.
@@ -82,9 +82,9 @@ question.
 
 Not flagged: "git" compared with a program, or passed as any other argument; a slice whose first
 word is not git; in a test, the argv a fake is expected to see, and a command that makes or changes
-a repository (gitWrites), since a test only does that in one it made.
+a repository (gitWrites).
 
-Not caught: a package that calls CheckTop after its other questions, or on another directory; a test
+Not caught: a reading form of one of those, such as config --get or tag --list; a package that calls CheckTop after its other questions, or on another directory; a test
 of the main module that asks --show-toplevel and does not compare it; a test's git behind a helper that takes the words, or in a command held in a
 variable; an argv built element by element or its program taken from a variable that is not a
 constant; git run under another name (a path to it, a shell).

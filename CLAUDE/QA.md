@@ -2591,17 +2591,23 @@ files=$(git -C "$root" ls-files)
 ```
 
 `checked_top` prints the current directory when git says it is a work tree's top level. Otherwise it
-names both directories and returns 2, cannot judge.
+names both directories and returns 2, cannot judge. With `GIT_DIR` or `GIT_WORK_TREE` set git calls any
+directory the top, so it then asks again without them and refuses when git finds another repository.
 
 **What it does not see.** A `git -C` with a directory nobody checked, git run through a variable or
-by its path, and git handed to another program than `xargs`. A line that starts by printing is skipped,
+by its path, git in backticks, in a `case` arm after its `)` or written `'git'`, git handed to another
+program than `xargs`, and every script below a subdirectory of `scripts/`. A line that starts by printing is skipped,
 since its text may name git, unless git stands in a `$(…)` or after a `;`, `&` or `|` outside the
 quotes. A line that starts with `> ` is a quotation in a text the script writes, and is skipped too.
 `--git-dir`, `GIT_DIR=` and `config --file` are clean, since they name what git reads.
 
 **Outside the rule.** The git hooks: git starts a hook at the top level of the repository it judges, and
 the libraries only a hook sources run there too. Workflow steps run at the top of the runner's
-checkout. Plan scripts and `run.bash` are issue #791.
+checkout.
+
+**Part one of two (issue #791).** The class is not finished. The plan scripts, `run.bash` and Python
+outside `tests/` are read by no rule yet, and the forms under "What it does not see" are not reported.
+Issue #791 fixes the 48 sites known there and widens the rules to them.
 
 **The same class elsewhere.** The Go code has `project_qa_git_tree`
 ([GoProjectRules.md](GoProjectRules.md)), the bash suites and hook libraries have
@@ -2629,7 +2635,8 @@ git -C "$top" ls-files
 
 In Python keep the checked root in a variable called `top`, or have the list ask `--show-toplevel`.
 
-**What it does not see.** In a shell command, the checkout under another variable name. Git in a scratch
+**What it does not see.** In a shell command, the checkout under another variable name, and git with no
+`-C` after a `cd` of its own line. Git in a scratch
 repository the suite made is not this class and is not flagged.
 
 ### suite-git-root-unchecked
@@ -2648,8 +2655,10 @@ from tests.helpers.git_top import checked_top
 subprocess.run(["git", "-C", checked_top(REPO_ROOT), "ls-files"], check=True)
 ```
 
-**What it does not see.** The directory under a name not worked out from `__file__`, and a git command
-built elsewhere than in the call.
+**What it does not see.** The directory under a name that is not a plain module-level assignment worked
+out from `__file__`: a local variable, a class attribute, a name set under an `if`, an imported one. A
+git command built elsewhere than in the call, given as `args=` or as a shell string, given its
+repository by `--git-dir`, or asked with no directory at all.
 
 ### go-build-reads-caller-git
 
