@@ -163,8 +163,8 @@ HEAD
 fault() { printf '%s\n%s\n' "$2" "$3" >"$STUB_DIR/fault-$1"; }
 mend() { rm "$STUB_DIR/fault-$1"; }
 
-if ! REAL_CMP="$(command -v cmp)"; then
-    echo "FAIL: cmp is not on PATH; this test needs it" >&2
+if ! REAL_CMP="$(command -v cmp)" || ! REAL_GREP="$(type -P grep)"; then
+    echo "FAIL: cmp or grep is not on PATH; this test needs both" >&2
     exit 1
 fi
 stub cmp <<EOF
@@ -923,6 +923,19 @@ run team --team-file "$TF"
 check "team stops when it cannot ask whether a unit is enabled" "1" "$RC"
 check "  and enables nothing" "0" "$(count '^systemctl enable' "$(LOG)")"
 mend systemctl
+# A grep that cannot answer must not decide what is wanted: neither a rule nor the interface.
+stub grep <<EOF
+exec "$REAL_GREP" "\$@"
+EOF
+fault grep 2 '-- ([a-z]+[[:space:]]rule family|agentbus0)'
+run team --team-file "$TF"
+check "a failing grep takes no wanted rule away" "0 0 1" \
+    "$RC $(count '^firewall-cmd .*--remove-rich-rule' "$(LOG)") $(count . "$STUB_DIR/fw/permanent.public")"
+run software --source "$SOURCE" --bus-address 192.0.2.77
+run software --source "$SOURCE" --bus-address 192.0.2.77
+check "  and adds the bus interface no second time" "0 0" "$RC $(count '^nmcli connection add' "$(LOG)")"
+mend grep
+rm "$STUBS/grep"
 for compared in pending rules; do
     fault cmp 2 "-- [^ ]*/firewalld[.]$compared "
     run team --team-file "$TF"

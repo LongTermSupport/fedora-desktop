@@ -132,7 +132,7 @@ Commands:
       Install or update the team the file declares; restart only on a change.
   remove --team TEAM [--purge]
       Stop and disable the team's units, remove its drop-in and firewalld rules;
-      --purge also deletes its data.
+      --purge also deletes its data. Needs firewalld running if the team has rules.
   backup-now --team TEAM
       Back the homeserver up now (what the daily timer runs).
   restore --team TEAM --backup ID
@@ -419,7 +419,7 @@ ensure_bus_interface() {
     local -a settings=(ipv4.method "$v4_method" ipv4.addresses "$v4" ipv6.method "$v6_method" ipv6.addresses "$v6")
     local names
     names=$(nmcli -t -f NAME connection show)
-    if ! grep -qFx -- "$BUS_IFACE" <<<"$names"; then
+    if [[ $'\n'$names$'\n' != *$'\n'"$BUS_IFACE"$'\n'* ]]; then
         nmcli connection add type dummy ifname "$BUS_IFACE" con-name "$BUS_IFACE" \
             connection.autoconnect yes "${settings[@]}" >&2
         changed "$BUS_IFACE dummy connection with $address"
@@ -590,11 +590,11 @@ sync_firewall() {
     shift 2
     local record=$INSTALL_STATE_ROOT/$team/firewalld.rules
     local -a wanted=() recorded=()
-    local cidr zone rule line
+    local cidr zone rule line wanted_lines=""
     for cidr in "$@"; do
         zone=$(zone_of_cidr "$cidr")
         rule=$(rich_rule "$cidr" "$port")
-        wanted+=("$zone"$'\t'"$rule")
+        wanted+=("$zone"$'\t'"$rule") wanted_lines+=$zone$'\t'$rule$'\n'
     done
     # Recorded before any firewall-cmd call, as the old rules plus the wanted ones, so a
     # failure part-way leaves every rule this run may have added in the record `remove` reads.
@@ -612,7 +612,7 @@ sync_firewall() {
     if [[ -f $record ]]; then
         mapfile -t recorded <"$record" || die "$EXIT_FAIL" "$record cannot be read, so the rules it records cannot be reconciled"
         for line in "${recorded[@]}"; do
-            if ! printf '%s\n' "${wanted[@]}" | grep -qFx -- "$line"; then
+            if [[ $'\n'$wanted_lines != *$'\n'"$line"$'\n'* ]]; then
                 fw_set remove "${line%%$'\t'*}" "${line#*$'\t'}"
             fi
         done

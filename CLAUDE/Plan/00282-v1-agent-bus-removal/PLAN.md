@@ -724,7 +724,8 @@ their own gates.
   that reached a host for at most a week; v2's required `Why a human:` field replaces part of it.
   Task 0.1's export count shows whether any question ever carried a type. Default if not
   decided: drop.
-  **Decided (owner, 24 Dec): the default.** Dropped; it is on the drop list above.
+  **Decided (owner, 24 Dec): the default.** Dropped; it is on the drop list above. The count is
+  not read yet: Task 0.2's host runs give it. A count above none goes to the owner before v1 goes.
 - **D4**: who approves a v2 team's coordinator change. `teamchat-admin` has no per-member verb to
   make, stop or replace a coordinator (`member set` takes only `--human-text`; `role apply`
   re-pushes the applied `team.json`), so a coordinator is changed by editing the team's
