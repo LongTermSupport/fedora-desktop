@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -e
+set -eo pipefail
 
 # lan-scan — discover devices on the local network
 # Deployed by: playbooks/imports/optional/common/play-network-tools.yml
@@ -20,18 +20,21 @@ NC='\033[0m'
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
+# The awk programs read to the end rather than exit at the first match: an early exit could
+# end ip with SIGPIPE, which pipefail would report as ip's failure.
 get_default_interface() {
-    ip -4 route show default | awk '{print $5; exit}'
+    ip -4 route show default | awk 'NR == 1 {print $5}'
 }
 
 get_subnet() {
     local iface
-    iface=$(get_default_interface)
+    # Inside $(), where errexit does not reach: a failed ip stops here, never reads as no interface.
+    iface=$(get_default_interface) || exit
     if [ -z "$iface" ]; then
         echo "ERROR: No default network interface found" >&2
         exit 1
     fi
-    ip -4 addr show dev "$iface" | awk '/inet / {print $2; exit}'
+    ip -4 addr show dev "$iface" | awk '/inet / && !found++ {print $2}'
 }
 
 is_qnap_mac() {
@@ -145,12 +148,13 @@ cmd_find_nas() {
     printf "${BOLD}%-18s  %-50s  %s${NC}\n" "IP Address" "Open Ports" "Hostname"
     printf "%-18s  %-50s  %s\n" "──────────────────" "──────────────────────────────────────────────────" "────────────────────────"
 
-    grep "^Host:" "$tmpfile" | grep -v "Status: Down" | while read -r line; do
+    # A host's Ports line only: its Status line has no ports to list, and awk, unlike grep,
+    # gives no failure for a scan that found no host.
+    awk '/^Host:/ && /Ports:/' "$tmpfile" | while read -r line; do
         local ip ports hostname
         ip=$(echo "$line" | awk '{print $2}')
         ports=$(echo "$line" | grep -oP 'Ports: \K[^#]+' | sed 's|/open/[^,]*||g; s/, / /g; s|/open[^ ]*||g')
-        hostname=$(host "$ip" 2>/dev/null | awk '/domain name pointer/ {print $NF}' | sed 's/\.$//')  # FAIL-FAST-OK: the next line substitutes a dash for empty
-        [ -z "$hostname" ] && hostname="-"
+        hostname=$(resolve_hostname "$ip")
 
         # Highlight if QNAP-likely ports (8080+443 both open)
         if echo "$ports" | grep -q "8080" && echo "$ports" | grep -q "443"; then
@@ -174,7 +178,8 @@ cmd_ports() {
 
     echo -e "${BOLD}Scanning all common ports on ${CYAN}${target}${NC}${BOLD}...${NC}"
     echo ""
-    nmap -sT -p 1-10000 --open -T4 "$target" 2>/dev/null | grep -E "^[0-9]+/|^Nmap|^Host|PORT"
+    # awk, not grep: the exit is nmap's (pipefail), never a filter's "no line matched".
+    nmap -sT -p 1-10000 --open -T4 "$target" | awk '/^[0-9]+\/|^Nmap|^Host|PORT/'
 }
 
 cmd_watch() {

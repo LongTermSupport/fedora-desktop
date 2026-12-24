@@ -49,7 +49,7 @@
 # The Go tests read these files, so a change to one must run the Go gate: internal/ccylimits reads
 # lib/container-limits.bash, and ccy-image-writable-kit (src-go/qa/toolchain) the Dockerfile's
 # archive unpacking and mode checks.
-also	files/var/local/claude-yolo/claude-yolo,files/var/local/claude-yolo/lib/*.bash,files/var/local/claude-yolo/Dockerfile	go	-	internal/ccylimits,qa/toolchain,qa/commandclass,qa/extractedtrees
+also	files/var/local/claude-yolo/claude-yolo,files/var/local/claude-yolo/lib/*.bash,files/var/local/claude-yolo/Dockerfile	go	-	internal/ccylimits,qa/toolchain,qa/commandclass,qa/extractedtrees,qa/probeexitrules
 # The Go tests run the Python bus as their oracle, and it imports across these trees: declare.py's
 # parity (internal/bus/declare), the seat parity over
 # cli.py (internal/bus/seat), the status line's golden bundle
@@ -247,6 +247,11 @@ also	.semgrep/notice-stack.yml,.semgrep/notice-stack.fixture	go	-	qa/cmd/qa-noti
 also	.semgrep/path-run-import*	go	-	qa/cmd/qa-path-run-import
 also	.semgrep/place-issued-token.yml,.semgrep/place-issued-token.fixture	go	-	qa/cmd/qa-place-issued-token
 also	.semgrep/prompt-git.yml,.semgrep/prompt-git.fixture	go	-	qa/cmd/qa-prompt-git
+# The probe-exit gate (scripts/qa-probe-exit-rules.bash) has no qa-changed check and no
+# scripts/qa-gates.tsv row until its sweep is done (issue #719), so nothing applies the rule to
+# the tree. These two files are covered all the same: they are the Python rule and its fixture,
+# and these packages' tests run the real semgrep with the one over the other.
+also	.semgrep/probe-exit.yml,.semgrep/probe-exit.py	go	covered	qa/cmd/qa-probe-exit-rules,qa/probeexitrules
 also	.semgrep/secret-screen.*	go	-	qa/cmd/qa-secret-screen
 also	.semgrep/temp-exclusive.*	go	-	qa/cmd/qa-temp-exclusive
 also	.semgrep/ready-wait.yml,.semgrep/ready-wait.py,.semgrep/ready-wait.bash	go	-	qa/cmd/qa-ready-wait-rules,qa/readywait
@@ -490,7 +495,7 @@ also	src-go/qa/ansible/*,src-go/qa/cmd/qa-ansible/*,src-go/qa/internal/cmdmain/*
 # a change to any of them runs every package that reads one (#670). qa/changed is among them: its
 # TestEveryFixtureAGoTestReadsIsRoutedToItsPackage proves each reader routed, and the reverse
 # check holds this list to every package that names a fixture.
-also	tests/fixtures/*	go	covered	qa/ansible,qa/ansiblepause,qa/changed,qa/hiddenbindings
+also	tests/fixtures/*	go	covered	qa/ansible,qa/ansiblepause,qa/changed,qa/hiddenbindings,qa/cmd/qa-probe-exit-rules,qa/internal/probeexit,qa/probeexitrules
 # The sudoers-rule check of qa-ansible reads the sudoers sources the plays install and the root
 # installers' put_file lines, so a change to one runs the gate.
 also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-
@@ -499,7 +504,7 @@ also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-
 # with no check and no cover: the patterns row above, or the suite that names the file in
 # scripts/qa-gates.tsv (selected by name), covers it.
 first	.semgrep/bash-conventions.yml,.semgrep/bash-conventions.bash	-	-
-first	.semgrep/gh-scopes.*,.semgrep/find-race.*,.semgrep/arch-pin.*,.semgrep/argv-leak.*,.semgrep/place-issued-token.*,.semgrep/boot-hold.*,.semgrep/gh-poll.*,.semgrep/secret-screen.*,.semgrep/temp-exclusive.*,.semgrep/prompt-git.*,.semgrep/notice-stack.*,.semgrep/exit-count.*,.semgrep/statvfs-size.*,.semgrep/path-run-import*,.semgrep/ready-wait.*,.semgrep/speech-to-text.*,.semgrep/hook-handlers.*,.semgrep/walk-open.*,.semgrep/stdin-wait.*,.semgrep/lxc-attach-streams.bash	-	-
+first	.semgrep/gh-scopes.*,.semgrep/find-race.*,.semgrep/arch-pin.*,.semgrep/argv-leak.*,.semgrep/place-issued-token.*,.semgrep/boot-hold.*,.semgrep/gh-poll.*,.semgrep/secret-screen.*,.semgrep/temp-exclusive.*,.semgrep/prompt-git.*,.semgrep/notice-stack.*,.semgrep/exit-count.*,.semgrep/statvfs-size.*,.semgrep/path-run-import*,.semgrep/ready-wait.*,.semgrep/speech-to-text.*,.semgrep/hook-handlers.*,.semgrep/walk-open.*,.semgrep/stdin-wait.*,.semgrep/probe-exit.*,.semgrep/lxc-attach-streams.bash	-	-
 # Any other .semgrep/ file is read by nothing: it ends here uncovered, never called covered.
 first	.semgrep/*	-	-
 first	*.md	docs	covered

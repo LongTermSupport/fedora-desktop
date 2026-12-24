@@ -71,9 +71,21 @@ case "$1 $2" in
         ;;
     "auth switch")
         for arg; do last="$arg"; done
-        if [ -f "$STUB_DIR/unknown" ] && grep -qx "$last" "$STUB_DIR/unknown"; then
-            echo "no account $last" >&2
-            exit 1
+        if [ -f "$STUB_DIR/unknown" ]; then
+            # grep's 1 is a known account; a list it cannot read is the stub's own failure.
+            known_rc=0
+            grep -qx -- "$last" "$STUB_DIR/unknown" || known_rc=$?
+            case "$known_rc" in
+                0)
+                    echo "no account $last" >&2
+                    exit 1
+                    ;;
+                1) ;;
+                *)
+                    echo "gh stub: could not read $STUB_DIR/unknown" >&2
+                    exit 98
+                    ;;
+            esac
         fi
         echo "$last" >"$STUB_DIR/active"
         echo "switch $last" >>"$STUB_DIR/calls.log"
@@ -91,6 +103,28 @@ mkdir -p "$STUB_DIR"
 export STUB_DIR
 PATH="$work/bin:$PATH"
 export PATH
+
+# yes_no <grep args...> — yes on grep's 0, no on its 1; grep's own failure (2: a file it cannot
+# read, a bad pattern) is an error line, which no check expects, never "no".
+yes_no() {
+    local rc=0
+    grep -q "$@" || rc=$?
+    case "$rc" in
+        0) echo yes ;;
+        1) echo no ;;
+        *) echo "error: grep exit $rc" ;;
+    esac
+}
+# grep_lines <grep args...> — the matching lines, none on grep's 1, an error line on a failure,
+# so a log that cannot be read never passes a check that wants no line.
+grep_lines() {
+    local got rc=0
+    got="$(grep "$@")" || rc=$?
+    case "$rc" in
+        0 | 1) printf '%s\n' "$got" ;;
+        *) echo "error: grep exit $rc" ;;
+    esac
+}
 
 passed=0
 failed=0
@@ -127,17 +161,17 @@ wrap() { run_fn gh-lts "$@"; }
 echo "== gh-lts from another account"
 start primary
 OUT="$(wrap api user)"
-check "the command runs as the alias's account" "run as lts-user: api user" "$(grep '^run as' "$STUB_DIR/calls.log")"
+check "the command runs as the alias's account" "run as lts-user: api user" "$(grep_lines -e '^run as' "$STUB_DIR/calls.log")"
 check "gh is back on the account that was active" "primary" "$(cat "$STUB_DIR/active")"
 check "  not on the saved default" "switch lts-user
-switch primary" "$(grep '^switch' "$STUB_DIR/calls.log")"
+switch primary" "$(grep_lines -e '^switch' "$STUB_DIR/calls.log")"
 check "its stdout is the command's alone" "output of api user
 rc=0" "$OUT"
 
 echo "== gh-lts when the alias's account is already active"
 start lts-user
 OUT="$(wrap api user)"
-check "nothing is switched" "" "$(grep '^switch' "$STUB_DIR/calls.log")"
+check "nothing is switched" "" "$(grep_lines -e '^switch' "$STUB_DIR/calls.log")"
 check "gh stays where it was" "lts-user" "$(cat "$STUB_DIR/active")"
 
 echo "== a failing command"
@@ -152,8 +186,8 @@ start primary
 echo "lts-user" >"$STUB_DIR/unknown"
 OUT="$(wrap api user)"
 check "the wrapper fails" "rc=1" "$(printf '%s\n' "$OUT" | awk 'END {print}')"
-check "  without running the command" "" "$(grep '^run as' "$STUB_DIR/calls.log")"
-check "  saying so on stderr" "yes" "$(grep -qF 'Account lts-user not authenticated' "$work/stderr" && echo yes || echo no)"
+check "  without running the command" "" "$(grep_lines -e '^run as' "$STUB_DIR/calls.log")"
+check "  saying so on stderr" "yes" "$(yes_no -F 'Account lts-user not authenticated' "$work/stderr")"
 check "  and gh is left where it was" "primary" "$(cat "$STUB_DIR/active")"
 
 echo "== a switch back that fails"
@@ -161,7 +195,7 @@ start primary
 echo "primary" >"$STUB_DIR/unknown"
 OUT="$(wrap api user)"
 check "the wrapper fails" "rc=1" "$(printf '%s\n' "$OUT" | awk 'END {print}')"
-check "  naming both accounts" "yes" "$(grep -qF 'could not switch gh back to primary; it is still on lts-user' "$work/stderr" && echo yes || echo no)"
+check "  naming both accounts" "yes" "$(yes_no -F 'could not switch gh back to primary; it is still on lts-user' "$work/stderr")"
 
 echo "== no account to put back (GH_TOKEN set, so gh reports an empty login)"
 start primary
@@ -173,7 +207,7 @@ check "  before switching anything" "" "$(cat "$STUB_DIR/calls.log")"
 echo "== clone-lts"
 start primary
 OUT="$(run_fn clone-lts owner/repo)"
-check "the clone runs as the alias's account" "run as lts-user: repo clone owner/repo -- --config core.sshCommand=ssh -i $work/home/.ssh/github_lts" "$(grep '^run as' "$STUB_DIR/calls.log")"
+check "the clone runs as the alias's account" "run as lts-user: repo clone owner/repo -- --config core.sshCommand=ssh -i $work/home/.ssh/github_lts" "$(grep_lines -e '^run as' "$STUB_DIR/calls.log")"
 check "  and gh is put back" "primary" "$(cat "$STUB_DIR/active")"
 start primary
 touch "$STUB_DIR/command-fails"
@@ -184,8 +218,8 @@ check "  and gh is still put back" "primary" "$(cat "$STUB_DIR/active")"
 echo "== gh-token-lts"
 start primary
 OUT="$(run_fn gh-token-lts)"
-check "it reads the alias's token by name" "run as primary: auth token --hostname github.com --user lts-user" "$(grep '^run as' "$STUB_DIR/calls.log")"
-check "  without switching gh" "" "$(grep '^switch' "$STUB_DIR/calls.log")"
+check "it reads the alias's token by name" "run as primary: auth token --hostname github.com --user lts-user" "$(grep_lines -e '^run as' "$STUB_DIR/calls.log")"
+check "  without switching gh" "" "$(grep_lines -e '^switch' "$STUB_DIR/calls.log")"
 
 echo "== after Claude Code's shell snapshot (Plan 00265 R72)"
 # Claude Code's Bash tool does not read ~/.bashrc: it replays a snapshot of the login shell,
@@ -207,7 +241,8 @@ awk '
     gsub(/\{%[^%]+%\}/, ""); gsub(/\{\{ alias \}\}/, "lts"); gsub(/\{\{ username \}\}/, "lts-user")
     gsub(/\{\{ root_dir \}\}/, root); print
 }' >"$work/block.bash"
-check "the gh-aliases block renders with no Jinja left" "yes" "$(grep -q 'function git()' "$work/block.bash" && ! grep -qE '\{\{|\{%' "$work/block.bash" && echo yes || echo no)"
+check "the gh-aliases block renders (has git()) with no Jinja left" "yes no" \
+    "$(yes_no -F 'function git()' "$work/block.bash") $(yes_no -E '\{\{|\{%' "$work/block.bash")"
 if ! bash --norc --noprofile -c 'source "$1" || exit 1
     declare -F | while read -r _ _ func; do
         [[ "$func" == _[!_]* ]] || declare -f "$func"
@@ -262,7 +297,7 @@ snap_check() {
     local label="$1" want="$2"
     shift 2
     check "$label" "$want" "$(snap "$@")"
-    check "  with nothing missing" "" "$(grep -E 'command not found|unknown GitHub account' "$work/stderr")"
+    check "  with nothing missing" "" "$(grep_lines -E 'command not found|unknown GitHub account' "$work/stderr")"
 }
 account_git="git -c core.sshCommand=ssh -F /dev/null -o HostName=github.com -p 22 -i $work/home/.ssh/github_lts -o IdentitiesOnly=yes -o AddKeysToAgent=yes -c credential.https://github.com.helper="
 
@@ -270,11 +305,12 @@ start primary
 echo lts >"$STUB_DIR/alias"
 snap_check "git in a repository with an account's remote" "
 rc=0" git status
-check "  runs as that account over SSH and HTTPS" "yes" "$(grep -q ' status$' <<<"$(grep -F "$account_git" "$STUB_DIR/calls.log" | grep -F -- '--user lts-user)')" && echo yes || echo no)"
+check "  runs as that account over SSH and HTTPS" "yes" "$(account_runs="$(grep_lines -F -e "$account_git" "$STUB_DIR/calls.log")"
+        yes_no -e ' status$' <<<"$(grep -F -e '--user lts-user)' <<<"$account_runs")")"
 start primary
 snap_check "git-lts" "
 rc=0" git-lts fetch
-check "  runs as that account" "yes" "$(grep -q ' fetch$' <<<"$(grep -F "$account_git" "$STUB_DIR/calls.log")" && echo yes || echo no)"
+check "  runs as that account" "yes" "$(yes_no -e ' fetch$' <<<"$(grep_lines -F -e "$account_git" "$STUB_DIR/calls.log")")"
 start primary
 rm -f "$STUB_DIR/alias"
 snap_check "git in a repository with no account's remote" "
@@ -285,14 +321,14 @@ touch "$STUB_DIR/broken"
 check "git when _git-account-helper fails" "
 rc=1" "$(snap git status)"
 check "  runs no git, as no account was decided" "" "$(cat "$STUB_DIR/calls.log")"
-check "  saying so on stderr" "yes" "$(grep -qF '_git-account-helper detect failed' "$work/stderr" && echo yes || echo no)"
+check "  saying so on stderr" "yes" "$(yes_no -F '_git-account-helper detect failed' "$work/stderr")"
 rm -f "$STUB_DIR/broken"
 start primary
 echo lts >"$STUB_DIR/alias"
 touch "$STUB_DIR/offline"
 check "git-branch-default when origin cannot be asked" "
 rc=1" "$(snap git-branch-default)"
-check "  does not guess the default branch" "" "$(grep -F 'init.defaultBranch' "$STUB_DIR/calls.log")"
+check "  does not guess the default branch" "" "$(grep_lines -F 'init.defaultBranch' "$STUB_DIR/calls.log")"
 rm -f "$STUB_DIR/offline"
 start primary
 echo lts >"$STUB_DIR/alias"
@@ -310,17 +346,20 @@ rc=0" clone-lts owner/repo
 start primary
 snap_check "remote-lts -y" "
 rc=0" remote-lts -y
-check "  points origin at the alias's host" "yes" "$(grep -qxF 'git remote set-url origin git@github.com-lts:owner/repo.git' "$STUB_DIR/calls.log" && echo yes || echo no)"
+check "  points origin at the alias's host" "yes" "$(yes_no -xF 'git remote set-url origin git@github.com-lts:owner/repo.git' "$STUB_DIR/calls.log")"
 
 echo "== the play's wiring"
 # Every account switch in the gh-aliases block sits in a function whose job is to switch
 # (gh-switch, gh-set-default) or in __gh_as_account, which puts the account back.
-switchers="$(awk '
+if ! switch_fns="$(awk '
     /^ *function [^ ]+\(\) \{/ { fn = $2; sub(/\(\).*/, "", fn) }
     /gh auth switch/ && fn != "" { print fn }
-' "$PLAY" | sort -u | tr '\n' ' ')"
+' "$PLAY")"; then
+    switch_fns="error: awk could not read $PLAY"
+fi
+switchers="$(sort -u <<<"$switch_fns" | tr '\n' ' ')"
 check "only gh-switch, gh-set-default and __gh_as_account switch accounts" "__gh_as_account gh-set-default gh-switch " "$switchers"
-check "gh-<alias>-token-phpstorm goes through __gh_as_account" "yes" "$(grep -qE '^ *__gh_as_account "\{\{ username \}\}" __gh_phpstorm_token_report ' "$PLAY" && echo yes || echo no)"
+check "gh-<alias>-token-phpstorm goes through __gh_as_account" "yes" "$(yes_no -E '^ *__gh_as_account "\{\{ username \}\}" __gh_phpstorm_token_report ' "$PLAY")"
 
 echo ""
 echo "RESULT: passed: $passed failed: $failed"

@@ -209,7 +209,7 @@ stamp_readme() {
 }
 
 process_branch() {
-    local branch="$1" active="$2" banner readme
+    local branch="$1" active="$2" banner readme changed
     banner="$(banner_for "$branch" "$active")"
 
     WORKTREE_DIR="$(mktemp -d -t superseded-XXXXXX)"
@@ -224,7 +224,10 @@ process_branch() {
 
     stamp_readme "$readme" "$banner"
 
-    if git -C "$WORKTREE_DIR" diff --quiet -- README.md; then
+    # Read from diff's output, not its exit: a git that fails stops the run (errexit) instead of
+    # reading as "the banner differs" and stamping (issue #719).
+    changed="$(git -C "$WORKTREE_DIR" diff --name-only -- README.md)"
+    if [[ -z "$changed" ]]; then
         log "  $branch: banner already correct"
         printf '%s current\n' "$branch"
         discard_worktree
@@ -233,16 +236,13 @@ process_branch() {
 
     STALE_COUNT=$((STALE_COUNT + 1))
 
-    if [[ "$MODE" == check ]]; then
-        log "  $branch: banner MISSING or STALE (should name $active)"
-        printf '%s would-stamp\n' "$branch"
-        discard_worktree
-        return
-    fi
-
-    if [[ "$MODE" == dry-run ]]; then
-        log "  $branch: would stamp this banner (naming $active):"
-        log "$banner"
+    if [[ "$MODE" != stamp ]]; then
+        if [[ "$MODE" == check ]]; then
+            log "  $branch: banner MISSING or STALE (should name $active)"
+        else
+            log "  $branch: would stamp this banner (naming $active):"
+            log "$banner"
+        fi
         printf '%s would-stamp\n' "$branch"
         discard_worktree
         return
