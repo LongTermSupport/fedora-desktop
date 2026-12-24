@@ -268,6 +268,8 @@ var goMentionsOnly = map[[2]string]string{
 // path the row matches (a string literal holding the path, a Join of literals building it, or a
 // directory above the row's files) is named on the row, unless the row runs the whole gate. A path
 // built from a variable or at run time is not seen here; the row's comment names such a reader.
+// A walked row matches whole trees for the packages that walk them, so a package that names one of
+// its files is judged file by file instead (TestEveryPackageThatNamesAWalkedFileRunsForIt).
 func TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow(t *testing.T) {
 	r, err := loadRouting(filepath.Join(realScripts, "qa-routing.tsv"))
 	if err != nil {
@@ -275,7 +277,7 @@ func TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow(t *testing.T) {
 	}
 	mentions := goPathMentions(t, "../..")
 	for _, rl := range r.also {
-		if len(rl.goPackages) == 0 {
+		if len(rl.goPackages) == 0 || rl.walked {
 			continue
 		}
 		var missing []string

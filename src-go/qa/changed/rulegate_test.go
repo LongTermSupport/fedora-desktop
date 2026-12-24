@@ -363,7 +363,8 @@ func readButJudgedUnread(files []string, scanned map[string]bool, reads func(str
 // tree paths standing for every include and exclude glob of the file, and every file it scans
 // must be one the reader says it reads. A machine without semgrep fails here; CI installs it
 // (.github/workflows/qa.yml, "Install QA tooling"). The control (a reader that reads nothing)
-// shows the comparison can go red.
+// shows the comparison can go red. What it judges is which paths semgrep opens: of the tree's files
+// only the names matter, and of the rule files the content, which their own rows route here.
 func TestTheRuleGateReaderAgreesWithRealSemgrep(t *testing.T) {
 	root, err := filepath.Abs("../../..")
 	if err != nil {

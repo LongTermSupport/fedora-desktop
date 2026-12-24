@@ -90,7 +90,7 @@ func TestShellFileGetsTheShellChecks(t *testing.T) {
 			t.Errorf("%s: %v", id, p.items(id))
 		}
 	}
-	if !p.has("toolchain") || !p.has("bash-limits") || p.has("ruff") || p.has("docs") || p.has("go") {
+	if !p.has("toolchain") || !p.has("bash-limits") || p.has("ruff") || p.has("docs") || !p.has("go") {
 		t.Fatalf("checks: %v", keys(p))
 	}
 	if len(p.uncovered) != 0 {
@@ -175,8 +175,9 @@ func TestPlaybookAndTaskAndVarsYAML(t *testing.T) {
 		t.Fatalf("a playbook: %v", keys(p))
 	}
 	p = w.classify([]string{"untracked/pb.yml"})
-	// B64: an existing file, skipped or not, runs only the whole gates that cover no file (gitleaks, nested-scratch).
-	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) {
+	// B64: an existing file, skipped or not, runs only the whole gates that cover no file (gitleaks,
+	// nested-scratch), and the Go tests that walk every play's file (B83).
+	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "go", "hooks-path", "nested-scratch"}) {
 		t.Fatalf("an excluded yml: %v", p.skipped)
 	}
 }
@@ -225,7 +226,7 @@ func TestTaskAndVarsYAMLMapToThePlaybooksThatNameThem(t *testing.T) {
 		t.Fatalf("notes: %v", p.notes)
 	}
 	p = w.classify([]string{"other/thing.yml"})
-	if !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
+	if !reflect.DeepEqual(keys(p), []string{"gitleaks", "go", "hooks-path", "nested-scratch"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
 		t.Fatalf("an unmapped yml is named, not dropped: %v %v", keys(p), p.uncovered)
 	}
 }
@@ -309,7 +310,7 @@ func TestSrcGoRoutingIncludingTheLintConfigAndTheNestedModule(t *testing.T) {
 		t.Fatalf("the closure list: %v", p.goFiles)
 	}
 	p = w.classify([]string{"src-go/notes.md"})
-	if p.has("go") || !p.has("docs") {
+	if len(p.goFiles) != 0 || !p.has("docs") {
 		t.Fatalf("markdown under src-go is docs: %v", keys(p))
 	}
 	w.touch("src-go/qa/bashlimits/measure.go", "// x")
@@ -612,9 +613,12 @@ func TestASemgrepFileNothingReadsIsUncovered(t *testing.T) {
 	w := newWorld(t)
 	w.touch(".semgrep/unread.yml", "rules: []")
 	w.touch(".semgrep/unread.py", "# x")
-	for _, f := range []string{".semgrep/unread.yml", ".semgrep/unread.py"} {
+	for f, checks := range map[string][]string{
+		".semgrep/unread.yml": {"gitleaks", "go", "hooks-path", "nested-scratch"}, // go: B83, the tree walks
+		".semgrep/unread.py":  {"gitleaks", "go", "hooks-path", "nested-scratch"},
+	} {
 		p := w.classify([]string{f})
-		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path", "nested-scratch"}) {
+		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), checks) {
 			t.Errorf("%s: uncovered %v skipped %v checks %v", f, p.uncovered, p.skipped, keys(p))
 		}
 	}
@@ -770,8 +774,8 @@ func TestTheHelperTestsGateInputsRouteToTheChecksThatCoverThem(t *testing.T) {
 	}{
 		{"src-go/qa/helpertests/run.go", []string{"go"}, []string{"unit-tests", "bash-syntax"}},
 		{"src-go/qa/cmd/qa-helper-tests/main.go", []string{"go"}, []string{"unit-tests", "bash-syntax"}},
-		{"scripts/qa-helper-tests.bash", []string{"bash-syntax", "shellcheck", "bash-limits"}, []string{"go"}},
-		{"helpers/qa_environment/unittest_counts.py", []string{"ruff", "unit-tests"}, []string{"go"}},
+		{"scripts/qa-helper-tests.bash", []string{"bash-syntax", "shellcheck", "bash-limits", "go"}, nil},
+		{"helpers/qa_environment/unittest_counts.py", []string{"ruff", "unit-tests", "go"}, nil},
 	}
 	for _, c := range cases {
 		w := newWorld(t)
