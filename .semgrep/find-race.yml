@@ -48,3 +48,36 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a find over a changing tree whose match rests on a negated stat test
+
+  # Rule: a find that judges ownership by a uid test judges the gid too (Defence Before Fix;
+  # CLAUDE/QA.md "find-owner-uid-only"; issue #563).
+  #
+  # A rootless user namespace maps uids and gids separately, and a file whose uid is mapped but
+  # whose gid is not is just as foreign: a capability in the namespace needs both mapped, and
+  # `podman system check` fails on it. A find that tests -uid (or -nouser) and never -gid (or
+  # -nogroup) passes such a file by. The old-range scan and the store ownership probe did.
+  #
+  # WRONG: find "$d" ! -uid 0 ! ( -uid +99999 -uid -165536 ) -print
+  # RIGHT: find "$d" ( ! -uid 0 ! ( -uid +99999 -uid -165536 ) -o ! -gid 0 ! ( ... ) ) -print
+  #
+  # -user and -group by name are not this rule's: a test of who owns a file (root, the login)
+  # is not a test of what a namespace maps. The command is followed as find-race follows it:
+  # across shell line continuations, YAML list items that are not keys, and quoted list items.
+  - id: find-owner-uid-only
+    pattern-regex: '(?<![\w-])find(?=[''"]?(?:[ \t,]|\n|$))(?:(?!-(?:gid|nogroup)\b)(?:\\\n|\n(?=[ \t]*- (?![^\n]*:\s))|\n(?=[ \t]*[''"])|[^\n]))*?(?<![\w-])-(?:uid|nouser)\b(?:(?!-(?:gid|nogroup)\b)(?:\\\n|\n(?=[ \t]*- (?![^\n]*:\s))|\n(?=[ \t]*[''"])|[^\n]))*(?:\n(?![ \t]*- (?![^\n]*:\s))(?![ \t]*[''"])|\z)'
+    message: >
+      find-owner-uid-only: this find judges ownership by -uid (or -nouser) with no -gid (or
+      -nogroup), so a file whose gid alone is unmapped is passed by. Test the gid side too. See
+      CLAUDE/QA.md "find-owner-uid-only".
+    paths:
+      exclude:
+        - '.semgrep/find-race.*'
+        # Markdown is prose: it names find's tests ("find still tests it ... -uid") without
+        # running a find. A command in a document is not run by the tree.
+        - '*.md'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: MEDIUM
+      dbf-class: a file's owner judged by its uid alone

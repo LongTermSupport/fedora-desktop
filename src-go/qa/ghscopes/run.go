@@ -115,7 +115,7 @@ var GHScopes = Spec{
 	stillScansFiles: ccyProjectFiles,
 }
 
-// FindRace is the find-race-negated-stat-test gate (issue #152).
+// FindRace is the find-race-negated-stat-test gate (issue #152), and find-owner-uid-only's.
 var FindRace = Spec{
 	short:           "find-race",
 	ruleFile:        ".semgrep/find-race.yml",
@@ -125,6 +125,8 @@ var FindRace = Spec{
 	usage:           findRaceUsageText,
 	stillScans:      []string{semgrepTree},
 	stillScansFiles: ccyProjectFiles,
+	// Issue #563.
+	ownRules: []ownRule{{name: "find-owner-uid-only", finding: "judge a file's owner by its uid and never its gid"}},
 }
 
 // ArchPin is the arch-pinned-artefact gate (Plan 00243).
@@ -277,9 +279,10 @@ Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
 
 const findRaceUsageText = `usage: qa-find-race [--root DIR] [--scripts DIR] [-- FILE...]
 
-Applies the semgrep rule in .semgrep/find-race.yml (find -ignore_readdir_race with a negated
-stat test, which matches an entry that vanished during the walk) to every file git would
-publish, after proving the rule against its fixture.
+Applies the semgrep rules in .semgrep/find-race.yml (find -ignore_readdir_race with a negated
+stat test, which matches an entry that vanished during the walk; and a find that judges a file's
+owner by its uid and never its gid) to every file git would publish, after proving the rules
+against their fixture.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
