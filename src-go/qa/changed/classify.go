@@ -14,6 +14,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/ghscopes"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/suitepass"
 )
@@ -113,6 +114,8 @@ type session struct {
 	// suiteScans are the suites' texts and reaches by population name, kept the same way: nil
 	// means selectSuites reads and scans them itself.
 	suiteScans map[string]suiteScan
+	// ruleReaders are the semgrep gates' readers by check id, kept by ruleReader.
+	ruleReaders map[string]ghscopes.Reader
 
 	temps    []string
 	writeErr error
