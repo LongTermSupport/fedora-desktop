@@ -7,8 +7,8 @@
 # toolchain (play-golang.yml) for the container-images build.
 #
 # Every ccy file staged here comes from the pinned ccy release's tarball (Plan 00270 Task 4.3,
-# tasks/ccy-release-tree.yml), copied as it is (issue 235), never from this checkout; the fzf pin
-# is this repository's own. What the image needs built (ccy-start-claude) is built by the
+# tasks/ccy-release-tree.yml), copied as it is (issue 235), never from this checkout, the fzf pin
+# included (vars/fzf-pin.yml is the host's own). What the image needs built (ccy-start-claude) is built by the
 # Dockerfile's builder stage from the release's tagged commit, given as CCY_SOURCE_COMMIT, and the
 # same stage takes the teamchat member kit (the binary, its plugin and settings.json) from the
 # teamchat release the ccy release pins. scripts/test-ccy-container-version-hook.bash fails on
@@ -83,7 +83,8 @@
 - name: Copy the fzf Release Pin into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/vars/fzf-pin.yml"
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/fzf-pin.yml"
+    remote_src: true
     dest: /opt/claude-yolo/fzf-pin.yml
     owner: root
     group: root

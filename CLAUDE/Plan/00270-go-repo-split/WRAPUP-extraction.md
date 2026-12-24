@@ -55,7 +55,7 @@ The commit gate still guards that in-tree copy as if it were the image's source:
 
 A second rule makes the bump impossible. The `ccy-release-drift` rule
 (`CLAUDE/QA.md:4936-4964`) requires the in-tree Dockerfile label and launcher
-`REQUIRED_CONTAINER_VERSION` to equal the pin's `ccy_container_version`. All three are 2.84.742
+`REQUIRED_CONTAINER_VERSION` to equal the pin's `ccy_container_version`. All three are 2.84.744
 today (`Dockerfile:139`, `claude-yolo:112`, `ccy-release.pin:47`). So any change the gate counts
 as an image input is refused whatever the author does:
 
