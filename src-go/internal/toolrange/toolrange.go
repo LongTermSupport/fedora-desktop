@@ -105,6 +105,20 @@ type Locked struct {
 	// Held are versions this host does not take. Unlike the row's except list, a held version
 	// is never a reason to step down from the locked one.
 	Held []releasever.Version
+	// SomeFiles is an entry made from a pin, which names only the files a host installs.
+	SomeFiles bool
+}
+
+func (l *Locked) matches(sums map[string]string) bool {
+	if !l.SomeFiles {
+		return maps.Equal(sums, l.Sums)
+	}
+	for name, sum := range l.Sums {
+		if sums[name] != sum {
+			return false
+		}
+	}
+	return true
 }
 
 func (l *Locked) bars(v releasever.Version) bool {
@@ -120,6 +134,11 @@ type Candidate struct {
 	Sums    map[string]string // sha256 by file name
 	// Identity is the signed file that names the release, already checked: ccy's manifest.
 	Identity []byte
+}
+
+// Entry is what the lock records of c.
+func (c Candidate) Entry() Entry {
+	return Entry{Version: c.Version, Commit: c.Commit, KeyID: c.KeyID, Sums: c.Sums}
 }
 
 // CheckAsset reports whether data is the file the signed sums list under name.
@@ -194,7 +213,7 @@ func (r Resolver) lockedUnchanged(ctx context.Context, row Row, versions []relea
 		return nil // refused by name if the run comes down to it
 	case err != nil:
 		return fmt.Errorf("%s v%s could not be checked: %w", row.Tool, lock.Version, err)
-	case !maps.Equal(sums, lock.Sums):
+	case !lock.matches(sums):
 		return fmt.Errorf("%w: %s v%s", ErrResummed, row.Tool, lock.Version)
 	default:
 		return nil

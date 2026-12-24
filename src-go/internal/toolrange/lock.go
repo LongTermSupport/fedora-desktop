@@ -48,7 +48,8 @@ func (s State) Locked() *Locked {
 	if s.Confirmed == nil {
 		return nil
 	}
-	return &Locked{Version: s.Confirmed.Version, Sums: s.Confirmed.Sums, Held: s.Held}
+	c := s.Confirmed
+	return &Locked{Version: c.Version, Sums: c.Sums, Held: s.Held, SomeFiles: c.KeyID == LegacyPin}
 }
 
 // Propose makes e the pending entry.
