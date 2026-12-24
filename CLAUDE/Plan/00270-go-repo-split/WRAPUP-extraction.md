@@ -141,8 +141,8 @@ ahead of F44. Its `430d4c661` deletes `src-go/cmd/ccc` and `src-go/internal/ccc`
    freeze.
    - Cost: the largest change. It waits on every reader of the tree: the 16
      `scripts/test-ccy-*.bash` suites (13 of them kept until ccy carries their cases), the
-     commandclass, toolchain and seattext readers, and the routing rows. The unfinished branch
-     `p270-qa-retire` started this work.
+     commandclass, toolchain and seattext readers, and the routing rows. Issue #780 holds the
+     seattext part, started on the branch `p270-qa-retire`.
    - Unblocks: everything, but late.
 4. **(d) Retire only the container half now** (`[CCY-IMAGE-INPUT]`, `[CCY-IMAGE-SOURCES]`,
    `image-source-paths`), and leave the launcher `CCY_VERSION` half until the tree goes. This is
