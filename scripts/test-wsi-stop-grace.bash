@@ -267,7 +267,7 @@ check_wsi_exit() {
 wait_for_recording_state() {
     local _ alive rc
     for _ in $(seq 1 100); do
-        if [ -d "/proc/$WSI_PID" ]; then alive=1; else alive=0; fi
+        if kill -0 "$WSI_PID" 2>/dev/null; then alive=1; else alive=0; fi
         # No log is not yet: gdbus writes it. One that is there is read, and grep's 1 is not yet.
         if [ -e "$events/gdbus.log" ]; then
             rc=0
@@ -708,7 +708,7 @@ start_wsi 2 --session-token tok-173
 prepared=no
 for _ in $(seq 1 100); do
     if [ -s "$pid_file" ] && [ "$(cat "$pid_file")" = "$WSI_PID" ]; then prepared=yes; break; fi
-    [ -d "/proc/$WSI_PID" ] || break
+    kill -0 "$WSI_PID" 2>/dev/null || break
     sleep 0.01
 done
 if [ "$prepared" = yes ]; then

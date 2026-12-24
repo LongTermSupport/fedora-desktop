@@ -461,7 +461,7 @@ EOF
 python3 "$SCRATCH/proxy.py" "$PROXY_LOG" "$PROXY_PORT_FILE" &
 PROXY_PID=$!
 for _ in $(seq 100); do
-    if [ -d "/proc/$PROXY_PID" ]; then alive=1; else alive=0; fi
+    if kill -0 "$PROXY_PID" 2>/dev/null; then alive=1; else alive=0; fi
     if [ -s "$PROXY_PORT_FILE" ]; then break; fi
     if [ "$alive" -eq 0 ]; then
         status=0

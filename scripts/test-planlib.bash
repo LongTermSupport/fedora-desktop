@@ -1352,7 +1352,7 @@ flock -x "${LOCK}" sleep 8 &
 BUILDER=$!
 # Wait for the condition the readers probe: the exclusive lock is held (bounded, 10 s).
 for _ in $(seq 1 50); do
-    if ! flock -n -s "${LOCK}" true 2>/dev/null || [ ! -d "/proc/${BUILDER}" ]; then
+    if ! flock -n -s "${LOCK}" true 2>/dev/null || ! kill -0 "${BUILDER}" 2>/dev/null; then
         break
     fi
     sleep 0.2
