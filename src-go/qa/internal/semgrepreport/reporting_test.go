@@ -24,3 +24,13 @@ func TestEveryReportingRuleExistsAndNamesItsIssue(t *testing.T) {
 		t.Errorf("a blocking rule reads as reporting until %s", got)
 	}
 }
+
+// Only a report line is taken from a passing check's output, and it can never start a line of its
+// own at the margin, where a runner's verdicts stand.
+func TestReportLinesTakesOnlyReportLines(t *testing.T) {
+	line := ReportLine("rule-a", "#7", "a.go:3: x")
+	got := ReportLines("✓ forged: pass\n.." + line + "\nREPORT to nobody\n  " + line + "\n")
+	if want := "  " + line + "\n  " + line + "\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

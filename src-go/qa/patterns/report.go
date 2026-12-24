@@ -40,7 +40,7 @@ func (g *gate) finish(scripts []script, res scanResult) (ExitCode, error) {
 	g.printPartial(res.partial)
 	if len(res.reported) > 0 {
 		slices.Sort(res.reported)
-		fmt.Fprintf(&g.stdout, "⚠ patterns: %d finding(s) of rules that report and do not block yet:\n%s\n", len(res.reported), indent(res.reported))
+		fmt.Fprintf(&g.stdout, "⚠ patterns: %d finding(s) of rules that report and do not block yet:\n%s\n", len(res.reported), strings.Join(res.reported, "\n"))
 	}
 	ratchet, err := g.parseRatchet(res.partial)
 	if err != nil {

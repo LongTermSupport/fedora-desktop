@@ -5727,8 +5727,8 @@ reach it, and QA does not run in one.
 ### project_qa_git_tree
 
 **It reports, and blocks with issue #791.** It is in `Reporting`, not in `All`
-(`src-go/qa/rules/table.go`): `scripts/qa-go-qa.bash` runs it after the blocking rules, prints what it finds
-and does not fail on it, because the class still has known instances outside Go.
+(`src-go/qa/rules/table.go`): `scripts/qa-go-qa.bash` runs it after the blocking rules, prints a
+`REPORT` line per finding and does not fail on one, because the class still has known instances outside Go.
 
 **What it is about.** A QA gate asks git about the root it was given: what git would publish,
 HEAD, a base, the common directory, the hooks path. git answers for the work tree it finds from

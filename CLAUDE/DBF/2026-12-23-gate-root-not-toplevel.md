@@ -2,7 +2,7 @@
 
 **State: part one of two. Not finished.** The specification lets a remediation come in several changes
 (section 4). This part fixes the gates, the suites, `scripts/` and the Go tools, and brings four rules that
-**report and do not block**. Part two is issue #791: it fixes the 48 known instances, widens the rules to
+**report and do not block**. Part two is issue #791: it fixes the 49 known instances, widens the rules to
 them, and makes them block. No instance is accepted as unfixed.
 
 ## Specification followed
@@ -83,7 +83,8 @@ review found the ones marked (3) with probe files, and saw no live instance behi
 - **Python suites:** a directory under a name not worked out from `__file__`, or worked out from it in a
   function, a class or an `if`, or imported (3); a command built elsewhere than in the call; `args=`, a
   shell string, `--git-dir`, and no directory at all (3).
-- **Not read by any rule:** Python outside `tests/`; plan scripts; `run.bash`; bare git in the 22 bash
+- **Not read by any rule:** Python outside `tests/`; plan scripts; `run.bash`; the extensionless scripts in
+  `scripts/`, for git with no `-C` (none runs git today); bare git in the 22 bash
   files below `scripts/`, except what `qa-suite-own-checkout-git` reads (3).
 
 **The next wider rule, not built yet:** the plan scripts, `run.bash` and Python outside `tests/`. That is
@@ -126,7 +127,7 @@ own searches of them had missed the Go and Python suites and `release.bash`, so 
 
 **Where the search stopped.** The second search is the last. It read every hit outside `CLAUDE/Plan/` and
 says its own result is weaker for that folder. It still found new instances, so a third technique is owed
-(3.1). It is part of issue #791. Until then the count of 48 is not corroborated.
+(3.1). It is part of issue #791. Until then the count of 49 is not corroborated.
 
 ## Scope decision
 
@@ -159,6 +160,7 @@ its work tree.
 | `release.bash`, `mark-branches-superseded.bash`, `check-pinned-versions.bash` | Caught since `qa-gate-bare-git` reads every script |
 | The play ledger, the freshness fetch, the hooks-path handler | They carry the hazard and no rule reads them. Fixed by hand, with a test each; the rule is issue #791 |
 | 46 places in plan scripts, and two in `run.bash` | They carry the hazard. Fixed, and the rules widened to them, in issue #791 |
+| `checkout_files` in `helpers/self_update/affected_plays.py` | Set aside there as a check. It is none with `GIT_DIR` set, as the fifth review showed. Fixed in issue #791, with the rule for Python outside `tests/` |
 | Its section "Outside the class" | Outside, each for the reason given there |
 
 **Two more, from the reviews and the issue tracker**
@@ -172,7 +174,7 @@ missed, the [Class] was drawn too narrowly and the [Rule] MUST be widened until 
 For each row marked Outside (3.3, Part B): "If the excluded code **does not carry the [Hazard]**, the exclusion is
 precision and is required by clause 3.1's upper bound."
 
-The two rows sent to issue #791 are not outside. An earlier form of this record called them so, and that
+The rows sent to issue #791 are not outside. An earlier form of this record called them so, and that
 was wrong: "If the excluded code **carries the [Hazard]**, the exclusion is [Suppression] and is forbidden
 to the [Practitioner]" (3.3, Part B). The clause relied on is section 4's: "A remediation MAY be delivered
 across several changes where the volume warrants it, **provided the [Rule] does not become [Blocking] until
@@ -189,6 +191,7 @@ wider ones: none blocks before issue #791 has fixed the last instance.
 | `suite-git-root-unchecked` | every Python file under `tests/` | 5 suites | 0 |
 | Reading | `secret-scan.bash`, the ledger, the freshness fetch, the hooks-path handler | 4 | 0 |
 | The second search | plan scripts and `run.bash` | 48 | 48, issue #791 |
+| The fifth review | `helpers/self_update/affected_plays.py` | 1 | 1, issue #791 |
 
 The 7 of `checkout-gate` are counted again in the 31: the wider rule asks for `CheckTop`, which it did not
 call yet. The message of `203249f4e` says "3 of 644" and is wrong in that: it was 3 of 63.
@@ -248,17 +251,18 @@ One instance is in code this project may not change: `CLAUDE/Plan/mkplan.bash` b
 which replaces it on every upgrade. Its fix belongs there. "An [Instance] in code the [Practitioner] is not
 permitted to change is reported the same way, as a blocked decision with its count" (section 4). Count: 1.
 
-The other 47 are to be fixed in issue #791, not accepted. Leaving any of them there would need the owner:
+The other 48 are to be fixed in issue #791, not accepted. Leaving any of them there would need the owner:
 "Accepting a known [Instance] as unfixed for any reason" (section 4).
 
 ## Permanence
 
-**Not permanent yet: the four rules report.** Each prints what it finds and fails nothing:
+**Not permanent yet: the four rules report.** Each prints one `REPORT` line per finding and fails nothing.
+`qa-changed.bash` and `qa-all.bash` show those lines under the passing line of the check:
 
 | Rule | Where it reports | What makes it block |
 | ---- | ---------------- | ------------------- |
-| `qa-gate-bare-git`, `qa-suite-own-checkout-git` | a note of `qa-patterns.bash` and of `qa-changed.bash` | its row leaves `reportingRules` (`src-go/qa/internal/semgrepreport`) |
-| `project_qa_git_tree` | a note of `qa-go-qa.bash`, after the blocking run | it moves from `Reporting` to `All` (`src-go/qa/rules/table.go`) |
+| `qa-gate-bare-git`, `qa-suite-own-checkout-git` | `qa-patterns.bash`, and the semgrep check of `qa-changed.bash` | its row leaves `reportingRules` (`src-go/qa/internal/semgrepreport`) |
+| `project_qa_git_tree` | `qa-go-qa.bash`, after the blocking run and under the same lock | it moves from `Reporting` to `All` (`src-go/qa/rules/table.go`) |
 | `suite-git-root-unchecked` | the unit test's error output | its sweep asserts that it found nothing |
 
 The rules' own fixtures and tests do block: a rule that stops finding what it should fails the gate.
@@ -344,5 +348,17 @@ conform with rules that block.
 | N1, four checks that `GIT_DIR` fools | Red in `4edb1127f`: head_commit, fetch, the handler and the secret scan each accepted a copy. The next commit fixes them |
 | N2, `mkplan.bash` | Listed as a blocked decision |
 | N3, two sentences that claim too much | Reworded. No rule reads the extensionless scripts in `scripts/` for git with no `-C`; none runs git |
+
+**Fifth review,** of the work at `2c3a6666a`
+([2026-12-23-gate-root-not-toplevel-review-5.md](2026-12-23-gate-root-not-toplevel-review-5.md)): section 4 allows
+the form, no rule blocks, and nothing that blocked before is weaker. It asked for two corrections before the
+landing.
+
+| Finding | What resolved it |
+| ------- | ---------------- |
+| F1, a passing run hides what the rules found | Red in `59629e84e`. Both runners now show the `REPORT` lines |
+| F2, `checkout_files` accepts a copy when `GIT_DIR` is set | Older than this work, so it joins issue #791 with its red case. The count is 49 |
+| F3, the Go reporting run was outside the lock and the pinned toolchain | It runs under both, and has tests |
+| N3, the extensionless scripts | Named under Not caught |
 
 **Confirming review:** pending.

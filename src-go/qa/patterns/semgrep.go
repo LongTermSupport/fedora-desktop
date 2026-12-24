@@ -194,7 +194,7 @@ func (g *gate) judge(scripts []script, report semgrepReport) (scanResult, error)
 			return res, err
 		}
 		if issue := semgrepreport.ReportingUntil(r.Rule()); issue != "" {
-			res.reported = append(res.reported, fmt.Sprintf("%s:%d %s (blocks with %s)", rel, r.Start.Line, r.Rule(), issue))
+			res.reported = append(res.reported, semgrepreport.ReportLine(r.Rule(), issue, fmt.Sprintf("%s:%d", rel, r.Start.Line)))
 			continue
 		}
 		res.findings[rel] = append(res.findings[rel], finding{rule: r.Rule(), line: r.Start.Line, text: strings.Join(strings.Fields(r.Extra.Message), " ")})

@@ -2605,10 +2605,10 @@ quotes. A line that starts with `> ` is a quotation in a text the script writes,
 the libraries only a hook sources run there too. Workflow steps run at the top of the runner's
 checkout.
 
-**It reports, and blocks with issue #791.** A finding is printed as a note and fails nothing, and the same
-holds for the three other rules of the class. The class is not finished: the plan scripts, `run.bash` and Python
+**It reports, and blocks with issue #791.** A finding is one `REPORT` line, which `qa-changed` and
+`qa-all` also show under a passing check, and it fails nothing. The same holds for the three other rules of the class. The class is not finished: the plan scripts, `run.bash` and Python
 outside `tests/` are read by no rule yet, and the forms under "What it does not see" are not reported.
-Issue #791 fixes the 48 sites known there, widens the rules to them and makes all of them block.
+Issue #791 fixes the 49 sites known there, widens the rules to them and makes all of them block.
 
 **The same class elsewhere.** The Go code has `project_qa_git_tree`
 ([GoProjectRules.md](GoProjectRules.md)), the bash suites and hook libraries have
