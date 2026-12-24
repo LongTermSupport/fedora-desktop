@@ -262,6 +262,7 @@ func TestEveryTestThatListsFilesSaysWhatItLists(t *testing.T) {
 
 // ownTreeWalkers are the tests that list files a row need not route to them, each with what it lists.
 var ownTreeWalkers = map[string]string{
+	"qa/internal/gittree/gittree_test.go":          "no files: it reads the words of a command it does not run",
 	"qa/toolchain/ccyimagego_test.go":              "every go.mod, and src-go holds all of them",
 	"internal/bus/declare/parity_test.go":          "the parity fixtures under src-go",
 	"internal/consumer/app_test.go":                "the runtime directory the test makes",

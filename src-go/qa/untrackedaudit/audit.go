@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
@@ -177,7 +178,7 @@ func audit(root, policyFile string, env Env) ([]Finding, []Warning, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	git := gitAsker{run: env.Git, root: root}
+	git := gitAsker{run: env.Git, eval: env.Resolve, root: root, trees: map[string]gittree.Tree{}}
 	branches, err := git.auditBranches(ctx, pol, now)
 	if err != nil {
 		return nil, nil, err

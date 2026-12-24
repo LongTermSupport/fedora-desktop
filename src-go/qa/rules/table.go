@@ -469,6 +469,16 @@ func All() []*analysis.Analyzer {
 	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam, StatfsBlockSize, SemgrepCheckID, SemgrepExitJudged, RunnerVerdictInStatus}
 }
 
+// ReportingUntil is the issue that makes the rules of Reporting block.
+const ReportingUntil = "#791"
+
+// Reporting is the rules that print their findings and fail nothing (src-go/qa/reportdriver). A rule is
+// here only while its class still has known instances outside the code it reads: QAGitTree moves to All
+// with issue #791.
+func Reporting() []*analysis.Analyzer {
+	return []*analysis.Analyzer{QAGitTree}
+}
+
 // repoGroups is each src-go package's group for project_repo_boundary (Plan 00270, INVENTORY.md):
 // a row covers its directory and every package under it with no longer row of its own. A new
 // package needs a row before it is judged. The kit group has no rows: its packages are the

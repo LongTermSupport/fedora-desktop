@@ -18,7 +18,7 @@ import (
 // requireSemgrep is that semgrep runs at all; the reason it does not is part of the error.
 func (g *gate) requireSemgrep(ctx context.Context) error {
 	const hint = "semgrep not found: run ./playbooks/imports/play-python.yml (it installs the pinned semgrep; do not install it by hand)"
-	res, err := g.runTool(ctx, gitTimeout, g.root, "semgrep", "--version")
+	res, err := g.runTool(ctx, gitTimeout, proc.Cmd{Argv: []string{"semgrep", "--version"}, Dir: g.root})
 	switch {
 	case err != nil:
 		return fmt.Errorf("%s (%w)", hint, err)
@@ -51,7 +51,9 @@ func (g *gate) proveRules(ctx context.Context) error {
 		return fmt.Errorf("%s marks no ruleid line; the self-test proves nothing", fixturePath)
 	}
 	test := semgrepreport.SelfTest{Rules: rules, Fixture: fixture, Name: fixturePath, TempDir: g.env.TempDir}
-	err = test.Prove(func(argv []string) (proc.Result, error) { return g.runTool(ctx, semgrepTimeout, g.root, argv...) })
+	err = test.Prove(func(argv []string) (proc.Result, error) {
+		return g.runTool(ctx, semgrepTimeout, proc.Cmd{Argv: argv, Dir: g.root})
+	})
 	if fe, ok := errors.AsType[*semgrepreport.FixtureError](err); ok {
 		return fmt.Errorf("semgrep rule self-tests failed (see %s)\n    %s", fixturePath, strings.Join(fe.Problems, "\n    "))
 	}
@@ -72,6 +74,8 @@ type lineRange struct{ first, last int }
 type scanResult struct {
 	findings map[string][]finding
 	partial  map[string][]lineRange
+	// reported are the findings of the rules that do not block yet, one line each.
+	reported []string
 }
 
 // noPath names the file of an error semgrep gives none.
@@ -114,7 +118,7 @@ func (g *gate) scanIn(ctx context.Context, work string, scripts []script) (scanR
 	}
 	// The rules sit beside the mirror and are named relative to it: a config file outside the
 	// scan root makes semgrep prefix every rule id with that file's dotted absolute path.
-	run, err := g.runTool(ctx, semgrepTimeout, mirror, "semgrep", "--config", "../rules.yml", "--json-output", out, "--metrics=off", "--quiet", semgrepreport.TimeoutFlag, "--max-target-bytes=0", ".")
+	run, err := g.runTool(ctx, semgrepTimeout, proc.Cmd{Argv: []string{"semgrep", "--config", "../rules.yml", "--json-output", out, "--metrics=off", "--quiet", semgrepreport.TimeoutFlag, "--max-target-bytes=0", "."}, Dir: mirror})
 	if err != nil {
 		return scanResult{}, err
 	}
@@ -188,6 +192,10 @@ func (g *gate) judge(scripts []script, report semgrepReport) (scanResult, error)
 		rel, err := unmirror(r.Path)
 		if err != nil {
 			return res, err
+		}
+		if issue := semgrepreport.ReportingUntil(r.Rule()); issue != "" {
+			res.reported = append(res.reported, semgrepreport.ReportLine(r.Rule(), issue, fmt.Sprintf("%s:%d", rel, r.Start.Line)))
+			continue
 		}
 		res.findings[rel] = append(res.findings[rel], finding{rule: r.Rule(), line: r.Start.Line, text: strings.Join(strings.Fields(r.Extra.Message), " ")})
 	}

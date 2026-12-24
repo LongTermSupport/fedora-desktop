@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -423,30 +424,54 @@ func TestDescribe(t *testing.T) {
 	}
 }
 
-// fakeGit answers rev-parse with a fixed common directory, or fails.
+// fakeGit answers the top-level question with the directory asked, and the common-directory
+// question with a fixed answer, or fails.
 type fakeGit struct {
 	argv []string
+	dir  string
 	res  proc.Result
 	err  error
 }
 
 func (g *fakeGit) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
-	g.argv = c.Argv
+	if strings.Join(c.Argv, " ") == "git rev-parse --show-toplevel" {
+		return proc.Result{Stdout: c.Dir + "\n"}, nil
+	}
+	g.argv, g.dir = c.Argv, c.Dir
 	return g.res, g.err
 }
 
+// sameEval resolves a path as itself: the fake's paths are not on disk.
+func sameEval(p string) (string, error) { return p, nil }
+
 func TestPathIsInTheGitCommonDirectory(t *testing.T) {
 	g := &fakeGit{res: proc.Result{Stdout: "/repo/.git\n"}}
-	path, err := Path(context.Background(), g, "/repo/.claude/worktrees/x")
+	path, err := Path(context.Background(), g, sameEval, "/repo/.claude/worktrees/x")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if path != "/repo/.git/"+FileName {
 		t.Fatal(path)
 	}
-	want := "git -C /repo/.claude/worktrees/x rev-parse --path-format=absolute --git-common-dir"
-	if strings.Join(g.argv, " ") != want {
-		t.Fatalf("argv %q", g.argv)
+	want := "git rev-parse --path-format=absolute --git-common-dir"
+	if strings.Join(g.argv, " ") != want || g.dir != "/repo/.claude/worktrees/x" {
+		t.Fatalf("argv %q in %q", g.argv, g.dir)
+	}
+}
+
+// Issue #752: a directory inside another checkout is refused, never given that checkout's lock.
+func TestPathRefusesARootInsideAnotherCheckout(t *testing.T) {
+	outer := t.TempDir()
+	if res, err := (proc.OS{}).Run(context.Background(), proc.Cmd{Argv: []string{"git", "init", "-q"}, Dir: outer}); err != nil || res.Code != 0 {
+		t.Fatalf("git init: %v %+v", err, res)
+	}
+	inner := filepath.Join(outer, "copy")
+	if err := os.Mkdir(inner, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	var notTop *gittree.NotTopLevelError
+	if _, err := Path(context.Background(), proc.OS{}, filepath.EvalSymlinks, inner); !errors.As(err, &notTop) {
+		t.Fatalf("err = %v, want the root refused as not its work tree's top level", err)
 	}
 }
 
@@ -457,18 +482,18 @@ func TestPathRefusesWhatGitCannotAnswer(t *testing.T) {
 		"relative answer":  {res: proc.Result{Stdout: ".git\n"}},
 		"empty answer":     {res: proc.Result{Stdout: "\n"}},
 	} {
-		if _, err := Path(context.Background(), g, "/somewhere"); err == nil || !strings.Contains(err.Error(), "QA lock") {
+		if _, err := Path(context.Background(), g, sameEval, "/somewhere"); err == nil || !strings.Contains(err.Error(), "QA lock") {
 			t.Fatalf("%s: err %v", name, err)
 		}
 	}
 }
 
 func TestPathOfThisCheckoutIsTheSharedCommonDirectory(t *testing.T) {
-	wd, err := os.Getwd()
+	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	path, err := Path(context.Background(), proc.OS{}, wd)
+	path, err := Path(context.Background(), proc.OS{}, filepath.EvalSymlinks, root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,7 +534,7 @@ func TestOSTakerHoldsTheLockOfTheRepositoryAtRoot(t *testing.T) {
 	if err := release(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OSTaker("qa-test", &stderr)(context.Background(), t.TempDir(), true); err == nil || !strings.Contains(err.Error(), "not in a git repository") {
+	if _, err := OSTaker("qa-test", &stderr)(context.Background(), t.TempDir(), true); err == nil || !strings.Contains(err.Error(), "not a git repository") {
 		t.Fatalf("a root outside git: %v", err)
 	}
 }

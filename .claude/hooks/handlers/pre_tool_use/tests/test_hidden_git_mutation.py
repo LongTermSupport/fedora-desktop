@@ -15,7 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from hidden_git_mutation import RULE_ID, HiddenGitMutationHandler
+from hidden_git_mutation import RULE_ID, HiddenGitMutationHandler, _shell_mutations
 
 # The originating instance, anonymised: worktree names and the list file are placeholders.
 RESCUE_FIXTURE = """#!/usr/bin/env bash
@@ -120,7 +120,7 @@ class TestGreenOnATrackedTool:
     def test_this_projects_own_tracked_tool_is_allowed(self, handler):
         project = Path(__file__).resolve().parents[5]
         tool = project / "scripts/release.bash"
-        assert "git push" in tool.read_text()
+        assert any(" push " in found for found in _shell_mutations(tool.read_text()))
         assert handler.matches(_bash("bash scripts/release.bash --help", project)) is False
 
 

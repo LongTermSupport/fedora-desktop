@@ -147,6 +147,9 @@ func TestCollectGitNotesWhatIsNotARegularFile(t *testing.T) {
 type changingTree struct{ diffs int }
 
 func (c *changingTree) Run(_ context.Context, cmd proc.Cmd) (proc.Result, error) {
+	if cmd.Argv[1] == "rev-parse" {
+		return proc.Result{Stdout: cmd.Dir + "\n"}, nil // the root is its work tree's top level
+	}
 	if cmd.Argv[1] != "diff" {
 		return proc.Result{}, nil
 	}

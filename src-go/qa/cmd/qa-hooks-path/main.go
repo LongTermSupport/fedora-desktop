@@ -14,6 +14,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/hookspath"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -53,7 +54,13 @@ const gitTimeout = 30 * time.Second
 func hooksPathWith(root string, env []string) (string, bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	res, err := proc.OS{}.Run(ctx, proc.Cmd{Argv: []string{"git", "config", "--get", "core.hooksPath"}, Dir: root, Env: env})
+	tree, err := gittree.Open(ctx, proc.OS{}, filepath.EvalSymlinks, root)
+	if err != nil {
+		return "", false, err
+	}
+	c := tree.Cmd("config", "--get", "core.hooksPath")
+	c.Env = env
+	res, err := proc.OS{}.Run(ctx, c)
 	if err != nil {
 		return "", false, fmt.Errorf("git config: %w", err)
 	}

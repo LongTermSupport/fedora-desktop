@@ -114,6 +114,23 @@ func TestThePassingGoGateShowsItsStageTimes(t *testing.T) {
 	}
 }
 
+// What a rule that does not block yet found is shown under its check's passing line.
+func TestAPassingCheckShowsWhatItsReportingRulesFound(t *testing.T) {
+	w := newRunWorld(t)
+	writeFile(t, w.root, "src-go/internal/x/x.go", "package x\n")
+	const found = "REPORT rule-a (blocks with #791): a.go:3"
+	w.runner.replies["bash "+filepath.Join(w.scripts, "qa-go-qa.bash")] = proc.Result{Stdout: "other\n" + found + "\n"}
+	if code := w.main(); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
+	}
+	if want := "✓ go: go-qa, both modules (diff mode on a git change)\n  " + found + "\n"; !strings.Contains(w.out.String(), want) {
+		t.Fatalf("stdout lacks %q:\n%s", want, w.out.String())
+	}
+	if strings.Contains(w.out.String(), "other\n") {
+		t.Fatalf("a passing check's output is shown whole:\n%s", w.out.String())
+	}
+}
+
 func TestStageTimesIsEmptyWithoutATable(t *testing.T) {
 	if got := stageTimes("go-qa summary:\n  x passed\n"); got != "" {
 		t.Fatalf("got %q", got)

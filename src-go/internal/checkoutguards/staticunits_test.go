@@ -39,14 +39,31 @@ func staticUnits(files []string) []string {
 	return out
 }
 
+func realPath(t *testing.T, path string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
 // trackedFiles is every file git tracks in the checkout at root. The checkout may belong to
 // another uid than the test's (a container's, or a run as another user), which git refuses
-// unless told the directory is safe; the test only reads the file list.
+// unless told the directory is safe; the test only reads the file list. In a copy inside another
+// checkout git would list that one's files, so the root must be the top level git names.
 func trackedFiles(t *testing.T, root string) []string {
 	t.Helper()
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		t.Fatal(err)
+	}
+	top, err := (execx.OS{}).Run(t.Context(), execx.Cmd{Name: "git", Args: []string{"-c", "safe.directory=" + abs, "-C", abs, "rev-parse", "--show-toplevel"}})
+	if err != nil {
+		t.Fatalf("git rev-parse --show-toplevel in %s: %v", abs, err)
+	}
+	if got, want := realPath(t, strings.TrimSpace(string(top.Stdout))), realPath(t, abs); got != want {
+		t.Fatalf("%s is not the top level of the work tree git finds there (%s)", want, got)
 	}
 	res, err := (execx.OS{}).Run(t.Context(), execx.Cmd{Name: "git", Args: []string{"-c", "safe.directory=" + abs, "-C", abs, "ls-files", "-z"}})
 	if err != nil {

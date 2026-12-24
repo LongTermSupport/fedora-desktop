@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/releasever"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -23,6 +24,8 @@ const changelogFile = "CHANGELOG.md"
 const usage = `usage: release-plan decide  --branch F<major>
        release-plan prepare --branch F<major> --version <major>.<minor>.<patch>
        release-plan notes   --version <major>.<minor>.<patch> --commit <full sha>
+
+Run it in the top directory of the checkout; anywhere else is refused.
 `
 
 // AppGit is the questions the app asks git: Decide's, and a file as committed at a ref.
@@ -206,6 +209,9 @@ func (a App) notes(ctx context.Context, p *term.Printer, flags map[string]string
 	commit := flags["commit"]
 	if !commitSHA.MatchString(commit) {
 		return fmt.Errorf("%q is not a full commit sha", commit)
+	}
+	if err := hostgit.CheckTop(ctx, a.Git, a.Dir); err != nil {
+		return err
 	}
 	text, found, err := a.Git.FileAtRef(ctx, a.Dir, commit, changelogFile)
 	if err != nil {

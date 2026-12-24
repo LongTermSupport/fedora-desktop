@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -14,6 +16,7 @@ import (
 // dependencies, and a local replace here is refused by the linter), so git is run here, in one
 // place, behind this interface.
 type Git interface {
+	// Run runs git with args in dir, which must be the top level of its work tree.
 	Run(ctx context.Context, dir string, args ...string) (string, error)
 }
 
@@ -28,12 +31,19 @@ func (e *RefusedError) Error() string {
 	return fmt.Sprintf("git %s: %s", strings.Join(e.Args, " "), strings.TrimSpace(e.Stderr))
 }
 
-// OSGit runs the git on PATH through the shared process seam.
+// OSGit runs the git on PATH through the shared process seam, each command in a directory
+// gittree confirmed is the top level of its work tree (issue #752: a root inside another
+// checkout was answered for that checkout). It asks for the top level before every command, one more
+// git process each time: the gate asks a handful of questions, about more than one directory.
 type OSGit struct{}
 
 // Run implements Git.
 func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error) {
-	res, err := proc.OS{}.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: dir})
+	tree, err := gittree.Open(ctx, proc.OS{}, filepath.EvalSymlinks, dir)
+	if err != nil {
+		return "", err
+	}
+	res, err := proc.OS{}.Run(ctx, tree.Cmd(args...))
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
@@ -47,12 +57,6 @@ func (OSGit) Run(ctx context.Context, dir string, args ...string) (string, error
 type gitRepo struct {
 	git Git
 	dir string
-}
-
-// topLevel is the root of the work tree containing dir.
-func (r gitRepo) topLevel(ctx context.Context) (string, error) {
-	out, err := r.git.Run(ctx, r.dir, "rev-parse", "--show-toplevel")
-	return strings.TrimSpace(out), err
 }
 
 // listFiles is the files git knows in the work tree: tracked, plus untracked and not ignored,

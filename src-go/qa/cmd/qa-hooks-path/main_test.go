@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/hookspath"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -86,12 +88,26 @@ func TestALinkedWorktreeIsJudgedFromItsOwnRoot(t *testing.T) {
 	}
 }
 
+// Issue #752: a directory inside another checkout is refused, not answered by that checkout's
+// configuration.
+func TestARootInsideAnotherCheckoutIsRefused(t *testing.T) {
+	inner := filepath.Join(checkout(t), "copy")
+	if err := os.Mkdir(inner, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	var notTop *gittree.NotTopLevelError
+	if _, _, err := hooksPathWith(inner, isolated()); !errors.As(err, &notTop) {
+		t.Fatalf("err = %v, want the root refused as not its work tree's top level", err)
+	}
+}
+
 func TestAGitThatFailsIsAnError(t *testing.T) {
 	root := checkout(t)
 	if err := os.WriteFile(filepath.Join(root, ".git", "config"), []byte("[core\nbroken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := hooksPathWith(root, isolated()); err == nil || !strings.Contains(err.Error(), "git config exited") {
+	// git refuses the broken config at the first question it is asked, the top-level check.
+	if _, _, err := hooksPathWith(root, isolated()); err == nil || !strings.Contains(err.Error(), "bad config") {
 		t.Fatalf("a broken config read as %v", err)
 	}
 }

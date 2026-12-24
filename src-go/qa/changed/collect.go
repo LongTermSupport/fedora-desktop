@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
@@ -21,9 +22,43 @@ type collected struct {
 	added []string
 }
 
+// sessionRunner runs a command as the session does, isolated, so the top-level question is asked
+// under the same environment as every other git command.
+type sessionRunner struct{ s *session }
+
+func (r sessionRunner) Run(ctx context.Context, cmd proc.Cmd) (proc.Result, error) {
+	return r.s.runCmd(ctx, cmd)
+}
+
+// openTree opens the root as its work tree's top level, once per session: a root inside another
+// checkout is refused, never diffed as that checkout (issue #752).
+func (s *session) openTree(ctx context.Context) error {
+	if s.tree != nil {
+		return nil
+	}
+	tree, err := gittree.Open(ctx, sessionRunner{s}, filepath.EvalSymlinks, s.root)
+	if err != nil {
+		return fmt.Errorf("cannot list changed files: %w", err)
+	}
+	s.tree = &tree
+	return nil
+}
+
+// gitCmd is git with args in the root's work tree, opened first if it is not yet.
+func (s *session) gitCmd(ctx context.Context, args ...string) (proc.Cmd, error) {
+	if err := s.openTree(ctx); err != nil {
+		return proc.Cmd{}, err
+	}
+	return s.tree.Cmd(args...), nil
+}
+
 // git runs git in the root and returns its standard output, failing on any non-zero status.
 func (s *session) git(ctx context.Context, args ...string) (string, error) {
-	res, err := s.runCmd(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: s.root})
+	cmd, err := s.gitCmd(ctx, args...)
+	if err != nil {
+		return "", err
+	}
+	res, err := s.runCmd(ctx, cmd)
 	if err != nil {
 		return "", err
 	}
@@ -55,7 +90,11 @@ func (s *session) forkBase(ctx context.Context) error {
 	fail := func(err error) error { return fmt.Errorf("cannot list changed files vs %s: %w", ref, err) }
 	// merge-base first: its refusal of a bad ref names the ref, and its exit 1 with nothing said
 	// is the one answer for a ref that shares no commit with HEAD.
-	res, err := s.runCmd(ctx, proc.Cmd{Argv: []string{"git", "merge-base", ref, "HEAD"}, Dir: s.root})
+	cmd, err := s.gitCmd(ctx, "merge-base", ref, "HEAD")
+	if err != nil {
+		return fail(err)
+	}
+	res, err := s.runCmd(ctx, cmd)
 	if err != nil {
 		return fail(err)
 	}

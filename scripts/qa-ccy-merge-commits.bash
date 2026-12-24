@@ -13,11 +13,17 @@
 # Exit codes: 0 the tip passes or is not a merge, 1 it is refused, 2 cannot judge, 64 usage.
 set -euo pipefail
 
-# in_clone <git args> — git in the scratch clone; a failure there cannot judge (exit 2), it is
-# never a refusal.
-in_clone() {
-    if ! git -C "$scratch/repo" "$@"; then
-        echo "ERROR: qa-ccy-merge-commits: git $1 failed in the scratch clone" >&2
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=lib/checked-top.bash
+source "$(dirname "${BASH_SOURCE[0]}")/lib/checked-top.bash"
+
+# git_in <directory> <git args> — git there; a git that fails cannot judge (exit 2), it is never a
+# refusal. In a plain assignment errexit ends the gate with that same 2.
+git_in() {
+    local dir=$1
+    shift
+    if ! git -C "$dir" "$@"; then
+        echo "ERROR: qa-ccy-merge-commits: git $* failed in $dir" >&2
         exit 2
     fi
 }
@@ -28,19 +34,13 @@ if [ "$#" -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then
 fi
 tip=$1 range=$2
 hook="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/git-hooks/pre-commit"
-if ! tip=$(git rev-parse -q --verify "$tip^{commit}"); then
-    echo "ERROR: qa-ccy-merge-commits: the tip $1 is not a commit" >&2
-    exit 2
-fi
+root=$(checked_top qa-ccy-merge-commits)
+tip=$(git_in "$root" rev-parse -q --verify "$tip^{commit}")
 # --topo-order lists no commit before its children, so the first is the range's tip.
-if ! end=$(git rev-list --topo-order --max-count=1 "$range"); then
-    echo "ERROR: qa-ccy-merge-commits: git cannot list $range" >&2
-    exit 2
-fi
+end=$(git_in "$root" rev-list --topo-order --max-count=1 "$range")
 merges=
-if [ -n "$end" ] && ! merges=$(git rev-list --no-walk --merges "$end"); then
-    echo "ERROR: qa-ccy-merge-commits: git cannot read the tip $end" >&2
-    exit 2
+if [ -n "$end" ]; then
+    merges=$(git_in "$root" rev-list --no-walk --merges "$end")
 fi
 if [ -z "$merges" ]; then
     echo "qa-ccy-merge-commits: the tip of $range is not a merge commit"
@@ -49,16 +49,16 @@ fi
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-git clone -q --shared --no-checkout . "$scratch/repo"
+git_in "$root" clone -q --shared --no-checkout . "$scratch/repo"
 # The private-name guard clears names of public repositories by the list it keeps in the git
 # directory; the clone's origin is a path, which names no owner to list them by (issues #648, #644).
-common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 2
+common=$(git_in "$root" rev-parse --path-format=absolute --git-common-dir)
 [ ! -f "$common/public-repos" ] || cp "$common/public-repos" "$scratch/repo/.git/public-repos" || exit 2
 # Git refuses update-ref on MERGE_HEAD, a pseudo-ref: it is the file a merge in progress writes.
-merge_head=$(git -C "$scratch/repo" rev-parse --path-format=absolute --git-path MERGE_HEAD)
+merge_head=$(git_in "$scratch/repo" rev-parse --path-format=absolute --git-path MERGE_HEAD)
 refused=0
 for merge in $merges; do
-    parents=$(git rev-list --no-walk --parents "$merge")
+    parents=$(git_in "$root" rev-list --no-walk --parents "$merge")
     read -r self first second extra <<<"$parents"
     if [ -n "${extra:-}" ]; then
         echo "✗ $merge: an octopus merge, which the version gates cannot judge" >&2
@@ -66,8 +66,8 @@ for merge in $merges; do
         continue
     fi
     # The tree replaces whatever the last merge left staged, then HEAD moves to the first parent.
-    in_clone read-tree --reset -u "$merge"
-    in_clone update-ref --no-deref HEAD "$first"
+    git_in "$scratch/repo" read-tree --reset -u "$merge"
+    git_in "$scratch/repo" update-ref --no-deref HEAD "$first"
     echo "$second" >"$merge_head"
     echo "🔍 merge $self ($first + $second)"
     rc=0

@@ -34,10 +34,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/branchhygiene"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
 )
@@ -72,6 +74,9 @@ type Env struct {
 	Runner         proc.Runner
 	Cwd            string
 	ReadFile       func(path string) ([]byte, error)
+
+	// tree is the work tree git finds from Cwd, found once by run (issue #752).
+	tree gittree.Tree
 }
 
 // Main names the base and returns the exit status.
@@ -92,6 +97,13 @@ func run(ctx context.Context, args []string, env Env, out, errOut *emit.Emitter)
 		errOut.Block(usageText)
 		return ExitUsage
 	}
+	// The pre-commit hook judges the repository it runs in, from its top level.
+	tree, err := gittree.Open(ctx, env.Runner, filepath.EvalSymlinks, env.Cwd)
+	if err != nil {
+		errOut.Line("ERROR: qa-ccy-version-base: " + err.Error())
+		return ExitCannotRun
+	}
+	env.tree = tree
 	base, parents, err := Base(ctx, env, tip)
 	var behind []string
 	if err == nil {
@@ -293,9 +305,12 @@ func isAncestor(ctx context.Context, env Env, commit, descendant string) (bool, 
 }
 
 func git(ctx context.Context, env Env, args ...string) (proc.Result, error) {
+	if env.tree.Top() == "" {
+		return proc.Result{}, errors.New("no work tree was found to ask git in")
+	}
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
-	res, err := env.Runner.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: env.Cwd})
+	res, err := env.Runner.Run(ctx, env.tree.Cmd(args...))
 	if err != nil {
 		return proc.Result{}, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}

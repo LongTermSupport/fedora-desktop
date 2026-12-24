@@ -267,6 +267,23 @@ var ruleGateSpecs = map[string]ghscopes.Spec{
 	"notice-stack":       ghscopes.NoticeStack,
 }
 
+// ruleReader is what tells which files a semgrep gate reads, parsed once for the session: a rule
+// file does not change under a run, and parsing one is most of the cost of routing a file.
+func (s *session) ruleReader(id string, spec ghscopes.Spec) (ghscopes.Reader, error) {
+	if reader, ok := s.ruleReaders[id]; ok {
+		return reader, nil
+	}
+	reader, err := spec.Reader(s.root)
+	if err != nil {
+		return ghscopes.Reader{}, err
+	}
+	if s.ruleReaders == nil {
+		s.ruleReaders = map[string]ghscopes.Reader{}
+	}
+	s.ruleReaders[id] = reader
+	return reader, nil
+}
+
 // dropUnreadRuleGates takes out of the plan each semgrep gate that would read none of the changed
 // files: every one is a file its rule file excludes (paths.exclude, rule by rule) or one
 // scripts/qa-trees.tsv keeps out of every gate. A run over them has nothing for the rule to scan
@@ -286,7 +303,7 @@ func (s *session) dropUnreadRuleGates() error {
 		if !isRuleGate || s.plan.checks[d.id] == nil || s.gateChanged("qa-"+d.id+".bash") {
 			continue
 		}
-		reader, err := spec.Reader(s.root)
+		reader, err := s.ruleReader(d.id, spec)
 		if err != nil {
 			return fmt.Errorf("cannot tell which files the %s check reads: %w", d.id, err)
 		}
@@ -725,14 +742,20 @@ func semgrepFindings(report string, handed []string, repoOf map[string]string) (
 	if judgeErr := gating.Judge("shell", handed); judgeErr != nil {
 		return checkResult{output: fmt.Sprintf("%s%v\n", out.String(), judgeErr), code: 1}, nil
 	}
+	blocked := false
 	for _, r := range decoded.Results {
 		rel, ok := repoOf[semgrepreport.Tidy(r.Path)]
 		if !ok {
 			return checkResult{output: fmt.Sprintf("%ssemgrep reported on %q, which was not handed to it\n", out.String(), r.Path), code: 1}, nil
 		}
+		if issue := semgrepreport.ReportingUntil(r.Rule()); issue != "" {
+			out.WriteString(semgrepreport.ReportLine(r.Rule(), issue, fmt.Sprintf("%s:%d", rel, r.Start.Line)) + "\n")
+			continue
+		}
+		blocked = true
 		fmt.Fprintf(&out, "%s:%d %s %s\n", rel, r.Start.Line, r.Rule(), r.Extra.Message)
 	}
-	if len(decoded.Results) > 0 {
+	if blocked {
 		return checkResult{output: out.String(), code: 1}, nil
 	}
 	return checkResult{output: out.String()}, nil

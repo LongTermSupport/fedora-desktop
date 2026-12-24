@@ -2574,6 +2574,98 @@ and opens them again, and fails naming the step when it cannot).
 returns success and says nothing), and a play in `playbooks/`. No regex can see the second; the
 tests of the plan's legs (`test_install_deferred.py`) are what pin "not installed is a failure".
 
+### qa-gate-bare-git
+
+**What it is.** A script in `scripts/`, the test suites aside, that runs git with no `-C`, so git judges
+whatever work tree it finds from the current directory.
+
+**Why it is banned.** In a copy of a commit that lies inside another checkout, git finds the other
+checkout. The gate then lists files that are not the copy's, or names a commit the copy does not
+have, and passes or fails for the wrong reason (issue #752). `release.bash` would commit and tag there.
+
+**How to fix a finding.** Take the root from `checked_top` (`scripts/lib/checked-top.bash`) and give
+it to every git command:
+
+```bash
+root=$(checked_top qa-x) || exit 2
+files=$(git -C "$root" ls-files)
+```
+
+`checked_top` prints the current directory when git says it is a work tree's top level. Otherwise it
+names both directories and returns 2, cannot judge. With `GIT_DIR` or `GIT_WORK_TREE` set git calls any
+directory the top, so it then asks again without them and refuses when git finds another repository.
+
+**What it does not see.** A `git -C` with a directory nobody checked, git run through a variable or
+by its path, git in backticks, in a `case` arm after its `)` or written `'git'`, git handed to another
+program than `xargs`, and every script below a subdirectory of `scripts/`. A line that starts by printing is skipped,
+since its text may name git, unless git stands in a `$(…)` or after a `;`, `&` or `|` outside the
+quotes. A line that starts with `> ` is a quotation in a text the script writes, and is skipped too.
+`--git-dir`, `GIT_DIR=` and `config --file` are clean, since they name what git reads.
+
+**Outside the rule.** The git hooks: git starts a hook at the top level of the repository it judges, and
+the libraries only a hook sources run there too. Workflow steps run at the top of the runner's
+checkout.
+
+**It reports, and blocks with issue #791.** A finding is one `REPORT` line, which `qa-changed` and
+`qa-all` also show under a passing check, and it fails nothing. The same holds for the three other rules of the class. The class is not finished: the plan scripts, `run.bash` and Python
+outside `tests/` are read by no rule yet, and the forms under "What it does not see" are not reported.
+Issue #791 fixes the 49 sites known there, widens the rules to them and makes all of them block.
+
+**The same class elsewhere.** The Go code has `project_qa_git_tree`
+([GoProjectRules.md](GoProjectRules.md)), the bash suites and hook libraries have
+[qa-suite-own-checkout-git](#qa-suite-own-checkout-git), and the Python suites have
+[suite-git-root-unchecked](#suite-git-root-unchecked).
+
+### qa-suite-own-checkout-git
+
+**What it is.** A test suite, a gate, a hook script or a library in `scripts/lib/` that asks git about
+`$REPO_ROOT`, the checkout the script lies in: `git -C "$REPO_ROOT"` or `cd "$REPO_ROOT" && git`. In
+Python inside such a script it is the list `["git", "-C", X, …]`, whatever `X` is called.
+
+**Why it is banned.** The class and the reason are those of
+[qa-gate-bare-git](#qa-gate-bare-git). `REPO_ROOT` comes from the script's own path, which does not say
+what git finds there. In a copy inside another checkout the suite would list that checkout's files and
+pass or fail on them (issue #752).
+
+**How to fix a finding.**
+
+```bash
+source "$SCRIPT_DIR/lib/checked-top.bash"
+top=$(cd "$REPO_ROOT" && checked_top test-x) || exit 2
+git -C "$top" ls-files
+```
+
+In Python keep the checked root in a variable called `top`, or have the list ask `--show-toplevel`.
+
+**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
+
+**What it does not see.** In a shell command, the checkout under another variable name, and git with no
+`-C` after a `cd` of its own line. Git in a scratch
+repository the suite made is not this class and is not flagged.
+
+### suite-git-root-unchecked
+
+**What it is.** A Python suite that asks git about the checkout it lies in, by `-C` or `cwd=`, with a
+directory worked out from its own `__file__` or handed on as `repo_root`. The rule is a unit test,
+`tests/helpers/test_git_top.py`, and reads every Python file under `tests/`.
+
+**Why it is banned.** The class and the reason are those of [qa-gate-bare-git](#qa-gate-bare-git).
+
+**How to fix a finding.**
+
+```python
+from tests.helpers.git_top import checked_top
+
+subprocess.run(["git", "-C", checked_top(REPO_ROOT), "ls-files"], check=True)
+```
+
+**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
+
+**What it does not see.** The directory under a name that is not a plain module-level assignment worked
+out from `__file__`: a local variable, a class attribute, a name set under an `if`, an imported one. A
+git command built elsewhere than in the call, given as `args=` or as a shell string, given its
+repository by `--git-dir`, or asked with no directory at all.
+
 ### go-build-reads-caller-git
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
