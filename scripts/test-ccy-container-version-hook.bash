@@ -390,6 +390,22 @@ printf 'unrelated\n' >"$repo/README.txt"
 check "a commit touching no image file is not judged" "0" "$(hook_status)"
 check "…and prints no container check" "no" "$(has 'container version bump requirement')"
 
+# A base Dockerfile git cannot read is not one that is absent (issue #719): the hook stops, where
+# it once took the image for new and let the change pass. The git here fails that one read only.
+mkdir "$work/failing-git"
+cat >"$work/failing-git/git" <<GIT
+#!/usr/bin/env bash
+case "\$*" in
+"show "?*":files/var/local/claude-yolo/Dockerfile") echo "fatal: unable to read" >&2; exit 128 ;;
+esac
+exec "$(command -v git)" "\$@"
+GIT
+chmod 755 "$work/failing-git/git"
+printf '#!/usr/bin/env bash\necho changed\n' >"$ccy/entrypoint.sh"
+check "a base Dockerfile git cannot read stops the hook" "stopped yes" \
+    "$([ "$(PATH="$work/failing-git:$PATH" hook_status)" = 0 ] && echo passed || echo stopped) $(has 'cannot read')"
+baseline
+
 echo "=== the gate covers exactly the repo files the real play puts into the image ==="
 
 # The gate's paths must not drift from what the image actually copies. Read the real play's
@@ -845,31 +861,16 @@ rc=0
 check "a MERGE_HEAD naming no commit is not a merge" "0 no" "$rc $(has 'CCY version bump required')"
 
 # A base file git cannot read is not a file that is absent there (issue #719): the hook stops,
-# where it once took the script or the image for new and asked for no bump.
-# lose_blob <repo> <path> — remove the object that holds HEAD's copy of the path.
-lose_blob() {
-    local id
-    id=$(git -C "$1" rev-parse "HEAD:$2")
-    rm -f "$1/.git/objects/${id:0:2}/${id:2}"
-}
+# where it once took the script for new and asked for no bump.
 m=$(merge_repo)
 printf 'echo changed\n' >>"$m/files/var/local/claude-yolo/claude-yolo"
 git -C "$m" add -A
-lose_blob "$m" files/var/local/claude-yolo/claude-yolo
+lost=$(git -C "$m" rev-parse HEAD:files/var/local/claude-yolo/claude-yolo)
+rm -f "$m/.git/objects/${lost:0:2}/${lost:2}"
 rc=0
 (cd "$m" && bash hooks/pre-commit --ccy-version-only) >"$work/hook.out" 2>&1 || rc=$?
 check "a base launcher git cannot read stops the hook" "stopped no" \
     "$([ "$rc" -eq 0 ] && echo passed || echo stopped) $(has 'New CCY script')"
-
-baseline
-printf '#!/usr/bin/env bash\necho changed\n' >"$ccy/entrypoint.sh"
-printf '# a comment\n' >>"$ccy/Dockerfile"
-git -C "$repo" add -A
-lose_blob "$repo" files/var/local/claude-yolo/Dockerfile
-rc=0
-(cd "$repo" && bash hooks/pre-commit --ccy-version-only) >"$work/hook.out" 2>&1 || rc=$?
-check "a base Dockerfile git cannot read stops the hook" "stopped yes" \
-    "$([ "$rc" -eq 0 ] && echo passed || echo stopped) $(has 'cannot read')"
 
 echo
 printf 'passed: %s  failed: %s\n' "$passed" "$failed"
