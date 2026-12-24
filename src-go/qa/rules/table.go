@@ -320,11 +320,6 @@ var dynamicNames = []allowance{
 // the route round the argv the runner shows. fn is "func" or "Type.method".
 var shellStrings = []allowance{
 	{
-		pkg:    "internal/pingbus/statusline",
-		fn:     "runInner",
-		reason: "the statusLine command of the session's settings, which Claude Code itself runs as /bin/sh -c (Plan 00213 SPEC-status-line.md S9); the status line runs it the same way",
-	},
-	{
 		pkg:    "internal/teamchat/member/statusline",
 		fn:     "deps.runInner",
 		reason: "the session's own statusLine command, which Claude Code runs as /bin/sh -c; teamchat status-line wraps it the same way (Plan 00209 B 2.9, SPEC-n3 SL1)",
@@ -473,7 +468,7 @@ func perPass(run func(*analysis.Pass)) func(*analysis.Pass) (any, error) {
 
 // All is every rule, in the order the driver registers them.
 func All() []*analysis.Analyzer {
-	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam, StatfsBlockSize, SemgrepCheckID, SemgrepExitJudged}
+	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam, StatfsBlockSize, SemgrepCheckID, SemgrepExitJudged, RunnerVerdictInStatus}
 }
 
 // repoGroups is each src-go package's group for project_repo_boundary (Plan 00270, INVENTORY.md):
@@ -501,7 +496,6 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/nord", group: groupStays},
 	{unit: "cmd/nvidia-status", group: groupStays},
 	{unit: "cmd/open", group: groupStays},
-	{unit: "cmd/pingbus-status-line", group: groupStaysV1},
 	{unit: "cmd/disk-triage", group: groupStays},
 	{unit: "cmd/rclone-cache-status", group: groupStays},
 	{unit: "cmd/rclone-tail", group: groupStays},
@@ -514,6 +508,7 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/stt", group: groupStays},
 	{unit: "cmd/teamchat-lightning", group: groupCcy},
 	{unit: "cmd/tls-trust-check", group: groupStays},
+	{unit: "cmd/tool-versions", group: groupStays},
 	{unit: "cmd/update-only", group: groupStays},
 	{unit: "cmd/vault-list", group: groupStays},
 	{unit: "cmd/vmtest", group: groupStays},
@@ -560,7 +555,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/nord", group: groupStays},
 	{unit: "internal/nvidiastatus", group: groupStays},
 	{unit: "internal/open", group: groupStays},
-	{unit: "internal/pingbus", group: groupStaysV1},
 	{unit: "internal/playlock", group: groupCcy},
 	{unit: "internal/promptfetch", group: groupStays},
 	{unit: "internal/promptgit", group: groupStays},
@@ -582,6 +576,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/tlstrust", group: groupStays},
 	{unit: "internal/tmuxccy", group: groupCcy},
 	{unit: "internal/tokens", group: groupCcy},
+	{unit: "internal/toolrange", group: groupStays},
 	{unit: "internal/vaultlist", group: groupStays},
 	{unit: "internal/vmtest", group: groupStays},
 	{unit: "internal/watchlist", group: groupStays},
@@ -625,7 +620,6 @@ var repoBoundaryEdges = []repoEdge{
 	{from: "cmd/chat-client-info", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/chatclientinfo", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/matrixclientguards", to: "internal/matrixclients", task: taskMatrixClients},
-	{from: "internal/pingbus/statusline", to: "internal/matrixclients", task: taskMatrixClients},
 	{from: "internal/open", to: "internal/desktopenv", task: taskDesktopenv},
 	{from: "internal/checkoutguards", to: "internal/lightning", task: taskCcyTreeTests},
 	{from: "internal/checkoutguards", to: "internal/playlock", task: taskCcyTreeTests},

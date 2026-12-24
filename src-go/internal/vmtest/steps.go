@@ -93,7 +93,7 @@ func (r *running) overrides() string {
 }
 
 // provision runs run.bash at the pinned commit and returns its status (E36, E37).
-func (r *running) provision(ctx context.Context) (int, error) {
+func (r *running) provision(ctx context.Context) (runEnd, error) {
 	if r.s.Consumer() {
 		return r.consumerProvision(ctx)
 	}
@@ -117,30 +117,30 @@ func (r *running) provision(ctx context.Context) (int, error) {
 // sessionProvision runs run.bash INSIDE a desktop guest's autologin session (§5.3 item 3): the
 // session runner gets its run.env over SSH, the host waits for run.exit, then pulls the run
 // log into the transcript (E37). It fails only when the guest cannot be driven at all.
-func (r *running) sessionProvision(ctx context.Context) (int, error) {
+func (r *running) sessionProvision(ctx context.Context) (runEnd, error) {
 	r.c.logf("handing the run to the session runner (waits for %s/run.exit, up to %ds)", guestRunState, int(provisionLimit.Seconds()))
 	if err := r.g.doWith(ctx, "umask 077 && cat >"+guestRunState+"/run.env.tmp && mv -f "+guestRunState+"/run.env.tmp "+guestRunState+"/run.env",
 		strings.NewReader(strings.Join(r.sessionEnv(), "\n")+"\n")); err != nil {
-		return 0, err
+		return runEnd{}, err
 	}
 	finished, err := r.waitRunExit(ctx)
 	if err != nil || !finished {
-		return timedOut, err
+		return runEnd{verdict: runTimedOut}, err
 	}
 	out, err := r.g.output(ctx, "cat "+guestRunState+"/run.log")
 	if err != nil {
-		return 0, err
+		return runEnd{}, err
 	}
 	r.c.p.Print(r.tee(), out)
 	raw, err := r.g.output(ctx, "cat "+guestRunState+"/run.exit")
 	if err != nil {
-		return 0, err
+		return runEnd{}, err
 	}
 	rc, convErr := strconv.Atoi(strings.TrimSpace(raw))
 	if convErr != nil || rc < 0 {
-		return 0, failf("the session runner wrote a malformed run.exit: %s", strings.TrimSpace(raw))
+		return runEnd{}, failf("the session runner wrote a malformed run.exit: %s", strings.TrimSpace(raw))
 	}
-	return rc, nil
+	return runEnd{status: rc}, nil
 }
 
 // sessionEnv is the run.env the session runner reads: KEY=value lines, no quoting.
@@ -219,8 +219,8 @@ func (r *running) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if rc != 0 {
-		return failf("the %s fixture exited %d (stage: prepare): %s; nothing after it would be judging the scenario it names", r.s.ID, rc, prepareFailureReason(own.String()))
+	if !rc.ok() {
+		return failf("the %s fixture %s (stage: prepare): %s; nothing after it would be judging the scenario it names", r.s.ID, rc, prepareFailureReason(own.String()))
 	}
 	// Exit 0 is not "ran to the end": a fixture that returned early exits 0 having prepared
 	// part of the scenario. The marker is its final line, read from its own output (B8).

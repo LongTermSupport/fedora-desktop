@@ -10,9 +10,6 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// procPkg owns the runner's Result, whose Code field is a command's exit status.
-const procPkg = "qa/internal/proc"
-
 const semgrepExitMessage = "semgrep's exit status judged outside semgrepreport's ExitError or NonzeroExitError in code that runs semgrep in JSON mode (project_semgrep_exit_judged): on an abnormal exit the cause is in the report's errors, not on stderr; hand the status to semgrepreport.ExitError (or NonzeroExitError)"
 
 // SemgrepExitJudged holds the judgement of a JSON-mode semgrep run's exit status to semgrepreport.

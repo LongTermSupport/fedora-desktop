@@ -216,6 +216,11 @@ handover while the last reader is moved.
   (Plan 00153 Task 5.2, issue 82; V1-V6 in its package doc): `feat` is a minor, `fix` a patch, a
   breaking marker is refused on a Fedora-major branch that already has a release, no releasable
   commit is no release. Pure; `internal/release` is its caller.
+- `internal/toolrange/` — the `tool-versions` command (Plan 00299, T1-T6 in its package doc): which
+  release of our own tools a host takes from a version range, the newest allowed one whose signed
+  sums, signed tag and own version file agree; a root-owned lock of what is on, `update` through
+  the owning play inside the play lock, a probe, and `rollback`. It refuses to run while the
+  checkout has no `vars/tool-ranges.yml`, and no play reads its lock yet.
 - `internal/tlstrust/` — `tls-trust-check` (Plan 00254 Task 4.2, T1-T10 in its package doc): a
   TLS handshake to one https url verified against exactly the roots `SSL_CERT_FILE` and
   `SSL_CERT_DIR` name, as Lightning's rustls reads them, with no Common Name fallback. Built
@@ -368,14 +373,6 @@ Some Go tests run the real bash libraries and Python helpers and compare results
 to those files reruns the Go gate. The bash suites that drove ccy-teams and ccy-sessions left
 with their source for ccy's repository (Plan 00270).
 
-`pingbus status-line` (Plan 00213) has a recorded oracle on purpose, which makes it an
-exception to the rule above. The owner requires exact parity with the Python. The Python stays
-the implementation of the rest of pingbus, and the Go must read its on-disk formats the same
-way. The spec, `SPEC-status-line.md`, comes first. The oracle is
-`internal/pingbus/statusline/golden/testdata/`: `scenarios.json` is the hand-edited source, and
-`golden/` is recorded from the Python zipapp by `go test ./internal/pingbus/statusline/golden -update`. The default run judges the Go `statusline.Run`; `-impl=python` judges the zipapp and
-`-impl=<binary>` any other command.
-
 ## Build and deploy
 
 `tasks/build-go-command.yml` builds a command on the host from the checkout
@@ -411,6 +408,7 @@ and `ccy-network-policy` land as `_ccy-token-usable` and `_ccy-network-policy`, 
 checkout (before any play, and to edit its `host_vars`), so `scripts/gh-account-setup.bash`,
 `scripts/setup-rclone.bash`, `scripts/vault-list.bash` and `scripts/consumer-install.bash` build them there (`run_go_command` in
 `scripts/lib/go-tool.bash`, the same flags) and execs it, so a signal sent to a wrapper reaches its command.
+`tool-versions` is not deployed either: `scripts/tool-versions.bash` builds and execs it the same way.
 `checkout-gate` is not deployed either: `run.bash` builds and runs it the same way, in a subshell,
 before any play it runs.
 `nvidia-status` is not deployed either: `play-nvidia.yml` tells the person to run
@@ -513,11 +511,13 @@ file the config names is asked of `ansible-config`, never opened) and the judgem
 `SPEC-qa-ansible-syntax.md` (S1-S15); its unit tests and the real-engine tests in
 `qa/cmd/qa-ansible-syntax` are the proof.
 
-`qa/nokill` + `qa/cmd/qa-nokill-containerwatch` (same nested module) are
-`scripts/qa-nokill-containerwatch.bash`, the no-kill gate for the container-watch watchdog: the
-script only builds and runs the command. Its spec is `SPEC-qa-nokill-containerwatch.md`
-(expectations E1-E15), proven by unit tests over a fake tree and a real work tree; the one
-`git ls-files` it needs is run by the command through the seam.
+`scripts/qa-nokill-containerwatch.bash` is the no-kill gate for the container-watch watchdog: the
+script fetches ccy's release command `qa-nokill-containerwatch` at the pinned version, as
+`scripts/qa-lxc-attach-streams.bash` below does (`exec_release_gate` in
+`scripts/lib/ccy-test-release-pin.bash`); the tool's source and unit tests live in ccy's
+repository. Its spec is `SPEC-qa-nokill-containerwatch.md` (expectations E1-E15). ccy builds it on
+its own fork of `qa/internal/proc`, which lacks the tree reaping of issue #610: that decides how the
+one `git ls-files` child is ended, not what the gate judges.
 
 `qa/teamchatseparate` + `qa/cmd/qa-teamchat-separate` (same nested module) are
 `scripts/qa-teamchat-separate.bash`, the gate `teamchat-keeps-off-v1` (Plan 00209 D 4.1): no
@@ -813,6 +813,8 @@ directory, a wait that names the holder, inherited by nested runs): `qa-all`, `q
 A new gate's command and package are built on five shared packages, never on a copy of their code:
 `cmdmain` and `cmdmaintest` under `qa/internal`, and `emit`, `rootargs` and `rootpath` from the
 kit's `qakit` (`github.com/LongTermSupport/lts-agentic-go-kit`, required by `qa/go.mod`).
+`qa/internal/rootpath` is a frozen copy only `qa/discovery`, itself frozen, still imports: never
+import it in a new gate.
 `qa/internal/qatrees` only says where the table of ungated trees lives; its reader is the kit's
 `qakit/qatrees`. `cmdmain` is for the `main`: every command's `run` starts with
 `cmdmain.RefuseClosedStdout()` (a closed stdout cannot carry the verdict: exit 2), and a command

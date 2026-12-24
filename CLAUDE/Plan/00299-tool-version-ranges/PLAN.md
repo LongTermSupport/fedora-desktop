@@ -103,6 +103,14 @@ installs from it.
    sums. A teamchat fix then needs a ccy release, but none here. teamchat's own row keeps a range
    as a sanity bound: `update` fails by name when ccy names a teamchat outside it.
 
+   - On a host that has both, teamchat never changes without ccy. A host with teamchat alone
+     updates it in its own range.
+   - `update` also fails when ccy names a teamchat older than the locked one. The way down is an
+     `except` list: teamchat's own, or ccy's when ccy itself steps down.
+   - A rollback of the pair holds back only the ccy version it left. If teamchat was the cause, the
+     next ccy may name the same one again: bar it with `except` here, or on one host with `hold`,
+     which takes any tool.
+
 6. **What replaces today's checks.**
 
    | Today                                                    | With ranges                                                                           |
@@ -161,13 +169,22 @@ installs from it.
 
 ### Phase 2: build, test first
 
-- [ ] ⬜ **Task 2.1**: The range file and the resolver: range rules, draft and pre-release refused,
+Known state until Plan 00254 Task 7.1 lands: ccy v0.1.73 opens a team that names no client in
+Lightning, while this repository's play writes only the Element launcher for it. "Open the team" can
+then point at a launcher that was never written. A team with `client:` set is not affected.
+
+- [x] ✅ **Task 2.1**: The range file and the resolver: range rules, draft and pre-release refused,
   bad or missing signature refused, an unknown key refused, sums signed by the tag key refused, a tag
   signed by the release key refused, a version or commit that is missing or does not match refused,
   replaced asset refused, the locked version with other sums refused, older than the lock refused
   unless the locked version is on `except`.
-- [ ] ⬜ **Task 2.2**: The command: the lock with its key id, the probe, `status`, hold and
-  `rollback`, and the reader of GitHub's releases. From the review of Task 2.1:
+- [ ] 🔄 **Task 2.2**: The command: the lock with its key id, the probe, `status`, hold and
+  `rollback`, and the reader of GitHub's releases. Built: `scripts/tool-versions.bash`
+  (`src-go/internal/toolrange`), its play runs and probes; tested against fake programs only, never
+  run on a host. It refuses to run until `vars/tool-ranges.yml` exists, which waits for Task 1.2's
+  keys. The command also releases a hold; a hold never lapses by itself. Open: a host with
+  `podfreeze` or `lxcfreeze` gets them from their own plays, which an update of ccy does not run.
+  From the review of Task 2.1:
   - `status` is red when the lock's key is no longer listed or the locked release no longer
     verifies, and says so when the lock is above the range.
   - A locked release that no longer verifies: `update` takes nothing older, exits non-zero naming

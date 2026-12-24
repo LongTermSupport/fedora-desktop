@@ -1327,7 +1327,7 @@ func TestAContainerWatchEditRunsTheNoKillGate(t *testing.T) {
 			t.Errorf("%s: %v", f, keys(p))
 		}
 	}
-	for _, f := range []string{"scripts/qa-nokill-containerwatch.bash", "src-go/qa/nokill/rules.go", "src-go/qa/cmd/qa-nokill-containerwatch/main.go"} {
+	for _, f := range []string{"scripts/qa-nokill-containerwatch.bash", "scripts/lib/ccy-test-release-pin.bash", "files/usr/local/share/ccy/ccy-release.pin"} {
 		w := newWorld(t)
 		w.touch(f, "// x")
 		if p := w.classify([]string{f}); !p.has("nokill-containerwatch") {
@@ -1386,8 +1386,8 @@ func TestAV2EditRunsTheKeepsOffV1Gate(t *testing.T) {
 	}
 }
 
-// Every gate command's main refuses a closed stdout through qa/internal/cmdmain, so a change to it
-// reruns them. The other shared helpers are the kit's: a change to them is a change of
+// Every gate command built here refuses a closed stdout through qa/internal/cmdmain, so a change to
+// it reruns them. The other shared helpers are the kit's: a change to them is a change of
 // src-go/qa/go.mod.
 func TestAChangeToTheSharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
 	const file = "src-go/qa/internal/cmdmain/cmdmain.go"
@@ -1395,7 +1395,7 @@ func TestAChangeToTheSharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
 	w.touch(file, "// x")
 	p := w.classify([]string{file})
 	for _, check := range []string{
-		"bash", "python", "js", "ansible-syntax-gate", "patterns", "docs", "ansible-patterns", "nokill-containerwatch",
+		"bash", "python", "js", "ansible-syntax-gate", "patterns", "docs", "ansible-patterns",
 		"ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest", "gh-scopes",
 		"deployed-drift", "ready-wait", "stt-rules", "bash-limits", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
 	} {

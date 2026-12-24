@@ -9,9 +9,9 @@
 # A command no play deploys and no one runs by hand (a QA tool) lives under src-go/qa/cmd and has
 # no row. watchlist and go-import-rewrite are run from the checkout with go run and are not
 # deployed. The ccy image's
-# builder stage builds ccy-start-claude and pingbus-status-line (and takes teamchat from its pinned release): the
-# pre-commit hook holds image-source-paths to their closure (issue 285, [CCY-IMAGE-SOURCES]);
-# their Go oracles run in the Go gate as for any src-go/ change.
+# builder stage builds ccy-start-claude (and takes teamchat from its pinned release): the
+# pre-commit hook holds image-source-paths to its closure (issue 285, [CCY-IMAGE-SOURCES]);
+# its Go oracle runs in the Go gate as for any src-go/ change.
 vmtest	qa-go
 watchlist	qa-go
 go-import-rewrite	qa-go
@@ -34,8 +34,8 @@ rclone-cache-status	qa-go
 rclone-tail	qa-go
 gh-account-setup	scripts/test-run-bash-gh-scopes.bash
 wsi-lower-media-volume	qa-go
-pingbus-status-line	qa-go
 setup-rclone	qa-go
+tool-versions	qa-go
 vault-list	qa-go
 reclaim	qa-go
 disk-triage	qa-go

@@ -17,6 +17,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/nord"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reclaim"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/release"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/toolrange"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vaultlist"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vmtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/watchlist"
@@ -55,7 +56,6 @@ var commands = map[string]command{
 	"nord":                   {verbs: nord.HelpVerbs()},
 	"nvidia-status":          {},
 	"open":                   {},
-	"pingbus-status-line":    {},
 	"rclone-cache-status":    {},
 	"rclone-tail":            {},
 	"reclaim":                {verbs: reclaim.HelpVerbs()},
@@ -67,6 +67,7 @@ var commands = map[string]command{
 	"stt":                    {},
 	"teamchat-lightning":     {verbs: lightning.V2HelpVerbs()},
 	"tls-trust-check":        {},
+	"tool-versions":          {verbs: toolrange.HelpVerbs()},
 	"update-only":            {},
 	"vault-list":             {verbs: vaultlist.HelpVerbs()},
 	"vmtest":                 {verbs: vmtest.HelpVerbs()},

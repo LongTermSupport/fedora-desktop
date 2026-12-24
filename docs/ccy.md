@@ -1241,6 +1241,12 @@ refuses a host whose teamchat has no such verb. Where `ccy_screen_watch` is true
 needed) when it fails, never skipping the unit. A play run before teamchat is installed fails the
 same way; run it again after.
 
+### A session's own usage, in a file: the usage snapshot
+
+`play-claude-yolo.yml` also installs `_ccy-session-usage-snapshot` (from the pinned release, since
+v0.1.75), which writes each session's token usage to `/run/ccy/usage/usage.json` in its container.
+Its timer is off, and no play turns it on; `ccy-sessions usage-snapshot status` shows it.
+
 ### Reading usage without the menu: `ccy --token-usage`
 
 The same figures, for a script or a quick look, with no menu, terminal, repository or
