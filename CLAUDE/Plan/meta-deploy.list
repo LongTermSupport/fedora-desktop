@@ -439,17 +439,20 @@ changed-plays-probe-fixes
 # `container-watch scan` prints.
 changed-plays-containerwatch-coverage
 
-# Plan 00298 Task 3.1 (issue 723), on the host that ran the camera: a read-only SELinux triage
-# of the vsftpd domain. It sets nothing and takes no password (sudo only if it is already
-# passwordless; the audit-log section says so when it is not). Report the whole log it writes
-# under untracked/plan-runs/ (mode, the ftpd booleans, the upload directory labels, the AVC
-# lines with audit2why). Run it once; it is taken out of this list after.
-00298-ftp-camera-polish
-
 # Plan 00298 (issues 720 to 724): the play installs the new ftp-camera build, the inotify-tools
-# package and the launch settings (ftp_camera_launch_*). Run it where the camera host is. Then,
-# for whoever first runs ftp-camera there: start it against the real upload tree and count the
-# "inotify wd:" lines in /proc/<inotifywait pid>/fdinfo/* (the watch runs with -q, which hides
-# inotifywait's own count), against the directories outside photos/ and videos/, to confirm the
-# library under photos/ and videos/ is not watched.
+# and setools-console packages, the launch settings (ftp_camera_launch_*), the ftpd_anon_write
+# boolean, and says the SELinux mode. Run it where the camera host is. Then, for whoever first
+# runs ftp-camera there: start it against the real upload tree and count the "inotify wd:"
+# lines in /proc/<inotifywait pid>/fdinfo/* (the watch runs with -q, which hides inotifywait's
+# own count), against the directories outside photos/ and videos/, to confirm the library under
+# photos/ and videos/ is not watched.
 playbooks/imports/optional/common/play-ftp-camera.yml
+
+# Plan 00298 Task 3.1 (issue 723), the second run, after the play: a read-only SELinux triage
+# of the vsftpd domain. It sets nothing and takes no password (sudo only if it is already
+# passwordless). It now has sesearch, so its policy sections answer: is ftpd_anon_write on, and
+# may ftpd_t read the tool's /run/vsftpd-camera.conf. That file exists only while ftp-camera
+# runs, so run this while the camera session is up (otherwise its label answer comes from
+# matchpathcon alone). Report the whole log it writes under untracked/plan-runs/. Run it
+# once; it is taken out of this list after.
+00298-ftp-camera-polish

@@ -72,3 +72,7 @@ fi
 
 probe "policy: may ftpd_t write public_content_rw_t, and under which boolean" \
     sesearch -A -s ftpd_t -t public_content_rw_t -c file -p write
+probe "what the tool's runtime config file is labelled, and what the policy says it should be" \
+    bash -c "ls -dZ /run/vsftpd-camera.conf; matchpathcon /run/vsftpd-camera.conf"
+probe "policy: may ftpd_t read a var_run_t file, and a ftpd_var_run_t file" \
+    bash -c "sesearch -A -s ftpd_t -t var_run_t -c file -p read; sesearch -A -s ftpd_t -t ftpd_var_run_t -c file -p read"
