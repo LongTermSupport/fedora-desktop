@@ -22,7 +22,8 @@ import (
 // program is the git a gate runs.
 const program = "git"
 
-// Tree is a root git confirmed is the top level of its work tree.
+// Tree is a root git confirmed is the top level of its work tree. Only Open makes one: the zero Tree
+// is a root nobody checked, and its Cmd panics.
 type Tree struct {
 	top string
 }
@@ -84,7 +85,11 @@ func topLevel(ctx context.Context, run proc.Runner, dir string) (string, error) 
 // Top is the root as the gate gave it.
 func (t Tree) Top() string { return t.top }
 
-// Cmd is git run with args in the tree's top level.
+// Cmd is git run with args in the tree's top level. On the zero Tree it panics: with no directory git
+// would run in the gate's own, the fault this package exists to stop.
 func (t Tree) Cmd(args ...string) proc.Cmd {
+	if t.top == "" {
+		panic("gittree: git asked through a Tree that Open did not make")
+	}
 	return proc.Cmd{Argv: append([]string{program}, args...), Dir: t.top}
 }

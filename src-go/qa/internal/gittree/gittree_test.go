@@ -151,3 +151,16 @@ func TestOpenWithTheRealGit(t *testing.T) {
 		t.Fatalf("a directory inside the work tree: err = %v, want a NotTopLevelError", err)
 	}
 }
+
+// A Tree that Open did not make holds no directory, and git run with none answers for the
+// gate's own (issue #752). Its Cmd must stop the gate, never build that command.
+func TestAZeroTreeBuildsNoCommand(t *testing.T) {
+	defer func() {
+		got, isText := recover().(string)
+		if !isText || !strings.Contains(got, "a Tree that Open did not make") {
+			t.Errorf("a zero Tree's Cmd did not stop the gate: %q", got)
+		}
+	}()
+	cmd := Tree{}.Cmd("status")
+	t.Errorf("a zero Tree built %v in directory %q", cmd.Argv, cmd.Dir)
+}

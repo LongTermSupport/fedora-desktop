@@ -96,6 +96,18 @@ names, through `gittree.Find`. That is this defect again: in a copy inside anoth
 the other checkout. `Find` is gone. `qa-bash-limits` with no `--root` no longer climbs from a
 subdirectory; it is refused there.
 
+**A `Tree` nobody opened.** The type is exported, so any package can write a zero `Tree`, and its `Cmd`
+ran git in the gate's own directory: the defect again, which the rule does not see. Three gates start
+from one and open it at their first question. `Cmd` on a zero `Tree` now panics, with a test that was red
+without it. Every package that uses the seam passes with it.
+
+**Who starts a gate below the top level.** `qa-bash-limits` without `--root` and `qa-gitleaks` now refuse
+there. A search of the scripts, hooks, workflows and Go code for both names found no caller that does it:
+
+- `scripts/qa-bash-limits.bash` always passes its own checkout as `--root`.
+- `qa-all` and `qa-changed` start every gate script in the root.
+- git starts the pre-push hook at the top level, and `gitleaks.yml` runs at the checkout.
+
 ## Decisions referred to the owner
 
 **The next wider rule**, over the main Go module. It would match the tools that ask git about a

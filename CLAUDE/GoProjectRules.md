@@ -5734,7 +5734,7 @@ by the whole tree's listing, so the gate can pass over files it never read, or f
 wrong cause. In the qa module a git command is therefore built only by `qa/internal/gittree`,
 whose `Open` asks git for the top level of the root and refuses a root that is not it (exit 2,
 cannot judge, naming the root and the top level git found); only the `Tree` it returns builds a
-command.
+command. A `Tree` that `Open` did not make holds no directory, and its `Cmd` panics.
 
 **Why it exists.** Issue #752: a review ran QA gates in a copy of a commit placed in a directory
 inside another checkout. `qa-bash-limits` said the enclosing checkout's HEAD "has no allowlist"
