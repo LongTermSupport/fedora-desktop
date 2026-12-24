@@ -20,8 +20,9 @@ import (
 // The rule reports a task that removes a container, image or volume by a name written in the
 // file (a literal, a literal loop item, or a variable the play or a block sets to a literal) when
 // its when:, or an enclosing block's, holds no evidence that this repository made the thing.
-// Evidence is a condition that reads a label, or the register of an earlier task of the file that
-// asks for a label or is a stat of a file. A probe that asks only whether the name exists is none.
+// Evidence is a condition that reads a label's value, or the answer (not the mere success) of an
+// earlier task of the file that asks for a label or is a stat of a file. A probe that asks only
+// whether the name exists is none. A removal of every one there is (--all) has no evidence at all.
 
 // ruleNamedRemoval is the rule ID, printed with every finding and the anchor of its section.
 const ruleNamedRemoval = "container-removed-by-name"
@@ -31,7 +32,7 @@ const ruleNamedRemoval = "container-removed-by-name"
 var removalModules = map[string]string{
 	"podman_container": "container", "docker_container": "container",
 	"podman_image": "image", "docker_image": "image", alwaysRemoves: "image",
-	"podman_volume": "volume", "docker_volume": "volume",
+	"podman_volume": "volume", "docker_volume": "volume", "podman_pod": "pod",
 }
 
 // alwaysRemoves is the module that takes no state: it only removes.
@@ -41,6 +42,7 @@ const alwaysRemoves = "docker_image_remove"
 var removalVerbs = map[string]string{
 	"rm": "container", "rmi": "image", "container rm": "container", "image rm": "image", "volume rm": "volume",
 	"container remove": "container", "image remove": "image", "volume remove": "volume",
+	"pod rm": "pod",
 }
 
 // removalOptions is the options of those verbs that take the next word as a value.
@@ -52,31 +54,35 @@ var engineVar = regexp.MustCompile(`\{\{\s*\w*engine\w*\s*\}\}`)
 // plainVar is a template that is one variable and nothing else.
 var plainVar = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
 
-// labelRead is a look at a label.
-var labelRead = regexp.MustCompile(`(?i)label`)
+// labelAsked is a command's question for a label: a label filter, or the labels in a format.
+var labelAsked = regexp.MustCompile(`(?:^|[\s='"])label=|\.Labels?\b`)
+
+// labelRead is a condition's read of the labels in what an engine printed.
+var labelRead = regexp.MustCompile(`(?:\.|\[\s*['"])Labels\b`)
+
+// everyOne is the option that removes all there are, alone or in a group of short flags.
+var everyOne = regexp.MustCompile(`^(?:--all(?:=true)?|-[A-Za-z]*a[A-Za-z]*)$`)
 
 // unresolved stands in a word for a template the rule cannot resolve: such a name is not literal.
 const unresolved = "UNRESOLVED_TEMPLATE"
 
-// removal is one thing a task removes by name.
+// removal is one thing a task removes by name; no name is every one there is.
 type removal struct{ kind, name string }
 
 // removedByName returns the rule's findings of one YAML file, "<rel>:<line>: <rule>: <why>", in
-// document order. A file the YAML library cannot parse is skipped: command-always-changed
-// reports it.
+// document order, a play's handlers last. A file the YAML library cannot parse is skipped:
+// command-always-changed reports it.
 func removedByName(rel string, data []byte) []string {
 	var findings []string
 	for _, doc := range parsedDocs(data) {
-		evidence := map[string]bool{}
+		evidence := map[string]*regexp.Regexp{}
 		for _, top := range doc.Content {
-			for _, t := range runTasks(top) {
-				if gone := removals(t); len(gone) > 0 && !provesOwnership(t, evidence) {
-					findings = append(findings, rel+":"+t.line()+": "+ruleNamedRemoval+": removes the "+gone[0].kind+" "+
-						strconv.Quote(gone[0].name)+" for its name alone, which may be the person's own; remove it only when "+
-						"a label, or a stat of a file only this repository's install writes, shows this repository made it")
+			for _, t := range append(runTasks(top), handlerTasks(top)...) {
+				if why := unprovenRemoval(t, evidence); why != "" {
+					findings = append(findings, rel+":"+t.line()+": "+ruleNamedRemoval+": "+why)
 				}
 				if reg := scalarValue(t.node, "register"); reg != "" {
-					evidence[reg] = asksWhoMadeIt(t)
+					evidence[reg] = answerOf(t, reg)
 				}
 			}
 		}
@@ -84,30 +90,70 @@ func removedByName(rel string, data []byte) []string {
 	return findings
 }
 
-// asksWhoMadeIt is whether a task's result can show who made a thing: a stat, or a look at labels.
-func asksWhoMadeIt(t uxTask) bool {
-	if t.module == "stat" {
-		return true
+// handlerTasks is every task of the handlers of a document's plays: runTasks leaves them out, and
+// a handler removes as surely as a task does.
+func handlerTasks(top *yaml.Node) []uxTask {
+	if top.Kind != yaml.SequenceNode {
+		return nil
 	}
-	if t.module != modCommand && t.module != modShell {
-		return false
+	var tasks []uxTask
+	for _, play := range top.Content {
+		if play.Kind == yaml.MappingNode && mappingValue(play, "hosts") != nil {
+			flattenUnder(mappingValue(play, keyHandlers), play, false, &tasks)
+		}
 	}
-	return labelRead.MatchString(taskCommand(t)) || labelRead.MatchString(strings.Join(argvWords(t), " "))
+	return tasks
 }
 
-// provesOwnership is whether a condition the task runs under reads evidence or a label.
-func provesOwnership(t uxTask, evidence map[string]bool) bool {
+// unprovenRemoval is why a task's removal is a finding, "" when it is none.
+func unprovenRemoval(t uxTask, evidence map[string]*regexp.Regexp) string {
+	gone := removals(t)
+	for _, r := range gone {
+		if r.name == "" {
+			return "removes every " + r.kind + ", the person's own too; remove by a label this repository gives " +
+				"what it makes (--filter label=...)"
+		}
+	}
+	if len(gone) == 0 || provesOwnership(t, evidence) {
+		return ""
+	}
+	return "removes the " + gone[0].kind + " " + strconv.Quote(gone[0].name) + " for its name alone, which may be the " +
+		"person's own; remove it only when a label, or a stat of a file only this repository's install writes, " +
+		"shows this repository made it"
+}
+
+// answerOf is what a condition must read of a task's register to learn who made a thing: what a
+// stat found, or what a question for a label printed. Nil for any other task. That the task
+// succeeded is no answer: a stat of a missing file succeeds, and so does a question nothing matches.
+func answerOf(t uxTask, reg string) *regexp.Regexp {
+	const item = `(?:\.results\[\w+\])?`
+	read := `(?:^|[^\w.])` + regexp.QuoteMeta(reg) + item
+	switch {
+	case t.module == "stat":
+		return regexp.MustCompile(read + `\.stat\.\w`)
+	case t.module != modCommand && t.module != modShell:
+		return nil
+	case labelAsked.MatchString(taskCommand(t)) || labelAsked.MatchString(strings.Join(argvWords(t), " ")):
+		return regexp.MustCompile(read + `\.stdout(?:_lines)?\b`)
+	}
+	return nil
+}
+
+// provesOwnership is whether a condition the task runs under reads a label or an answer.
+func provesOwnership(t uxTask, evidence map[string]*regexp.Regexp) bool {
 	when := nodeText(mappingValue(t.node, "when"))
 	for _, outer := range t.enclosing {
 		when += "\n" + nodeText(mappingValue(outer, "when"))
 	}
-	proven := map[string]bool{}
-	for reg, shows := range evidence {
-		if shows {
-			proven[reg] = true
+	if labelRead.MatchString(when) {
+		return true
+	}
+	for _, answer := range evidence {
+		if answer != nil && answer.MatchString(when) {
+			return true
 		}
 	}
-	return labelRead.MatchString(when) || readsAny(when, proven)
+	return false
 }
 
 // removals is what a task removes by a name the rule can read, once per item of a literal loop.
@@ -215,6 +261,9 @@ func commandRemovals(words []string) []removal {
 	if kind == "" {
 		return nil
 	}
+	if removesAll(rest) && !labelAsked.MatchString(strings.Join(rest, " ")) {
+		return []removal{{kind: kind}}
+	}
 	var gone []removal
 	for len(rest) > 0 {
 		if rest = removalOptions.skip(rest); len(rest) == 0 {
@@ -226,6 +275,19 @@ func commandRemovals(words []string) []removal {
 		rest = rest[1:]
 	}
 	return gone
+}
+
+// removesAll is whether a removal's words hold --all, and not as another option's value.
+func removesAll(words []string) bool {
+	for i, w := range words {
+		if w == "--" {
+			return false
+		}
+		if everyOne.MatchString(w) && (i == 0 || !removalOptions.takesValue(words[i-1])) {
+			return true
+		}
+	}
+	return false
 }
 
 // removalVerb is what a command removes and its words after the verb; "" for any other command.

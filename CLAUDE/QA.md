@@ -3515,12 +3515,15 @@ it reports changed only when the upgrade changed the app's version, pin or injec
 **What it is.** A task that removes a container, image or volume by a name the file writes, with
 no evidence in its `when:` (or an enclosing block's) that this repository made it. Read are
 `podman`, `docker`, `nerdctl` and `toolbox` `rm` and `rmi`, with their `container`, `image` and
-`volume` forms, `distrobox rm`, and the podman and docker container, image and volume modules
-with `state: absent`; in a command, an argv list or a script. A name is one the file writes when
-it is a literal, an item of a literal loop, or a variable the play, a block or the task sets to a
-literal. Evidence is a condition that reads a label, or the register of an earlier task of the
-file that asks for a label or is a `stat`. Run by `qa-ansible.bash`; proven against
-`tests/fixtures/ansible-container-removed-by-name/`.
+`volume` forms, `podman pod rm`, `distrobox rm`, and the podman and docker container, image,
+volume and pod modules with `state: absent`; in a command, an argv list or a script, of a task or a
+handler. A name is one the file writes when it is a literal, an item of a literal loop, or a
+variable the play, a block or the task sets to a literal. Evidence is a condition that reads a
+label's value (`info.containers[0].Config.Labels[...]`), what an earlier `stat` of the file found
+(`old.stat.exists`), or what an earlier question for a label printed (`ours.stdout`). That the
+earlier task succeeded is no evidence: a `stat` of a missing file succeeds too. A removal of every
+one there is (`--all`) with no label filter is always a finding. Run by `qa-ansible.bash`; proven
+against `tests/fixtures/ansible-container-removed-by-name/`.
 
 **Why it exists.** Root problem: a name was taken as proof of who made a thing. play-claude-yolo
 removed any distrobox container called `playwright-tests`, with `--force`, on every host it ran
@@ -3533,7 +3536,9 @@ it: say in the play's documentation what may be left over.
 
 **What it cannot see.** Whether the file a `stat` names is really the install's own, whether the
 condition is the right way round, a name a run works out, and a removal in a script the play
-installs or in a script bash cannot parse. Review reads those.
+installs or in a script bash cannot parse. Nor the `prune` verbs and modules, which pick what to
+remove by whether it is in use, not by a name, nor `compose down`, which removes what its own
+compose file made and labelled. Review reads those.
 
 ### remote-dir-copy
 

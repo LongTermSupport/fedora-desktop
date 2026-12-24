@@ -28,7 +28,7 @@ func TestContainerRemovedByNameProvesItselfAgainstTheFlaggedFixture(t *testing.T
 			want = append(want, i+1)
 		}
 	}
-	if len(want) < 12 {
+	if len(want) < 24 {
 		t.Fatalf("the flagged fixture marks only %d findings; it lost cases", len(want))
 	}
 	findings := removedByName("flagged.yml", body)
@@ -59,17 +59,23 @@ func TestContainerRemovedByNameSaysWhatIsRemovedAndWhatWouldProveIt(t *testing.T
 func TestContainerRemovedByNameTakesOnlyEvidenceAlreadyGathered(t *testing.T) {
 	stat := "- ansible.builtin.stat:\n    path: /opt/x\n  register: made\n"
 	exists := "- ansible.builtin.command: podman container exists x\n  register: made\n"
-	remove := "- ansible.builtin.command: podman rm x\n  when: made is success\n"
+	remove := "- ansible.builtin.command: podman rm x\n  when: made.stat.exists\n"
+	looped := "- ansible.builtin.command: podman rm x\n  when: made.results[0].stat.exists\n"
+	longer := "- ansible.builtin.command: podman rm x\n  when: made_up.stat.exists\n"
 	for name, c := range map[string]struct {
 		list string
 		want int
 	}{
 		"stat first":             {stat + remove, 0},
+		"a looped stat":          {stat + looped, 0},
+		"another register":       {stat + longer, 1},
 		"stat after":             {remove + stat, 1},
 		"register taken over":    {stat + exists + remove, 1},
 		"a name-only probe":      {exists + remove, 1},
 		"a script bash refuses":  {"- ansible.builtin.shell: 'podman rm x; ('\n", 0},
-		"no name, all of them":   {"- ansible.builtin.command: podman rm --all\n", 0},
+		"no name, all of them":   {"- ansible.builtin.command: podman rm --all\n", 1},
+		"all, in short":          {"- ansible.builtin.command: podman rmi -fa\n", 1},
+		"a file called all":      {"- ansible.builtin.command: podman rm --cidfile -a\n", 0},
 		"a name only a run sees": {"- ansible.builtin.shell: podman rm \"$name\"\n", 0},
 		"distrobox-rm":           {"- ansible.builtin.command: distrobox-rm x\n", 1},
 		"another verb":           {"- ansible.builtin.command: podman volume ls x\n", 0},
