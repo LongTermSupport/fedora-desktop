@@ -13,15 +13,19 @@ from __future__ import annotations
 
 import glob
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
+from helpers.displaylink_recovery import run_recovery
 from helpers.displaylink_recovery.run_recovery import (
     _as_user,
     edid_byte_count,
+    graphical_sessions,
     nudged_signal_value,
 )
 
@@ -113,6 +117,54 @@ class TestAsUser(unittest.TestCase):
             "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/4242/bus",
             _as_user("someone", "4242", "true"),
         )
+
+
+class TestSessionListing(unittest.TestCase):
+    """loginctl's failure is never read as "no sessions" or as an empty property.
+
+    Read that way, a logind that could not be asked made the recovery skip every
+    repaint and notification without a word.
+    """
+
+    @staticmethod
+    def _loginctl(list_rc=0, show_rc=0, show_stderr=""):
+        def run(cmd, **_kwargs):
+            if cmd[1] == "list-sessions":
+                if list_rc:
+                    raise subprocess.CalledProcessError(list_rc, cmd, "", "Failed to connect")
+                return subprocess.CompletedProcess(cmd, 0, "3 1000 someone seat0 tty2\n", "")
+            values = {"Type": "wayland", "Name": "someone", "User": "1000"}
+            if show_rc:
+                return subprocess.CompletedProcess(cmd, show_rc, "", show_stderr)
+            prop = cmd[3].partition("=")[2]
+            return subprocess.CompletedProcess(cmd, 0, values[prop] + "\n", "")
+
+        return run
+
+    def test_a_live_session_is_listed(self):
+        with mock.patch.object(run_recovery.subprocess, "run", self._loginctl()):
+            self.assertEqual(graphical_sessions(), [("3", "someone", "1000")])
+
+    def test_a_listing_that_fails_is_an_error_not_no_sessions(self):
+        with (
+            mock.patch.object(run_recovery.subprocess, "run", self._loginctl(list_rc=1)),
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            graphical_sessions()
+
+    def test_a_session_that_ended_since_the_listing_is_skipped(self):
+        run = self._loginctl(show_rc=1, show_stderr="Failed to get session path: No session '3' known\n")
+        with mock.patch.object(run_recovery.subprocess, "run", run):
+            self.assertEqual(graphical_sessions(), [])
+
+    def test_a_property_read_that_fails_otherwise_is_an_error(self):
+        run = self._loginctl(show_rc=1, show_stderr="Failed to connect to bus: Permission denied\n")
+        with (
+            mock.patch.object(run_recovery.subprocess, "run", run),
+            self.assertRaises(RuntimeError) as caught,
+        ):
+            graphical_sessions()
+        self.assertIn("Permission denied", str(caught.exception))
 
 
 class TestEdidByteCount(unittest.TestCase):

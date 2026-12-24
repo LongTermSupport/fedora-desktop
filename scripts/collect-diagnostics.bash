@@ -37,9 +37,9 @@ printf "subdir\tname\texit_code\n" > "$MANIFEST"
 # Captures argv's stdout+stderr into $OUT_DIR/<subdir>/<name>.txt with a
 # header (command, time, host) and footer (exit code). Always succeeds;
 # the per-probe exit code lives in the file and the manifest. The
-# `if "$@"; then rc=0; else rc=$?; fi` form lets a failing probe record
-# its exit code without errexit killing the whole collection — failures
-# are surfaced, not hidden.
+# `"$@" || rc=$?` form lets a failing probe record its exit code without
+# errexit killing the whole collection — failures are surfaced, not
+# hidden.
 capture() {
     local subdir="$1" name="$2"
     shift 2
@@ -55,11 +55,7 @@ capture() {
         echo "# ---- BEGIN OUTPUT ----"
     } > "$outfile"
 
-    if "$@" >> "$outfile" 2>&1; then
-        rc=0
-    else
-        rc=$?
-    fi
+    "$@" >> "$outfile" 2>&1 || rc=$?
 
     {
         echo "# ---- END OUTPUT ----"
@@ -173,7 +169,7 @@ capture_treat_empty_as_clean() {
     local subdir="$1" name="$2" clean_pattern="$3"
     shift 3
     local dir="$OUT_DIR/$subdir"
-    local outfile="$dir/$name.txt"
+    local outfile="$dir/$name.txt" probe_out="$dir/$name.probe-output"
     local rc=0
     mkdir -p "$dir"
     {
@@ -186,20 +182,17 @@ capture_treat_empty_as_clean() {
         echo "# ---- BEGIN OUTPUT ----"
     } > "$outfile"
 
-    if "$@" >> "$outfile" 2>&1; then
-        rc=0
-    else
-        rc=$?
-    fi
-
+    # The probe's output goes to a file of its own first: the header above quotes the
+    # pattern, so only the probe's own words may match it.
+    "$@" > "$probe_out" 2>&1 || rc=$?
+    cat "$probe_out" >> "$outfile"
     echo "# ---- END OUTPUT ----" >> "$outfile"
 
-    if [[ $rc -ne 0 ]]; then
-        if grep -qE "$clean_pattern" "$outfile"; then
-            echo "# Original exit code: $rc (rewritten to 0: matched clean pattern)" >> "$outfile"
-            rc=0
-        fi
+    if [[ $rc -ne 0 ]] && grep -qE "$clean_pattern" "$probe_out"; then
+        echo "# Original exit code: $rc (rewritten to 0: matched clean pattern)" >> "$outfile"
+        rc=0
     fi
+    rm "$probe_out"
     echo "# Exit code: $rc" >> "$outfile"
 
     printf "%s\t%s\t%d\n" "$subdir" "$name" "$rc" >> "$MANIFEST"

@@ -24,7 +24,47 @@ if [[ -r $CONF ]]; then
     source "$CONF"
 fi
 
-require_cidrs() {
+usage() {
+    cat >&2 <<USAGE
+Usage: rdt {on|off|toggle|status}
+
+  on      Start gnome-remote-desktop and open RDP to the configured LAN CIDRs
+  off     Stop the service and close all opened firewall rules
+  toggle  Flip the current state
+  status  Print 'ON' or 'OFF' (exit 0 if ON, 1 if OFF, 3 if it cannot tell)
+
+Config: $CONF
+  ALLOWED_CIDRS  Space-separated list of IPv4 CIDRs allowed to connect.
+                 Current: ${ALLOWED_CIDRS:-(not configured — edit $CONF)}
+USAGE
+    exit 1
+}
+
+# sync_rule add|remove CIDR: add the range's rule if it is not in force, or remove it if it is.
+# The query's "no" is exit 1 with "no" on stdout: sudo's own refusal is 1 as well.
+sync_rule() {
+    local rule="rule family=ipv4 source address=$2 service name=rdp accept" answer rc=0
+    answer=$(sudo firewall-cmd --query-rich-rule="$rule") || rc=$?
+    case "$1 $rc $answer" in
+    "add 1 no" | "remove 0 "*) sudo firewall-cmd --"$1"-rich-rule="$rule" >/dev/null ;;
+    "add 0 "* | "remove 1 no") ;;
+    *)
+        echo "rdt: firewall-cmd --query-rich-rule for $2 exited $rc: cannot tell if its rule is open" >&2
+        exit 3
+        ;;
+    esac
+}
+
+# is_on: is-active's "not active" is 3; any other failure is its own, so rdt stops.
+is_on() {
+    local rc=0
+    systemctl --user is-active --quiet "$SERVICE" || rc=$?
+    case $rc in 0 | 3) return "$rc" ;; esac
+    echo "rdt: systemctl --user is-active $SERVICE exited $rc: cannot tell if it is on" >&2
+    exit 3
+}
+
+turn_on() {
     if [[ -z "${ALLOWED_CIDRS// /}" ]]; then
         cat >&2 <<EOM
 rdt: ALLOWED_CIDRS is not configured.
@@ -37,56 +77,19 @@ explicitly approved.
 EOM
         exit 2
     fi
-}
-
-usage() {
-    cat >&2 <<USAGE
-Usage: rdt {on|off|toggle|status}
-
-  on      Start gnome-remote-desktop and open RDP to the configured LAN CIDRs
-  off     Stop the service and close all opened firewall rules
-  toggle  Flip the current state
-  status  Print 'ON' or 'OFF' (exit 0 if ON, 1 if OFF)
-
-Config: $CONF
-  ALLOWED_CIDRS  Space-separated list of IPv4 CIDRs allowed to connect.
-                 Current: ${ALLOWED_CIDRS:-(not configured — edit $CONF)}
-USAGE
-    exit 1
-}
-
-rule_for() {
-    printf 'rule family=ipv4 source address=%s service name=rdp accept' "$1"
-}
-
-is_on() {
-    systemctl --user is-active --quiet "$SERVICE"
-}
-
-turn_on() {
-    require_cidrs
     if ! is_on; then
         systemctl --user start "$SERVICE"
     fi
     for cidr in $ALLOWED_CIDRS; do
-        local rule
-        rule=$(rule_for "$cidr")
-        if ! sudo firewall-cmd --query-rich-rule="$rule" >/dev/null; then
-            sudo firewall-cmd --add-rich-rule="$rule" >/dev/null
-        fi
+        sync_rule add "$cidr"
     done
-    echo "Remote Desktop: ON"
-    echo "  Allowed CIDRs: $ALLOWED_CIDRS"
+    printf 'Remote Desktop: ON\n  Allowed CIDRs: %s\n' "$ALLOWED_CIDRS"
     ip -4 -o addr show scope global | awk '{print "  Listen address: " $4}'
 }
 
 turn_off() {
     for cidr in $ALLOWED_CIDRS; do
-        local rule
-        rule=$(rule_for "$cidr")
-        if sudo firewall-cmd --query-rich-rule="$rule" >/dev/null; then
-            sudo firewall-cmd --remove-rich-rule="$rule" >/dev/null
-        fi
+        sync_rule remove "$cidr"
     done
     if is_on; then
         systemctl --user stop "$SERVICE"
@@ -94,8 +97,7 @@ turn_off() {
     echo "Remote Desktop: OFF"
 }
 
-cmd=${1:-status}
-case "$cmd" in
+case "${1:-status}" in
     on)     turn_on ;;
     off)    turn_off ;;
     toggle)
@@ -108,12 +110,10 @@ case "$cmd" in
     status)
         if is_on; then
             echo "ON"
-            exit 0
         else
             echo "OFF"
             exit 1
         fi
         ;;
-    -h|--help|help) usage ;;
     *) usage ;;
 esac

@@ -208,6 +208,19 @@ printf 'raw \xff\xfe\x00 bytes\n' >> "$logF"
 err=$(scrub_backstop "$logF" "$denylist" 2>&1); rc=$?
 check "a binary artefact does not hide an identifier" "1" "$rc"
 
+# A scan that cannot run is a refusal, never an empty result read as clean (issue #719): the
+# engine failing (as on an unreadable denylist), and tr failing inside the pipe. Each stand-in
+# is a file, loaded or put first on PATH in a subshell, so the real ones serve every other case.
+printf '%s\n' 'hook_scan_text_for_private() { cat >/dev/null; return 1; }' >"$work/engine-fails.bash"
+mkdir "$work/fail-bin"
+printf '%s\n' '#!/bin/sh' 'exit 1' >"$work/fail-bin/tr"
+chmod +x "$work/fail-bin/tr"
+# shellcheck source=/dev/null
+err=$(source "$work/engine-fails.bash" && scrub_backstop "$logE" "$denylist" 2>&1); rc=$?
+check "a scan engine that fails is refused" "1" "$rc"
+err=$(PATH="$work/fail-bin:$PATH" && scrub_backstop "$logE" "$denylist" 2>&1); rc=$?
+check "a projection that fails is refused" "1" "$rc"
+
 # ---------------------------------------------------------------------------
 # The command front the Go vmtest runs (run-log-scrub-cli.bash): the same two verbs, the
 # library's exit status, and a usage error for anything else.

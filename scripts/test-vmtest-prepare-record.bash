@@ -238,9 +238,14 @@ PY
 }
 
 simulated_record() {
-    local home="$1" destination="$2" running document_sha
+    local home="$1" destination="$2" running document_sha sha_line
     running="$(uname -r)"
-    document_sha="$(sha256sum "$home/.local/state/fedora-desktop/host-status.json" | cut -d' ' -f1)"
+    # The fixture's own document: one sha256sum cannot hash stops the suite, never an empty sha.
+    sha_line="$(sha256sum -- "$home/.local/state/fedora-desktop/host-status.json")" || {
+        echo "FAIL: could not hash the simulated guest's host-status.json" >&2
+        exit 1
+    }
+    document_sha="${sha_line%% *}"
     : > "$destination"
     EVIDENCE="$destination"
     record PREPARED_TIMER_ENABLED enabled

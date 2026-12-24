@@ -55,8 +55,15 @@ while (( $# )); do
     esac
 done
 session="default"
-if [[ -n "$config" ]] && grep -q '^session=' "$config"; then
-    session="$(grep '^session=' "$config" | cut -d= -f2)"
+if [[ -n "$config" ]]; then
+    # grep's 1 is a config with no session line; a config it cannot read is the fake's failure.
+    config_rc=0
+    config_session="$(grep -e '^session=' -- "$config")" || config_rc=$?
+    case "$config_rc" in
+        0) session="$(cut -d= -f2 <<<"$config_session")" ;;
+        1) ;;
+        *) echo "fake agent-browser: cannot read $config (grep exit $config_rc)" >&2; exit 98 ;;
+    esac
 fi
 session="${AGENT_BROWSER_SESSION:-$session}"
 session="${flag_session:-$session}"
@@ -86,7 +93,13 @@ if [[ "${rest[*]:-}" == "session" ]]; then
     if (( json )); then jq -cn --arg s "$session" '{data:{session:$s},success:true}'; else echo "$session"; fi
     exit 0
 fi
-if ! grep -qxF -- "$session" "$FAKE_STATE"; then echo "$session" >> "$FAKE_STATE"; fi
+state_rc=0
+grep -qxF -- "$session" "$FAKE_STATE" || state_rc=$?
+case "$state_rc" in
+    0) ;;
+    1) echo "$session" >> "$FAKE_STATE" ;;
+    *) echo "fake agent-browser: cannot read $FAKE_STATE (grep exit $state_rc)" >&2; exit 98 ;;
+esac
 echo "$session ${rest[*]:-}" >> "$FAKE_LOG.launch"
 echo "ran: ${rest[*]:-}"
 exit "${FAKE_EXIT:-0}"

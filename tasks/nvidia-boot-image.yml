@@ -65,14 +65,18 @@
   ansible.builtin.set_fact:
     nvidia_kver: "{{ nvidia_newest_kernel.stdout | trim }}"
 
-# One line, "<kernel> <module version>", NONE when the module is not built for that kernel, so
-# the probe's answer names the kernel it checked.
+# One line, "<kernel> <module version>", NONE when no module file is built for that kernel, so
+# the probe's answer names the kernel it checked. A module file modinfo cannot read fails the task.
 - name: Read the proprietary NVIDIA module built for that kernel
   ansible.builtin.shell: |
     set -euo pipefail
     KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko.xz"
     [ -f "$KMOD" ] || KMOD="/lib/modules/$KVER/extra/nvidia/nvidia.ko"
-    version="$(modinfo -F version "$KMOD" 2>/dev/null || echo NONE)"  # FAIL-FAST-OK: probe — NONE sentinel, refused by the assert below
+    version=NONE
+    if [ -f "$KMOD" ]; then
+      version="$(modinfo -F version "$KMOD")"
+    fi
+    [ -n "$version" ] || { echo "modinfo printed no version for $KMOD" >&2; exit 1; }
     printf '%s %s\n' "$KVER" "$version"
   args:
     executable: /bin/bash

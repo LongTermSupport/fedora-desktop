@@ -28,6 +28,9 @@
 # EXIT CODES: 0 done; 1 refused (the message says why); 64 usage error.
 set -euo pipefail
 
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=lib/probe.bash
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe.bash" || { echo "probe.bash missing" >&2; exit 1; }
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
@@ -119,20 +122,16 @@ PY
 signersFile=""
 entryFile=""
 releaseBranch=""
-committed=1
+restoreChangelog=()
 branch=""
 
-# On any exit: remove the temp files and, if `prepare` stopped before its commit, put the tree
-# back as it was (the changelog restored, the release branch removed).
+# On any exit: remove the temp files and, if `prepare` stopped before its commit (while
+# restoreChangelog holds the command that puts the changelog back), put the tree back as it
+# was (the changelog restored, the release branch removed).
 cleanup() {
-    [[ -z "${signersFile}" ]] || rm -f "${signersFile}"
-    [[ -z "${entryFile}" ]] || rm -f "${entryFile}"
-    if [[ "${committed}" -eq 0 ]]; then
-        if git cat-file -e "${branch}:CHANGELOG.md"; then
-            git checkout --quiet "${branch}" -- CHANGELOG.md
-        else
-            rm -f CHANGELOG.md
-        fi
+    rm -f -- ${signersFile:+"${signersFile}"} ${entryFile:+"${entryFile}"}
+    if ((${#restoreChangelog[@]} > 0)); then
+        "${restoreChangelog[@]}"
         git switch --quiet "${branch}"
         git branch --quiet -d "${releaseBranch}"
     fi
@@ -143,8 +142,9 @@ trap cleanup EXIT
 signed_git() {
     if [[ -z "${signersFile}" ]]; then
         local key email
-        key="$(git config user.signingkey)" || refuse "git user.signingkey is not set; releases are signed"
-        email="$(git config user.email)" || refuse "git user.email is not set"
+        key="$(git config --default '' --get user.signingkey)"
+        email="$(git config --default '' --get user.email)"
+        [[ -n "${key}" && -n "${email}" ]] || refuse "git user.signingkey and user.email must both be set; releases are signed"
         key="${key#key::}"
         if [[ -r "${key}" ]]; then
             key="$(cut -d' ' -f1,2 "${key}")"
@@ -190,9 +190,7 @@ if [[ "${step}" == "prepare" ]]; then
         fi
     fi
     releaseBranch="release-${version}"
-    if git show-ref --quiet "refs/heads/${releaseBranch}" || git show-ref --quiet "refs/remotes/origin/${releaseBranch}"; then
-        refuse "branch ${releaseBranch} already exists; finish or delete it first"
-    fi
+    if probe_ok 1 git show-ref --quiet "refs/heads/${releaseBranch}" "refs/remotes/origin/${releaseBranch}"; then refuse "branch ${releaseBranch} already exists; finish or delete it first"; fi
 
     ci_green "$(git rev-parse HEAD)" || refuse "CI has not passed on $(git rev-parse --short HEAD) (passed, finished, no failures)"
 
@@ -209,20 +207,26 @@ if [[ "${step}" == "prepare" ]]; then
         else
             git log --no-merges --format='- %s' "${last}..HEAD"
         fi
-        printf '\n'
     } >"${entryFile}"
 
-    # From here until the commit exists, any stop puts the tree back (see cleanup).
-    committed=0
-    git switch --quiet -c "${releaseBranch}"
-    if [[ -f CHANGELOG.md ]]; then
-        newFile="$(mktemp)"
-        awk -v entry="${entryFile}" 'NR == 1 { print; print ""; while ((getline line < entry) > 0) print line; next } NR == 2 && $0 == "" { next } { print }' \
-            CHANGELOG.md >"${newFile}"
-        mv "${newFile}" CHANGELOG.md
-    else
-        { printf '# Changelog\n\n'; cat "${entryFile}"; } >CHANGELOG.md
+    # cat-file gives 128 both for "no such file" and a git that failed: only git's own words for
+    # the first mean the changelog is new, so cleanup removes it instead of checking it out.
+    # Asked before the tree changes, so a failed git stops here with nothing to undo; asked in
+    # cleanup, its stop would end the EXIT trap before the changelog is restored and the release
+    # branch removed (issue #719). Setting restoreChangelog arms cleanup: from here until the
+    # commit exists, any stop puts the tree back.
+    undo=(rm -f CHANGELOG.md)
+    if probe_ok 128 -e "fatal: path 'CHANGELOG\.md' (does not exist in|exists on disk, but not in) '[^']*'" \
+        git cat-file -e "${branch}:CHANGELOG.md"; then
+        undo=(git checkout --quiet "${branch}" -- CHANGELOG.md)
     fi
+    restoreChangelog=("${undo[@]}")
+    git switch --quiet -c "${releaseBranch}"
+    if [[ ! -f CHANGELOG.md ]]; then echo '# Changelog' >CHANGELOG.md; fi
+    newFile="$(mktemp)"
+    awk -v entry="${entryFile}" 'NR == 1 { print; print ""; while ((getline line < entry) > 0) print line; print ""; next } NR == 2 && $0 == "" { next } { print }' \
+        CHANGELOG.md >"${newFile}"
+    mv "${newFile}" CHANGELOG.md
 
     if [[ "${assume_yes}" -eq 0 ]]; then
         read -r -a editor <<<"${EDITOR:-vi}"
@@ -232,7 +236,7 @@ if [[ "${step}" == "prepare" ]]; then
 
     git add CHANGELOG.md
     git commit --quiet -S -m "Release ${version}"
-    committed=1
+    restoreChangelog=()
     QA_PUSH_GATE_EXEMPT="release commit: CI judges the release pull request" git push --quiet -u origin "${releaseBranch}" \
         || refuse "pushing ${releaseBranch} failed; the release commit is on that branch locally, push it and open the pull request by hand"
     gh pr create --base "${branch}" --head "${releaseBranch}" --title "Release ${version}" \
@@ -252,8 +256,10 @@ releaseCommit="$(git log --fixed-strings --grep="Release ${version}" --format='%
 signed_git verify-commit "${releaseCommit}" || refuse "the release commit ${releaseCommit:0:12} is not validly signed by your signing key"
 ci_green "${releaseCommit}" || refuse "CI has not passed on the release commit ${releaseCommit:0:12}"
 
-notes="$(git show "${releaseCommit}:CHANGELOG.md" | awk -v h="## ${version} " 'index($0, h) == 1 { f = 1; next } /^## / { f = 0 } f')" \
-    || refuse "CHANGELOG.md is missing at the release commit"
+inTree="$(git ls-tree --name-only "${releaseCommit}" -- CHANGELOG.md)"
+[[ -n "${inTree}" ]] || refuse "CHANGELOG.md is missing at the release commit"
+changelog="$(git show "${releaseCommit}:CHANGELOG.md")"
+notes="$(awk -v h="## ${version} " 'index($0, h) == 1 { f = 1; next } /^## / { f = 0 } f' <<<"${changelog}")"
 [[ -n "${notes}" ]] || refuse "CHANGELOG.md at the release commit has no entry for ${version}"
 
 tagExists=0
@@ -261,11 +267,13 @@ if [[ -n "$(git tag --list "${version}")" ]]; then
     tagExists=1
     [[ "$(git rev-parse "${version}^{commit}")" == "${releaseCommit}" ]] \
         || refuse "tag ${version} already exists on a different commit; a release tag is never moved"
-    if ! probe="$(git ls-remote --exit-code --tags origin "refs/tags/${version}" 2>&1)"; then
-        refuse "tag ${version} already exists locally but is not pushed; delete it and run again"
-    fi
-    if probe="$(gh release view "${version}" 2>&1)"; then
-        refuse "release ${version} already exists: ${probe%%$'\n'*}"
+    # Only ls-remote's 2 is "not on origin", and only gh's own "release not found" is no
+    # release; any other failure stops with the probe's words (issue #719).
+    probe_ok 2 git ls-remote --exit-code --tags origin "refs/tags/${version}" >/dev/null \
+        || refuse "tag ${version} is in this checkout but was never pushed; delete it and run again"
+    existing=""
+    if probe_capture existing 1 -e "release not found" gh release view "${version}"; then
+        refuse "release ${version} already exists: ${existing%%$'\n'*}"
     fi
 fi
 

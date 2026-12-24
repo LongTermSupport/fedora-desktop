@@ -1077,8 +1077,8 @@
                   if [[ -f "$default_file" ]]; then
                       cat "$default_file"
                   else
-                      # If no default set, return the currently active account
-                      gh auth status 2>&1 | grep "Active account: true" -B1 | grep "account" | grep -oE "account [^ ]+" | awk '{print $2}'
+                      # If no default set, return the currently active account (gh's failure is the function's)
+                      __gh_active_account
                   fi
               }
 
@@ -1168,8 +1168,13 @@
                       shift
                   done
                   # A lone owner/repo means origin, unless a remote has that name.
+                  local remotes
+                  if ! remotes="$(command git remote 2>&1)"; then
+                      echo "remote-$alias: cannot list the remotes: $remotes" >&2
+                      return 1
+                  fi
                   if (( count == 1 )) && [[ "$remote" == */* ]] \
-                      && ! command git remote | grep -qxF -- "$remote"; then
+                      && ! grep -qxF -- "$remote" <<<"$remotes"; then
                       source="$remote"
                       remote=""
                   fi
@@ -1303,16 +1308,21 @@
 
               # Test SSH connections for all accounts
               function github-test-ssh() {
+                  local _ssh_rc _ssh_out
                   echo "Testing SSH connections:"
                   {% for alias in github_accounts.keys() %}
                   echo -n "  {{ alias }}: "
-                  ssh -T git@github.com-{{ alias }} 2>&1 | grep -o "Hi .*!" || echo "Not connected"
+                  # github.com exits 1 for a good login too, so its greeting is the answer;
+                  # anything else is shown with ssh's own words.
+                  _ssh_rc=0
+                  _ssh_out=$(ssh -T git@github.com-{{ alias }} 2>&1) || _ssh_rc=$?
+                  grep -o "Hi .*!" <<<"$_ssh_out" || echo "Not connected (ssh exit $_ssh_rc): $_ssh_out"
                   {% endfor %}
               }
 
               # Show current active GitHub account
               function gh-whoami() {
-                  gh auth status 2>&1 | grep "Active account: true" -B1 | head -1 | sed 's/.*account //' | sed 's/ (.*//'
+                  __gh_active_account
               }
 
               # List all configured GitHub accounts

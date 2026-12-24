@@ -13,23 +13,32 @@ usb_audio_fix() {
 
     # Kill any processes using audio devices
     echo "Stopping processes using audio devices..."
-    if ! sudo fuser -k /dev/snd/* 2>/dev/null; then
+    # fuser's 1 with nothing said is "no process"; with words (sudo, a missing device) or any
+    # other exit, it could not look, and the fix stops there.
+    local fuser_out fuser_rc=0 units modules
+    fuser_out="$(sudo fuser -k /dev/snd/* 2>&1)" || fuser_rc=$?
+    if [[ "${fuser_rc}" -eq 1 && -z "${fuser_out}" ]]; then
         echo "No processes were using the audio devices."
+    elif [[ "${fuser_rc}" -ne 0 ]]; then
+        echo "ERROR: fuser could not check the audio devices (exit ${fuser_rc}): ${fuser_out}" >&2
+        return 1
     fi
     sleep 1
 
     # Restart audio services
     echo "Restarting audio services..."
-    if systemctl --user list-units | grep -q pipewire; then
+    units="$(systemctl --user list-units)" || { echo "ERROR: could not list the user's systemd units" >&2; return 1; }
+    if grep -q pipewire <<<"${units}"; then
         systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/null
-    elif systemctl --user list-units | grep -q pulseaudio; then
+    elif grep -q pulseaudio <<<"${units}"; then
         systemctl --user restart pulseaudio 2>/dev/null
     fi
 
     sleep 2
 
     # Try to reload USB audio module if it exists
-    if lsmod | grep -q snd_usb_audio; then
+    modules="$(lsmod)" || { echo "ERROR: lsmod failed" >&2; return 1; }
+    if grep -q snd_usb_audio <<<"${modules}"; then
         echo "Attempting to reload USB audio kernel module..."
         sudo modprobe -r snd_usb_audio 2>/dev/null
         sleep 1
@@ -44,9 +53,10 @@ usb_audio_fix() {
 
     # Restart audio services once more to pick up any changes
     echo "Final audio service restart..."
-    if systemctl --user list-units | grep -q pipewire; then
+    units="$(systemctl --user list-units)" || { echo "ERROR: could not list the user's systemd units" >&2; return 1; }
+    if grep -q pipewire <<<"${units}"; then
         systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/null
-    elif systemctl --user list-units | grep -q pulseaudio; then
+    elif grep -q pulseaudio <<<"${units}"; then
         systemctl --user restart pulseaudio 2>/dev/null
     fi
 

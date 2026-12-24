@@ -40,6 +40,10 @@ source "$SSH_LIB"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../files/var/local/claude-yolo/lib/unattended-stop.bash
 source "${SSH_LIB%/*}/unattended-stop.bash"
+# probe_ok/probe_capture: grep's 1 is "no"; a file grep cannot read stops the suite.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=lib/probe.bash
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe.bash" || { echo "probe.bash missing" >&2; exit 1; }
 
 for fn in resolve_github_ssh_alias remote_ssh_host parse_github_owner_repo \
           detect_project_github_alias render_ssh_alias_stanza compose_ssh_alias_exports \
@@ -466,7 +470,13 @@ menu_chose() {
     expected="$(printf 'rc=0\n%s' "$1")"
     [ "$(cat "$WORK/menu.keys")" = "$expected" ]
 }
-menu_says() { grep -qF -- "$1" "$WORK/menu.out"; }
+menu_says() { probe_ok 1 grep -qF -- "$1" "$WORK/menu.out"; }
+# menu_count <grep args...> — how many menu lines match; a menu grep cannot read stops the suite.
+menu_count() {
+    local n
+    probe_capture n 1 grep -c "$@" -- "$WORK/menu.out"
+    printf '%s\n' "$n"
+}
 
 run_menu "$K_BETA" '\n'
 if menu_chose "$K_BETA" && ! menu_says "$K_ALPHA" && ! menu_says "$K_GAMMA"; then
@@ -531,14 +541,14 @@ else
 fi
 
 run_menu "" '99999999999999999999\n9223372036854775809\n1\n'
-if menu_chose "$K_ALPHA" && [ "$(grep -c 'Invalid selection' "$WORK/menu.out")" -eq 2 ]; then
+if menu_chose "$K_ALPHA" && [ "$(menu_count -e 'Invalid selection')" -eq 2 ]; then
     pass "a number too long to compare is invalid, never a silent pick"
 else
     fail "overflowing pick: $(tr '\n' ' ' < "$WORK/menu.keys")"
 fi
 
 run_menu "$K_BETA" '7\n8\n9\n1\n'
-if [ "$(head -1 "$WORK/menu.keys")" = "rc=1" ] && [ -z "$(tail -n +2 "$WORK/menu.keys" | tr -d '\n')" ] \
+if [ "$(cat "$WORK/menu.keys")" = "rc=1" ] \
         && menu_says "Giving up after 3 invalid selections"; then
     pass "three invalid picks end the menu with rc 1 and no key"
 else
@@ -628,7 +638,7 @@ fi
 
 # The remote's alias key IS an account key: one file is one line, with the account key's marks.
 STUB_AGENT_LIST="$AGENT_HOLDS_BETA" STUB_ALIAS_KEY="$K_BETA" run_menu "$K_BETA" '\n'
-if menu_chose "$K_BETA" && [ "$(grep -cF -- ") $K_BETA" "$WORK/menu.out")" -eq 1 ] \
+if menu_chose "$K_BETA" && [ "$(menu_count -F -e ") $K_BETA")" -eq 1 ] \
         && menu_says "the project remote's key" && menu_says "✓ has push access to this remote" \
         && menu_says "(also in your ssh-agent"; then
     pass "an alias key that is also an account key is listed once, carrying push and agent marks, and is the default"
@@ -637,7 +647,7 @@ else
 fi
 
 STUB_ALIAS_KEY="$K_BETA" run_menu "$K_BETA" '\n'
-if menu_chose "$K_BETA" && [ "$(grep -cF -- ") $K_BETA" "$WORK/menu.out")" -eq 1 ]; then
+if menu_chose "$K_BETA" && [ "$(menu_count -F -e ") $K_BETA")" -eq 1 ]; then
     pass "with no agent the alias-and-account key is listed once and is the default"
 else
     fail "alias is an account key, no agent: $(tr '\n' ' ' < "$WORK/menu.keys")"
@@ -700,11 +710,16 @@ run_supply() {
             printf 'content=%s\n' "$(cat -- "$RESTORE_SSH_PASSPHRASE_FILE")"
         fi
         ccy_askpass_passphrase_discard
-        printf 'left=%s\n' "$(find "$XDG_RUNTIME_DIR" -name 'ccy-pp.*' | wc -l)"
+        # One x per file left; a runtime dir find cannot search is an error, never "left=0".
+        if pp_left="$(find "$XDG_RUNTIME_DIR" -name 'ccy-pp.*' -printf x)"; then
+            printf 'left=%s\n' "${#pp_left}"
+        else
+            printf 'left=error: find exit %s\n' "$?"
+        fi
         printf 'after=%s\n' "${RESTORE_SSH_PASSPHRASE_FILE:+set}"
     ) > "$WORK/supply.result"
 }
-supply_has() { grep -qxF -- "$1" "$WORK/supply.result"; }
+supply_has() { probe_ok 1 grep -qxF -- "$1" "$WORK/supply.result"; }
 
 : > "$ASKPASS_LOG"
 run_supply "$ASKPASS_OK" true "$K_LOCKED"
@@ -716,7 +731,7 @@ if supply_has "rc=0" && supply_has "file=set" && supply_has "mode=600" \
 else
     fail "supply: $(tr '\n' ' ' < "$WORK/supply.result") / $(cat "$WORK/supply.out")"
 fi
-if ! grep -qF -- "$PP_SECRET" "$WORK/supply.out"; then
+if ! probe_ok 1 grep -qF -- "$PP_SECRET" "$WORK/supply.out"; then
     pass "the passphrase never appears in what the launcher prints"
 else
     fail "passphrase printed"

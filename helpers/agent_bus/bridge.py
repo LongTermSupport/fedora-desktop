@@ -50,9 +50,9 @@ def live_subnet(run: Runner = _run) -> str | None:
         code, out, err = run(argv)
     except OSError as exc:
         raise BridgeError(f"cannot run ip to read bridge {BRIDGE}: {exc}") from None
+    if code == 1 and "does not exist" in err:  # iproute2: Device "BRIDGE" does not exist.
+        return None
     if code != 0:
-        if "does not exist" in err:
-            return None
         raise BridgeError(f"`{' '.join(argv)}` failed ({code}): {err.strip()}")
     try:
         inet = [a for link in json.loads(out) for a in link.get("addr_info", []) if a.get("family") == "inet"]
