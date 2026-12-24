@@ -23,6 +23,8 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from tests.helpers.git_top import checked_top
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]

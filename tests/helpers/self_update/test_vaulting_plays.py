@@ -15,9 +15,9 @@ import subprocess
 import sys
 import unittest
 
-from tests.helpers.git_top import checked_top
-
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+
+from tests.helpers.git_top import checked_top
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 _TASK = re.compile(r"^[ \t]*- name:", re.MULTILINE)
