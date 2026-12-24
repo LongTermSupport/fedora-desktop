@@ -3541,7 +3541,11 @@ it: say in the play's documentation what may be left over.
 condition is the right way round, a name a run works out, and a removal in a script the play
 installs or in a script bash cannot parse. Nor the `prune` verbs and modules, which pick what to
 remove by whether it is in use, not by a name, nor `compose down`, which removes what its own
-compose file made and labelled. Review reads those.
+compose file made and labelled. Nor these three (follow-up in issue #786): a condition true for an
+empty answer too, such as `ours.stdout is defined`, which counts as a read; a name taken from every
+container at run time (`podman rm -f $(podman ps -aq)`, `podman ps -aq | xargs podman rm`), which
+removes what `--all` removes; and a label or an answer read of a task other than the one that asked
+about this container, since the condition's text is not tied to the task. Review reads those.
 
 ### remote-dir-copy
 
