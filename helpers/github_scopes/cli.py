@@ -26,6 +26,8 @@ import pathlib
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.github_scopes import scopes
 from helpers.stdin_text import stdin_text
 

@@ -672,6 +672,19 @@ func (r *run) runPlay(ctx context.Context, path string) playRun {
 	return pr
 }
 
+// stoppedDetail is a stopped play's row: the play's own exit when it gave a non-zero one, and
+// otherwise the signal that stopped the run beside how the play ended, never the signal's 128+n
+// as an exit the play did not give (issue #713).
+func stoppedDetail(pr playRun) string {
+	switch {
+	case pr.err != nil:
+		return fmt.Sprintf("stopped (%v); it could not run (%v)", pr.stop, pr.err)
+	case pr.exit.Code == 0:
+		return fmt.Sprintf("stopped (%v) after it exited 0", pr.stop)
+	}
+	return fmt.Sprintf("stopped part way (exit %d)", pr.exit.Code)
+}
+
 // play runs the main playbook, failing fast.
 func (r *run) play(ctx context.Context, path, what string) error {
 	pr := r.runPlay(ctx, path)
@@ -784,11 +797,7 @@ func (r *run) runOptional(ctx context.Context, chosen []play) error {
 		exit, err := pr.exit, pr.err
 		switch {
 		case pr.stop != nil:
-			code := exit.Code
-			if err != nil || code == 0 {
-				code = pr.stop.ExitCode()
-			}
-			res.outcome, res.detail, stop = stopped, fmt.Sprintf("stopped part way (exit %d)", code), pr.stop
+			res.outcome, res.detail, stop = stopped, stoppedDetail(pr), pr.stop
 		case err != nil:
 			res.outcome, res.detail = failed, fmt.Sprintf("could not run (%v)", err)
 		case exit.Code == 0:

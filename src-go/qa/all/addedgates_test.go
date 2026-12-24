@@ -38,6 +38,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"ccy-container-limits", "Defence Before Fix, the ccy pids limit: every container ccy runs is started with a bounded --pids-limit from CCY_PIDS_LIMIT, never the engine's default, and its own suite proves it"},
 	{"git-prompt-hardened", "Plan 00266 review 4: the shell prompt's git runs no program a checkout names, and its own suite proves it"},
 	{"host-prompt-git-unhardened", "Plan 00266 review 4, Defence Before Fix: no shell prompt is given a git that is not hardened"},
+	{"path-run-import-unbootstrapped", "issue #708, Defence Before Fix: no Python file with a __main__ block imports this repository's helpers or tests package before putting the checkout root on sys.path"},
 	{"statvfs-block-size", "Plan 00290, issue #657, Defence Before Fix: no Python sizes a statvfs block count by anything but the fragment size f_frsize"},
 	{"exit-count-read-as-code", "Plan 00286 Task 3.2, Defence Before Fix: no Python hands rpm a list of arguments and reads its exit status, a count of the failures, as a fixed code"},
 	{"repeated-notice-stacks", "issue #565, Defence Before Fix: no unit started again and again sends a new desktop notice each run instead of replacing the last"},
@@ -119,6 +120,10 @@ func withoutAddedGates(stdout string) string {
 // are what the bash printed over the table it had, so the replay puts each row back where it
 // stood (before the row named by before, in list order) and answers it as the capture did.
 var retiredAfterPort = []struct{ row, before, reason string }{
+	{
+		"gate\tccy-relabel-preflight\tscripts/test-ccy-relabel-preflight.bash\tccy relabel-preflight tests failed\tcount",
+		"agent-mailbox-watch", "Plan 00270: ccy's repository carries it (internal/ccylaunch/relabelpreflight_test.go and internal/engine/relabel_test.go)",
+	},
 	// The ccy suites below drove code deleted with its trees (Plan 00270 Task 4.4).
 	{
 		"gate\tccy-token-mode\tscripts/test-ccy-token-mode.bash\tccy token-mode unit tests failed\tcount",

@@ -299,8 +299,9 @@ Task detail, status notes and the repository-boundary decision are in
     whose `VERSION`, `source-commit` or Dockerfile `ARG GO_VERSION` is not the pin's
     (`ccy_version`, `ccy_source_commit`, `ccy_image_go`); the launcher, libs, cc files and the
     image's build context come from it, and the image builds from the release's commit.
-    `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release),
-    `container-images` (`play-podman.yml` builds it too) and `ccc`. `ssh_agent_filter.py` comes
+    `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release)
+    and `container-images` (`play-podman.yml` builds it too); `ccc` comes from the release
+    (`play-claude-code-consumer.yml`, issue #736, unit P1 below). `ssh_agent_filter.py` comes
     from the release's `lib/` (its `__pycache__` is not installed). The play lays the bash
     launcher (`claude-yolo.bash`) down before the image build, so a failed build cannot leave the
     old launcher under the new front, removes any deployed `lib/` file the pinned release does not
@@ -390,12 +391,11 @@ Task detail, status notes and the repository-boundary decision are in
       halves are unchanged.
     - Checks: the report's Checks section has the `qa-changed` results, each environment-only
       failure named with its reason; the full gate is judged by CI on the landing merge.
-    - Open (owner): the four frozen trees `checkoutpin`, `matrixclients`, `pingbus/statusline`
-      and `playlock` stay. `matrixclients` and `playlock` are released public packages of ccy
-      v0.1.30, but every importer a move must edit (`lightning`, `statusline`,
-      `containerimages`) is itself frozen; `checkoutpin` and `statusline` have no release
-      (`internal/` in ccy). Their dead symbols keep go-qa red (deadcode: five; golangci: `darkBackgrounds`). Statusline's test files that
-      read `internal/teams` are deleted whole.
+    - Open (owner): the frozen trees `matrixclients` and `playlock` stay (`pingbus/statusline` is
+      deleted: Plan 00282 Task 4.1; `checkoutpin` with unit L-free). Both are released public
+      packages of ccy v0.1.30, but every importer a move must edit (`lightning`,
+      `containerimages`) is itself frozen. Statusline's test files that read `internal/teams`
+      are deleted whole.
     - Plans 00194, 00161 (slice M2) and 00203: their host legs that read ccy-teams' session
       label and membership directories are retired with v1 (Plan 00282 Task 4.6 names the
       coverage); the pinned release exposes neither value.
@@ -408,15 +408,35 @@ Task detail, status notes and the repository-boundary decision are in
     seats"; the release's own file is not read here) for the Lightning test image
     (lightning-lts#48). Considered and dropped: a
     per-seat override directory read by cc-run, made unnecessary by that answer.
-  - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `ccc` and `container-images`
-    (P1, P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
+  - [x] ✅ Unit P1, `cmd/ccc` and `internal/ccc` (issue #736): `play-claude-code-consumer.yml`
+    installs the release's `ccc` (`ccc-linux-<arch>` in the pin, from ccy v0.1.69) and asserts
+    the release launcher requires the container the image is built as; both trees are deleted.
+    `acceptance-43.bash` checks `~/.local/bin/ccc` against the pin.
+  - [x] ✅ Unit L-free, the twelve packages nothing imported any more: `allowedhosts`, `boottime`,
+    `checkoutpin`, `compactfloor`, `compactwindow`, `hostcheckout`, `keyrelay`, `registry`,
+    `restore`, `screen`, `tmuxccy` and `tokens`, with the rows that excused or routed them.
+    `scripts/test-ccy-relabel-preflight.bash` goes too: ccy's repository tests that code. The
+    project rules that judged only these packages stay, since dropping a rule is the owner's.
+    The hook that refuses an edit of a deployed file names the pin for every file ccy's release
+    installs. Unit D still owes the `qa-seat-text` scope change (commit c3730e37e), a narrowing.
+  - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `container-images`
+    (P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
+  - [ ] ⬜ Unit O, the dead `files/opt/claude-yolo/` copy outside `optional/agent-bus/`: its
+    docs, `skills/browsing` and `optional/child-claude`. `tasks/claude-yolo-image.yml` copies
+    each of them from the release tree (`ccy_release_tree`, `remote_src`), and
+    [ContainerRules.md](../../ContainerRules.md) says an edit there reaches no host. Delete
+    them, update the one reader (Plan 00092's `selftest-probes.bash`), and record the deploy and
+    image checks in the commit, with review by another seat. In the same unit, remove the
+    `files/opt/claude-yolo/` entry that issue #719's probe-exit gate puts in its
+    `ownedElsewhere` list, since the instance there is referred to lts-agentic-ccy#250.
+    `optional/agent-bus/` stays until Plan 00282.
   - [ ] ⏳ Unit Q, this repository's QA plumbing (`qa/internal/{proc,emit,rootargs,rootpath,cmdmain,cmdmaintest}`
     and `qa/discovery`): its single home is `lts-agentic-go-kit`. It stays frozen until go-kit
     publishes the packages; then `qa/go.mod` requires them, the imports switch and the copies are
-    deleted. `qa/lxcattach` is deleted: the gate runs ccy's pinned release command
-    `qa-lxc-attach-streams` with `--trees` (v0.1.44); `qa/nokill` goes the same way in its own
-    unit. `bashlimits` is exported from go-qa-ci.
+    deleted. `qa/lxcattach` and `qa/nokill` are deleted: each gate runs ccy's pinned release
+    command, `qa-lxc-attach-streams` with `--trees` (v0.1.44) and `qa-nokill-containerwatch`
+    (v0.1.75). `bashlimits` is exported from go-qa-ci.
 - [ ] ⬜ **Task 4.5**: Remove the five wrong rows. `qa/internal/{emit,rootargs,cmdmain,proc}`
   and `qa/discovery` are listed as moved to ccy, but no release anywhere holds this repository's
   code in a form it can import. The evidence is in
@@ -434,8 +454,8 @@ Task detail, status notes and the repository-boundary decision are in
   (it reads the frozen `clients.json` at run time through `matrixclients.Load()`, whose
   `//go:embed clients.json` the #677 path detector cannot see: a read, recorded here),
   and the copy under `src-go/internal/matrixclients` and its row are deleted in that commit. The
-  frozen importers (`lightning`, `pingbus/statusline`) go with their own trees, so the deletion
-  waits on them or takes them along (the 4.4 open item). Size: one go.mod require, three
+  frozen importer left (`lightning`) goes with its own tree, so the deletion
+  waits on it or takes it along (the 4.4 open item). Size: one go.mod require, three
   importers, one tree deleted. It is the same step as Unit M's "once `src-go/go.mod` requires the
   ccy module".
   - End state, one copy of the client list: today there are three, held to the same bytes by

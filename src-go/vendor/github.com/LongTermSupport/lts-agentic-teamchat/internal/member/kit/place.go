@@ -123,6 +123,15 @@ func PlaceWith(kit paths.Kit, binary io.Reader, set skills.Skills) (placed bool,
 	if err != nil {
 		return false, fmt.Errorf("reading the binary for the kit: %w", err)
 	}
+	release, err := LockRoot(filepath.Dir(final))
+	if err != nil {
+		return false, fmt.Errorf("looking at the kit %s: %w", final, err)
+	}
+	defer func() {
+		if relErr := release(); relErr != nil {
+			err = errors.Join(err, fmt.Errorf("releasing the kit root's lock: %w", relErr))
+		}
+	}()
 	_, err = os.Lstat(final)
 	if err != nil && !fsx.Absent(err) {
 		return false, fmt.Errorf("looking at the kit %s: %w", final, err)

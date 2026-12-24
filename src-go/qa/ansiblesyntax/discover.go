@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
 // playKey matches a mapping key that makes a list item a play (`hosts:`) or an entrypoint that

@@ -71,6 +71,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import pathlib
 import re
 import shutil
 import stat
@@ -78,6 +79,8 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator, Mapping
 from typing import TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.self_update import gate
 

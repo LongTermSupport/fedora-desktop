@@ -117,73 +117,106 @@ func TestReportPrintsOnlyWhatWasNotPrinted(t *testing.T) {
 	}
 }
 
-// E8: gum, three steps, the chosen flags carried into the run.
-func TestLauncherWithGum(t *testing.T) {
-	k := newKit(t)
-	k.path("gum", "systemd-inhibit")
-	answers := []string{"async-copy   [+viewer]  Sort + per-file rclone copy as uploads arrive", "view JPG", "use hotspot"}
-	k.fake.OnFunc([]string{"gum", "choose"}, func(execx.Cmd) (execx.Result, error) {
-		a := answers[0]
-		answers = answers[1:]
-		return execx.Result{Stdout: []byte(a + "\n")}, nil
-	})
-	k.wantCode(k.run(), term.ExitOK)
-	var headers, selected []string
+const inhibitPrefix = "systemd-inhibit --what=idle:sleep --who=ftp-camera --why=Camera FTP transfer in progress --mode=block -- /home/u/.local/bin/ftp-camera"
+
+// gumAsk is one gum choose call: its header and its rows.
+type gumAsk struct {
+	header string
+	rows   []string
+}
+
+func gumAsks(k *kit) []gumAsk {
+	var asks []gumAsk
 	for _, c := range k.fake.Calls() {
 		if c.Name == "gum" {
-			headers = append(headers, c.Args[2])
-			selected = append(selected, c.Args[4])
+			asks = append(asks, gumAsk{header: c.Args[2], rows: c.Args[5:]})
 		}
 	}
-	wantHeaders := []string{
-		"ftp-camera · step 1/3 Mode\n──────────────────────────\nPick a primary mode",
-		"ftp-camera · step 2/3 Viewer\nmode async-copy\n────────────────────────────\nViewer?",
-		"ftp-camera · step 3/3 Hotspot\nmode async-copy · view JPG\n─────────────────────────────\nHotspot?",
+	return asks
+}
+
+// Issue 720: the default launch is the async copy, no hotspot, no viewer, after one confirm.
+func TestDefaultLaunchIsAsyncCopyAfterOneConfirm(t *testing.T) {
+	k := newKit(t)
+	k.path("gum", "systemd-inhibit")
+	k.fake.On([]string{"gum", "choose"}, execx.Result{Stdout: []byte(launchStartRow("async-copy", "no hotspot", "no viewer") + "\n")})
+	k.wantCode(k.run(), term.ExitOK)
+	asks := gumAsks(k)
+	if len(asks) != 1 {
+		t.Fatalf("the launcher asked %d times", len(asks))
 	}
-	if len(headers) != len(wantHeaders) {
-		t.Fatalf("headers %q", headers)
-	}
-	for i, want := range wantHeaders {
-		if !strings.HasPrefix(headers[i], want) {
-			t.Errorf("header %d: %q, want it to start %q", i, headers[i], want)
-		}
-	}
-	if selected[1] != "no viewer" || selected[2] != "no hotspot" {
-		t.Errorf("selected %q", selected)
+	if want := []string{launchStartRow("async-copy", "no hotspot", "no viewer"), launchCancelRow}; !slices.Equal(asks[0].rows, want) {
+		t.Errorf("rows %q, want %q", asks[0].rows, want)
 	}
 	execs := k.fake.Execs()
-	if len(execs) != 1 {
+	if len(execs) != 1 || execs[0].Line() != inhibitPrefix+" --async-copy" {
 		t.Fatalf("execs %v", execs)
 	}
-	want := "systemd-inhibit --what=idle:sleep --who=ftp-camera --why=Camera FTP transfer in progress --mode=block -- /home/u/.local/bin/ftp-camera --async-copy --view-jpg --hotspot"
-	if execs[0].Line() != want || !slices.Equal(execs[0].Env, []string{"_FTP_CAMERA_INHIBITED=1"}) {
-		t.Errorf("exec %q env %q", execs[0].Line(), execs[0].Env)
+}
+
+// Issue 720: any other launch is chosen by editing the config, and still asks once.
+func TestConfiguredLaunchSelectsModeViewerAndHotspot(t *testing.T) {
+	k := newKit(t)
+	k.path("gum", "systemd-inhibit")
+	k.writeConfig("REPO_PATH=/x\nLAUNCH_MODE=async\nLAUNCH_VIEWER=JPG\nLAUNCH_HOTSPOT=yes\n")
+	k.fake.On([]string{"gum", "choose"}, execx.Result{Stdout: []byte(launchStartRow("async", "use hotspot", "view JPG") + "\n")})
+	k.wantCode(k.run(), term.ExitOK)
+	if n := len(gumAsks(k)); n != 1 {
+		t.Fatalf("the launcher asked %d times", n)
+	}
+	execs := k.fake.Execs()
+	if len(execs) != 1 || execs[0].Line() != inhibitPrefix+" --async --view-jpg --hotspot" {
+		t.Fatalf("execs %v", execs)
 	}
 }
 
-// E8: a non-server mode asks once; fzf when gum is missing.
-func TestLauncherWithFzfNonServerMode(t *testing.T) {
+// Issue 720: the plain default mode is a launch setting too, with no flag at all.
+func TestConfiguredDefaultModeAddsNoFlag(t *testing.T) {
 	k := newKit(t)
-	k.path("fzf", "exiftool")
-	k.fake.On([]string{"fzf"}, execx.Result{Stdout: []byte("sort                    Sort already-uploaded files and exit\n")})
-	k.realRoot()
+	k.path("gum", "systemd-inhibit")
+	k.writeConfig("LAUNCH_MODE=default\n")
+	k.fake.On([]string{"gum", "choose"}, execx.Result{Stdout: []byte(launchStartRow("default", "no hotspot", "no viewer") + "\n")})
 	k.wantCode(k.run(), term.ExitOK)
-	n := 0
-	for _, c := range k.fake.Calls() {
-		if c.Name == "fzf" {
-			n++
+	if e := k.fake.Execs(); len(e) != 1 || e[0].Line() != inhibitPrefix+" --no-tui" {
+		t.Fatalf("execs %v", e)
+	}
+}
+
+// Issue 720: a launch setting that is not one of its words is a failure that names the key and the
+// value, never a quiet fall back to the default.
+func TestBadLaunchSettingFailsNamingTheKey(t *testing.T) {
+	for key, bad := range map[string]string{"LAUNCH_MODE": "sort", "LAUNCH_VIEWER": "PNG", "LAUNCH_HOTSPOT": "maybe"} {
+		k := newKit(t)
+		k.path("gum", "systemd-inhibit")
+		k.writeConfig(key + "=" + bad + "\n")
+		k.wantCode(k.run(), term.ExitFailure)
+		k.wantErr("ERROR: " + key + "=" + bad)
+		if len(k.fake.Execs()) != 0 {
+			t.Errorf("%s: a run started", key)
 		}
 	}
-	if n != 1 {
-		t.Errorf("fzf asked %d times", n)
-	}
-	k.wantOut("Sort complete: 0 moved, 0 skipped")
+}
+
+// Issue 720: a config that exists and cannot be read is a failure, not the default launch.
+func TestUnreadableConfigIsNotTheDefaultLaunch(t *testing.T) {
+	k := newKit(t)
+	k.path("gum", "systemd-inhibit")
+	k.writeConfig("this is not a key value line\n")
+	k.wantCode(k.run(), term.ExitFailure)
+	k.wantErr("not a KEY=VALUE line")
 	if len(k.fake.Execs()) != 0 {
-		t.Error("--sort is not inhibit-wrapped")
+		t.Error("a run started")
 	}
 }
 
-// E8: leaving a step is "Cancelled.", 130.
+// Issue 720: the launch keys are in the help text.
+func TestLaunchKeysAreInTheHelp(t *testing.T) {
+	k := newKit(t)
+	k.wantCode(k.run("--help"), term.ExitOK)
+	k.wantOut("LAUNCH_MODE", "LAUNCH_VIEWER", "LAUNCH_HOTSPOT")
+}
+
+// E8: leaving the question is "Cancelled.", 130.
 func TestLauncherCancelled(t *testing.T) {
 	k := newKit(t)
 	k.path("gum")
@@ -208,13 +241,14 @@ func TestLauncherBrokenChooserIsAFailure(t *testing.T) {
 	k.wantErr("ERROR: the launcher could not ask: ")
 }
 
-// E8, E9, B9: no chooser, the note, the default mode, re-entered with --no-tui.
-func TestNoChooserNoteAndDefaultMode(t *testing.T) {
+// E8, E9, B9, issue 720: no chooser, the note, and the plain default mode (no copy): the configured
+// launch is only ever started after a confirm, so a run that cannot show one never uploads unasked.
+func TestNoChooserNoteAndPlainDefaultMode(t *testing.T) {
 	k := newKit(t)
 	k.path("systemd-inhibit")
 	k.wantCode(k.run(), term.ExitOK)
-	k.wantErr("Note: neither 'gum' nor 'fzf' is installed — TUI unavailable.\n  Starting default FTP-server mode. Run 'ftp-camera --help'\n  for the full flag list, or install gum/fzf to get the picker.\n")
-	if e := k.fake.Execs(); len(e) != 1 || !strings.HasSuffix(e[0].Line(), "-- /home/u/.local/bin/ftp-camera --no-tui") {
+	k.wantErr("Note: neither 'gum' nor 'fzf' is installed — TUI unavailable.\n  Starting default FTP-server mode (no copy): the configured launch (async-copy, no hotspot, no viewer)\n  starts only after a confirm. Run 'ftp-camera --help' for the full flag list, or install gum/fzf.\n")
+	if e := k.fake.Execs(); len(e) != 1 || e[0].Line() != inhibitPrefix+" --no-tui" {
 		t.Fatalf("execs %v", e)
 	}
 }

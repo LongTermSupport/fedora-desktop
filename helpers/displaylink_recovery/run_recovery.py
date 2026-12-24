@@ -24,9 +24,12 @@ import argparse
 import fcntl
 import glob
 import os
+import pathlib
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.displaylink_recovery.recovery import Action, HeadState, SystemState, decide
 

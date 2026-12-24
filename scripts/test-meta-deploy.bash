@@ -118,6 +118,37 @@ run_case "words after a playbook are listed" 0 "demo.yml --tags lightning" $'pla
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
 check "words after a playbook are passed to it" 0 "fixture play --tags lightning" "$?" "${out}"
 check "a tagged playbook is named with its words" 0 "PASS  demo.yml --tags lightning" 0 "${out}"
+# M10: an entry guarded by when-hostvar=<key> runs only where the checkout's host_vars holds that
+# key. Elsewhere it is reported as not on this host and the batch still passes; the guard word is
+# never passed to the play. A host_vars that cannot be read is refused before anything runs.
+GUARDED=$'playbooks/demo.yml --tags a when-hostvar=teamchat_element_teams\nplaybooks/demo.yml --tags b\n'
+run_case "--list with no host_vars still validates, the guard not judged here" 0 \
+    "(when-hostvar=teamchat_element_teams: cannot tell here)" "${GUARDED}"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+status=$?
+check "a run with a guard and no host_vars is refused" 1 "cannot read the host_vars" "${status}" "${out}"
+ran_any=no
+[[ "${out}" == *"fixture play"* ]] && ran_any=yes
+check "and nothing ran" "1 no" "" "${status} ${ran_any}" "${out}"
+mkdir -p "${SCRATCH}/environment/localhost/host_vars"
+printf 'other_key: 1\n' >"${SCRATCH}/environment/localhost/host_vars/localhost.yml"
+run_case "--list shows a guard this host lacks" 0 "(when-hostvar=teamchat_element_teams: not on this host)" "${GUARDED}"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+status=$?
+check "a guarded entry not on this host is skipped and the batch passes" 0 \
+    "SKIP  demo.yml --tags a (not on this host: its host_vars has no teamchat_element_teams)" "${status}" "${out}"
+check "the closing line counts it apart" 0 $'\n1 of 2 units passed; 1 not on this host.' "${status}" "${out}"
+ran_guarded=no
+[[ "${out}" == *"fixture play --tags a"* ]] && ran_guarded=yes
+check "the guarded play did not run" "0 no" "" "${status} ${ran_guarded}" "${out}"
+printf 'teamchat_element_teams:\n  - team: a\n' >"${SCRATCH}/environment/localhost/host_vars/localhost.yml"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+status=$?
+check "a guarded entry runs where its key is present, without the guard word" 0 \
+    $'fixture play --tags a\n' "${status}" "${out}"
+check "and passes" 0 "PASS  demo.yml --tags a" "${status}" "${out}"
+run_case "an unknown guard word is refused, naming the line" 1 "line 1: unknown guard word when-host=x" \
+    $'playbooks/demo.yml when-host=x\n'
 mkdir -p "${SCRATCH}/CLAUDE/Plan/00003-triage"
 printf '#!/usr/bin/env bash\nexit 0\n' >"${SCRATCH}/CLAUDE/Plan/00003-triage/triage.bash"
 chmod +x "${SCRATCH}/CLAUDE/Plan/00003-triage/triage.bash"

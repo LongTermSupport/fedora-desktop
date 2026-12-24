@@ -17,6 +17,8 @@ import sys
 from collections.abc import Callable, Iterator, Sequence
 from typing import TextIO
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.pingbus import protocol
 
 STAMP_DIR = pathlib.Path("/var/lib/systemd/timers")

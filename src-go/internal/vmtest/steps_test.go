@@ -253,8 +253,8 @@ func TestE37SessionProvision(t *testing.T) {
 	r := newRunning(t, k, profileDesktop)
 	r.s.RunEnv = []envPair{{"RUN_BASH_PLAY", "x.yml"}}
 	rc, err := r.provision(context.Background())
-	if err != nil || rc != 3 {
-		t.Fatalf("got %d %v", rc, err)
+	if err != nil || rc != (runEnd{status: 3}) {
+		t.Fatalf("got %v %v", rc, err)
 	}
 	env := stdinText(t, k.mustCall("cat >/var/lib/vmtest/run.env.tmp"))
 	want := "RUN_BASH_HEADLESS=1\nRUN_BASH_USER_EMAIL=vmtest@example.com\nRUN_BASH_GITHUB_ACCOUNTS=none\n" +
@@ -283,8 +283,8 @@ func TestB16DesktopHostOnlySessionCarriesTheIdentity(t *testing.T) {
 	r := newRunning(t, k, profileDesktop)
 	r.s.HostOnly = true
 	r.cr = credentials{account: "throwaway-lab-user", tokenFile: "/host/token", ppFile: "/host/pp"}
-	if rc, err := r.provision(context.Background()); err != nil || rc != 0 {
-		t.Fatalf("got %d %v", rc, err)
+	if rc, err := r.provision(context.Background()); err != nil || rc != (runEnd{}) {
+		t.Fatalf("got %v %v", rc, err)
 	}
 	env := stdinText(t, k.mustCall("cat >/var/lib/vmtest/run.env.tmp"))
 	for _, want := range []string{
@@ -313,7 +313,7 @@ func TestE37SessionProvisionFailures(t *testing.T) {
 	r := newRunning(t, k, profileDesktop)
 	rc, err := r.provision(context.Background())
 	if err == nil || err.Error() != "the session runner wrote a malformed run.exit: done" {
-		t.Fatalf("got %d %v", rc, err)
+		t.Fatalf("got %v %v", rc, err)
 	}
 
 	k = stepKit(t, func(remote string) execx.Result {
@@ -327,8 +327,8 @@ func TestE37SessionProvisionFailures(t *testing.T) {
 	})
 	r = newRunning(t, k, profileDesktop)
 	rc, err = r.provision(context.Background())
-	if err != nil || rc != timedOut {
-		t.Fatalf("got %d %v", rc, err)
+	if err != nil || rc != (runEnd{verdict: runTimedOut}) {
+		t.Fatalf("got %v %v", rc, err)
 	}
 	if transcriptOf(t, r) != "half a run\nERROR: the session runner did not finish run.bash within 5400s\n" {
 		t.Fatalf("transcript %q", transcriptOf(t, r))
@@ -346,7 +346,7 @@ func TestE37SessionProvisionFailures(t *testing.T) {
 	r = newRunning(t, k, profileDesktop)
 	rc, err = r.provision(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "exited 255") || !strings.Contains(err.Error(), "Connection refused") {
-		t.Fatalf("an ssh failure read as not yet: %d %v", rc, err)
+		t.Fatalf("an ssh failure read as not yet: %v %v", rc, err)
 	}
 }
 

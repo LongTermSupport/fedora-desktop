@@ -107,6 +107,27 @@ func TestACommandThatCannotStartOrIsKilledIsExitTwo(t *testing.T) {
 	}
 }
 
+// replyRunner answers every run with one result, as the runner would.
+type replyRunner struct{ res proc.Result }
+
+func (f replyRunner) Run(context.Context, proc.Cmd) (proc.Result, error) { return f.res, nil }
+
+// A command that exited 0 but left a process holding its output was ended by the runner, not
+// run to a clean exit: the runner's verdict is judged before the command's own status (issue
+// #713's class).
+func TestACommandThatLeftAProcessBehindIsExitTwoNotItsOwnZero(t *testing.T) {
+	r := &recordingTaker{}
+	var out, errOut strings.Builder
+	d := testDeps(r, &out, &errOut)
+	d.runner = replyRunner{res: proc.Result{Code: 0, Leftover: true}}
+	if code := run(context.Background(), []string{"--name", "n", "--root", "/r", "--", "true"}, d); code != exitCannotRun {
+		t.Fatalf("exit %d, stderr %q", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "left a process") || r.released != 1 {
+		t.Fatalf("stderr %q, taker %+v", errOut.String(), r)
+	}
+}
+
 func TestTheCommandLineIsStrict(t *testing.T) {
 	cases := map[string][]string{
 		"no command":                  {"--name", "n", "--root", "/r", "--"},

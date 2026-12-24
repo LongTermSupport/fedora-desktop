@@ -37,6 +37,8 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.vmtest import spool, verdict
 
 RATE_LIMIT_WINDOW_SECONDS = 60

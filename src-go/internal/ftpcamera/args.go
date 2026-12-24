@@ -3,6 +3,7 @@ package ftpcamera
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"strings"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -109,92 +110,161 @@ func (o options) check() []string {
 	return nil
 }
 
-// The launcher's questions (E8).
+// launch is what a bare `ftp-camera` starts (issue 720): the server mode, the viewer and whether
+// the hotspot comes up. The config's LAUNCH_* keys choose it; nothing set is the async copy with no
+// viewer and no hotspot.
+type launch struct {
+	mode    string
+	viewer  string
+	hotspot bool
+}
+
+// The words of the three launch keys.
 var (
-	modeLines = []string{
-		"default      [+viewer]  Start FTP server, sort at end on Ctrl+C",
-		"async        [+viewer]  Sort each upload as it arrives",
-		"async-copy   [+viewer]  Sort + per-file rclone copy as uploads arrive",
-		"sort                    Sort already-uploaded files and exit",
-		"push                    Direct rclone push of the sort tree and exit",
-		"copy                    Mount-write-through copy with verify and exit",
-		"prune                   Delete orphan RAW files (interactive) and exit",
-		"pass                    Print FTP password and exit",
-	}
-	viewerLines  = []string{"no viewer", "view RAW", "view JPG"}
-	hotspotLines = []string{"no hotspot", "use hotspot"}
+	launchModes   = []string{"default", "async", "async-copy"}
+	launchViewers = map[string]string{"none": "", viewRAW: viewRAW, viewJPG: viewJPG}
+	launchHotspot = map[string]bool{"no": false, "yes": true}
 )
 
 const (
-	modeHeader    = "Pick a primary mode  (viewer + hotspot offered next for server modes)"
-	viewerHeader  = "Viewer?  (rare; usually leave 'no viewer')"
-	hotspotHeader = "Hotspot?  (skips public WiFi; rare unless on an untrusted network)"
+	launchModeKey    = "LAUNCH_MODE"
+	launchViewerKey  = "LAUNCH_VIEWER"
+	launchHotspotKey = "LAUNCH_HOTSPOT"
+	launchDefault    = "async-copy"
+	// launchCancelRow is the confirm's other answer.
+	launchCancelRow = "Cancel"
 )
 
-// modeDefault is the launcher's word for the default FTP-server mode.
-const modeDefault = "default"
-
-func serverKeyword(word string) bool {
-	return word == modeDefault || word == "async" || word == "async-copy"
-}
-
-// firstWord is the mode keyword of a launcher row.
-func firstWord(row string) string {
-	if f := strings.Fields(row); len(f) > 0 {
-		return f[0]
+// readLaunch reads the three keys; the second result is the ERROR line for a value outside its
+// words, never a fall back to the default.
+func readLaunch(cfg map[string]string) (launch, string) {
+	l := launch{mode: launchDefault}
+	if v, ok := cfg[launchModeKey]; ok && v != "" {
+		l.mode = v
 	}
-	return ""
+	if !contains(launchModes, l.mode) {
+		return launch{}, badLaunchWord(launchModeKey, l.mode, launchModes)
+	}
+	if v := cfg[launchViewerKey]; v != "" {
+		class, ok := launchViewers[v]
+		if !ok {
+			return launch{}, badLaunchWord(launchViewerKey, v, []string{"none", viewRAW, viewJPG})
+		}
+		l.viewer = class
+	}
+	if v := cfg[launchHotspotKey]; v != "" {
+		on, ok := launchHotspot[v]
+		if !ok {
+			return launch{}, badLaunchWord(launchHotspotKey, v, []string{"no", "yes"})
+		}
+		l.hotspot = on
+	}
+	return l, ""
 }
 
-// launcherFlags turns the three answers into flags.
-func launcherFlags(mode, viewer, hotspot string) []string {
+func contains(words []string, w string) bool {
+	for _, x := range words {
+		if x == w {
+			return true
+		}
+	}
+	return false
+}
+
+func badLaunchWord(key, value string, words []string) string {
+	return "ERROR: " + key + "=" + value + " is not one of: " + strings.Join(words, " ")
+}
+
+// flags is the launch as command line flags; the default mode has none.
+func (l launch) flags() []string {
 	var flags []string
-	if word := firstWord(mode); word != modeDefault {
-		flags = append(flags, "--"+word)
+	if l.mode != "default" {
+		flags = append(flags, "--"+l.mode)
 	}
-	switch viewer {
-	case "view RAW":
+	switch l.viewer {
+	case viewRAW:
 		flags = append(flags, "--view")
-	case "view JPG":
+	case viewJPG:
 		flags = append(flags, "--view-jpg")
 	}
-	if hotspot == "use hotspot" {
+	if l.hotspot {
 		flags = append(flags, "--hotspot")
 	}
 	return flags
+}
+
+func (l launch) hotspotWord() string {
+	if l.hotspot {
+		return "use hotspot"
+	}
+	return "no hotspot"
+}
+
+func (l launch) viewerWord() string {
+	if l.viewer == "" {
+		return "no viewer"
+	}
+	return "view " + l.viewer
+}
+
+// summary is the launch in words, for the confirm and the note.
+func (l launch) summary() string {
+	return l.mode + ", " + l.hotspotWord() + ", " + l.viewerWord()
+}
+
+// launchStartRow is the confirm's row that starts the launch.
+func launchStartRow(mode, hotspot, viewer string) string {
+	return "Start: " + mode + ", " + hotspot + ", " + viewer
 }
 
 // ask is one launcher question under a heading: a header, the row to start on, the rows, the fzf
 // height.
 type ask func(ctx context.Context, h ui.Heading, header, selected string, rows []string, height string) (string, error)
 
-// launchCrumb is the crumb of the launcher's questions, and launchSteps how many it asks at most.
-const (
-	launchCrumb = "ftp-camera"
-	launchSteps = 3
-)
+// launchCrumb is the crumb of the launcher's one question.
+const launchCrumb = "ftp-camera"
 
-// launch asks the launcher's questions (E8). ok false ends the run with code.
+const launchHeader = "Start this?  (change it with LAUNCH_MODE, LAUNCH_VIEWER, LAUNCH_HOTSPOT in the config; see --help)"
+
+// launchConfig reads the configured launch. A missing config is the default launch; one that
+// exists and cannot be read, or holds a word outside the keys', is a failure.
+func (c *cli) launchConfig() (launch, bool) {
+	cfg, err := readConfig(c.env.ConfigPath)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		cfg = nil
+	case err != nil:
+		c.fail("%v", err)
+		return launch{}, false
+	}
+	l, problem := readLaunch(cfg)
+	if problem != "" {
+		c.err.f("%s\n", problem)
+		return launch{}, false
+	}
+	return l, true
+}
+
+// launch confirms the configured launch once (E8, issue 720). ok false ends the run with code.
 func (c *cli) launch(ctx context.Context) ([]string, term.ExitCode, bool) {
+	l, ok := c.launchConfig()
+	if !ok {
+		return nil, term.ExitFailure, false
+	}
 	q, lookErr := c.chooser()
 	if lookErr != nil && !errors.Is(lookErr, errNoPicker) {
 		return nil, c.fail("%v", lookErr), false
 	}
 	if q == nil {
 		c.err.f("Note: neither 'gum' nor 'fzf' is installed — TUI unavailable.\n")
-		c.err.f("  Starting default FTP-server mode. Run 'ftp-camera --help'\n")
-		c.err.f("  for the full flag list, or install gum/fzf to get the picker.\n")
+		c.err.f("  Starting default FTP-server mode (no copy): the configured launch (%s)\n", l.summary())
+		c.err.f("  starts only after a confirm. Run 'ftp-camera --help' for the full flag list, or install gum/fzf.\n")
 		return nil, term.ExitOK, true
 	}
-	mode, err := q(ctx, ui.Here(launchCrumb).AtStep(1, launchSteps, "Mode"), modeHeader, modeLines[0], modeLines, "40%")
-	viewer, hotspot := "", ""
-	if err == nil && serverKeyword(firstWord(mode)) {
-		viewer, err = q(ctx, ui.Here(launchCrumb).AtStep(2, launchSteps, "Viewer").About("mode "+firstWord(mode)),
-			viewerHeader, viewerLines[0], viewerLines, "20%")
-		if err == nil {
-			hotspot, err = q(ctx, ui.Here(launchCrumb).AtStep(3, launchSteps, "Hotspot").About("mode "+firstWord(mode)+" · "+viewer),
-				hotspotHeader, hotspotLines[0], hotspotLines, "20%")
-		}
+	start := launchStartRow(l.mode, l.hotspotWord(), l.viewerWord())
+	got, err := q(ctx, ui.Here(launchCrumb), launchHeader, start, []string{start, launchCancelRow}, "20%")
+	if err == nil && got == launchCancelRow {
+		err = ui.ErrCancelled
 	}
 	switch {
 	case errors.Is(err, ui.ErrCancelled), errors.Is(err, ui.ErrLeave):
@@ -203,7 +273,7 @@ func (c *cli) launch(ctx context.Context) ([]string, term.ExitCode, bool) {
 	case err != nil:
 		return nil, c.fail("the launcher could not ask: %v", err), false
 	}
-	return launcherFlags(mode, viewer, hotspot), term.ExitOK, true
+	return l.flags(), term.ExitOK, true
 }
 
 // chooser is gum when installed, else fzf, else errNoPicker (E8, D4). A picker that could not be

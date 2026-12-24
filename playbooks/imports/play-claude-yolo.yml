@@ -71,6 +71,11 @@
     # started; the read-back loads it only to prove the prefix drop-in reaches a child.
     ccy_agents_oomd_dropin_dirs: ["-.slice.d", "agents.slice.d", "agents-.slice.d"]
     ccy_agents_oomd_checked_slices: ["-.slice", "agents.slice", "agents-oomd-check.slice"]
+  # The pinned teamchat release's values, for the teamchat install below (play-teamchat.yml loads
+  # the same two files).
+  vars_files:
+    - "{{ root_dir }}/vars/teamchat-arch.yml"
+    - "{{ root_dir }}/vars/teamchat-release.yml"
   pre_tasks:
     - name: Audience guard — end play on a consumer install
       ansible.builtin.meta: end_play
@@ -920,6 +925,32 @@
       tags:
         - scripts
         - launchers
+
+    # Writes each session's own token usage to the file its container reads (release v0.1.75,
+    # cmd/ccy-session-usage-snapshot). Only the timer that `ccy-sessions usage-snapshot enable`
+    # writes runs it, so it is installed as _ccy-session-usage-snapshot (Plan 00286,
+    # src-go/command-classes.tsv). No play enables that timer.
+    - name: Install the ccy-session-usage-snapshot Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+      vars:
+        ccy_command_name: ccy-session-usage-snapshot
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-session-usage-snapshot"
+        ccy_command_mode: "0755"
+      tags:
+        - scripts
+        - launchers
+
+    # A ccy release couples the host's teamchat to its own (the teamchat release pin is held equal
+    # to the ccy pin's ccy_teamchat_version), and the unattended self-update runs only this play.
+    # So this play installs the pinned teamchat programs too, or a self-update that moved ccy
+    # would leave teamchat behind. Under the main playbook's gate for play-teamchat.yml, so a host
+    # that declares no teamchat is not touched; play-teamchat.yml stays the owner of the bus host,
+    # and the shared file refuses a host it has not set up. Before the notice verb's probe below,
+    # which asks the teamchat just installed. Each task keeps its admin or member tag.
+    - name: Install the Pinned teamchat Release
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/teamchat-release-install.yml"
+      become: true
+      when: teamchat_teams is defined or teamchat_owner_group is defined
 
     # The detector is enabled where `ccy_screen_watch: true` is declared in host_vars: hosts are
     # configured only through this play, so the unit it needs is enabled here, never by hand. ccy

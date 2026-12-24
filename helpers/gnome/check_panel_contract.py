@@ -35,9 +35,12 @@ from __future__ import annotations
 
 import inspect
 import os
+import pathlib
 import platform
 import re
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.containerwatch import cli as containerwatch_cli
 from helpers.containerwatch import core as containerwatch_core

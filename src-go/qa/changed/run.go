@@ -593,8 +593,18 @@ func (s *session) isolation() (gates.Isolation, error) {
 	return iso, nil
 }
 
+// leftoverError is the runner's verdict on a command that ended but left a process holding its
+// output (proc.Result.Leftover): the command did not finish cleanly, whatever its status says.
+type leftoverError struct{ program string }
+
+func (e *leftoverError) Error() string {
+	return e.program + " exited, but left a process running that held its output open (killed)"
+}
+
 // runCmd starts a command through the process seam, in gates.Isolation (suite-env-isolated),
-// naming the program when it cannot start.
+// naming the program when it cannot start. A command that left a process behind is a
+// *leftoverError beside the result it gave, so no caller reads its status as the tool's answer
+// (issue #713): the status stays as the command gave it.
 func (s *session) runCmd(ctx context.Context, cmd proc.Cmd) (proc.Result, error) {
 	iso, err := s.isolation()
 	if err != nil {
@@ -604,9 +614,17 @@ func (s *session) runCmd(ctx context.Context, cmd proc.Cmd) (proc.Result, error)
 	if err != nil {
 		return proc.Result{}, fmt.Errorf("cannot run %s: %w", cmd.Argv[0], err)
 	}
-	if res.Leftover && res.Code == 0 {
-		res.Code = 1
-		res.Stdout += cmd.Argv[0] + " exited, but left a process running that held its output open (killed)\n"
+	if res.Leftover {
+		return res, &leftoverError{program: cmd.Argv[0]}
 	}
 	return res, nil
+}
+
+// checkFailedOr is a check's answer to runCmd's error: a command that left a process behind
+// fails the check, with the output it wrote and what it left; any other error is returned.
+func checkFailedOr(res proc.Result, err error) (checkResult, error) {
+	if lo, ok := errors.AsType[*leftoverError](err); ok {
+		return checkResult{output: res.Stdout + lo.Error() + "\n", code: 1}, nil
+	}
+	return checkResult{}, err
 }

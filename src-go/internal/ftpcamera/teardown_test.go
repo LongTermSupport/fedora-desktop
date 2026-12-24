@@ -105,7 +105,7 @@ func TestUploadSummaryManyFiles(t *testing.T) {
 		k.put("DCIM/F"+strings.Repeat("x", i)+".dat", []byte("x"), testStart.Add(time.Minute))
 	}
 	ctx := interruptAt(k)
-	k.wantCode(k.runCtx(ctx), term.ExitOK)
+	k.wantCode(k.runCtx(ctx, "--no-tui"), term.ExitOK)
 	k.wantOut("  Files: 21\n  Total: 21B\n")
 	if strings.Contains(k.out.String(), "Fxx.dat  1B") {
 		t.Error("listed more than twenty files")
@@ -117,7 +117,7 @@ func TestUploadSummaryNothingReceived(t *testing.T) {
 	k.feedOn(true, tailArgv)
 	k.feedOn(false, []string{"inotifywait"})
 	ctx := interruptAt(k)
-	k.wantCode(k.runCtx(ctx), term.ExitOK)
+	k.wantCode(k.runCtx(ctx, "--no-tui"), term.ExitOK)
 	k.wantOut("Upload summary:\n  (no files received)\n")
 }
 
@@ -128,7 +128,7 @@ func TestClosingSortFailureIsANote(t *testing.T) {
 	k.feedOn(false, []string{"inotifywait"})
 	delete(k.onPath, "exiftool")
 	ctx := interruptAt(k)
-	k.wantCode(k.runCtx(ctx), term.ExitOK)
+	k.wantCode(k.runCtx(ctx, "--no-tui"), term.ExitOK)
 	k.wantErr("ERROR: exiftool not found — run play-photography.yml first\nnote: the sort pass did not complete — continuing with teardown.\n")
 }
 

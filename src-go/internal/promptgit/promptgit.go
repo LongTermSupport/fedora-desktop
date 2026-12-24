@@ -70,7 +70,7 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		}
 		return term.ExitOK
 	}
-	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Code > 0 {
+	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Signal == 0 && exitErr.Code > 0 {
 		if _, werr := io.WriteString(a.Stderr, exitErr.Stderr); werr != nil {
 			return term.ExitFailure
 		}

@@ -176,6 +176,11 @@ type Config struct {
 	// a restore, a carry or a drill import is recorded; it is given with the rest. A guard that
 	// cannot tell is a refusal.
 	FailoverGuard func(paths.TeamID) error
+	// Diag receives the cause of a failover step that could not go on, by the problem's own words:
+	// a problem names its cause as a fixed class and never carries an error's text, so the cause
+	// goes here, to the tick's diagnostic output, and the write's own error comes back: a sink that
+	// cannot be written to is a problem of its own. It is given with the rest.
+	Diag func(team paths.TeamID, what string, err error) error
 	// RecordSwitch records the host's failover switch where every roster derivation reads it
 	// (Plan 00002 Task 4.9). RunAll, the timer's run, calls it once before it ticks any team and
 	// is the only caller, so an operator's verb in another environment never flips the record;

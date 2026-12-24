@@ -1354,6 +1354,17 @@ approved it at `3735d6923`.
 - The bash-limits gate fails a file under its row as well as over it, so an offset commit made
   before the fix it pays for fails the gate until the row is lowered.
 
+**What U5 did with them:**
+
+- The rule misses are closed. A file read at a git revision is now a probe the shell rule knows
+  (red `af221c8b1`, green `f9fcaeb01`), and both hook sites stop when git cannot answer (red
+  `f9fcaeb01` and `a4abc1f44`, green `44d3691e9`).
+- The helper calls in `release.bash` and `push.bash` were rewritten to forms the rule accepts.
+  The rule was not changed for them: teaching it to pass a helper call narrows it, which is the
+  owner's decision.
+- `CLAUDE/QA.md` has the section.
+- Still reported: the split `x=$(probe) || [ "$?" -eq 1 ]`, as `probe git`.
+
 **Second independent review.** An independent reviewer read the unit and raised five points.
 
 1. `push.bash`, the account check: `grep -qxF` read any non-zero as "not authenticated", and
@@ -1708,6 +1719,9 @@ Rule defects seen: the `value` form reads a negative word in a check's label (`"
 splits grep's codes when it hands them on; nor that `probe_ok` and `probe_capture` already
 split them. The rule also misses `[ -z "$(find …)" ]` (an empty listing read as "none"). Gate
 after U3, over the 39 files: 72 findings in 20 files (126 after the first 13 files).
+
+`test-ccy-relabel-preflight.bash` has since been deleted with the launcher code it tested (Plan
+00270), and its findings went with it.
 
 ## Decisions referred to the owner
 

@@ -25,8 +25,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import pathlib
 import subprocess
+import sys
 import urllib.request
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.github443 import core
 

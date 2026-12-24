@@ -2,7 +2,9 @@ package changed
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,7 +85,7 @@ var checkDefs = []checkDef{
 	{id: "docs", fixed: "whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runDocs},
 	{id: "go", fixed: "go-qa, both modules (diff mode on a git change)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runGoGate},
 	{id: "bash-limits", fixed: "whole gate (tooling is Go; allowlist ratchet)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runBashLimits},
-	{id: "nokill-containerwatch", fixed: "whole gate (the container-watch watchdog never signals a process)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runNoKillContainerWatch},
+	{id: "nokill-containerwatch", fixed: "whole gate (the container-watch watchdog never signals a process)", gate: true, whole: true, tools: []string{toolBash, toolCurl}, run: runNoKillContainerWatch},
 	{id: "teamchat-keeps-off-v1", fixed: "whole gate (no file v2 of the agent-team bus owns holds a v1 name)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runTeamchatKeepsOffV1},
 	{id: "seat-number-text", fixed: "whole gate (no doc, help or launcher message asks a person for a seat number)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runSeatNumberText},
 	{id: "command-class", fixed: "whole gate (every command installed onto PATH declares its class; a MACHINE one is _<family>- named)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: func(ctx context.Context, s *session, cp *checkPlan) (checkResult, error) {
@@ -110,6 +112,7 @@ var checkDefs = []checkDef{
 	{id: "walk-open", fixed: "walk-opens-non-regular-file rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runWalkOpen},
 	{id: "exit-count", fixed: "exit-count-read-as-code rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runExitCount},
 	{id: "statvfs-size", fixed: "statvfs-block-size rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runStatvfsSize},
+	{id: "path-run-import", fixed: "path-run-import-unbootstrapped rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runPathRunImport},
 	{id: "stdin-wait", fixed: "stdin-read-unbounded rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runStdinWait},
 	{id: "hook-handler-rules", fixed: "whole gate (no code the hooks daemon loads resolves a path against the daemon's working directory, matches text against the raw Bash command line outside the sanctioned judge _raw_command_judge, or reuses a name that judge's exemption trusts)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runHookHandlerRules},
 	{id: "version-pins", fixed: "whole gate (the version-pin manifest is well formed and every pin still resolves to a declared var)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runVersionPins},
@@ -149,7 +152,7 @@ const eslintTool = "eslint"
 func (s *session) exec(ctx context.Context, env []string, argv ...string) (checkResult, error) {
 	res, err := s.runCmd(ctx, proc.Cmd{Argv: argv, Dir: s.root, Env: env, Merge: true})
 	if err != nil {
-		return checkResult{}, err
+		return checkFailedOr(res, err)
 	}
 	return checkResult{output: res.Stdout, code: res.Code}, nil
 }
@@ -361,6 +364,10 @@ func runExitCount(ctx context.Context, s *session, _ *checkPlan) (checkResult, e
 
 func runStatvfsSize(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.script(ctx, nil, "qa-statvfs-size.bash")
+}
+
+func runPathRunImport(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.script(ctx, nil, "qa-path-run-import.bash")
 }
 
 // runReadyWaitFiles runs the ready-wait gate over the changed Python and shell files only.
@@ -599,7 +606,7 @@ func runEslint(ctx context.Context, s *session, cp *checkPlan) (checkResult, err
 	}
 	res, err := s.runCmd(ctx, proc.Cmd{Argv: argv, Dir: s.root})
 	if err != nil {
-		return checkResult{}, err
+		return checkFailedOr(res, err)
 	}
 	return eslintResult(js.Findings(s.root, given, res.Code, res.Stdout, res.Stderr)), nil
 }
@@ -628,9 +635,6 @@ func runAnsibleSyntax(ctx context.Context, s *session, cp *checkPlan) (checkResu
 	}
 	return s.exec(ctx, []string{"QA_JSON_OUT=" + report}, slices.Concat([]string{toolBash, filepath.Join(s.scripts, "qa-ansible-syntax.bash")}, cp.items)...)
 }
-
-// semgrepAbnormal is the lowest exit status that means semgrep itself broke.
-const semgrepAbnormal = 2
 
 // runSemgrep copies the files into a temporary tree (an extensionless one gets .bash appended
 // so semgrep's language detection sees shell) and runs the project's bash rules over it. The tree
@@ -671,13 +675,21 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 		Merge: true,
 	})
 	if err != nil {
-		return checkResult{}, err
+		return checkFailedOr(res, err)
 	}
+	// A failed check carries the check's own failure code, never semgrep's status: the status is
+	// judged by semgrepreport alone (project_semgrep_exit_judged), and the session reads the
+	// timeout from its own deadline.
 	if res.TimedOut {
-		return checkResult{output: res.Stdout, code: res.Code}, nil
+		return checkResult{output: res.Stdout, code: 1}, nil
 	}
-	if res.Code >= semgrepAbnormal {
-		return checkResult{output: fmt.Sprintf("%ssemgrep failed (rc=%d)\n", res.Stdout, res.Code), code: res.Code}, nil
+	// The run merges its streams, so stdout is what semgrep wrote to either; the report is the file.
+	raw, readErr := os.ReadFile(report)
+	if exitErr := semgrepreport.ExitError(res.Code, string(raw), res.Stdout); exitErr != nil {
+		if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
+			exitErr = fmt.Errorf("%w\n  semgrep's report could not be read: %w", exitErr, readErr)
+		}
+		return checkResult{output: exitErr.Error() + "\n", code: 1}, nil
 	}
 	return semgrepFindings(report, handed, repoOf)
 }

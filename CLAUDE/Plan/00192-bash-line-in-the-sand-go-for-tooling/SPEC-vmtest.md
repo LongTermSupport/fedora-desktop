@@ -309,10 +309,12 @@ The tests cite these numbers.
   appended to the transcript and to stderr. `run.exit` must be a whole number, or the run fails.
   At the bound, the run log is appended (if it can be read), and
   `ERROR: the session runner did not finish run.bash within 5400s` goes to the transcript and
-  stderr. The status is then 124.
+  stderr. The run is then the harness's verdict "timed out", not an exit status.
 
-- E38. `RUN-BASH-EXIT <rc>` is appended to the transcript and stderr. A non-zero `run.bash` is
-  recorded and is never fatal here; the verdict decides.
+- E38. `RUN-BASH-EXIT <rc>` is appended to the transcript and stderr for a run.bash that exited.
+  A run the harness ended (the bound, or the attendant) gets `RUN-BASH-ENDED timed-out` or
+  `RUN-BASH-ENDED by-harness` instead, which the judge reads before any exit status (issue
+  #713). A non-zero `run.bash` is recorded and is never fatal here; the verdict decides.
 
 - E39. If the scenario has `reboot_before_checks=true`, the fixture runs (E40) and then the
   reboot (E41). Otherwise neither runs.

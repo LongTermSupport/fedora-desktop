@@ -38,6 +38,8 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from helpers.vmtest import spool, verdict
 
 DEFAULT_VMTEST = pathlib.Path.home() / ".local" / "bin" / "vmtest"
@@ -52,7 +54,7 @@ STAGE_MARKERS = (
     (re.compile(r"^==> run \S+: booting"), "boot"),
     (re.compile(r"^==> (waiting for SSH|guest answered SSH)"), "ssh"),
     (re.compile(r"^==> (fetching run\.bash|provisioning)"), "provision"),
-    (re.compile(r"^RUN-BASH-EXIT "), "assert"),
+    (re.compile(r"^RUN-BASH-(EXIT|ENDED) "), "assert"),
     (re.compile(r"^==> verdict:"), "collect"),
 )
 # A failure the CLI itself names a harness fault, wherever the progress lines had reached.

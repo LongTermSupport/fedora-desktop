@@ -51,12 +51,14 @@ fail_under_statements = 90
 # The help detector (internal/helpcheck, Plan 00269 part (e)) builds and runs every command under
 # cmd/, so it judges a change to any of them; the built-in test runner's --changed run reaches it
 # only when a package it imports changed. This stage has no `when`, so it runs on every src-go
-# change, in full and --changed runs alike. The test reads the sources itself, so a cached pass
-# is replayed only for an unchanged tree.
+# change, in full and --changed runs alike. The test lists cmd/ and walks package trees itself,
+# which Go's test cache does not see, so a cached pass can hide a new command a clean runner fails
+# (go-qa-ci issue 109): cache = false makes go-qa run it with -count=1 in every mode.
 [[stage]]
 name = "help-detector"
 phase = "runners"
 says = "every command and verb under cmd/ answers --help with its usage on stdout, exit 0, nothing changed"
 fix = "Make the command or verb named in the failure answer term.AsksHelp first, or list a new cmd/ directory in internal/helpcheck"
 command = ["go", "test", "./internal/helpcheck"]
+cache = false
 

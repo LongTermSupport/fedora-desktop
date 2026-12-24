@@ -75,7 +75,7 @@ class TestParse(unittest.TestCase):
         self.assertEqual(parsed.evidence, {})
 
     def test_malformed_marker_lines_are_a_parse_error(self):
-        for bad in ("VMTEST-CHECK maybe thing\n", "VMTEST-CHECKS-DONE total=x\n", "VMTEST-CHECK-PLANNED many\n", "RUN-BASH-EXIT ok\n"):
+        for bad in ("VMTEST-CHECK maybe thing\n", "VMTEST-CHECKS-DONE total=x\n", "VMTEST-CHECK-PLANNED many\n", "RUN-BASH-EXIT ok\n", "RUN-BASH-ENDED soon\n"):
             with self.subTest(line=bad):
                 with self.assertRaises(transcript.TranscriptError):
                     transcript.parse(GOOD + bad)
@@ -100,6 +100,30 @@ class TestJudge(unittest.TestCase):
         self.assertEqual(judgement.verdict, "fail")
         self.assertEqual(judgement.stage, "provision")
         self.assertIn("exit 1", judgement.reason)
+
+    def test_run_bash_cut_off_by_its_bound_is_fail_at_provision_not_an_exit(self):
+        # Issue #713: the bound is the harness's verdict, carried in a line of its own and
+        # judged before any exit status, so it is never read as run.bash's own 124.
+        parsed = transcript.parse(GOOD.replace("RUN-BASH-EXIT 0", "RUN-BASH-ENDED timed-out"))
+        self.assertEqual(parsed.run_bash_ended, "timed-out")
+        self.assertIsNone(parsed.run_bash_exit)
+        judgement = judge(GOOD.replace("RUN-BASH-EXIT 0", "RUN-BASH-ENDED timed-out"))
+        self.assertEqual(judgement.verdict, "fail")
+        self.assertEqual(judgement.stage, "provision")
+        self.assertIn("did not finish within its bound", judgement.reason)
+        self.assertNotIn("exit", judgement.reason)
+
+    def test_run_bash_ended_by_the_harness_is_fail_at_provision_not_an_exit(self):
+        judgement = judge(GOOD.replace("RUN-BASH-EXIT 0", "RUN-BASH-ENDED by-harness"))
+        self.assertEqual(judgement.verdict, "fail")
+        self.assertEqual(judgement.stage, "provision")
+        self.assertIn("was ended by the harness", judgement.reason)
+        self.assertNotIn("exit", judgement.reason)
+
+    def test_run_bash_own_124_is_its_exit(self):
+        judgement = judge(GOOD.replace("RUN-BASH-EXIT 0", "RUN-BASH-EXIT 124"))
+        self.assertEqual(judgement.verdict, "fail")
+        self.assertIn("run.bash exit 124", judgement.reason)
 
     def test_missing_run_bash_exit_is_error_at_provision(self):
         text = GOOD.replace("RUN-BASH-EXIT 0\n", "")

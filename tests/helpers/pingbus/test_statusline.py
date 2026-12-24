@@ -252,6 +252,14 @@ class StatusLineTest(unittest.TestCase):
         self.assertEqual(self.render(), (
             f"DAEMON FAILED {RED}(status line exit 1){RESET}\n{row('alpha: myrepo.1 (w)')}", 0))
 
+    def test_an_inner_killed_by_sighup_is_its_signal_not_a_timeout(self) -> None:
+        """SIGHUP is returncode -1, the value the timeout's verdict once shared: the timeout is a
+        verdict of its own, never a status (issue #713's class)."""
+        self.record("sess-1", "alpha")
+        self.settings(self.project / ".claude/settings.json", "kill -HUP $$")
+        self.assertEqual(self.render(), (
+            f"{RED}(status line exit -1){RESET}\n{row('alpha: myrepo.1 (w)')}", 0))
+
     def test_unreadable_settings_are_shown_not_skipped(self) -> None:
         self.record("sess-1", "alpha")
         (self.project / ".claude/settings.json").write_text("{not json", encoding="utf-8")

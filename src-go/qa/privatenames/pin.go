@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 

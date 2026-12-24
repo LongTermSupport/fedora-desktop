@@ -130,6 +130,9 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   The ccy trees here are frozen (Plan 00270), so the code half was ported into
   `lts-agentic-ccy` and released as ccy 0.1.22 (`*_deactivated_test.go` files and the help
   goldens are its tests); this repository carries only the plan, the docs and the pin.
+  The docs that still called v1 live (`docs/ccy.md`'s `--teams` section, the protocol page, the
+  docs index, the comments of host `cc` and `cc-teams.bash`, and the header of the launcher's
+  `lib/agent-bus-membership.bash`) now say it is refused.
 
   - Acceptance: once the F44 release pin names ccy 0.1.22 (its own commit, with its host run in
     `meta-deploy.list`), the laptop's triage (Task 0.2) runs clean of new v1 use, and the
@@ -584,9 +587,10 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
 
 In the sweep's order (Part D 5), each step one commit with QA green:
 
-- [ ] ⬜ **Task 4.1**: Delete the now-unreferenced Go: `cmd/agent-bus-lightning` (after Task 1.2
-  renamed what v2 keeps), `cmd/pingbus-status-line`, `internal/agentbus`, `internal/bus`,
-  `internal/pingbus`, the v1 parts of `internal/lightning`, `internal/declare`,
+- [ ] 🔄 **Task 4.1** (`cmd/pingbus-status-line` and `internal/pingbus` are deleted, ahead of the
+  earlier phases: no play built them and nothing outside the two trees imported them): Delete the
+  now-unreferenced Go: `cmd/agent-bus-lightning` (after Task 1.2 renamed what v2 keeps),
+  `internal/agentbus`, `internal/bus`, the v1 parts of `internal/lightning`, `internal/declare`,
   `internal/teamchat/migrate/v1` and the twelve unbuilt `migrate` verb rows.
 - [ ] ⬜ **Task 4.2**: Delete `helpers/pingbus`, `helpers/agent_bus`, `helpers/agent_bus_lxc` and
   their tests; move the `fixtures/tuwunel` tree `internal/teamchat/matrix/fakehs` reads; fix the
