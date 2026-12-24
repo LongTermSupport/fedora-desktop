@@ -298,7 +298,7 @@ echo "== the probe helper's source line, in a checkout without a helper that loa
 # checkout whose ref predates scripts/lib/probe-status.bash (a pinned RUN_BASH_GIT_REF) has no
 # helper to source; a damaged copy is there but does not load. One stop covers both.
 awk '/^# probe_yes \(#719\)/ {p = 1} p {print} /_PROBE_STATUS_LOADED/ {s = 1} p && s && /exit 1; }$/ {exit}' "$RUN_BASH" >"$work/source-line.bash"
-check "the source line is found in run.bash" "yes" "$(grep -q '_PROBE_STATUS_LOADED' "$work/source-line.bash" && echo yes || echo no)"
+check "the source line is found in run.bash" "yes" "$(yes_no '_PROBE_STATUS_LOADED' "$work/source-line.bash")"
 # source_line <home> — runs the lines with that home; prints the exit status, then the output.
 source_line() {
     local out rc=0

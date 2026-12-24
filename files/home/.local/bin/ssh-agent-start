@@ -52,14 +52,13 @@ mode_all() {
     while IFS= read -r key; do
         add_key "$key"
     done <<< "$keys"
-    echo ""
-    echo "Done. Loaded keys:"
+    printf '\nDone. Loaded keys:\n'
     ssh-add -l
 }
 
 mode_interactive() {
     ensure_agent
-    local keys_text keys=()
+    local keys_text keys=() loaded print name mark i=1
     # Captured first, since a wait "$!" after < <(...) can fail falsely under load (#321).
     keys_text=$(discover_private_keys) || { echo "Cannot list the keys in $SSH_DIR" >&2; exit 1; }
     ! IFS=$'\n' read -r -d '' -a keys <<<"$keys_text"
@@ -68,18 +67,17 @@ mode_interactive() {
         exit 0
     fi
 
+    # 1 is an agent with no keys; above it there is no agent to add to, and ssh-add says so.
+    loaded="$(ssh-add -l)" || [ $? = 1 ] || exit 1
     echo "Private keys in $SSH_DIR:"
     echo ""
-    local i=1
     for key in "${keys[@]}"; do
-        local name="${key##*/}"
-        # Check if already loaded
-        if ssh-add -l 2>/dev/null | grep -q "$key"; then
-            echo "  $i) $name  [already loaded]"
-        else
-            echo "  $i) $name"
-        fi
-        ((i++))
+        name="${key##*/}" mark=""
+        # The agent lists a key's fingerprint and comment; its path only where it has no comment.
+        print="$(ssh-keygen -lf "$key")" || mark="  [cannot tell whether it is loaded]"
+        read -r _ print _ <<<"$print"
+        [[ -z "$print" || "$loaded" != *" $print "* ]] || mark="  [already loaded]"
+        echo "  $((i++))) $name$mark"
     done
     echo ""
     echo "  a) Add all"
@@ -106,18 +104,15 @@ mode_interactive() {
             ;;
     esac
 
-    echo ""
-    echo "Loaded keys:"
+    printf '\nLoaded keys:\n'
     ssh-add -l
 }
 
 usage() {
-    echo "Usage: ssh-agent-start [--all]"
-    echo ""
-    echo "  --all    Add all private keys non-interactively"
-    echo "  (none)   Interactive mode — choose which keys to add"
-    echo ""
-    echo "Only adds actual private key files — skips .pub, config, known_hosts."
+    printf '%s\n' "Usage: ssh-agent-start [--all]" "" \
+        "  --all    Add all private keys non-interactively" \
+        "  (none)   Interactive mode — choose which keys to add" "" \
+        "Only adds actual private key files — skips .pub, config, known_hosts."
 }
 
 case "${1:-}" in

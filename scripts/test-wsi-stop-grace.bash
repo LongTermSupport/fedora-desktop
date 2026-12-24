@@ -49,7 +49,7 @@ cleanup() {
     for pidfile in "$work"/pids/*; do
         [ -e "$pidfile" ] || continue
         pid=$(cat "$pidfile")
-        if kill -0 "$pid" 2>/dev/null; then
+        if [ -d "/proc/$pid" ]; then
             kill "$pid"
         fi
     done
@@ -446,8 +446,8 @@ if wait_for_recording_state; then
     kill -TERM "$WSI_PID"
     wait "$WSI_PID"; rc=$?
     check_wsi_exit "$rc"
-    t_stop=$(cat "$events/pw-record.stopped" 2>/dev/null) || t_stop=0
-    gap=$(tenths_between "$t_term" "$t_stop")
+    t_stop=$(cat "$events/pw-record.stopped")
+    gap=$(tenths_between "$t_term" "${t_stop:-0}")
     check "microphone stopped within 1s of the second TERM (got ${gap} tenths)" "yes" \
         "$([ "$gap" -ge 0 ] && [ "$gap" -le 10 ] && echo yes || echo no)"
     check "the text is delivered" "Hello world" "$(cat "$work/wsi.out")"
@@ -467,8 +467,8 @@ if wait_for_recording_state; then
     kill -TERM "$WSI_PID"
     wait "$WSI_PID"; rc=$?
     check_wsi_exit "$rc"
-    t_stop=$(cat "$events/pw-record.stopped" 2>/dev/null) || t_stop=0
-    gap=$(tenths_between "$t_term" "$t_stop")
+    t_stop=$(cat "$events/pw-record.stopped")
+    gap=$(tenths_between "$t_term" "${t_stop:-0}")
     check "microphone stopped within 1s (got ${gap} tenths)" "yes" \
         "$([ "$gap" -ge 0 ] && [ "$gap" -le 10 ] && echo yes || echo no)"
     check "no pending-stop notice" "0" "$(grep -c 'Stopping in' "$events/gdbus.log")"
@@ -559,7 +559,7 @@ batch_paste() {
         failed=$((failed + 1))
         echo "  FAIL: wsi never reached RECORDING; stderr:"
         cat "$work/wsi.err"
-        if ps -p "$WSI_PID" > /dev/null; then
+        if [ -d "/proc/$WSI_PID" ]; then
             kill -KILL "$WSI_PID"
         fi
         wait "$WSI_PID"
@@ -785,7 +785,7 @@ if (cd "$REPO_ROOT" && python3 -m unittest \
         tests/speech_to_text/test_server_file_job.py \
         tests/speech_to_text/test_ensure_server.py) > "$work/unit.out" 2>&1; then
     passed=$((passed + 1))
-    echo "  PASS: $(grep -E '^Ran [0-9]+ tests' "$work/unit.out")"
+    echo "  PASS: $(awk '/^Ran [0-9]+ tests/' "$work/unit.out")"
 else
     failed=$((failed + 1))
     echo "  FAIL: wsi-stream unit tests"

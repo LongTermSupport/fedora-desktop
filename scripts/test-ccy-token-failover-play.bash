@@ -165,7 +165,7 @@ interval_is_refused() { # the release's timer runs once a minute; a declared cad
 }
 
 retire_is_gated() { # the old units and the old script go only where ccy_token_failover_retire_old is true
-    grep -q "ccy_token_failover_retired_units: .*if (ccy_token_failover_retire_old | default(false) | bool) else \[\]" "${1:-$PLAY}" &&
+    in_file "${1:-$PLAY}" "ccy_token_failover_retired_units: .*if (ccy_token_failover_retire_old | default(false) | bool) else \[\]" &&
         grep -q 'when: ccy_token_failover_retire_old | default(false) | bool' <<<"$(block "${1:-$PLAY}" "$T_REMOVE_SCRIPT")"
 }
 

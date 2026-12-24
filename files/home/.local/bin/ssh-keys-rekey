@@ -68,12 +68,11 @@ usage() {
     awk '/^# Usage:/ {on = 1} /^set -euo/ {on = 0} on {sub(/^# ?/, ""); print}' "$0"
 }
 
-# A real SSH/OpenSSL private key file carries a "PRIVATE KEY" header line.
+# A real SSH/OpenSSL private key file carries a "PRIVATE KEY" header line. 1 is no key; above it
+# the file could not be read, and grep says why.
 is_private_key() {
-    local f="$1"
-    [ -f "$f" ] || return 1
-    [ -r "$f" ] || return 1
-    grep -qI "PRIVATE KEY" "$f"
+    [ -f "$1" ] || return 1
+    grep -qI "PRIVATE KEY" "$1"
 }
 
 # Read a secret from the controlling terminal (so it works even when stdout is
@@ -94,13 +93,15 @@ prompt_secret() {
 discover_default_keys() {
     local f name
     for f in "$SSH_DIR"/*; do
-        [ -f "$f" ] || continue
         name="$(basename "$f")"
         case "$name" in
             *.pub|config|known_hosts|known_hosts.old|authorized_keys|*.swp|*.bak|*.old) continue ;;
         esac
         if is_private_key "$f"; then
             printf '%s\n' "$f"
+        elif [ $? != 1 ]; then
+            echo "Cannot tell whether $f is a private key; name the keys to rekey instead" >&2
+            return 1
         fi
     done
 }
