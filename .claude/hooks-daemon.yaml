@@ -62,9 +62,9 @@ branches:
   reject:
     refuse_after: 1000
 
-# Scratch policy (daemon Plan 00627). A loose file made directly in a scratch root, outside a
-# session directory made by `hooks-daemon scratch new`, is refused, so a seat's scratch is owned,
-# expires and is swept; an advisory left loose files piling up across seats and worktrees.
+# Scratch policy (daemon Plan 00665). A new entry outside the time-limit folders, which
+# `hooks-daemon scratch new <name> --ttl <limit>` fills, is refused, so every entry expires; an
+# advisory left loose files piling up across seats and worktrees.
 scratch:
   sweep:
     unowned_entry: block
@@ -291,11 +291,10 @@ handlers:
           # The owner's answer to Q95 ("May agents clean up expired scratch files in
           # fedora-desktop on their own?"), 9 Dec: "agents MUST be able to do their own
           # housekeeping. Uncontrolled scratch is not acceptable at all and must be fixed.
-          # Normal housekeeping and clean up MUST NOT be a human task". Lets an agent run
-          # `hooks-daemon housekeeping --run scratch-sweep-apply`. It deletes expired
-          # entries PERMANENTLY, with no archive to restore from; it never touches a kept, in-TTL or in-use entry. It does not pack idle in-TTL
-          # entries, so scratch over its block cap but not yet expired stays until those
-          # entries expire. The owner's later word on scratch is Q155: "hooks daemon
+          # Normal housekeeping and clean up MUST NOT be a human task". The daemon deletes an
+          # expired entry by itself, with no archive to restore from; this lets an agent
+          # remove its own finished scratch before then.
+          # The owner's later word on scratch: "hooks daemon
           # shoudl be the safety net but I think we need to try to ensure seats are
           # cleaning up their own scratch automtically".
           - id: scratch-expired-cleanup
