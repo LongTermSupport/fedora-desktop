@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/rules"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
 )
 
 // exitCannotRun is the exit of a run that judged nothing.
@@ -28,14 +29,19 @@ type diagnostic struct {
 // reportOver runs go vet with self as its tool over both modules of the checkout at root and
 // prints one report line per finding. A finding is no failure; a run that breaks is.
 func reportOver(ctx context.Context, runner proc.Runner, self, root string, stdout, stderr io.Writer) int {
+	out, errOut := emit.New(stdout), emit.New(stderr)
+	return emit.Finish(out, errOut, reportModules(ctx, runner, self, root, out, errOut), exitCannotRun)
+}
+
+func reportModules(ctx context.Context, runner proc.Runner, self, root string, out, errOut *emit.Emitter) int {
 	for _, module := range []string{"src-go", "src-go/qa"} {
 		lines, err := vetModule(ctx, runner, self, root, module)
 		if err != nil {
-			fmt.Fprintf(stderr, "ERROR: the reporting rules did not run over %s: %v\n", module, err)
+			errOut.Line(fmt.Sprintf("ERROR: the reporting rules did not run over %s: %v", module, err))
 			return exitCannotRun
 		}
 		for _, line := range lines {
-			fmt.Fprintln(stdout, line)
+			out.Line(line)
 		}
 	}
 	return 0

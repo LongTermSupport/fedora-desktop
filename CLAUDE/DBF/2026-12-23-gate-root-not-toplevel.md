@@ -364,3 +364,8 @@ landing.
 **Sixth review, confirming,** of the work at `2fbb099f2`
 ([2026-12-23-gate-root-not-toplevel-review-6.md](2026-12-23-gate-root-not-toplevel-review-6.md)): "Part one may
 land as part one." Its one finding, a wrong function name in issue #791, is corrected there.
+
+**After the sixth review** the first CI run of the landing was red: the linter named five faults in this work,
+one of them real (a report line that could not be printed still exited 0). The Go tests had been run before the
+push and the linter had not. What stops it: every part of the gate that a branch changes is run whole before its
+landing is pushed.

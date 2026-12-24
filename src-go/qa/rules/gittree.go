@@ -133,18 +133,21 @@ func judgeSuites(pass *analysis.Pass, inQA bool) {
 			continue
 		}
 		for _, decl := range f.Decls {
-			if !inQA && mentionsConst(pass, decl, topLevelFlag) {
-				continue
+			if inQA || !mentionsConst(pass, decl, topLevelFlag) {
+				judgeSuiteDecl(pass, decl)
 			}
-			for n := range ast.Preorder(decl) {
-				call, ok := n.(*ast.CallExpr)
-				if !ok || !isRealRun(calledFunc(pass, call)) {
-					continue
-				}
-				if at := realGitQuestion(pass, call); at != nil {
-					pass.Reportf(at.Pos(), "a suite asks git about a directory nobody checked: in a copy inside another checkout git answers for that checkout; open the root with gittree.Open, or in the main module compare --show-toplevel with it first")
-				}
-			}
+		}
+	}
+}
+
+func judgeSuiteDecl(pass *analysis.Pass, decl ast.Decl) {
+	for n := range ast.Preorder(decl) {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || !isRealRun(calledFunc(pass, call)) {
+			continue
+		}
+		if at := realGitQuestion(pass, call); at != nil {
+			pass.Reportf(at.Pos(), "a suite asks git about a directory nobody checked: in a copy inside another checkout git answers for that checkout; open the root with gittree.Open, or in the main module compare --show-toplevel with it first")
 		}
 	}
 }

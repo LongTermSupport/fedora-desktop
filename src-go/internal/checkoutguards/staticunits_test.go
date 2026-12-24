@@ -41,11 +41,11 @@ func staticUnits(files []string) []string {
 
 func realPath(t *testing.T, path string) string {
 	t.Helper()
-	real, err := filepath.EvalSymlinks(path)
+	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return real
+	return resolved
 }
 
 // trackedFiles is every file git tracks in the checkout at root. The checkout may belong to

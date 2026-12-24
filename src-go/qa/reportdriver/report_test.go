@@ -60,3 +60,18 @@ func TestARunThatProvesNothingIsNotAPass(t *testing.T) {
 		}
 	}
 }
+
+// brokenOut is a stdout nobody can write to.
+type brokenOut struct{}
+
+func (brokenOut) Write([]byte) (int, error) { return 0, errors.New("BROKEN") }
+
+func TestAFindingThatCouldNotBePrintedIsNotAPass(t *testing.T) {
+	vet := &fakeVet{replies: map[string]proc.Result{
+		"/r/src-go": {Stdout: `{"x/a": {"project_qa_git_tree": [{"posn": "/r/src-go/a.go:3:21", "message": "m"}]}}`},
+	}}
+	var errOut strings.Builder
+	if code := reportOver(t.Context(), vet, "/bin/self", "/r", brokenOut{}, &errOut); code != exitCannotRun || !strings.Contains(errOut.String(), "BROKEN") {
+		t.Errorf("exit %d, stderr %q; want %d and the reason", code, errOut.String(), exitCannotRun)
+	}
+}
