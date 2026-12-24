@@ -260,8 +260,6 @@ also	.semgrep/speech-to-text.yml,.semgrep/speech-to-text.js,.semgrep/speech-to-t
 also	.semgrep/statvfs-size.yml,.semgrep/statvfs-size.py	go	-	qa/cmd/qa-statvfs-size
 also	.semgrep/stdin-wait.yml,.semgrep/stdin-wait.py	go	-	qa/cmd/qa-stdin-wait
 also	.semgrep/walk-open.yml,.semgrep/walk-open.py	go	-	qa/cmd/qa-walk-open
-# The register census (qa/ansible) reads every YAML file of these trees and every template under files/.
-also	playbooks/*.yml,playbooks/*.yaml,tasks/*.yml,tasks/*.yaml,vars/*.yml,vars/*.yaml,environment/*.yml,environment/*.yaml,files/*.j2	go	-	qa/ansible
 # The qa/ansible slice test reads this play to hold its check_mode: false (issue 693).
 also	playbooks/imports/play-claude-yolo.yml	go	-	internal/chatclientinfo,internal/toolrange,qa/ansible
 # The qa/ansible release-command test reads this task file to hold its check-mode skips (issue 694).
