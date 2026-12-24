@@ -1,0 +1,249 @@
+package toolrange
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/releasever"
+)
+
+const usage = `usage: tool-versions status
+       tool-versions check    [TOOL...]
+       tool-versions update   [TOOL...]
+       tool-versions rollback TOOL
+       tool-versions hold     TOOL VERSION
+       tool-versions release  TOOL VERSION
+
+status    what this host has, from its lock alone; exit 1 when a tool needs somebody (RED)
+check     what update would install; changes nothing
+update    install the newest release in each tool's range that verifies; with no TOOL, every tool
+          this host has; naming a tool it does not have installs it
+rollback  put the version before this one back, and hold back the one left
+hold      never install VERSION on this host until it is released
+release   end a hold
+`
+
+// errUsage is a command line that cannot be run as written.
+var errUsage = errors.New("wrong command line")
+
+// App is the tool-versions command. What it did is on stdout; refused releases and errors are on
+// stderr. A failure is exit 1, and so is a RED status; a usage error is exit 64.
+type App struct {
+	Out, Err io.Writer
+	Rows     []Row
+	Updater  Updater
+}
+
+// Run runs one command.
+func (a App) Run(ctx context.Context, args []string) term.ExitCode {
+	var p term.Printer
+	code := term.ExitOK
+	if term.AsksHelp(args) {
+		p.Print(a.Out, usage)
+	} else if err := a.dispatch(ctx, &p, args); err != nil {
+		code = term.ExitFailure
+		if !errors.Is(err, errRed) {
+			p.Print(a.Err, "tool-versions: "+err.Error()+"\n")
+		}
+		if errors.Is(err, errUsage) {
+			p.Print(a.Err, usage)
+			code = term.ExitUsage
+		}
+	}
+	if p.Err() != nil {
+		return term.ExitFailure
+	}
+	return code
+}
+
+// errRed is a status that is red; its lines have said why.
+var errRed = errors.New("a tool needs somebody")
+
+func (a App) dispatch(ctx context.Context, p *term.Printer, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("%w: name a command", errUsage)
+	}
+	l, err := ReadLock(a.Updater.Path)
+	if err != nil {
+		return err
+	}
+	verb, rest := args[0], args[1:]
+	switch {
+	case verb == "status" && len(rest) == 0:
+		return a.status(p, l)
+	case verb == "check":
+		return a.each(l, rest, func(group []Row) error { return a.check(ctx, p, l, group) })
+	case verb == "update":
+		return a.each(l, rest, func(group []Row) error { return a.update(ctx, p, group) })
+	case verb == "rollback" && len(rest) == 1:
+		return a.each(l, rest, func(group []Row) error { return a.rollBack(ctx, p, group) })
+	case (verb == "hold" || verb == "release") && len(rest) == 2:
+		return a.hold(p, l, verb, rest[0], rest[1])
+	default:
+		return fmt.Errorf("%w: %q", errUsage, args)
+	}
+}
+
+// each calls do for every group of tools that change together: the named ones and those on this
+// host when none is named. A follower is in its leader's group when the leader is there too.
+func (a App) each(l Lock, names []string, do func([]Row) error) error {
+	for _, name := range names {
+		if err := a.leads(l, names, name); err != nil {
+			return err
+		}
+	}
+	here := func(tool string) bool { return l[tool].here() || slices.Contains(names, tool) }
+	for _, row := range a.Rows {
+		wanted := here(row.Tool) && (len(names) == 0 || slices.Contains(names, row.Tool))
+		if !wanted || (row.Follows != "" && here(row.Follows)) {
+			continue
+		}
+		group := []Row{row}
+		for _, f := range a.Rows {
+			if f.Follows == row.Tool && here(f.Tool) {
+				group = append(group, f)
+			}
+		}
+		if err := do(group); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// here is whether this host has the tool, or was getting it when a run was cut short.
+func (s State) here() bool { return s.Confirmed != nil || s.Pending != nil }
+
+// leads refuses a name that no change can start from: an unknown tool, or a follower whose leader
+// is on this host and was not named with it.
+func (a App) leads(l Lock, names []string, name string) error {
+	at := slices.IndexFunc(a.Rows, func(r Row) bool { return r.Tool == name })
+	if at < 0 {
+		return fmt.Errorf("%w: %q is no tool of the range file", errUsage, name)
+	}
+	leader := a.Rows[at].Follows
+	if l[leader].here() && !slices.Contains(names, leader) {
+		return fmt.Errorf("%w: %s takes the version %s names; name %s", errUsage, name, leader, leader)
+	}
+	return nil
+}
+
+func (a App) status(p *term.Printer, l Lock) error {
+	reports, err := Status(a.Rows, l, a.Updater.Resolver.Verifier)
+	if err != nil {
+		return err
+	}
+	red := false
+	for _, r := range reports {
+		mark := "ok   "
+		if r.Red {
+			red, mark = true, "RED  "
+		}
+		p.Print(a.Out, mark+r.Tool+": "+r.Text+"\n")
+	}
+	if red {
+		return errRed
+	}
+	return nil
+}
+
+func (a App) check(ctx context.Context, p *term.Printer, l Lock, group []Row) error {
+	l = maps.Clone(l)
+	for _, tool := range l.pending() {
+		l[tool] = l[tool].Drop() // as update does first
+	}
+	_, out, err := a.Updater.plan(ctx, l, group[0], group[1:])
+	a.refused(p, out)
+	if err != nil {
+		return err
+	}
+	for _, o := range append([]Outcome{out}, out.Followers...) {
+		now := "not installed"
+		if c := l[o.Tool].Confirmed; c != nil {
+			now = c.Version.String()
+		}
+		text := "up to date"
+		if o.Changed {
+			text = o.Now.Version.String() + " can be installed"
+		}
+		p.Print(a.Out, o.Tool+" "+now+": "+text+"\n")
+	}
+	return nil
+}
+
+func (a App) update(ctx context.Context, p *term.Printer, group []Row) error {
+	out, err := a.Updater.Update(ctx, group[0], group[1:]...)
+	a.refused(p, out)
+	if err != nil {
+		return err
+	}
+	for _, o := range append([]Outcome{out}, out.Followers...) {
+		text := "up to date"
+		switch {
+		case o.Changed:
+			text = "installed"
+		case o.Signed:
+			text = "up to date; its record came from the pin and is the signed one now"
+		}
+		p.Print(a.Out, o.Tool+" "+o.Now.Version.String()+": "+text+"\n")
+	}
+	return nil
+}
+
+func (a App) refused(p *term.Printer, out Outcome) {
+	for _, r := range out.Refused {
+		p.Print(a.Err, fmt.Sprintf("tool-versions: %s %s was refused: %s\n", out.Tool, r.Version, r.Err))
+	}
+}
+
+func (a App) rollBack(ctx context.Context, p *term.Printer, group []Row) error {
+	if err := a.Updater.RollBack(ctx, group[0], group[1:]...); err != nil {
+		return err
+	}
+	return a.now(p, group...)
+}
+
+func (a App) hold(p *term.Printer, l Lock, verb, tool, version string) error {
+	at := slices.IndexFunc(a.Rows, func(r Row) bool { return r.Tool == tool })
+	if at < 0 {
+		return fmt.Errorf("%w: %q is no tool of the range file", errUsage, tool)
+	}
+	v, err := releasever.ParseVersion(version)
+	if err != nil {
+		return fmt.Errorf("%w: %q is not a version", errUsage, version)
+	}
+	switch {
+	case verb == "hold":
+		l[tool] = l[tool].Hold(v)
+	case !slices.Contains(l[tool].Held, v):
+		return fmt.Errorf("%w: %s %s is not held back", errUsage, tool, v)
+	default:
+		l[tool] = l[tool].Release(v)
+	}
+	if err := l.Write(a.Updater.Path); err != nil {
+		return err
+	}
+	return a.now(p, a.Rows[at])
+}
+
+// now prints the status of rows after a change.
+func (a App) now(p *term.Printer, rows ...Row) error {
+	l, err := ReadLock(a.Updater.Path)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		r, err := report(row, l[row.Tool], a.Updater.Resolver.Verifier)
+		if err != nil {
+			return err
+		}
+		p.Print(a.Out, r.Tool+": "+r.Text+"\n")
+	}
+	return nil
+}

@@ -36,12 +36,14 @@ func report(row Row, s State, v Verifier) (Report, error) {
 	if s.Pending != nil {
 		wrong = append(wrong, "a change to "+s.Pending.Version.String()+" was not finished")
 	}
-	text := "nothing is installed"
+	for _, h := range s.Held {
+		notes = append(notes, "holds back "+h.String())
+	}
 	if s.Confirmed == nil {
-		return Report{Tool: row.Tool, Red: true, Text: strings.Join(append([]string{text}, wrong...), "; ")}, nil
+		return Report{Tool: row.Tool, Red: len(wrong) > 0, Text: strings.Join(slices.Concat([]string{"not on this host"}, wrong, notes), "; ")}, nil
 	}
 	c := *s.Confirmed
-	text = c.Version.String() + ", signed by " + c.KeyID
+	text := c.Version.String() + ", signed by " + c.KeyID
 	if c.KeyID == LegacyPin {
 		text = c.Version.String() + ", from the pin (" + LegacyPin + ")"
 	}
@@ -51,10 +53,7 @@ func report(row Row, s State, v Verifier) (Report, error) {
 	}
 	wrong = append(wrong, more...)
 	if s.Previous != nil {
-		notes = append(notes, "before it: "+s.Previous.Version.String())
-	}
-	for _, h := range s.Held {
-		notes = append(notes, "holds back "+h.String())
+		notes = append([]string{"before it: " + s.Previous.Version.String()}, notes...)
 	}
 	return Report{Tool: row.Tool, Red: len(wrong) > 0, Text: strings.Join(slices.Concat([]string{text}, wrong, notes), "; ")}, nil
 }

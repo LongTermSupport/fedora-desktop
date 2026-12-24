@@ -57,17 +57,26 @@ func (u Updater) Update(ctx context.Context, row Row, followers ...Row) (Outcome
 	if err != nil {
 		return Outcome{Tool: row.Tool}, err
 	}
+	next, out, err := u.plan(ctx, l, row, followers)
+	if err != nil {
+		return out, err
+	}
+	return out, u.apply(ctx, next)
+}
+
+// plan is l with the change Update would make pending, and what that change is. It writes nothing.
+func (u Updater) plan(ctx context.Context, l Lock, row Row, followers []Row) (Lock, Outcome, error) {
 	found, err := u.Resolver.Resolve(ctx, row, l[row.Tool].Locked())
 	out := Outcome{Tool: row.Tool, Refused: found.Refused}
 	if err != nil {
-		return out, err
+		return nil, out, err
 	}
 	lead := found.Chosen.Entry()
 	picked := make([]Entry, len(followers))
 	for i, f := range followers {
 		c, err := u.follow(ctx, found.Chosen, f, l[f.Tool].Locked())
 		if err != nil {
-			return out, fmt.Errorf("%s %s: %w", row.Tool, lead.Version, err)
+			return nil, out, fmt.Errorf("%s %s: %w", row.Tool, lead.Version, err)
 		}
 		picked[i] = c.Entry()
 		if lead.With == nil {
@@ -77,16 +86,16 @@ func (u Updater) Update(ctx context.Context, row Row, followers ...Row) (Outcome
 	}
 	next := maps.Clone(l)
 	if out.Now, out.Changed, out.Signed, err = take(next, row.Tool, lead); err != nil {
-		return out, err
+		return nil, out, err
 	}
 	for i, f := range followers {
 		o := Outcome{Tool: f.Tool}
 		if o.Now, o.Changed, o.Signed, err = take(next, f.Tool, picked[i]); err != nil {
-			return out, err
+			return nil, out, err
 		}
 		out.Followers = append(out.Followers, o)
 	}
-	return out, u.apply(ctx, next)
+	return next, out, nil
 }
 
 // follow is the release of row that lead's manifest names.

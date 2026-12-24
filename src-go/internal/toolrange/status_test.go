@@ -20,7 +20,9 @@ func TestStatusSaysWhatIsWrongWithAHost(t *testing.T) {
 	}{
 		"in order":           {toolrange.State{Confirmed: &good}, false, "0.1.80"},
 		"from the pin":       {toolrange.State{Confirmed: &pinned}, false, "legacy-pin"},
-		"not installed":      {toolrange.State{}, true, "nothing is installed"},
+		"not installed":      {toolrange.State{}, false, "not on this host"},
+		"held, not on":       {toolrange.State{}.Hold(next.Version), false, "holds back 0.1.81"},
+		"first, cut short":   {toolrange.State{Pending: &next}, true, "0.1.81 was not finished"},
 		"cut short":          {toolrange.State{Confirmed: &good, Pending: &next}, true, "0.1.81 was not finished"},
 		"key not listed":     {toolrange.State{Confirmed: &unlisted}, true, "no longer listed"},
 		"below the range":    {toolrange.State{Confirmed: &old}, true, "below the range"},
