@@ -66,6 +66,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"gitleaks-tests", "issue #329: the local gitleaks gate fails on a planted fake token and never scans an ignored file, and its own suite proves it"},
 	{"teamchat-play-jinja", "Plan 00209 Task 3.3: play-teamchat.yml's LXC Jinja rendered by the real ansible over good and bad inputs"},
 	{"kickstart-sudo", "Q15: the kickstart's first-boot sudo lasts for first boot only, and passwordless sudo is the host's declared choice, set by the last play"},
+	{"kickstart-preclone", "issue #791, Defence Before Fix: the kickstart's pre-clone step only makes a new checkout, and its own suite proves it"},
 	{"ccy-launch-args-capture", "issue #322: cc and ccy_tmux_insulate keep every argument their builders print, an empty last one included, and a failing builder still stops the launch"},
 	{"ccy-token-failover-play", "Plan 00280 Task 1.2: the play installs the release's failover command with its timer, and retires the old names only behind a switch that defaults off"},
 	{"shutdown-with-update", "Plan 00270 Task 4.4: shutdown-with-update's cases, which lived in the retired ccy-sessions-reboot suite, under fakes with a recording ccy-sessions stand-in"},
