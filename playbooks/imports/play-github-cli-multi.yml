@@ -525,21 +525,21 @@
 
         # Audit GitHub-installed keys directly via the API, not via an SSH
         # roundtrip. For each account: switch, fetch installed pubkey list,
-        # compute fingerprint of each, and compare with the local pubkey
-        # fingerprint. Replaces the older SSH-test-based detection that gave
+        # and look for the local key's own text in it, so no listed key has to
+        # be read by ssh-keygen (one it could not read was dropped, and the
+        # audit could say MISSING). Replaces the older SSH-test-based detection that gave
         # false negatives whenever the local SSH test failed for unrelated
         # reasons (passphrase strip, ssh-agent shadowing, etc).
-        # pipefail: without it the pipeline's status is the loop's, so a gh api that failed
+        # pipefail: without it the pipeline's status is tr's, so a gh api that failed
         # gave an empty key list, read as MISSING, and the key was uploaded on that reading.
         - name: Audit local SSH pubkey vs keys installed on GitHub
           ansible.builtin.shell: |
             set -euo pipefail
             gh auth switch --hostname github.com --user "{{ item.value }}" 2>/dev/null
             local_fp=$(ssh-keygen -lf "/home/{{ user_login }}/.ssh/github_{{ item.key }}.pub" | awk '{print $2}')
-            installed_fps=$(gh api user/keys --jq '.[].key' | while IFS= read -r pubkey; do
-              printf '%s\n' "$pubkey" | ssh-keygen -lf - 2>/dev/null | awk '{print $2}'
-            done)
-            if grep -qFx "$local_fp" <<<"$installed_fps"; then
+            local_key=$(awk '{print $2}' "/home/{{ user_login }}/.ssh/github_{{ item.key }}.pub")
+            installed=$(gh api user/keys --jq '.[].key' | tr '\n' ' ')
+            if [[ " $installed" == *" $local_key "* ]]; then
               echo "PRESENT:$local_fp"
             else
               echo "MISSING:$local_fp"

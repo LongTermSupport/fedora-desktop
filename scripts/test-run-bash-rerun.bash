@@ -164,6 +164,19 @@ plays_run() {
     awk '/^play: / { printf "%s ", $2 }' <<<"$log"
 }
 menu_row() { grep -E "^ +[* ] +$1\) " <<<"$out"; }
+# row_is <number> <text>: whether the menu's one row of that number holds the text, where a leading
+# "^" is the start of the row; "no row" when the menu
+# has none, so that "not marked" cannot pass on a row that is missing.
+row_is() {
+    local row status=0
+    row="$(menu_row "$1")" || status=$?
+    case "$status:$row" in
+        0:*$'\n'*) echo "several rows" ;;
+        0:*) if [[ "^$row" == *"$2"* ]]; then echo yes; else echo no; fi ;;
+        1:*) echo "no row" ;;
+        *) echo "error: exit $status from grep" ;;
+    esac
+}
 
 # A: stale, B: current, C: failed, D: cannot tell
 printf 'PLAY stale %s\nPLAY current %s\nPLAY failed %s\nPLAY unresolved %s\n' "$A" "$B" "$C" "$D" >"$MARKERS"
@@ -259,18 +272,18 @@ echo "=== plays that are gone ==="
 printf 'PLAY stale %s\nGONE %s\n' "$A" "$C" >"$MARKERS"
 run_rerun '1\n' -- --rerun
 check "the gone play is named" "yes" "$(yes_if grep -q "no longer in the checkout.*" <<<"$out")"
-check "and is not numbered in the menu" "0" "$(menu_row 2 | grep -c .)"
+check "and is not numbered in the menu" "no row" "$(row_is 2 "")"
 check "the rest runs" "play-a.yml " "$(plays_run)"
 
 echo "=== plays with no ledger record (issue #323) ==="
 printf 'PLAY current %s\nPLAY unrecorded %s\nPLAY unseen %s\nPLAY unjudged %s\n' "$A" "$B" "$C" "$D" >"$MARKERS"
 run_rerun 'a\n' -- --rerun
-check "a play whose files are deployed is marked" "1" "$(menu_row 2 | grep -c '^  \*')"
-check "and says why" "1" "$(menu_row 2 | grep -c 'files it deploys show it ran')"
-check "a play none of whose files shows a run is not marked" "0" "$(menu_row 3 | grep -c '^  \*')"
-check "and says that is no evidence either way (issue #711)" "1" "$(menu_row 3 | grep -c 'no record here; no file of it found, no evidence either way')"
-check "a play with no file to look for is not marked" "0" "$(menu_row 4 | grep -c '^  \*')"
-check "and says it cannot be told" "1" "$(menu_row 4 | grep -c 'no record here; whether it ran here cannot be told')"
+check "a play whose files are deployed is marked" "yes" "$(row_is 2 '^  *')"
+check "and says why" "yes" "$(row_is 2 'files it deploys show it ran')"
+check "a play none of whose files shows a run is not marked" "no" "$(row_is 3 '^  *')"
+check "and says that is no evidence either way (issue #711)" "yes" "$(row_is 3 'no record here; no file of it found, no evidence either way')"
+check "a play with no file to look for is not marked" "no" "$(row_is 4 '^  *')"
+check "and says it cannot be told" "yes" "$(row_is 4 'no record here; whether it ran here cannot be told')"
 check "a runs the marked one only" "play-b.yml " "$(plays_run)"
 run_rerun '3 4\n' -- --rerun
 check "the unmarked ones can still be picked by number" "play-c.yml play-d.yml " "$(plays_run)"

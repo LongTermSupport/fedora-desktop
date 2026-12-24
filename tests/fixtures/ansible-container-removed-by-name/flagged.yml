@@ -1,0 +1,143 @@
+---
+# Fixture for the container-removed-by-name rule of src-go/qa/ansible: every line marked
+# EXPECT-FINDING must be reported, and nothing else. Each task removes a container, image or
+# volume by a name written here, with no evidence that this repository made it: the person may
+# have one of the same name (issue 786). The plays are valid for ansible-playbook --syntax-check.
+
+- hosts: localhost
+  vars:
+    retired_image: "example-tool:latest"
+  pre_tasks:
+    - name: Before the roles
+      ansible.builtin.command: podman rm example-before # EXPECT-FINDING
+      changed_when: true
+  tasks:
+    - name: Ask only whether the name exists
+      ansible.builtin.command: podman container exists example-tests
+      register: example_probe
+      changed_when: false
+      failed_when: example_probe.rc not in [0, 1]
+
+    - name: A forced distrobox removal behind a probe of the name (the originating instance)
+      ansible.builtin.command: distrobox rm example-tests --force # EXPECT-FINDING
+      when: example_probe.rc == 0
+      changed_when: example_probe.rc == 0
+
+    - name: Ask only for the name, in a register called label
+      ansible.builtin.command: podman container exists example-label-printer
+      register: label_probe
+      changed_when: false
+      failed_when: label_probe.rc not in [0, 1]
+
+    - name: The word label is not a label
+      ansible.builtin.command: podman rm example-label-printer # EXPECT-FINDING
+      when: label_probe.rc == 0
+      changed_when: true
+
+    - name: Look at the old install's directory
+      ansible.builtin.stat:
+        path: /opt/example-tool
+      register: example_dir
+
+    - name: A stat succeeds whether or not the file is there
+      ansible.builtin.command: podman rmi example-tool # EXPECT-FINDING
+      when: example_dir is success
+      changed_when: true
+
+    - name: Ask for the label
+      ansible.builtin.command: podman ps -aq --filter label=com.example.tool
+      register: example_ours
+      changed_when: false
+
+    - name: The question succeeds whether or not anything carries the label
+      ansible.builtin.command: podman rm example-tests # EXPECT-FINDING
+      when: example_ours.rc == 0
+      changed_when: true
+
+    - name: Every container, the person's too, whatever the old install left
+      ansible.builtin.command: podman rm --force --all # EXPECT-FINDING
+      when: example_dir.stat.exists
+      changed_when: true
+
+    - name: Every image
+      ansible.builtin.command: podman rmi -af # EXPECT-FINDING
+      changed_when: true
+
+    - name: A pod and all in it
+      ansible.builtin.command: podman pod rm example-pod # EXPECT-FINDING
+      changed_when: true
+
+    - name: A block with no condition
+      block:
+        - name: Work that may fail
+          ansible.builtin.command: podman rm example-one # EXPECT-FINDING
+          changed_when: true
+      rescue:
+        - name: In a rescue
+          ansible.builtin.command: podman rm example-two # EXPECT-FINDING
+          changed_when: true
+      always:
+        - name: In an always
+          ansible.builtin.command: podman rm example-three # EXPECT-FINDING
+          changed_when: true
+
+    - name: No condition at all
+      ansible.builtin.command: podman rm -f -t 5 example-tests # EXPECT-FINDING
+      changed_when: true
+
+    - name: The engine as a variable, and an image
+      ansible.builtin.command: "{{ container_engine }} rmi example-tool:latest" # EXPECT-FINDING
+      changed_when: true
+
+    - name: A name the play sets as a literal
+      ansible.builtin.command: "{{ container_engine }} rmi {{ retired_image }}" # EXPECT-FINDING
+      changed_when: true
+
+    - name: The long verbs, and an option of the engine before them
+      ansible.builtin.command: docker --context default volume rm example-data # EXPECT-FINDING
+      changed_when: true
+
+    - name: An argv list
+      ansible.builtin.command: # EXPECT-FINDING
+        argv: [podman, container, rm, example-tests]
+      changed_when: true
+
+    - name: Inside a script, as another user
+      ansible.builtin.shell: | # EXPECT-FINDING
+        set -euo pipefail
+        if podman image exists example-tool; then
+          sudo -u nobody podman image rm example-tool
+        fi
+      changed_when: true
+
+    - name: In a script handed to a shell
+      ansible.builtin.command: bash -c 'podman rm example-tests' # EXPECT-FINDING
+      changed_when: true
+
+    - name: A literal loop
+      ansible.builtin.command: podman rm {{ item }} # EXPECT-FINDING
+      loop: [example-one, example-two]
+      changed_when: true
+
+    - name: The container module
+      containers.podman.podman_container: # EXPECT-FINDING
+        name: example-tests
+        state: absent
+
+    - name: The volume module
+      community.docker.docker_volume: # EXPECT-FINDING
+        name: example-data
+        state: absent
+
+    - name: The image removal module takes no state
+      community.docker.docker_image_remove: # EXPECT-FINDING
+        name: example-tool
+
+  post_tasks:
+    - name: After the tasks
+      ansible.builtin.command: podman rm example-after # EXPECT-FINDING
+      changed_when: true
+  handlers:
+    - name: When something changed
+      ansible.builtin.command: podman rm example-handled # EXPECT-FINDING
+      changed_when: true

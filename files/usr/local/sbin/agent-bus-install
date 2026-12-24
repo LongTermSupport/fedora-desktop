@@ -101,14 +101,19 @@ readonly APPLIED_ROOT=$PREFIX/var/lib/agent-bus-applied STAMP_GROUP_FILE=$PREFIX
 readonly OS_RELEASE=$PREFIX/etc/os-release
 
 WORK_DIR=""
-remove_work_dir() {
-    if [[ -n $WORK_DIR ]]; then
-        rm -rf -- "$WORK_DIR"
-    fi
-}
 make_work_dir() {
     WORK_DIR=$(mktemp -d)
-    trap remove_work_dir EXIT
+    trap 'rm -rf -- "$WORK_DIR"' EXIT
+}
+
+# holds NO COMMAND... — ask COMMAND a yes/no question: its exit 0 is yes and NO is no. Any other
+# exit means it could not look, which is neither answer, so it ends the run.
+holds() {
+    local no=$1 rc=0
+    shift
+    "$@" >/dev/null || rc=$?
+    ((rc == 0 || rc == no)) || die "$EXIT_FAIL" "cannot tell, so this run stops here: '$*' exited $rc"
+    return "$rc"
 }
 
 usage() {
@@ -127,7 +132,7 @@ Commands:
       Install or update the team the file declares; restart only on a change.
   remove --team TEAM [--purge]
       Stop and disable the team's units, remove its drop-in and firewalld rules;
-      --purge also deletes its data.
+      --purge also deletes its data. Needs firewalld running if the team has rules.
   backup-now --team TEAM
       Back the homeserver up now (what the daily timer runs).
   restore --team TEAM --backup ID
@@ -265,7 +270,7 @@ put_file() {
     local label=$1 src=$2 dest=$3 mode=$4 owner=$5 group=$6 tmp
     PUT_CHANGED=0
     [[ ! -L $dest ]] || die "$EXIT_FAIL" "$dest is a symlink; refusing to write through it"
-    if [[ -f $dest ]] && cmp -s -- "$src" "$dest" \
+    if [[ -f $dest ]] && holds 1 cmp -s -- "$src" "$dest" \
         && [[ $(stat -c '%a %U %G' -- "$dest") == "${mode#0} $owner $group" ]]; then
         return 0
     fi
@@ -339,9 +344,8 @@ install_packages() {
     local package
     local -a missing=()
     for package in "${PACKAGES[@]}"; do
-        if ! rpm -q --quiet "$package"; then
-            missing+=("$package")
-        fi
+        if holds 1 rpm -q --quiet "$package"; then continue; fi
+        missing+=("$package")
     done
     if ((${#missing[@]})); then
         dnf install -y "${missing[@]}" >&2
@@ -350,7 +354,7 @@ install_packages() {
 }
 
 ensure_user() {
-    if ! getent passwd "$SVC_NAME" >/dev/null; then
+    if ! holds 2 getent passwd "$SVC_NAME"; then
         useradd --system --user-group --no-create-home --home-dir /var/lib/agent-bus \
             --shell /usr/sbin/nologin --comment "Agent team bus homeserver" "$SVC_NAME"
         changed "system user $SVC_NAME"
@@ -415,7 +419,7 @@ ensure_bus_interface() {
     local -a settings=(ipv4.method "$v4_method" ipv4.addresses "$v4" ipv6.method "$v6_method" ipv6.addresses "$v6")
     local names
     names=$(nmcli -t -f NAME connection show)
-    if ! grep -qFx -- "$BUS_IFACE" <<<"$names"; then
+    if [[ $'\n'$names$'\n' != *$'\n'"$BUS_IFACE"$'\n'* ]]; then
         nmcli connection add type dummy ifname "$BUS_IFACE" con-name "$BUS_IFACE" \
             connection.autoconnect yes "${settings[@]}" >&2
         changed "$BUS_IFACE dummy connection with $address"
@@ -562,28 +566,19 @@ rich_rule() {
     printf 'rule family="%s" source address="%s" port port="%s" protocol="tcp" accept' "$family" "$cidr" "$port"
 }
 
-# Apply or remove one rich rule in both the permanent and the runtime configuration.
-fw_add() {
-    local zone=$1 rule=$2 store
+# fw_set add|remove ZONE RULE — add or remove one rich rule in both the permanent and the
+# runtime configuration, where that changes anything.
+fw_set() {
+    local verb=$1 zone=$2 rule=$3 store possible
     local -a scope
     for store in permanent runtime; do
         scope=()
         [[ $store == runtime ]] || scope=(--permanent)
-        if ! firewall-cmd "${scope[@]}" --zone="$zone" --query-rich-rule="$rule" >/dev/null; then
-            firewall-cmd "${scope[@]}" --zone="$zone" --add-rich-rule="$rule" >&2
-            changed "firewalld $store $zone: $rule"
-        fi
-    done
-}
-fw_remove() {
-    local zone=$1 rule=$2 store
-    local -a scope
-    for store in permanent runtime; do
-        scope=()
-        [[ $store == runtime ]] || scope=(--permanent)
-        if firewall-cmd "${scope[@]}" --zone="$zone" --query-rich-rule="$rule" >/dev/null; then
-            firewall-cmd "${scope[@]}" --zone="$zone" --remove-rich-rule="$rule" >&2
-            changed "firewalld $store $zone: removed $rule"
+        possible=add
+        if holds 1 firewall-cmd "${scope[@]}" --zone="$zone" --query-rich-rule="$rule"; then possible=remove; fi
+        if [[ $verb == "$possible" ]]; then
+            firewall-cmd "${scope[@]}" --zone="$zone" "--$verb-rich-rule=$rule" >&2
+            changed "firewalld $store $zone: $verb $rule"
         fi
     done
 }
@@ -595,11 +590,11 @@ sync_firewall() {
     shift 2
     local record=$INSTALL_STATE_ROOT/$team/firewalld.rules
     local -a wanted=() recorded=()
-    local cidr zone rule line
+    local cidr zone rule line wanted_lines=""
     for cidr in "$@"; do
         zone=$(zone_of_cidr "$cidr")
         rule=$(rich_rule "$cidr" "$port")
-        wanted+=("$zone"$'\t'"$rule")
+        wanted+=("$zone"$'\t'"$rule") wanted_lines+=$zone$'\t'$rule$'\n'
     done
     # Recorded before any firewall-cmd call, as the old rules plus the wanted ones, so a
     # failure part-way leaves every rule this run may have added in the record `remove` reads.
@@ -610,24 +605,24 @@ sync_firewall() {
     )
     if [[ -n $pending ]]; then
         sort -u <<<"$pending" >"$WORK_DIR/firewalld.pending"
-        if ! [[ -f $record ]] || ! cmp -s -- "$WORK_DIR/firewalld.pending" "$record"; then
+        if ! [[ -f $record ]] || ! holds 1 cmp -s -- "$WORK_DIR/firewalld.pending" "$record"; then
             install -m 0600 -o "$ROOT_OWNER" -g "$ROOT_GROUP" -T -- "$WORK_DIR/firewalld.pending" "$record"
         fi
     fi
     if [[ -f $record ]]; then
         mapfile -t recorded <"$record" || die "$EXIT_FAIL" "$record cannot be read, so the rules it records cannot be reconciled"
         for line in "${recorded[@]}"; do
-            if ! printf '%s\n' "${wanted[@]}" | grep -qFx -- "$line"; then
-                fw_remove "${line%%$'\t'*}" "${line#*$'\t'}"
+            if [[ $'\n'$wanted_lines != *$'\n'"$line"$'\n'* ]]; then
+                fw_set remove "${line%%$'\t'*}" "${line#*$'\t'}"
             fi
         done
     fi
     for line in "${wanted[@]}"; do
-        fw_add "${line%%$'\t'*}" "${line#*$'\t'}"
+        fw_set add "${line%%$'\t'*}" "${line#*$'\t'}"
     done
     # One line per wanted rule, and an empty file for none (printf '%s\n' would write one "\n").
     printf '%s' "${wanted[@]/%/$'\n'}" >"$WORK_DIR/firewalld.rules"
-    if ! [[ -f $record ]] || ! cmp -s -- "$WORK_DIR/firewalld.rules" "$record"; then
+    if ! [[ -f $record ]] || ! holds 1 cmp -s -- "$WORK_DIR/firewalld.rules" "$record"; then
         install -m 0600 -o "$ROOT_OWNER" -g "$ROOT_GROUP" -T -- "$WORK_DIR/firewalld.rules" "$record"
     fi
 }
@@ -638,7 +633,7 @@ remove_firewall() {
     [[ -f $record ]] || return 0
     mapfile -t recorded <"$record" || die "$EXIT_FAIL" "$record cannot be read, so the rules it records cannot be removed"
     for line in "${recorded[@]}"; do
-        fw_remove "${line%%$'\t'*}" "${line#*$'\t'}"
+        fw_set remove "${line%%$'\t'*}" "${line#*$'\t'}"
     done
     rm -f -- "$record"
 }
@@ -739,7 +734,7 @@ ensure_shared_secret() {
 # Start the team's homeserver, or restart it when RESTART is 1; enable it and start and
 # enable its two timers, the daily backup and the minutely health check (Plan 00203).
 converge_units() {
-    local team=$1 restart=$2 unit
+    local team=$1 restart=$2 unit enabled
     unit=$(hs_unit "$team")
     if [[ $(unit_state "$unit") != active ]]; then
         systemctl start "$unit"
@@ -750,7 +745,9 @@ converge_units() {
     fi
     # The timers start after the homeserver: a missed backup fires at once and needs it up.
     for unit in "$unit" "$(timer_unit "$team")" "agent-bus-hs-health@$team.timer"; do
-        if ! systemctl is-enabled --quiet "$unit"; then
+        # The word, not is-enabled's status, which is 1 for "disabled" and for a failed look alike.
+        enabled=$(systemctl show -P UnitFileState "$unit")
+        if [[ $enabled != enabled* ]]; then
             systemctl enable "$unit" >&2
             changed "enabled $unit"
         fi
@@ -865,11 +862,15 @@ cmd_remove() {
     parse_options "team:value purge:flag" "$@"
     team_option remove
     require_root
-    local team=${OPT[team]} hs timer
+    local team=${OPT[team]} hs timer unit states=""
     hs=$(hs_unit "$team")
     timer=$(timer_unit "$team")
-    if systemctl is-enabled --quiet "$hs" || systemctl is-enabled --quiet "$timer" \
-        || [[ $(unit_state "$hs") == active || $(unit_state "$timer") == active ]]; then
+    # Each look is an assignment of its own, so one that fails ends the run, never "not enabled".
+    for unit in "$hs" "$timer"; do
+        states+=" $(unit_state "$unit")"
+        states+=" $(systemctl show -P UnitFileState "$unit")"
+    done
+    if [[ $states == *" active"* || $states == *" enabled"* ]]; then
         systemctl disable --now "$hs" "$timer" "agent-bus-hs-health@$team.timer" >&2
         changed "stopped and disabled $hs, $timer and its health check"
     fi
@@ -1157,7 +1158,7 @@ cmd_check() {
         mapfile -t recorded <"$record" || die "$EXIT_FAIL" "$record cannot be read, so its rules cannot be checked"
         rules=${#recorded[@]}
         for line in "${recorded[@]}"; do
-            if ! firewall-cmd --permanent --zone="${line%%$'\t'*}" --query-rich-rule="${line#*$'\t'}" >/dev/null; then
+            if ! holds 1 firewall-cmd --permanent --zone="${line%%$'\t'*}" --query-rich-rule="${line#*$'\t'}"; then
                 absent=$((absent + 1))
             fi
         done

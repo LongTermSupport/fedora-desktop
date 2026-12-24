@@ -299,11 +299,9 @@ fi
 # .qa-versions, so upgrade-all skips them. Non-fatal for the same reason as the Flatpak block.
 for tool in "pipx upgrade-all" "rustup update"; do
     echo "Starting ${tool%% *} updates..."
-    if ! sudo -u "$SUDO_USER" -H bash -lc "command -v ${tool%% *} >/dev/null"; then
-        echo "${tool%% *} not installed for $SUDO_USER, skipping."
-    elif ! sudo -u "$SUDO_USER" -H bash -lc "$tool"; then
+    # One login shell looks and updates, so one that cannot start is a failed step, never "not installed".
+    sudo -u "$SUDO_USER" -H bash -lc "if command -v ${tool%% *} >/dev/null; then $tool; else echo '${tool%% *} not installed for $SUDO_USER, skipping.'; fi" ||
         step_failed "$tool"
-    fi
 done
 
 echo "Updates complete. Checking for kernel module builds..."
@@ -311,14 +309,14 @@ echo "Updates complete. Checking for kernel module builds..."
 # match, not `| grep -q`: under pipefail a matched grep exits first and the producer dies of
 # SIGPIPE, which reports the pipeline as failed on exactly the match it was looking for.
 akmods_building() {
-    local status
-    if pgrep -f "[a]kmods" >/dev/null; then
-        return 0
-    fi
+    local found=0 status
+    # Only pgrep's 1 means no such process. A look that failed counts as building: waiting costs
+    # minutes, and going down in the middle of a build costs the module.
+    pgrep -f "[a]kmods" >/dev/null || found=$?
     # `systemctl status` exits non-zero for an inactive unit; the text is still the answer,
     # so the status is read for its output and its exit code is deliberately not a verdict.
     if status="$(systemctl status akmods 2>&1)"; then :; fi
-    [[ "$status" == *"Building"* ]]
+    [[ "$found" != 1 || "$status" == *"Building"* ]]
 }
 if akmods_building; then
     echo "Waiting for akmods to complete kernel module builds... (Press Ctrl+C to cancel)"
@@ -331,7 +329,7 @@ if akmods_building; then
     done
     echo ""
     if [ $count -ge 60 ]; then
-        echo "Warning: akmods took longer than 5 minutes, proceeding anyway"
+        echo "Warning: the kernel module builds were not seen to finish within 5 minutes, proceeding anyway"
     fi
 fi
 
