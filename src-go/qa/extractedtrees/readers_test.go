@@ -148,10 +148,6 @@ type mention struct {
 
 var mentions = []mention{
 	{
-		reader: "playbooks/imports/play-podman.yml", frozen: "src-go/internal/containerimages/prune.go",
-		why: "a comment naming where the state directory is defined",
-	},
-	{
 		reader: "src-go/internal/matrixclientguards/guards_test.go", frozen: "src-go/internal/matrixclients/clients.json",
 		why: "a key in the set of files the hand-named check skips, and error text; the test's real read of the list " +
 			"is through the matrixclients import (go:embed), which no path match sees: Plan 00270 Task 4.6",

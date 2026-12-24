@@ -161,7 +161,7 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `ccc`, is the ratchet row that goes with the ccy trees),
   `desktopenv` (open), `ccyenv` (setuprclone, vaultlist; cut: they use the new stays package
   `internal/incontainer`, and the frozen `internal/ccyenv` tree is deleted), and tests that read ccy internals
-  (`checkoutguards`: lightning, playlock; `helpcheck`: containerimages, lightning). They are the
+  (`checkoutguards`: lightning, playlock; `helpcheck`: lightning). They are the
   ratchet rows of `repoBoundaryEdges`, each naming its task; Task 1.2 cuts them one commit per
   edge (move the package to the group it belongs to, or publish it in `ccyAPI` with its reason),
   and the rows only shrink.
@@ -299,8 +299,8 @@ Task detail, status notes and the repository-boundary decision are in
     whose `VERSION`, `source-commit` or Dockerfile `ARG GO_VERSION` is not the pin's
     (`ccy_version`, `ccy_source_commit`, `ccy_image_go`); the launcher, libs, cc files and the
     image's build context come from it, and the image builds from the release's commit.
-    `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release)
-    and `container-images` (`play-podman.yml` builds it too); `ccc` comes from the release
+    `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release).
+    `container-images` (`play-podman.yml` installs it too) and `ccc` come from the release
     (`play-claude-code-consumer.yml`, issue #736, unit P1 below). `ssh_agent_filter.py` comes
     from the release's `lib/` (its `__pycache__` is not installed). The play lays the bash
     launcher (`claude-yolo.bash`) down before the image build, so a failed build cannot leave the
@@ -424,8 +424,8 @@ Task detail, status notes and the repository-boundary decision are in
     project rules that judged only these packages stay, since dropping a rule is the owner's.
     The hook that refuses an edit of a deployed file names the pin for every file ccy's release
     installs. Unit D still owes the `qa-seat-text` scope change (issue #780 holds the diff), a narrowing.
-  - [ ] ⏳ After T: units D, E, F, G and V1; L and H once ccy ships `container-images`
-    (P2); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
+  - [ ] ⏳ After T: units D, E, F, G and V1; L and H (`container-images`, P2, comes from the
+    release); P3, P4 and H3 with v1's removal (Plan 00282); M once `src-go/go.mod` requires the
     ccy module.
   - [ ] ⬜ Unit O, the dead `files/opt/claude-yolo/` copy outside `optional/agent-bus/`: its
     docs, `skills/browsing` and `optional/child-claude`. `tasks/claude-yolo-image.yml` copies

@@ -49,7 +49,7 @@ coexist cleanly — different sockets, different storage, different networking s
 ### The store is pruned daily
 
 `play-podman.yml` installs `container-images-prune.timer`, which runs
-`container-images prune --yes` (`src-go/cmd/container-images`, Plan 00235) every day: dangling
+`container-images prune --yes` (a command of the pinned ccy release, Plan 00235) every day: dangling
 images no container uses, over a day old; tagged images no container uses and none is built on, created (and for a ccy project image, last launched) over 28 days ago, never `claude-yolo:base`/`:latest` nor an image built here that nothing builds again; buildah working containers over a day old; nothing while a ccy image build runs. Volumes
 and images in use are never removed, and `podman system df` is never asked (it fails on a volume
 owned outside the user's subuid range). Each removal is logged to

@@ -65,6 +65,7 @@ DRIFT_TEST = "src-go/qa/toolchain/ccyreleasedrift_test.go"
 DRIFT_PACKAGE_PIN = "src-go/qa/toolchain/ccyimagego_test.go"
 TEAMCHAT_GO_MODULE = "github.com/LongTermSupport/lts-agentic-teamchat"
 CONSUMER_PLAY = "playbooks/imports/play-claude-code-consumer.yml"
+PODMAN_PLAY = "playbooks/imports/play-podman.yml"
 ELEMENT_PLAYS = (
     "playbooks/imports/optional/common/play-agent-bus-element.yml",
     "playbooks/imports/optional/common/play-teamchat-element.yml",
@@ -516,10 +517,11 @@ class TestRealRepo(unittest.TestCase):
     def test_the_coupled_skips_of_this_checkout_are_exactly_these(self) -> None:
         """Every skipped reader of a pin an allowlisted play moves. The two element plays build
         agent-bus-lightning and teamchat-lightning, which compile the vendored teamchat module
-        the pins name."""
+        the pins name. The podman play's skip leaves nothing behind: the claude play installs
+        the same container-images."""
         self.assertEqual(cp.coupled(cp.readers(REPO_ROOT), ap.value_coupled_pins(REPO_ROOT)), [
             cp.Coupled(CCY_RELEASE_PIN, play, (CLAUDE_PLAY,)) for play in (
-                ELEMENT_PLAYS[0], FREEZE_PLAYS[1], FREEZE_PLAYS[0], ELEMENT_PLAYS[1], CONSUMER_PLAY)
+                ELEMENT_PLAYS[0], FREEZE_PLAYS[1], FREEZE_PLAYS[0], ELEMENT_PLAYS[1], CONSUMER_PLAY, PODMAN_PLAY)
         ] + [
             cp.Coupled(TEAMCHAT_RELEASE_PIN, play, (CLAUDE_PLAY,)) for play in (*ELEMENT_PLAYS, TEAMCHAT_PLAY)
         ])

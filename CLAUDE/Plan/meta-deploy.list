@@ -96,7 +96,7 @@ playbooks/imports/play-claude-code-consumer.yml
 # teamchat member kit the release's teamchat v0.1.72 binary, plugin and settings.json (modes
 # 755/644, none group- or other-writable).
 # play-claude-code-consumer.yml installs the release's ccc, whose required container is the
-# release launcher's, 2.84.744. This entry, play-podman.yml, rebuilds container-images, and the image
+# release launcher's, 2.84.744. This entry, play-podman.yml, installs that release's container-images, and the image
 # build's prune then counts project images a 3.x ccy built as older than release 0.1.83: those no
 # container uses are removed, each named on stderr. The two entries after it install podfreeze
 # and lxcfreeze from the same release.

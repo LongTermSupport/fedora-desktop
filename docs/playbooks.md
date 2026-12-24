@@ -515,12 +515,12 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 - Installs Podman (rootless, daemonless)
 - Installs podman-compose for compose-file workflows
 - Default engine for CCY and all new container work
-- Imports `play-golang.yml`, builds `container-images`, and installs `container-images-prune.timer`, the daily prune of the podman store (see [Containerization Guide](containerization.md#the-daily-prune-of-the-podman-store))
+- Installs `container-images` from the pinned ccy release, and `container-images-prune.timer`, the daily prune of the podman store (see [Containerization Guide](containerization.md#the-daily-prune-of-the-podman-store))
 - See [Containerization Guide](containerization.md) for Podman vs Docker role split
 
 ### play-golang.yml
 
-**Purpose**: Go toolchain, imported by `play-python.yml`, `play-claude-yolo.yml` and `play-podman.yml` (not optional)
+**Purpose**: Go toolchain, imported by `play-python.yml` and `play-claude-yolo.yml` (not optional)
 
 - Golang compiler and standard tools from DNF repositories
 - Fails below `golang_min_version`, which `vars/golang.yml` holds
@@ -588,8 +588,8 @@ pipx install ruff
   pinned teamchat release's programs (`tasks/teamchat-release-install.yml`, shared with
   `play-teamchat.yml`): the ccy pin couples teamchat's to its own, and the unattended
   self-update runs only this play. The host must have had `play-teamchat.yml` run first
-- Installs Go through the `play-golang.yml` it imports, for the commands still built from the
-  checkout (`chat-client-info`, `container-images`)
+- Installs Go through the `play-golang.yml` it imports, for the command still built from the
+  checkout (`chat-client-info`)
 - Removes the per-container Go caches older launchers kept (`~/.cache/ccy/<container>/go` and
   its lock); a link there is refused rather than followed
 - **CCY (YOLO Mode)**: General-purpose development container with browser automation built in

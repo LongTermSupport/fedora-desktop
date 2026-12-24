@@ -480,7 +480,6 @@ var repoGroups = []repoUnit{
 	{unit: "cmd/chat-client-info", group: groupStays},
 	{unit: "cmd/checkout-gate", group: groupStays},
 	{unit: "cmd/consumer-install", group: groupStays},
-	{unit: "cmd/container-images", group: groupCcy},
 	{unit: "cmd/convert", group: groupStays},
 	{unit: "cmd/fd-disk-alert", group: groupStays},
 	{unit: "cmd/ftp-camera", group: groupStays},
@@ -524,7 +523,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/chatclientinfo", group: groupStays},
 	{unit: "internal/checkoutgate", group: groupStays},
 	{unit: "internal/consumer", group: groupStays},
-	{unit: "internal/containerimages", group: groupCcy},
 	{unit: "internal/convert", group: groupStays},
 	{unit: "internal/desktopenv", group: groupCcy},
 	{unit: "internal/diskalert", group: groupStays},
@@ -609,7 +607,6 @@ var repoBoundaryEdges = []repoEdge{
 	{from: "internal/open", to: "internal/desktopenv", task: taskDesktopenv},
 	{from: "internal/checkoutguards", to: "internal/lightning", task: taskCcyTreeTests},
 	{from: "internal/checkoutguards", to: "internal/playlock", task: taskCcyTreeTests},
-	{from: "internal/helpcheck", to: "internal/containerimages", task: taskCcyTreeTests},
 	{from: "internal/helpcheck", to: "internal/lightning", task: taskCcyTreeTests},
 }
 

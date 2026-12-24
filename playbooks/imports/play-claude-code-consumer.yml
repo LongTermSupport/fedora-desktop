@@ -5,9 +5,7 @@
 # that image (tasks/claude-yolo-image.yml, shared with play-claude-yolo.yml), installs the ccc
 # command of the same pinned ccy release (issue #736: nothing of ccc is built here) and adds a
 # "Claude" entry in the app grid. Core on every install: on a developer box the image is the one
-# ccy already uses, and the build is a cache hit. play-golang.yml stays imported for the image
-# tasks' container-images build.
-- import_playbook: play-golang.yml
+# ccy already uses, and the build is a cache hit.
 - import_playbook: play-podman.yml
 
 - hosts: desktop

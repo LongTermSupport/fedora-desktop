@@ -98,12 +98,10 @@ func TestTheShippedTableParses(t *testing.T) {
 var handovers = []string{
 	"src-go/cmd/agent-bus-lightning",
 	"src-go/cmd/ccy-start-claude",
-	"src-go/cmd/container-images",
 	"src-go/cmd/teamchat-lightning",
 	"src-go/internal/bus",
 	"src-go/internal/ccylimits",
 	"src-go/internal/ccystart",
-	"src-go/internal/containerimages",
 	"src-go/internal/desktopenv",
 	"src-go/internal/engine",
 	"src-go/internal/lightning",
