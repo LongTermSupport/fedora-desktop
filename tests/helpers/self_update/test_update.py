@@ -297,7 +297,7 @@ class TestTheGate(UpdateCase):
     def test_a_repository_named_in_the_environment_is_left_alone(self) -> None:
         new = self.fx.commit("a.txt", "a\n", "owner change", sign="owner")
         self.fx.push()
-        other = os.path.join(self.fx.root, "other")
+        other = os.path.join(self.fx.root, "another-clone")
         self.fx.git(self.fx.root, "clone", "-q", self.fx.origin, other)
         self.fx.git(other, "checkout", "-q", "-B", BRANCH, f"{new}~1")
         before = self.fx.git(other, "rev-parse", "HEAD")

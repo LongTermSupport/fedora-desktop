@@ -165,14 +165,16 @@ class TestThePyenvRootIsItsOwnRepository(unittest.TestCase):
             pathlib.Path(root, "bin", "pyenv").touch()
 
     def _refresh(self, root):
-        """The git calls beyond the question, each with its environment; the question itself is real."""
+        """The git calls beyond the question, each with the repository its environment names (names only:
+        a failure prints them); the question itself is real."""
         real, changes = subprocess.run, []
 
         def run(argv, **kwargs):
             if "rev-parse" in argv:
                 return real(argv, **kwargs)
             if argv[0] == "git":
-                changes.append((argv[3], kwargs.get("env")))
+                env = kwargs.get("env") or os.environ
+                changes.append((argv[3], [name for name in ("GIT_DIR", "GIT_WORK_TREE") if name in env]))
             return subprocess.CompletedProcess(argv, 0, SAMPLE_LISTING if "--list" in argv else "")
 
         stopped = None
@@ -195,9 +197,7 @@ class TestThePyenvRootIsItsOwnRepository(unittest.TestCase):
             with self.subTest(variables=sorted(variables)), self.pair.named(variables):
                 stopped, changes = self._refresh(self.pair.own)
                 self.assertIsNone(stopped)
-                self.assertEqual([verb for verb, _ in changes], ["fetch", "reset"])
-                for verb, env in changes:
-                    self.assertFalse({"GIT_DIR", "GIT_WORK_TREE"} & set(env), verb)
+                self.assertEqual(changes, [("fetch", []), ("reset", [])])
 
 
 if __name__ == "__main__":
