@@ -1,6 +1,7 @@
 # Fixture for .semgrep/walk-open.yml. `ruleid:` marks a line that must fire, `ok:` a line that
 # must stay silent.
 
+import contextlib
 import glob
 import io
 import os
@@ -561,3 +562,162 @@ def not_a_process(proc_root):
 def its_own(fd):
     # ok: proc-read-ends-with-process
     return os.open(f"/proc/self/fd/{fd}", os.O_RDONLY)
+
+
+# The other ways a path to a process's file is built.
+def by_format(pid):
+    # ruleid: proc-read-ends-with-process
+    return open("/proc/{}/stat".format(pid), encoding="ascii")
+
+
+def by_path_parts(pid):
+    # ruleid: proc-read-ends-with-process
+    return Path("/proc", str(pid), "stat").read_text()
+
+
+def by_join_with_a_slash(pid):
+    # ruleid: proc-read-ends-with-process
+    return open(os.path.join("/proc/", str(pid), "stat"), encoding="ascii")
+
+
+def by_a_root_in_an_f_string(proc_root, pid):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"{proc_root}/{pid}/stat").read_text()
+
+
+def under_a_root_named_proc(proc, pid):
+    # ruleid: proc-read-ends-with-process
+    return (proc / str(pid) / "stat").read_text()
+
+
+KERNEL_TEXT = "/proc"
+KERNEL_PATH = Path("/proc")
+
+
+# A root the file itself shows is followed by its value, whatever its name.
+def under_a_constant_text(pid):
+    # ruleid: proc-read-ends-with-process
+    return open(os.path.join(KERNEL_TEXT, str(pid), "stat"), encoding="ascii")
+
+
+def under_a_constant_path(pid):
+    # ruleid: proc-read-ends-with-process
+    return (KERNEL_PATH / str(pid) / "stat").read_text()
+
+
+def under_a_local_path(pid):
+    base = Path("/proc")
+    # ruleid: proc-read-ends-with-process
+    return (base / str(pid) / "stat").read_text()
+
+
+# Not seen: a root that comes in under a name that does not say what it is.
+def under_a_root_passed_in(base, pid):
+    # todoruleid: proc-read-ends-with-process
+    return (base / str(pid) / "stat").read_text()
+
+
+def each_process():
+    for entry in Path("/proc").iterdir():
+        # ruleid: walk-opens-non-regular-file, proc-read-ends-with-process
+        yield (entry / "stat").read_text()
+
+
+def each_process_under(proc_root):
+    for entry in proc_root.iterdir():
+        # ruleid: walk-opens-non-regular-file, proc-read-ends-with-process
+        yield (entry / "stat").read_text()
+
+
+# A link and a listing under a process end with it as a file does.
+def its_link(pid):
+    # ruleid: proc-read-ends-with-process
+    return os.readlink(f"/proc/{pid}/exe")
+
+
+def its_link_as_a_path(pid):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"/proc/{pid}/exe").readlink()
+
+
+def its_open_files(pid):
+    # ruleid: proc-read-ends-with-process
+    return os.listdir(f"/proc/{pid}/fd")
+
+
+def the_list_of_processes():
+    # ok: proc-read-ends-with-process
+    return os.listdir("/proc")
+
+
+def raised_again_by_name(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        raise exc
+
+
+# Not seen: the condition of a raise is not read.
+def raised_when_gone(pid):
+    try:
+        # todoruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        if exc.errno == 2:
+            raise
+        return None
+
+
+# Not seen: the end between an open inside the try and a read after it.
+def opened_inside_and_read_after(pid):
+    try:
+        handle = open(f"/proc/{pid}/stat", encoding="ascii")
+    except OSError:
+        return None
+    # todoruleid: proc-read-ends-with-process
+    return handle.read()
+
+
+# The other sound ways to take the end as an answer.
+def both_kinds_suppressed(pid):
+    with contextlib.suppress(FileNotFoundError, ProcessLookupError):
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    return None
+
+
+def any_failure_suppressed(pid):
+    with contextlib.suppress(OSError):
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    return None
+
+
+def each_kind_on_its_own(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except FileNotFoundError:
+        return None
+    except ProcessLookupError:
+        return ""
+
+
+def each_kind_on_its_own_in_the_other_order(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except ProcessLookupError:
+        return ""
+    except FileNotFoundError:
+        return None
+
+
+def every_failure(pid, note):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except Exception as exc:
+        note(exc)
+        return None
