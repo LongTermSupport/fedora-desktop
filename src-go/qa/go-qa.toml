@@ -48,7 +48,7 @@ driver = "./driver"
 [coverage]
 fail_under_statements = 90
 
-# At most four tests of one package at once. Each rule test in qa/rules loads and type-checks its
+# At most four tests of one package at once, in every package of both modules. Each rule test in qa/rules loads and type-checks its
 # own fixture packages, so memory is the limit: its test process takes 2.7 GiB at four, 4.7 GiB at
 # eight and 7.4 GiB at sixteen, and eight saves only a fifth of the time.
 [test]
