@@ -34,6 +34,8 @@
 # Requires: git, and gh (authenticated) unless --current is given.
 
 set -euo pipefail
+# git puts these before -C, and each worktree made here has a git directory of its own.
+unset GIT_DIR GIT_WORK_TREE
 
 # This script's own checkout, wherever it is run from.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -217,8 +219,6 @@ process_branch() {
     local branch="$1" active="$2" banner readme changed
     banner="$(banner_for "$branch" "$active")"
 
-    # git puts these before -C, and the worktree made here has a git directory of its own.
-    unset GIT_DIR GIT_WORK_TREE
     WORKTREE_DIR="$(mktemp -d -t superseded-XXXXXX)"
     if ! git -C "${TOP}" worktree add --quiet --detach "$WORKTREE_DIR" "origin/$branch"; then
         discard_worktree

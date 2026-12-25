@@ -25,6 +25,8 @@
 # CONSENT, REPORT) and the M7 legs' (M7_TEAMS, M7_POLL_S, TEAMS_PRESENT, m7_ev, m7_poll,
 # evidence).
 
+unset GIT_DIR GIT_WORK_TREE
+
 readonly CONSENT_HELD_SUFFIX=".held-by-plan00201-consent-check"
 readonly CONSENT_NONE_SUFFIX=".absent-before-plan00201-consent-check"
 readonly CONSENT_SCRATCH_REPO="consent201-scratch"

@@ -30,7 +30,7 @@ def other_shapes(packages, run):
     return keys.returncode in [0, 1]
 
 
-def fixed(chunk, package):
+def fixed(chunk, package, repo):
     done = subprocess.run(["rpm", "-qf", *chunk], capture_output=True, text=True, check=False)
     # ok: exit-count-read-as-code
     if done.returncode < 0:
@@ -56,7 +56,7 @@ def fixed(chunk, package):
         return None
 
     # Not rpm: git's codes are fixed values, not counts.
-    git = subprocess.run(["git", "-C", ".", "merge-base", "--is-ancestor", *chunk], check=False)
+    git = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", *chunk], check=False)
     # ok: exit-count-read-as-code
     return git.returncode in (0, 1)
 
@@ -104,8 +104,8 @@ def same_scope_argv(paths):
     return done.returncode < 2
 
 
-def handed_not_rpm(paths):
-    argv = ["git", "-C", ".", "status"]
+def handed_not_rpm(repo, paths):
+    argv = ["git", "-C", repo, "status"]
     done = subprocess.run([*argv, *paths], check=False)
     return read_git(done)
 

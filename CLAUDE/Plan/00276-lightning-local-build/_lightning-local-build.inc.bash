@@ -17,6 +17,8 @@
 # lightning commit is tagged installed/<YYYYMMDD>-<n> (signed, pushed to lightning-lts), and
 # the repository is pruned to the last three installs, which rollback.bash lists and installs.
 
+unset GIT_DIR GIT_WORK_TREE
+
 # plan_git_cache: the lightning-lts mirror is kept outside the checkout (issue #697).
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../_git-cache.inc.bash

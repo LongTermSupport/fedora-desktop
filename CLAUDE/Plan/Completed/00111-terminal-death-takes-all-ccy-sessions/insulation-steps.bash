@@ -27,6 +27,7 @@
 #   not-applicable      inside tmux, or without a terminal, the entry point is a no-op
 #   cleanup             kill whatever this run started; safe to call twice
 set -euo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 CCY_LIB_DEPLOYED="/var/local/claude-yolo/lib"
 readonly CCY_LIB_DEPLOYED

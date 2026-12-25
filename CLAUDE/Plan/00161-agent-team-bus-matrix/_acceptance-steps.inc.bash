@@ -20,6 +20,8 @@
 # PLAN_SCRIPT_DIR. Uses _deploy-steps.inc.bash's run_installer, install_team and remove_team.
 # Sets TEAM_PRESENT, MEMBERS_PRESENT, the REF_* and member globals below.
 
+unset GIT_DIR GIT_WORK_TREE
+
 readonly UNIT_PREFIX="agent-bus-acceptance"
 #: Where systemd keeps a DynamicUser's StateDirectory; /var/lib/<name> is a symlink into it.
 readonly PRIVATE_STATE_ROOT="/var/lib/private"

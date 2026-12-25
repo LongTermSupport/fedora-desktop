@@ -2694,7 +2694,7 @@ substitution. One file is left out, by its exact path: `CLAUDE/Plan/mkplan.bash`
 ### plan-kept-repo-by-directory
 
 **What it is.** A plan script that takes a kept repository from `plan_git_cache` and then runs
-`git -C` or `cd` on that directory.
+`git -C`, `cd` or `pushd` on that directory.
 
 **Why it is banned.** The folder is kept between runs, so it can be there without being a whole
 repository, and git given a directory may answer from a repository around it (issue #791).
@@ -2706,13 +2706,15 @@ git --git-dir="$mirror" rev-parse --git-dir >/dev/null || fail "$mirror is not a
 git --git-dir="$mirror" fetch origin
 ```
 
-**What it does not see.** A kept repository whose path does not come from `plan_git_cache`, and one
-handed to a function under another name.
+**What it does not see.** A kept repository whose path does not come from `plan_git_cache`, one used
+under another name, and one used in another file than the one that names it.
 
 ### script-repo-in-caller-git
 
-**What it is.** A script in `scripts/`, suites included, that makes a repository (`git init`,
-`git clone`, `git worktree add`) with no `unset GIT_DIR GIT_WORK_TREE` on an earlier line. A file has
+**What it is.** A script in `scripts/`, suites included, or a plan script that makes a repository
+(`git init`, `git clone`, `git worktree add`) with no `unset GIT_DIR GIT_WORK_TREE` on an earlier line.
+The line starts at the first column, so one inside a function does not count. In a plan script
+`plan_init` counts, because it drops both. A file has
 one finding, at the first repository it makes.
 
 **Why it is banned.** Those two variables decide which repository git uses, before `-C` and before the
@@ -2726,10 +2728,12 @@ unset GIT_DIR GIT_WORK_TREE
 ```
 
 `qa-all.bash` and `qa-changed.bash` drop both variables for every check they start
-([suite-env-isolated](#suite-env-isolated)). The line in the script covers a run by hand.
+([suite-env-isolated](#suite-env-isolated)). The line in the script covers a run by hand. A plan library
+that makes a repository carries the line itself.
 
 **What it does not see.** A repository made through a wrapper with another name than `in_git` or
-`git_in`, and a fixture repository made by a Python or Go test.
+`git_in`, and a fixture repository made by a Python or Go test. It takes a message
+that names such a command for the command; the line does no harm there.
 
 ### suite-git-root-unchecked
 
@@ -2740,7 +2744,7 @@ with `git `; its directory is given by `-C`, `--git-dir`, `--work-tree` or `cwd=
 of the file's own runner.
 
 In a suite the finding is a directory worked out from the suite's `__file__`, handed on as `repo_root`, or imported
-from another suite, and a command with no directory. In a helper the finding is a module that asks git about a
+from another suite, and a command with no directory or with `.`. In a helper the finding is a module that asks git about a
 directory and never checks one, or a git command that does not get the repository's own environment.
 
 **Why it is banned.** The class and the reason are those of [qa-gate-bare-git](#qa-gate-bare-git).
