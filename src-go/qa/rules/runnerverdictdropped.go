@@ -16,7 +16,7 @@ const runnerVerdictMessage = "a run's exit status read without both runner verdi
 var RunnerVerdictDropped = &analysis.Analyzer{
 	Name: "project_runner_verdict_dropped",
 	Doc: `project_runner_verdict_dropped flags, outside test files, a read of the Code of a qa runner
-Result (qa/internal/proc, or the kit's qakit/proc) that can be reached before both of that
+Result (the kit's qakit/proc) that can be reached before both of that
 Result's runner verdicts, TimedOut and Leftover, were found false, or the kit's CutShort answered
 nil. Returning the Result whole moves only the caller's reads to the caller: a Code read in this
 function, before the return, is still this function's own. A Result passed to a call or stored

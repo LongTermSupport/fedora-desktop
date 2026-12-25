@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
 )
 
 func main() {

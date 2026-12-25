@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/bash"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmaintest"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmaintest"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 

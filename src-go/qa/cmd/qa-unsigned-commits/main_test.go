@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmaintest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/unsigned"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmaintest"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 

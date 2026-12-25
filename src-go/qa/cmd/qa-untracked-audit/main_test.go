@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmaintest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/untrackedaudit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmaintest"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 

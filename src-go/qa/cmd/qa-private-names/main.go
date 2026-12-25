@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/privatenames"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 

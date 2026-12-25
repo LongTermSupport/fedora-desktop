@@ -158,8 +158,7 @@ not catch is listed under it, so the catalogue claims no more than the code does
 
 ### project_seam_exec
 
-Outside `internal/execx` (and `qa/internal/proc`, the nested `src-go/qa` module's own seam, which
-the rules also judge), any reference (a call, a function value, an argument, an assignment)
+Outside `internal/execx` (and the kit's `qakit/proc`, the nested `src-go/qa` module's seam), any reference (a call, a function value, an argument, an assignment)
 to `exec.Command`, `exec.CommandContext`, `syscall.Exec`, `syscall.ForkExec`,
 `syscall.StartProcess` or `os.StartProcess`; any use of the `os/exec.Cmd` type (composite
 literal, `new(exec.Cmd)`, a parameter); and the `Run`, `Start`, `Output` and `CombinedOutput`
@@ -1062,7 +1061,7 @@ recorded every curl failure as status 000 with no cause, showed "could not reach
 all five tokens, and cached it for 15 minutes, while the network was fine.
 
 **What it flags**, outside the `_test.go` files and the seam packages themselves: a call of a
-function or method of `internal/execx` or `qa/internal/proc` that takes a `Cmd` (and, through
+function or method of `internal/execx` or `qakit/proc` that takes a `Cmd` (and, through
 facts, any function that returns such a call's error, so a wrapper is judged as the seam is)
 whose error is only tested before the variable is next assigned. Carrying is any other use:
 returning it, passing it to a call (`fmt.Errorf`, `errors.Join`, `errors.As`, a logger,
@@ -5690,7 +5689,7 @@ graphical session or with an agent's variable in it) and `CleanEnv: true`.
 **What it is about.** A timeout that kills one process group reaches only that group. A command
 the first command started in a group or session of its own is not in it, and a command ended
 by SIGKILL cannot pass the kill on, so what it started outlives the timeout. Process-group and
-session control therefore belongs to the one runner, `qa/internal/proc`, whose reaper ends the
+session control therefore belongs to the one runner, the kit's `qakit/proc`, whose reaper ends the
 whole tree: the process group, and every descendant found through `/proc`, whatever group or
 session it is in, held still with SIGSTOP until no new one turns up, then killed, and the run
 reported finished only once they are gone.
@@ -5701,7 +5700,7 @@ kept running; they were killed by hand. `scripts/qa-go-qa.bash` runs `qa-lock`, 
 starts go-qa through the same runner, so go-qa had a process group of its own that the outer
 kill never named. Any runner command that itself runs a runner command had the hole.
 
-**What it flags**, outside `qa/internal/proc` and `internal/execx`, tests included: a
+**What it flags**, outside `qakit/proc` and `internal/execx`, tests included: a
 `syscall.Kill` (or `unix.Kill`) whose pid argument is negated, `SysProcAttr`'s `Setpgid`,
 `Setsid`, `Pgid`, `Setctty` or `Foreground`, and calls of `syscall.Setpgid` and
 `syscall.Setsid` (and the `unix` twins). **Not caught**: a negative pid built in a variable, and a
@@ -5710,7 +5709,7 @@ ended is a child of init and is reached only by the process group it was in; onl
 reach it, and QA does not run in one.
 
 **How to fix a violation.** Run the command through the runner; add the capability to
-`qa/internal/proc` if it is missing.
+the kit's `qakit/proc` if it is missing.
 
 - Red, fixture: `testdata/groupkillseam` (two group kills, `Setpgid`, `Setsid`, `Pgid`,
   `syscall.Setsid` and `syscall.Setpgid`: 7 findings; the runner itself, a kill of one process
@@ -5923,7 +5922,7 @@ was one too; its unit that exits 0 with a process still holding its output is no
 unit's own), and passes with the leftover said (issue #718's sibling class).
 
 **What it flags**, in non-test files: a write of the runner's status field outside its runner
-(`proc.Result.Code` outside `qa/internal/proc`; `execx.Result.ExitCode` and the `Code` of
+(`proc.Result.Code` outside `qakit/proc`; `execx.Result.ExitCode` and the `Code` of
 `execx.Exit` and `execx.ExitStatus` outside `execx`); a
 constant written into a status slot (a local or a function result that holds a child's status,
 from a runner's result, an error's `Code`, the `Code` of the kit's `execx.Exit` (`Foreground`)
@@ -6124,7 +6123,7 @@ path), `readywait` and `sttrules` (status 2 or more, stderr only), and `changed`
 (status 2 or more, the merged output only, the report file unread).
 
 **What it flags**, in test files and in package `semgrepreport` too: in code that runs semgrep in
-JSON mode, every use of the `Code` field of `qa/internal/proc`'s `Result` other than as an
+JSON mode, every use of the `Code` field of `qakit/proc`'s `Result` other than as an
 argument to `semgrepreport.ExitError` or `NonzeroExitError` (by object; any other `semgrepreport`
 function, a local helper there included, is flagged) or to `fmt.Errorf`. The field is judged by
 itself, so a status read through a struct that embeds a `Result` is one too. Code that runs
@@ -6223,7 +6222,7 @@ written (cut at 4 KiB) when it is not one, and stderr.
 
 ### project_runner_verdict_dropped
 
-**What it is about.** `qa/internal/proc`'s `Runner.Run` returns a `Result` with two verdicts of
+**What it is about.** `qakit/proc`'s `Runner.Run` returns a `Result` with two verdicts of
 its own beside the command's exit status: `TimedOut` (the runner's bound ended the command) and
 `Leftover` (the command exited but a process it left held its output open, and the runner cut
 it). Either one makes `Code` the runner's number, not the command's answer; the package's
@@ -6253,7 +6252,8 @@ expression (a call such as `run(ctx, r).Code`, an index, a type assertion, a rec
 flagged: its verdicts cannot be followed there. A read inside a loop body is also a read of
 each later assignment in that body, whose value it sees on the loop's next turn; a `for`
 statement's post clause counts as coming at the end of the body, where it runs. **Not
-caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762); runs
+caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762); an exported
+error variable that another package sets again (only its own package is searched for that); runs
 assigned on two branches of an `if` or `switch`, judged by source order only; a Result held in a
 field and replaced through its holder or by a call; a Result, or the variable holding `CutShort`'s
 answer, changed through a pointer or a closure; and a Result handed on inside a struct beside a
@@ -6264,8 +6264,8 @@ or not at all. **Flagged though
 hazard-free**: a copy of a judged Result into another variable, and verdicts judged by a helper
 that is given the two fields.
 
-**The kit's runner.** `qakit/proc` of `lts-agentic-go-kit` has the same `Result`, judged the same
-way (`kitTwins` in `table.go` names it, for this rule and every other that names the runner). Its
+**The kit's runner.** `qakit/proc` of `lts-agentic-go-kit` is the runner (`kitHomes` in `table.go`
+names it, for this rule and every other that names the runner). Its
 `CutShort()` answers for both verdicts with an error or nil, and is judged as the two fields are: a
 `Code` read is judged when every way to it passes a `CutShort` of the same run that answered nil,
 as after `if err := res.CutShort(); err != nil { return err }`, in an `else`, a later `case`, or

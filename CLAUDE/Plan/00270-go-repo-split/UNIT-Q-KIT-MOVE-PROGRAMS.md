@@ -181,3 +181,69 @@ for old, new in [
     t = t.replace(old, new)
 p.write_text(t, encoding="utf-8")
 ```
+
+## Step 4, the import paths of `proc`
+
+One program, this repository's own `src-go/cmd/go-import-rewrite`, run from `src-go/`:
+
+```bash
+go run ./cmd/go-import-rewrite --root qa \
+    --map github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc=github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc
+```
+
+It was run on a copy first, then once on the real tree. 256 files changed, each by its import line
+only. Each was put to the guards, one at a time: 0 refused, 0 not judged. The real tree's files are
+byte for byte the copy's.
+
+## Step 5, `cmdmain`, `cmdmaintest` and the old names
+
+Two programs, each run on a copy first, then once on the real tree. Together they changed 130 files.
+Each was put to the guards, one at a time: 0 refused, 0 not judged. The real tree's files are byte
+for byte the copy's, but for `changed/classify_test.go` and `changed/walkers_test.go`, which were
+then edited by hand.
+
+### Program 1
+
+`go-import-rewrite` again, for the two packages in one run:
+
+```bash
+go run ./cmd/go-import-rewrite --root qa \
+    --map github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain=github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain \
+    --map github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmaintest=github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmaintest
+```
+
+### Program 2, written with the editor
+
+It takes the two deleted packages out of the globs of `scripts/qa-routing.tsv` and adds the checks
+they ran to the row of the module's `go.mod` and `go.sum`, where a new kit version arrives. It takes
+the checkout as its argument.
+
+```python
+import pathlib
+import sys
+
+GONE = {"src-go/qa/internal/cmdmain/*", "src-go/qa/internal/proc/*"}
+KIT = "src-go/qa/go.mod,src-go/qa/go.sum"
+
+path = pathlib.Path(sys.argv[1]) / "scripts" / "qa-routing.tsv"
+rows = [line.split("\t") for line in path.read_text().split("\n")]
+moved = set()
+for row in rows:
+    if len(row) < 3 or row[0].startswith("#"):
+        continue
+    globs = row[1].split(",")
+    kept = [glob for glob in globs if glob not in GONE]
+    if len(kept) == len(globs):
+        continue
+    if not kept:
+        sys.exit(f"nothing left of the row {row}")
+    moved.update(row[2].split(","))
+    row[1] = ",".join(kept)
+targets = [row for row in rows if len(row) > 2 and row[1] == KIT]
+if len(targets) != 1 or not moved:
+    sys.exit(f"{len(targets)} kit rows, {len(moved)} checks moved")
+before = set(targets[0][2].split(","))
+targets[0][2] = ",".join(sorted(before | moved))
+path.write_text("\n".join("\t".join(row) for row in rows))
+print(len(moved), "checks,", len(moved - before), "new on the kit's row:", *sorted(moved - before))
+```

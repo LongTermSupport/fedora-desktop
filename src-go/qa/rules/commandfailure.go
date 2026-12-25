@@ -13,7 +13,7 @@ import (
 var CommandFailureDropped = &analysis.Analyzer{
 	Name: "project_command_failure_dropped",
 	Doc: `project_command_failure_dropped flags a command run through the seam (a function or
-method of internal/execx or qa/internal/proc that takes a Cmd) whose error is only tested,
+method of internal/execx or qakit/proc that takes a Cmd) whose error is only tested,
 never carried.
 
 The error of a run is the cause of its failure: an exit code and stderr (execx.ExitError), a

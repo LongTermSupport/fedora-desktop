@@ -8,7 +8,10 @@ The kit version is `v0.15.0`. The order of the commits, each built and tested be
    its own commit.
 3. `qa/internal/proc` becomes the kit's types under the old name; its own code and tests go.
 4. The import paths are rewritten by a program, so that this commit holds nothing else.
-5. `cmdmain` and `cmdmaintest`, then `discovery`, then the old names go.
+5. `cmdmain` and `cmdmaintest`, and the three old packages are deleted: nothing imports them any
+   more. `src-go/extracted-trees.tsv` has a row for each, so that none can come back. That gate
+   holds the old path out, and no rule fixture imports it.
+6. `discovery`, with this repository's own lists in one package.
 
 Edits made by a program are recorded, with the program's text, in
 [UNIT-Q-KIT-MOVE-PROGRAMS.md](UNIT-Q-KIT-MOVE-PROGRAMS.md).
