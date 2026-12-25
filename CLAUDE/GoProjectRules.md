@@ -6285,9 +6285,16 @@ through the package's own judging wrapper and read the code it hands back.
   (`forPostJudged`, red at `2c9374fcd` as a false positive). The read-before-return and
   promoted cases were added red on their own (`40cd0f381`); the first found one real site,
   `privatenames.askStatus`, fixed test first (`b7c79ba78`).
-- Red, fixture for the kit's runner: `fix/qa/badcutshort` (neither verdict nor `CutShort`, and each
-  way of asking without acting on the answer first), clean: `fix/qa/goodcutshort`.
-  `TestRunnerRulesKnowTheKitsRunner` holds the other rules that name the runner to the kit's path.
+- Red, fixture for the kit's runner: `fix/qa/badcutshort`, 24 findings; clean: `fix/qa/goodcutshort`.
+  18 were seen red before the rule read `CutShort`. The other six came after it and were not: a read
+  in an inner loop, a case that falls through, a `goto`, the `else` of a joined condition, and two
+  functions that hand a run on without its answer. Each was shown able to fail instead: with the one
+  check it stands for taken out of the rule, that fixture is red.
+- The kit's path in the other rules: `TestRunnerRulesKnowTheKitsRunner` covers
+  `project_runner_verdict_in_status`, `project_semgrep_exit_judged` and `project_qa_git_tree`, each
+  red without the kit's row. The four that use the shared owner list (`project_seam_exec`,
+  `project_seam_commands`, `project_command_failure_dropped` and `project_group_kill_seam`) have no
+  fixture of their own on that path; only `TestOwnedBy` covers them.
 - Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
 
 ### project_exit_folded_to_absence

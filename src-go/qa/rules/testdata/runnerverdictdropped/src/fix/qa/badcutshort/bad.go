@@ -272,13 +272,13 @@ read:
 	return res.Code == 0 // want `project_runner_verdict_dropped`
 }
 
-// Either side of && may be what failed, so the else says nothing of the run.
+// The else is reached when either side of && was false, so perhaps without the question.
 func eitherSide(ctx context.Context, r proc.Runner, strict bool) bool {
 	res, err := r.Run(ctx, proc.Cmd{})
 	if err != nil {
 		return false
 	}
-	if strict && res.CutShort() == nil {
+	if strict && res.CutShort() != nil {
 		return true
 	} else {
 		return res.Code == 0 // want `project_runner_verdict_dropped`
