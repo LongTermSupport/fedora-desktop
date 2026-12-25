@@ -9,7 +9,7 @@ func TestSectionsAnIdentifierWithTwoSectionsIsAFindingNamingBoth(t *testing.T) {
 		"docs/README.md":        "# Docs\n\n## a-gate-id\n\n## `a-gate-id`\n",
 	})
 	w.wantFindings(
-		"CLAUDE/SampleRules.md:9 project_a_rule  — has a section of its own already, at line 3",
+		"CLAUDE/SampleRules.md:9  project_a_rule  — has a section of its own already, at line 3",
 		"docs/README.md:5  a-gate-id  — has a section of its own already, at line 3",
 	)
 }
