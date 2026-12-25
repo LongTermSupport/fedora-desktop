@@ -91,6 +91,8 @@
 #
 
 set -euo pipefail
+# A git hook names its own repository in these, and they win over git -C.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 
 # The trusted clone source. Keep equal to DAEMON_REPO in install.sh (a test
 # asserts it). Deliberately not overridable.

@@ -1131,6 +1131,7 @@ which loses whatever the worktree still holds:
 
 ```bash
 .claude/hooks-daemon/bin/hooks-daemon worktree-reap          # one verdict per worktree: keep, remove or human
+.claude/hooks-daemon/bin/hooks-daemon worktree-reap --whole          # list what the next command would remove, move and pin
 .claude/hooks-daemon/bin/hooks-daemon worktree-reap --reap --whole   # remove the done ones (their scratch moves to the main checkout's ttl-24h)
 ```
 

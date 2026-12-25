@@ -74,9 +74,15 @@ conflict.
 ## Options
 
 ```bash
+.claude/hooks-daemon/bin/hooks-daemon regenerate-docs --project-root PATH   # a linked worktree on a work branch
 .claude/hooks-daemon/bin/hooks-daemon regenerate-docs --include-disabled   # list disabled handlers in HOOKS-DAEMON.md
 .claude/hooks-daemon/bin/hooks-daemon regenerate-docs --output PATH         # alternate HOOKS-DAEMON.md output path
 ```
+
+A project that keeps its home branch in the main checkout and works only in linked
+worktrees runs the first form from the main checkout. The worktree has no daemon of
+its own and needs none: the one installed in the main checkout writes both files into
+the worktree, and nothing in the main checkout changes.
 
 ## Verify
 
