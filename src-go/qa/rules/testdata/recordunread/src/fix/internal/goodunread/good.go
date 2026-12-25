@@ -197,6 +197,37 @@ func linesElsewhere(p *elsewhere.Printer) int { return p.Lines }
 
 func askedElsewhere(h *elsewhere.Held) (string, error) { return h.Out, h.Err }
 
+func askedByMethodElsewhere(h *elsewhere.Held) string {
+	if !h.Good() {
+		return ""
+	}
+	return h.Shout()
+}
+
+func handedElsewhere(h *elsewhere.Held) string { return elsewhere.ShowAsked("a", h) }
+
+func askedWordsElsewhere() string {
+	n := elsewhere.Note("a")
+	if n.Why != "" {
+		return n.Why
+	}
+	return n.Out
+}
+
+func askedByIndex(all []answer, i int) string {
+	if all[i].gone != "" {
+		return all[i].gone
+	}
+	return all[i].out
+}
+
+// fillList puts records in a list, which its reader asks.
+func fillList(all []answer) {
+	for i := range all {
+		all[i] = probe("a")
+	}
+}
+
 // failed is an error itself: the caller holds the failure, not a record of it.
 type failed struct {
 	name  string

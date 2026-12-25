@@ -227,6 +227,46 @@ func fromList(all []answer) string {
 	return "none"
 }
 
+// fromListByIndex reads a record where it lies in the list.
+func fromListByIndex(all []answer) string {
+	return all[0].out // want `project_record_failure_unread`
+}
+
+func fromMapByKey(all map[string]answer, key string) string {
+	return all[key].out // want `project_record_failure_unread`
+}
+
+// worded keeps its failure in words made before they are put there.
+type worded struct{ out, why string }
+
+func word(name string) worded {
+	out, err := run(name)
+	why := ""
+	if err != nil {
+		why = "did not run: " + err.Error()
+	}
+	said := why
+	return worded{out: out, why: said}
+}
+
+func fromWords() string {
+	w := word("a") // want `project_record_failure_unread`
+	return w.out
+}
+
+func fromElsewhereWords() string {
+	n := elsewhere.Note("a") // want `project_record_failure_unread`
+	return n.Out
+}
+
+func methodElsewhere(h *elsewhere.Held) string {
+	return h.Shout() // want `project_record_failure_unread`
+}
+
+func handedElsewhere(h *elsewhere.Held) string {
+	return elsewhere.Show("a", h) // want `project_record_failure_unread`
+}
+
 func fromMap(all map[string]answer) string {
 	a, ok := all["a"] // want `project_record_failure_unread`
 	if !ok {
