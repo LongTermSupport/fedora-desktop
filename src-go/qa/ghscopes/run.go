@@ -103,7 +103,8 @@ func (s Spec) StillScannedFiles() []string {
 	return slices.Clone(s.stillScansFiles)
 }
 
-// GHScopes is the gh-scope-outside-ssot gate.
+// GHScopes is the gate for names that belong elsewhere: gh-scope-outside-ssot, and
+// owner-question-number.
 var GHScopes = Spec{
 	short:           "gh-scopes",
 	ruleFile:        ruleFile,
@@ -113,6 +114,7 @@ var GHScopes = Spec{
 	usage:           usageText,
 	stillScans:      []string{semgrepTree},
 	stillScansFiles: ccyProjectFiles,
+	ownRules:        []ownRule{{name: "owner-question-number", finding: "cite a decision by the number of a question in a private room"}},
 }
 
 // FindRace is the find-race-negated-stat-test gate (issue #152), and find-owner-uid-only's.
@@ -266,9 +268,10 @@ type Env struct {
 
 const usageText = `usage: qa-gh-scopes [--root DIR] [--scripts DIR] [-- FILE...]
 
-Applies the semgrep rule in .semgrep/gh-scopes.yml (a GitHub OAuth scope named outside
-vars/github-required-scopes.yml) to every file git would publish, after proving the rule against
-its fixture.
+Applies the semgrep rules in .semgrep/gh-scopes.yml (a GitHub OAuth scope named outside
+vars/github-required-scopes.yml; a decision cited by the number of a question in a private room,
+which does not cover CLAUDE/Plan) to every file git would publish, after proving the rules against
+their fixture.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent

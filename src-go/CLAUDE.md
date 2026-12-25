@@ -591,7 +591,7 @@ the refusal to pass over a script semgrep did not read or parse. git and semgrep
 `qa/internal/proc`, faked in the unit tests; `SPEC-qa-patterns.md` (P1-P18) is the specification.
 
 `qa/ghscopes` + `qa/cmd/qa-gh-scopes` (same nested module) are `scripts/qa-gh-scopes.bash`, the
-`gh-scope-outside-ssot` gate: semgrep stays the engine and `.semgrep/gh-scopes.yml` the data; the
+`gh-scope-outside-ssot` and `owner-question-number` gate: semgrep stays the engine and `.semgrep/gh-scopes.yml` the data; the
 Go owns scope (what git would publish, handed by name, minus what `scripts/qa-trees.tsv` keeps
 out of every gate, read through `qa/internal/qatrees`), the rule self-test against its fixture and
 the refusal to pass over a file semgrep did not read (the rule's own `paths.exclude` globs say

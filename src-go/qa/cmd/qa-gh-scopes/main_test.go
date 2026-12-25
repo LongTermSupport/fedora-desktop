@@ -82,7 +82,8 @@ func TestTheRealEngineFindsAScopeAndPassesACleanTree(t *testing.T) {
 }
 
 // semgrep drops an excluded name at any depth, as a gitignore pattern does, so the gate must not
-// expect a nested copy to be scanned.
+// expect a nested copy to be scanned. The seventh file is the nested scopes file, which only
+// owner-question-number reads.
 func TestTheRealEngineDropsExcludedNamesAtAnyDepth(t *testing.T) {
 	leak := "needs " + "admin:" + "public_key\n"
 	code, stdout, stderr := realRun(t, map[string]string{
@@ -90,7 +91,7 @@ func TestTheRealEngineDropsExcludedNamesAtAnyDepth(t *testing.T) {
 		"sub/vars/github-required-scopes.yml": leak,
 		"x/CLAUDE/Plan/deep.md":               leak,
 	})
-	if code != ghscopes.ExitOK || !strings.Contains(stdout, "passed: 6 failed: 0") {
+	if code != ghscopes.ExitOK || !strings.Contains(stdout, "passed: 7 failed: 0") {
 		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 }
