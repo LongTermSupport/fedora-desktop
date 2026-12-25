@@ -98,7 +98,7 @@ expect_has "extensionless shebang script is shell" "$plan" "check shellcheck: fi
 
 plan="$(plan_for helpers/gnome/check_panel_contract.py)"
 expect_has "python: ruff" "$plan" "check ruff: helpers/gnome/check_panel_contract.py"
-expect_has "python: mirrored test" "$plan" "check unit-tests: tests.helpers.gnome.test_check_panel_contract"
+expect_has "python: mirrored test" "$plan" "check unit-tests: tests.helpers.test_git_top tests.helpers.gnome.test_check_panel_contract"
 expect_lacks "python: no shellcheck" "$plan" "check shellcheck"
 
 plan="$(plan_for tests/helpers/gnome/test_check_panel_contract.py)"
