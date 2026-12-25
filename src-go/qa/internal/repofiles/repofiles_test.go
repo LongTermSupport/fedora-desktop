@@ -22,6 +22,8 @@ type world struct {
 	root    string
 	tracked []string
 	deleted []string
+	// cut, when set, is the answer to every listing in place of the files.
+	cut *proc.Result
 }
 
 func newWorld(t *testing.T, tracked ...string) *world {
@@ -51,6 +53,9 @@ func (w *world) write(rel, text string) {
 
 // Run implements proc.Runner as the git commands discovery asks.
 func (w *world) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	if w.cut != nil && slices.Contains(c.Argv, "ls-files") {
+		return *w.cut, nil
+	}
 	switch strings.Join(c.Argv, " ") {
 	case "git rev-parse --show-toplevel":
 		return proc.Result{Stdout: c.Dir + "\n"}, nil
@@ -123,6 +128,27 @@ func TestAnUnknownListIsRefused(t *testing.T) {
 	w := newWorld(t, "a.bash")
 	if _, err := List(w, w.root, "nope"); err == nil || !strings.HasPrefix(err.Error(), "unknown list 'nope'") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A listing git did not end by itself is no list, whatever status and files came with it.
+func TestAGitListingThatWasCutShortIsRefused(t *testing.T) {
+	const left, late = "left a process holding its output open", "did not finish within"
+	for _, c := range []struct {
+		cut  proc.Result
+		want string
+	}{
+		{proc.Result{Leftover: true}, left},
+		{proc.Result{Code: 128, Leftover: true}, left},
+		{proc.Result{TimedOut: true}, late},
+		{proc.Result{Code: -1, TimedOut: true}, late},
+	} {
+		w := newWorld(t, "a.bash")
+		c.cut.Stdout = "a.bash\x00"
+		w.cut = &c.cut
+		if got, err := List(w, w.root, "shell"); err == nil || !strings.Contains(err.Error(), c.want) || got != nil {
+			t.Errorf("exit %d: want %q, got %q, %v", c.cut.Code, c.want, got, err)
+		}
 	}
 }
 
