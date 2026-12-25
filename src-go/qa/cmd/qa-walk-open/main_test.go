@@ -117,6 +117,38 @@ func TestRealSemgrepReportsAWalkedEntryOpenedUnchecked(t *testing.T) {
 	}
 }
 
+const procReads = `from pathlib import Path
+
+
+def state(pid):
+    if not Path(f"/proc/{pid}").exists():
+        return None
+    return Path(f"/proc/{pid}/stat").read_text()
+
+
+def state_or_gone(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+`
+
+// A process's /proc file read after a look is reported; one read with its end as an answer is not.
+func TestRealSemgrepReportsAProcessReadThatForgetsItsEnd(t *testing.T) {
+	got := realRun(t, map[string]string{"helpers/state.py": procReads})
+	if got.code != sttrules.ExitFailed {
+		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+	for _, want := range []string{
+		"helpers/state.py:7: proc-read-ends-with-process\n",
+		"walk-open rule: 1 finding(s) in 1 file(s).",
+	} {
+		if !strings.Contains(got.stdout, want) {
+			t.Fatalf("stdout lacks %q:\n%s", want, got.stdout)
+		}
+	}
+}
+
 // The rule edited into one its fixture disproves (a directory test taken for a regular-file check)
 // fails its fixture, rather than reporting a clean tree.
 func TestRealSemgrepFailsARuleItsFixtureDisproves(t *testing.T) {

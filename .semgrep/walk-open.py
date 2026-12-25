@@ -401,3 +401,77 @@ def read_through_the_capped_helper(top):
     for path in Path(top).iterdir():
         # ok: walk-opens-non-regular-file
         yield _read_regular_capped(path, 4096)
+
+
+def looked_then_read(pid):
+    # ruleid: proc-read-ends-with-process
+    return not Path(f"/proc/{pid}").exists() or "Z" in Path(f"/proc/{pid}/stat").read_text()
+
+
+def only_the_missing_path(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        with open(f"/proc/{pid}/stat", encoding="ascii") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return None
+
+
+def through_a_reader(proc_root, entry):
+    stat_path = os.path.join(proc_root, entry, "stat")
+    try:
+        # ruleid: proc-read-ends-with-process
+        return _read(stat_path)
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def by_percent(pid):
+    # ruleid: proc-read-ends-with-process
+    return open("/proc/%d/stat" % pid, encoding="ascii")
+
+
+def by_joined_text(pid):
+    # ruleid: proc-read-ends-with-process
+    return io.open("/proc/" + str(pid) + "/stat", encoding="ascii")
+
+
+def by_path(pid):
+    # ruleid: proc-read-ends-with-process
+    return (Path("/proc") / str(pid) / "stat").read_text()
+
+
+def both_kinds(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/status").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+def both_kinds_and_more(proc_root, entry):
+    try:
+        # ok: proc-read-ends-with-process
+        with open(os.path.join(proc_root, entry, "stat"), encoding="utf-8") as handle:
+            return handle.read()
+    except (ProcessLookupError, FileNotFoundError, PermissionError):
+        return None
+
+
+def any_failure(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def not_a_process(proc_root):
+    # ok: proc-read-ends-with-process
+    with open(os.path.join(proc_root, "stat"), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def its_own(fd):
+    # ok: proc-read-ends-with-process
+    return os.open(f"/proc/self/fd/{fd}", os.O_RDONLY)

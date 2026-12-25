@@ -242,3 +242,95 @@ rules:
     severity: ERROR
     metadata:
       dbf-class: a regular-file reader that does not check what it opened
+
+  # Rule: a file under /proc/<pid> is read with the process's end taken as an answer
+  # (Defence Before Fix; CLAUDE/QA.md "proc-read-ends-with-process"; issue #797).
+  #
+  # A process can end at any moment. Then its directory is gone when the file is opened
+  # (FileNotFoundError), or the open file has no process behind it when it is read
+  # (ProcessLookupError). A look at the path beforehand settles neither.
+  #
+  # WRONG: if os.path.exists(f"/proc/{pid}/stat"):
+  #            text = Path(f"/proc/{pid}/stat").read_text()
+  # RIGHT: try:
+  #            text = Path(f"/proc/{pid}/stat").read_text()
+  #        except (FileNotFoundError, ProcessLookupError):
+  #            text = None
+  #
+  # Taint from a path built under /proc, or under a directory named proc_root, with a part that is
+  # not a literal, reaching the same readers as above. /proc/self and /proc/stat are outside: the
+  # first is the reader itself, the second no process. except OSError covers both.
+  - id: proc-read-ends-with-process
+    languages: [python]
+    mode: taint
+    pattern-sources:
+      - pattern-regex: '[fF]["'']/proc/\{'
+      - pattern: '"/proc/" + $X'
+      - patterns:
+          - pattern: $F % $X
+          - metavariable-regex:
+              metavariable: $F
+              regex: '["'']/proc/%[ds]'
+      - patterns:
+          - pattern-either:
+              - pattern: pathlib.Path("/proc") / $X
+              - pattern: proc_root / $X
+              - pattern: os.path.join("/proc", $X, ...)
+              - pattern: os.path.join(proc_root, $X, ...)
+          - pattern-not: pathlib.Path("/proc") / "..."
+          - pattern-not: proc_root / "..."
+          - pattern-not: os.path.join("/proc", "...", ...)
+          - pattern-not: os.path.join(proc_root, "...", ...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($P, ...)
+              - pattern: io.open($P, ...)
+              - pattern: os.open($P, ...)
+              - pattern: $P.open(...)
+              - pattern: $P.read_text(...)
+              - pattern: $P.read_bytes(...)
+              - patterns:
+                  - pattern: $READ($P, ...)
+                  - metavariable-regex:
+                      metavariable: $READ
+                      regex: '^_?(read|load|slurp|open)(_\w*)?$'
+          - focus-metavariable: $P
+          - pattern-not-inside: |
+              try:
+                  ...
+              except OSError:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except OSError as $E:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (..., OSError, ...):
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (..., OSError, ...) as $E:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (..., FileNotFoundError, ..., ProcessLookupError, ...):
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (..., ProcessLookupError, ..., FileNotFoundError, ...):
+                  ...
+    message: >
+      proc-read-ends-with-process: this reads a file of a process that can end at any moment.
+      Read it once, and take both the missing path and the ended process as the answer that it
+      is gone: except (FileNotFoundError, ProcessLookupError). See CLAUDE/QA.md
+      "proc-read-ends-with-process".
+    severity: ERROR
+    metadata:
+      dbf-class: a process's /proc file read without taking its end as an answer

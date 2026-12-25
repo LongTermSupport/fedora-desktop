@@ -6,6 +6,9 @@
 # opens an entry a walk found without checking it is a regular file. The rule's reasoning, and
 # how to fix a finding, are in CLAUDE/QA.md under "walk-opens-non-regular-file".
 #
+# The same rule file holds proc-read-ends-with-process (issue #797): a process's /proc file read
+# without taking its end as an answer. CLAUDE/QA.md has it under that name.
+#
 # The rule is proven against .semgrep/walk-open.py on every run. qa-changed runs this gate over
 # each changed Python file (check walk-open-files), and whole (check walk-open) when the rule, the
 # fixture, this wrapper or the tool change;

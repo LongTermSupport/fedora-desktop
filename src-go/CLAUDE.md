@@ -675,7 +675,8 @@ The same engine, given its `HookHandlers` spec, is `qa/cmd/qa-hook-handler-rules
 daemon loads; Python only, proven against `.semgrep/hook-handlers.py`); its real-semgrep tests
 are in the command package. Given its `WalkOpen` spec it is `qa/cmd/qa-walk-open` and
 `scripts/qa-walk-open.bash`, the gate for `.semgrep/walk-open.yml` (`walk-opens-non-regular-file`,
-issue #191; Python only, proven against `.semgrep/walk-open.py`). Given its `StdinWait` spec it is
+issue #191, and `proc-read-ends-with-process`, issue #797; Python only, proven against
+`.semgrep/walk-open.py`). Given its `StdinWait` spec it is
 `qa/cmd/qa-stdin-wait` and `scripts/qa-stdin-wait.bash`, the gate for `.semgrep/stdin-wait.yml`
 (`stdin-read-unbounded`, issue #260; Python only, proven against `.semgrep/stdin-wait.py`). Given
 its `ExitCount` spec it is `qa/cmd/qa-exit-count` and `scripts/qa-exit-count.bash`, the gate for

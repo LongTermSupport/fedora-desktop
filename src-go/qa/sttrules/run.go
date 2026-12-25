@@ -115,8 +115,9 @@ var HookHandlers = Spec{
 	usage:     hookUsageText,
 }
 
-// WalkOpen is the gate for the rule in .semgrep/walk-open.yml: Python that opens an entry a
-// directory walk found without checking it is a regular file.
+// WalkOpen is the gate for the rules in .semgrep/walk-open.yml: Python that opens an entry a
+// directory walk found without checking it is a regular file, or reads a process's /proc file
+// without taking the process's end as an answer (issue #797).
 var WalkOpen = Spec{
 	command:   "qa-walk-open",
 	title:     "walk-open rule",
