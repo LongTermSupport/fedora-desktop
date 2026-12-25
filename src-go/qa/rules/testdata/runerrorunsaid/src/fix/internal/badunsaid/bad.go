@@ -345,4 +345,50 @@ func (e env) recordAskedNothing(ctx context.Context) (string, error) {
 	return "", end.err
 }
 
+func count(ok bool) { fmt.Println(btoi(ok)) }
+
+// asksAndForgets tests the kind, and answers without it.
+func asksAndForgets(err error) bool {
+	count(errors.Is(err, os.ErrNotExist))
+	return true
+}
+
+// kindForgotten trusts a function whose kind test decides nothing.
+func (e env) kindForgotten(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		if asksAndForgets(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return string(res.Stdout), nil
+}
+
+func (e ending) counted() bool {
+	count(ignoresIt(e.err, nil))
+	return true
+}
+
+// recordForgotten trusts a method that reads the record, and answers without it.
+func (e env) recordForgotten(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	end := endingOf(err)
+	if end.counted() {
+		return string(res.Stdout), nil
+	}
+	return "", end.err
+}
+
+var pile strings.Builder
+
+// piledUp writes the error into the package's own text, which nothing here shows.
+func (e env) piledUp(ctx context.Context) string {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		fmt.Fprintf(&pile, "a did not work: %v", err)
+	}
+	return string(res.Stdout)
+}
+
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }

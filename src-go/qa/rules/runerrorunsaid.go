@@ -277,7 +277,7 @@ func (rc *runCall) follow(body *ast.BlockStmt) {
 // madeFrom notes lhs when rhs makes an error, a record or a text from the error.
 func (rc *runCall) madeFrom(lhs, rhs ast.Expr) {
 	t := rc.pass.TypesInfo.TypeOf(lhs)
-	if t == nil || !rc.names(rhs, true) {
+	if t == nil || !rc.tells(rhs, true) {
 		return
 	}
 	if list, ok := t.Underlying().(*types.Slice); ok {
@@ -313,7 +313,7 @@ func addressed(e ast.Expr) ast.Expr {
 }
 
 // shown is whether what is written to w leaves the function: w is no buffer, or, in the function the
-// run is in, a buffer that is not one of its own variables.
+// run is in, a buffer its caller gave: neither one of its own variables nor one of the package's.
 func (rc *runCall) shown(w ast.Expr) bool {
 	if !rc.isBuffer(w) {
 		return true
@@ -326,7 +326,7 @@ func (rc *runCall) shown(w ast.Expr) bool {
 		return true
 	}
 	o := rc.pass.TypesInfo.Uses[id]
-	return o != nil && (o.Pos() < rc.body.Pos() || o.Pos() > rc.body.End())
+	return o != nil && o.Parent() != rc.pass.Pkg.Scope() && (o.Pos() < rc.body.Pos() || o.Pos() > rc.body.End())
 }
 
 func isDiscard(w ast.Expr) bool {
@@ -437,11 +437,55 @@ func (rc *runCall) recordTest(call *ast.CallExpr, kept bool) bool {
 		return false
 	}
 	recv := rc.pass.TypesInfo.Defs[decl.Recv.List[0].Names[0]]
-	return rc.holds(decl.Body, func(o types.Object) bool { return o == recv })
+	return rc.decides(decl.Body, func(n ast.Node) bool {
+		return rc.holds(n, func(o types.Object) bool { return o == recv })
+	})
+}
+
+// decides is whether what asks accepts settles something in body: it stands in a condition or in
+// what body returns, itself or through a variable it was put in.
+func (rc *runCall) decides(body *ast.BlockStmt, asks func(ast.Node) bool) bool {
+	answers := objects{}
+	asked := func(e ast.Expr) bool {
+		return e != nil && (asks(e) || rc.holds(e, func(o types.Object) bool { return answers[o] }))
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		if as, ok := n.(*ast.AssignStmt); ok && slices.ContainsFunc(as.Rhs, asked) {
+			for _, l := range as.Lhs {
+				rc.note(answers, l)
+			}
+		}
+		return true
+	})
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch s := n.(type) {
+		case *ast.IfStmt:
+			found = found || asked(s.Cond)
+		case *ast.SwitchStmt:
+			found = found || asked(s.Tag)
+		case *ast.CaseClause:
+			found = found || slices.ContainsFunc(s.List, asked)
+		case *ast.ReturnStmt:
+			found = found || slices.ContainsFunc(s.Results, asked)
+		}
+		return !found
+	})
+	return found
+}
+
+// someNode is whether is holds of some node of n.
+func someNode(n ast.Node, is func(ast.Node) bool) bool {
+	found := false
+	ast.Inspect(n, func(m ast.Node) bool {
+		found = found || m != nil && is(m)
+		return !found
+	})
+	return found
 }
 
 // inOwn is whether call gives an argument that picks accepts to a function of the package judged,
-// in whose body does holds of some node and that argument's parameter.
+// where a node does holds of, with that argument's parameter, decides something.
 func (rc *runCall) inOwn(call *ast.CallExpr, picks func(ast.Node) bool, does func(ast.Node, types.Object) bool) bool {
 	fn := rc.callee(call)
 	decl := rc.decls[fn]
@@ -453,12 +497,8 @@ func (rc *runCall) inOwn(call *ast.CallExpr, picks func(ast.Node) bool, does fun
 		if i >= params.Len() || !picks(a) {
 			continue
 		}
-		found := false
-		ast.Inspect(decl.Body, func(m ast.Node) bool {
-			found = found || m != nil && does(m, params.At(i))
-			return !found
-		})
-		if found {
+		asks := func(m ast.Node) bool { return does(m, params.At(i)) }
+		if rc.decides(decl.Body, func(n ast.Node) bool { return someNode(n, asks) }) {
 			return true
 		}
 	}

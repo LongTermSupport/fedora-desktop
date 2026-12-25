@@ -6253,7 +6253,7 @@ expression (a call such as `run(ctx, r).Code`, an index, a type assertion, a rec
 flagged: its verdicts cannot be followed there. A read inside a loop body is also a read of
 each later assignment in that body, whose value it sees on the loop's next turn; a `for`
 statement's post clause counts as coming at the end of the body, where it runs. **Not
-caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762); an exported
+caught**: `execx`'s `ErrWaitDelay` in the main module, which `project_run_error_unsaid` judges; an exported
 error variable that another package sets again (only its own package is searched for that); runs
 assigned on two branches of an `if` or `switch`, judged by source order only; a Result held in a
 field and replaced through its holder or by a call; a Result, or the variable holding `CutShort`'s
@@ -6336,11 +6336,12 @@ graph. The error is no longer unsaid once the path has
   naming one kind and letting the rest fall through to the answer is a finding. A test is one of
   `errors`, `os` or `execx` (`errors.Is`, `As`, `AsType`; `os.IsNotExist` and its kin;
   `ExitedNonZero`, `IsNotInstalled`), or a function of the package that makes one of them on the error
-  it is given. A record made from the error is asked the same way, by a field or by a method that
-  reads it;
+  it is given and uses the answer: in a condition, or in what it returns. A record made from the error
+  is asked the same way, by a field or by a method that reads it and uses what it read. The branch where
+  the test holds counts as handled whichever way the test points;
 - said it in a normal run: through `fmt`, `log`, a file, the kit's `Printer`, or a function of the
   package that does so with it on every path. One that writes only under a debug flag does not, and
-  neither does a text buffer that goes nowhere;
+  neither does a text buffer of the function's own or of the package's;
 - tested the error itself, stated a failure without the error's text (a writer named in
   `runErrorFailers`, whose body says what it is given), and ended in a failure: an error, a non-zero
   exit, `false`. A failure stated and then a success is a finding.
@@ -6369,8 +6370,9 @@ qa runner's verdicts and its status are read. The next wider rule, any call's er
 asked after a first, the first may be left quietly only when it is absent; any other failure of it is
 said first.
 
-- Red, fixture: `testdata/runerrorunsaid`, 28 findings in `badunsaid`; clean: `goodunsaid`, 27 functions.
-- Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`, with the first camera fixes in.
+- Red, fixture: `testdata/runerrorunsaid`, 31 findings in `badunsaid`; clean: `goodunsaid`, 29 functions.
+- Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`, with the first camera fixes in; with the
+  rest fixed, 0 in both.
 
 ### project_exit_folded_to_absence
 

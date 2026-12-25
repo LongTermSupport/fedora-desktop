@@ -399,4 +399,39 @@ func (e env) endingPassedOn(ctx context.Context) error {
 	return nil
 }
 
+// textOfText says a text made from a text of the error.
+func (e env) textOfText(ctx context.Context) string {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	how := "exit 0"
+	if err != nil {
+		how = err.Error()
+	}
+	reason := how + ", no output"
+	if len(res.Stderr) > 0 {
+		reason = string(res.Stderr) + " (" + how + ")"
+	}
+	warnf("a did not work: %s", reason)
+	return string(res.Stdout)
+}
+
+// keptAnswer holds the kind test's answer in a variable before it decides on it.
+func keptAnswer(err error) bool {
+	gone := errors.Is(err, os.ErrNotExist)
+	if gone {
+		return true
+	}
+	return false
+}
+
+func (e env) kindKeptFirst(ctx context.Context) (bool, error) {
+	_, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if err == nil {
+		return true, nil
+	}
+	if keptAnswer(err) {
+		return false, nil
+	}
+	return false, err
+}
+
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
