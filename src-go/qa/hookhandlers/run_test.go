@@ -189,6 +189,7 @@ func TestARunWithoutAVerdictCannotPass(t *testing.T) {
 		"passed with zero tests": {Code: 0, Stdout: "0 passed in 0.01s\n"},
 		"timed out":              {Code: -1, TimedOut: true},
 		"leftover process":       {Code: 0, Stdout: passOutput, Leftover: true},
+		"red with a leftover":    {Code: 1, Stdout: "1 failed, 100 passed in 0.2s\n", Leftover: true},
 	}
 	for name, res := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -22,6 +22,8 @@ type fakeGit struct {
 	err         error
 	// cut is a runner verdict laid on every answer: "timeout" or "leftover".
 	cut string
+	// cutOnly, when set, is the one git command cut is laid on.
+	cutOnly string
 }
 
 func (f *fakeGit) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
@@ -29,8 +31,10 @@ func (f *fakeGit) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 		return proc.Result{Stdout: c.Dir + "\n"}, nil
 	}
 	res, err := f.answer(ctx, c)
-	res.TimedOut = f.cut == "timeout"
-	res.Leftover = f.cut == "leftover"
+	if f.cutOnly == "" || f.cutOnly == c.Argv[1] {
+		res.TimedOut = f.cut == "timeout"
+		res.Leftover = f.cut == "leftover"
+	}
 	return res, err
 }
 
@@ -157,6 +161,8 @@ func TestCannotJudgeIsExitTwo(t *testing.T) {
 		"bad flag":       {&fakeGit{}, goodPolicy, []string{"--bogus"}},
 		"git timed out":  {&fakeGit{refs: refLine("a", 1), cut: "timeout"}, goodPolicy, nil},
 		"git leftover":   {&fakeGit{refs: refLine("a", 1), cut: "leftover"}, goodPolicy, nil},
+		// Exit 1 means "not merged", but not from a run that left a process: that is no answer.
+		"git merge-base exit 1 with a leftover": {&fakeGit{refs: refLine("a", 1), cut: "leftover", cutOnly: "merge-base"}, goodPolicy, nil},
 	}
 	for name, c := range cases {
 		if r := runMain(c.g, c.policy, c.args, false); r.code != 2 || r.err == "" {

@@ -103,13 +103,14 @@ func TestARunTheRunnerCutShortIsAFailure(t *testing.T) {
 	for name, cut := range map[string]proc.Result{
 		"timed out": {TimedOut: true},
 		"leftover":  {Leftover: true},
+		"failed":    {Code: 1, Leftover: true},
 	} {
 		t.Run("git diff "+name, func(t *testing.T) {
 			r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
 			res := r.fake.answers[stagedKey]
-			res.TimedOut, res.Leftover = cut.TimedOut, cut.Leftover
+			res.TimedOut, res.Leftover, res.Code = cut.TimedOut, cut.Leftover, cut.Code
 			r.fake.answers[stagedKey] = res
-			if code := r.run("staged"); code != ExitCannotRun || !strings.Contains(r.text(), "git diff") {
+			if code := r.run("staged"); code != ExitCannotRun || !strings.Contains(r.text(), "git diff") || strings.Contains(r.text(), "exited 1") {
 				t.Fatalf("exit %d: %s", code, r.text())
 			}
 		})
@@ -141,6 +142,15 @@ func TestACheckoutWithNoOriginIsNoComplaint(t *testing.T) {
 	r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
 	r.fake.answers[remoteKey] = proc.Result{Code: 2, Stderr: "error: No such remote 'origin'\n"}
 	if code := r.run("refresh"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+}
+
+// Exit 2 means "no such remote", but not from a run that left a process: that is no answer.
+func TestNoOriginSaidByARunThatLeftAProcessIsAFailure(t *testing.T) {
+	r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
+	r.fake.answers[remoteKey] = proc.Result{Code: noSuchRemote, Leftover: true}
+	if code := r.run("refresh"); code != ExitCannotRun || !strings.Contains(r.text(), "left a process holding its output open") {
 		t.Fatalf("exit %d: %s", code, r.text())
 	}
 }

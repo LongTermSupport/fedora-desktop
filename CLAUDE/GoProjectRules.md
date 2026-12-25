@@ -5716,9 +5716,9 @@ reach it, and QA does not run in one.
   `syscall.Setsid` and `syscall.Setpgid`: 7 findings; the runner itself, a kill of one process
   and a liveness probe: clean).
 - Red, the defect itself: `TestOSTimeoutEndsACommandStartedInAGroupOrSessionOfItsOwn`
-  (`qa/internal/proc`) failed on the runner as it was for a command in a group of its own, one in
-  a session of its own and a grandchild in a third group (the nested command outlived the
-  timeout, or `Run` returned before it ended).
+  (then in `qa/internal/proc`, now with the runner in the kit's `qakit/proc`) failed on the runner
+  as it was for a command in a group of its own, one in a session of its own and a grandchild in a
+  third group (the nested command outlived the timeout, or `Run` returned before it ended).
 - Red, real tree: 0 findings outside the runner (a sweep of `src-go` for `Setpgid`, `Setsid`,
   `Setctty`, `Pgid` and a negated `Kill` found only `qa/internal/proc`); every QA timeout
   (`qa-changed`'s per-check, `qa-all`'s gate) runs through that one runner, so the one fix

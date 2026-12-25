@@ -81,6 +81,12 @@ func TestAFailedBusStatusSaysWhyWhatTheCodeMeansAndWhatToDo(t *testing.T) {
 			[]string{"pingbus status left a process holding its output open", "Run `pingbus status` by hand"},
 			[]string{"exited 0"},
 		},
+		{
+			"pingbus failed and left a process", "pingbus status",
+			proc.Result{Code: 3, Leftover: true},
+			[]string{"pingbus status left a process holding its output open"},
+			[]string{"exited 3"},
+		},
 	}
 	for _, c := range cases {
 		answers := map[string]proc.Result{c.key: c.result, stagedKey: {Stdout: addedLine("nothing here")}}

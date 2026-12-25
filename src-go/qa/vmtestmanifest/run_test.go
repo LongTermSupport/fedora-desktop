@@ -283,6 +283,7 @@ func TestV6AValidatorThatDidNotJudgeIsExitTwo(t *testing.T) {
 		"cannot start":              func(f *fakeRunner) { f.startErr = errors.New("executable file not found") },
 		"timed out":                 func(f *fakeRunner) { f.reply = proc.Result{Stdout: okMarker, TimedOut: true} },
 		"leftover child":            func(f *fakeRunner) { f.reply = proc.Result{Stdout: okMarker, Leftover: true} },
+		"failed with a leftover":    func(f *fakeRunner) { f.reply = proc.Result{Code: 1, Leftover: true} },
 		"traceback":                 func(f *fakeRunner) { f.reply = proc.Result{Stderr: "Traceback (most recent call last):\n", Code: 1} },
 		"exit 2":                    func(f *fakeRunner) { f.reply = proc.Result{Stderr: "usage: validate_manifest\n", Code: 2} },
 		"killed":                    func(f *fakeRunner) { f.reply = proc.Result{Code: -1} },

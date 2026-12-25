@@ -269,6 +269,17 @@ func TestAGoCommandTheRunnerCutShortIsExitTwo(t *testing.T) {
 	}
 }
 
+// The runner reports a process left behind by a failed command too: vulnerabilities found by such a
+// run are not judged, and the gate does not pass.
+func TestAGovulncheckThatFoundSomethingAndLeftAProcessIsExitTwo(t *testing.T) {
+	r := keptOut(t)
+	r.goFake.codes["govulncheck"] = govulncheckFound
+	r.goFake.cut = map[string]string{"govulncheck": "leftover"}
+	if code := r.vuln(t); code != ExitCannotRun || !strings.Contains(r.err.String(), "left a process holding its output open") {
+		t.Fatalf("code %d, stderr %q", code, r.err.String())
+	}
+}
+
 func TestAScratchDirectoryThatCannotBeMadeIsExitTwo(t *testing.T) {
 	r := inStep(t)
 	env := r.env(t)

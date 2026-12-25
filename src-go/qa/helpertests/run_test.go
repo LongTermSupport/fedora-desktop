@@ -501,6 +501,7 @@ func TestH11OnlyZeroAndOneAreVerdicts(t *testing.T) {
 		{"cannot be started", proc.Result{}, errors.New("exec: not found"), ExitCannotRun, "play-python.yml"},
 		{"timed out", proc.Result{TimedOut: true, Code: -1}, nil, ExitCannotRun, "timed out"},
 		{"a leftover process", proc.Result{Leftover: true}, nil, ExitCannotRun, "left a process"},
+		{"a failure with a leftover process", proc.Result{Code: 1, Leftover: true}, nil, ExitCannotRun, "left a process"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

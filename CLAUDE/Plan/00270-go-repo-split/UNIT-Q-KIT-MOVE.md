@@ -36,8 +36,8 @@ What the caller decides may change, so these come first:
 - `internal/semgrepreport` (its self-test)
 - `vmtestmanifest` (its validator)
 
-Two read an exit status that is an answer and not a failure. For each, the commit says whether it
-keeps the old meaning or takes the error:
+Two read an exit status that is an answer and not a failure. Both take the error: a run that left a
+process behind was not seen to its end, so its exit status is not read as an answer.
 
 - `privatenames` (its public repositories)
 - `branchhygiene`

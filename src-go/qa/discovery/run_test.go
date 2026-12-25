@@ -124,6 +124,15 @@ func TestGitFailingIsNamedAndExitTwo(t *testing.T) {
 	wantStderr(t, got, "ERROR: cannot list the files git would publish under "+w.root, "not a git repository")
 }
 
+// A failed git that left a process is reported as cut short, not by its exit status.
+func TestAFailedGitThatLeftAProcessIsNamedAsCutShort(t *testing.T) {
+	w := newWorld(t)
+	w.gitCode, w.leftover = 128, true
+	got := w.main("shell")
+	wantExit(t, got, ExitCannotRun)
+	wantStderr(t, got, "ERROR: cannot list the files git would publish under "+w.root, "left a process holding its output open")
+}
+
 // D5
 func TestExcludedTreesApplyAsWholeSegmentsAnywhereOnTheRelativePath(t *testing.T) {
 	w := newWorld(t)

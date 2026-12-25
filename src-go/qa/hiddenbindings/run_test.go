@@ -278,6 +278,16 @@ func TestCannotRun(t *testing.T) {
 	}
 }
 
+// A failed helper that left a process is reported as cut short, not by its exit status.
+func TestAFailedHelperThatLeftAProcessIsNamedAsCutShort(t *testing.T) {
+	w := newWorld(t)
+	w.write("a.bash", cleanScript)
+	w.fake.pyAnswer = func([]string) (proc.Result, error) { return proc.Result{Code: 1, Leftover: true}, nil }
+	if code := w.run("a.bash"); code != ExitCannotRun || !strings.Contains(w.stderr.String(), "left a process") {
+		t.Fatalf("exit %d, stderr %s", code, w.stderr.String())
+	}
+}
+
 func TestHelpAndFlags(t *testing.T) {
 	w := newWorld(t)
 	if code := w.run("-h"); code != ExitOK || !strings.Contains(w.stdout.String(), "usage: qa-hidden-bindings") {

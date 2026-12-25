@@ -24,6 +24,7 @@ type world struct {
 	untracked []string
 	deleted   []string
 	gitCode   int
+	leftover  bool
 	argvs     [][]string
 }
 
@@ -44,7 +45,7 @@ func (w *world) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 		return proc.Result{}, errors.New("unexpected command " + strings.Join(c.Argv, " "))
 	}
 	if w.gitCode != 0 {
-		return proc.Result{Code: w.gitCode, Stderr: "fatal: not a git repository\n"}, nil
+		return proc.Result{Code: w.gitCode, Stderr: "fatal: not a git repository\n", Leftover: w.leftover}, nil
 	}
 	var files []string
 	switch flags := strings.Join(c.Argv[3:], " "); flags {

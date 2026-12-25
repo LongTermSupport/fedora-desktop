@@ -284,7 +284,6 @@ var ownTreeWalkers = map[string]string{
 	"qa/cmd/qa-private-names/main_test.go":         "the scratch directory the test makes",
 	"qa/helpertests/run_test.go":                   "a file system in memory",
 	"qa/internal/cmdmain/cmdmain_test.go":          "the scratch directory the test makes",
-	"qa/internal/proc/priority_test.go":            "its own process's threads",
 	"qa/plantests/run_test.go":                     "the scratch directory the test makes",
 	"qa/python/check_test.go":                      "the scratch directory the test makes",
 	"qa/rules/repoboundary_test.go":                "src-go",

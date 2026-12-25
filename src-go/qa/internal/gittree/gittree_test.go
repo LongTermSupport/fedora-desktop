@@ -121,6 +121,15 @@ func TestOpenRefusesAnAnswerTheRunnerCutShort(t *testing.T) {
 	}
 }
 
+// A failed git that left a process is reported as cut short, not as "no work tree here".
+func TestOpenNamesAFailedGitThatLeftAProcessAsCutShort(t *testing.T) {
+	git := &fakeGit{res: proc.Result{Code: 128, Stderr: "fatal: not a git repository\n", Leftover: true}}
+	_, err := Open(context.Background(), git, same, "/r")
+	if err == nil || !strings.Contains(err.Error(), "left a process") || strings.Contains(err.Error(), "not a git repository") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestOpenPassesOnAGitThatCouldNotStart(t *testing.T) {
 	cause := errors.New("git: not installed")
 	_, err := Open(context.Background(), &fakeGit{err: cause}, same, "/r")

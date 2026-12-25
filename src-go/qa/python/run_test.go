@@ -192,7 +192,11 @@ func TestPython3MustRun(t *testing.T) {
 	} {
 		w := newWorld(t, nil)
 		set(w.run)
-		wantStderr(t, w.main(), "python3")
+		got := w.main()
+		wantStderr(t, got, "python3")
+		if name == "not installed" {
+			wantStderr(t, got, "python3 not installed")
+		}
 		w.noReport()
 		if len(w.run.argv("git")) != 0 {
 			t.Fatalf("%s: went on to discovery", name)

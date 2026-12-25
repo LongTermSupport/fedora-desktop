@@ -24,6 +24,7 @@ type reply struct {
 	stdout, stderr string
 	code           int
 	timedOut       bool
+	leftover       bool
 	startErr       error
 }
 
@@ -71,7 +72,7 @@ func (w *world) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	if r.startErr != nil {
 		return proc.Result{}, r.startErr
 	}
-	return proc.Result{Stdout: r.stdout, Stderr: r.stderr, Code: r.code, TimedOut: r.timedOut}, nil
+	return proc.Result{Stdout: r.stdout, Stderr: r.stderr, Code: r.code, TimedOut: r.timedOut, Leftover: r.leftover}, nil
 }
 
 func (w *world) env() Env {

@@ -155,6 +155,17 @@ func TestARefusalPrintsNoDeleteListAndNamesEachOffender(t *testing.T) {
 	}
 }
 
+// A failed git that left a process is reported as cut short, not by its exit status.
+func TestAFailedGitThatLeftAProcessIsNamedAsCutShort(t *testing.T) {
+	w := newWorld()
+	w.stdin = "feat/done\n"
+	w.git.code, w.git.leftover = 128, true
+	got := w.run()
+	if got.code != ExitCannotRun || !strings.Contains(got.err, "left a process") || strings.Contains(got.err, "exited 128") {
+		t.Fatalf("exit %d: %s", got.code, got.err)
+	}
+}
+
 func TestCouldNotJudgeIsExitTwo(t *testing.T) {
 	cases := map[string]func(w *world) []string{
 		"no candidates":   func(w *world) []string { w.stdin = "\n\n"; return nil },
