@@ -35,6 +35,8 @@ fi
 tip=$1 range=$2
 hook="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/git-hooks/pre-commit"
 root=$(checked_top qa-ccy-merge-commits)
+# git puts these before -C, and the scratch clone below is another repository.
+unset GIT_DIR GIT_WORK_TREE
 tip=$(git_in "$root" rev-parse -q --verify "$tip^{commit}")
 # --topo-order lists no commit before its children, so the first is the range's tip.
 end=$(git_in "$root" rev-list --topo-order --max-count=1 "$range")

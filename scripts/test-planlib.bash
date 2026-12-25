@@ -18,6 +18,7 @@
 # Style note 2: the banned-idiom needles are ASSEMBLED FROM FRAGMENTS. Written literally,
 # this file would contain the very error-hiding patterns it exists to forbid.
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly HERE

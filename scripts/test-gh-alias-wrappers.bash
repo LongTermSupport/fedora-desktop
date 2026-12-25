@@ -272,7 +272,7 @@ check "a remote that cannot be added is a failure" "no" "$([ "${OUT##*rc=}" = 0 
 OUT="$(run_fn init_in "$work/outer/inner" lts owner/repo)"
 check "a folder git cannot make a repository in is a failure" "no" "$([ "${OUT##*rc=}" = 0 ] && echo yes || echo no)"
 check "  and the repository around it gets no remote" "" "$(git -C "$work/outer" remote)"
-check "  and nothing says it worked" "no" "$(yes_no initialized <<<"$OUT")"
+check "  and nothing says it worked" "no" "$(yes_no 'Repository initialized' <<<"$OUT")"
 
 echo "== gh-token-lts"
 start primary
