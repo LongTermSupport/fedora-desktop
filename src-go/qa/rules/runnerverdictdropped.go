@@ -16,9 +16,9 @@ const runnerVerdictMessage = "a run's exit status read without both runner verdi
 var RunnerVerdictDropped = &analysis.Analyzer{
 	Name: "project_runner_verdict_dropped",
 	Doc: `project_runner_verdict_dropped flags, outside test files, a read of the Code of a qa runner
-Result (qa/internal/proc) in a function that does not also read both of that Result's runner
-verdicts, TimedOut and Leftover. Returning the Result whole moves only the caller's reads to the
-caller: a Code read in this function, before the return, is still this function's own. A Result
+Result (qa/internal/proc, or the kit's qakit/proc) in a function that does not also read both of
+that Result's runner verdicts, TimedOut and Leftover, or ask the kit's CutShort first. Returning
+the Result whole moves only the caller's reads to the caller: a Code read in this function, before the return, is still this function's own. A Result
 passed to a call or stored does not count either: nothing says the callee judged it.
 
 The runner keeps two verdicts beside the child's exit status: TimedOut, that the deadline passed
@@ -41,6 +41,12 @@ A read inside a loop body is also a read of each later assignment in that body, 
 sees on the loop's next turn; a for statement's post clause counts as coming at the end of the
 body, where it runs.
 
+The kit's CutShort answers for both verdicts, and counts only where it decides: a Code read is
+judged when it is reached only after CutShort answered nil for that run, as after
+"if err := res.CutShort(); err != nil { return err }". An answer thrown away, printed, taken from
+another run or asked too late is reported. A function that returns the Result only with its answer
+(after such a check, or "return res, res.CutShort()") has judged it for its callers.
+
 Not caught: the kit's execx, which reports a leftover as exec.ErrWaitDelay beside its result
 (a sibling class, issue #762); runs assigned on two branches of an if or switch, judged by
 source order, so a verdict read on one branch counts for the run assigned on the last; and a
@@ -48,8 +54,8 @@ verdict read that decides nothing (_ = res.TimedOut), since a read counts wherev
 of a judged Result into another variable is reported, though the copy carries its verdicts.
 
 How to fix: before reading res.Code, treat res.TimedOut and res.Leftover as a failure of the
-command, an error naming which, never a status; or hand the Result whole to the function that
-judges it.`,
+command, an error naming which (the kit's res.CutShort() is that error), never a status; or hand
+the Result whole to the function that judges it.`,
 	Run:        perPass(runRunnerVerdictDropped),
 	ResultType: noResultType,
 	FactTypes:  []analysis.Fact{new(judgesRunFact)},
@@ -89,17 +95,20 @@ func runRunnerVerdictDropped(pass *analysis.Pass) {
 	}
 }
 
-// exportJudgesRun marks fd when it returns a Result whose two verdicts it reads.
+// exportJudgesRun marks fd when it returns a Result whose two verdicts it reads, or hands one on
+// only with CutShort's answer.
 func exportJudgesRun(pass *analysis.Pass, fd *ast.FuncDecl) {
 	fn, ok := pass.TypesInfo.Defs[fd.Name].(*types.Func)
 	if !ok {
 		return
 	}
-	for _, u := range collectResultUses(pass, fd.Body).byKey {
-		if u.returned && u.leftover && u.timedOut {
-			pass.ExportObjectFact(fn, &judgesRunFact{})
-			return
-		}
+	uses := collectResultUses(pass, fd.Body)
+	judges := handsOnAsked(pass, uses, fd)
+	for _, u := range uses.byKey {
+		judges = judges || (u.returned && u.leftover && u.timedOut)
+	}
+	if judges {
+		pass.ExportObjectFact(fn, &judgesRunFact{})
 	}
 }
 
@@ -129,6 +138,8 @@ type resultUses struct {
 	// moved places each for statement's post clause at the end of its loop's body, where it
 	// runs, though it comes before the body in the source.
 	moved map[token.Pos]token.Pos
+	// spans are the parts of the function reached only after a CutShort answered nil.
+	spans []cutShortSpan
 }
 
 // assignedAt is where the assignment starting at pos takes effect: pos, or the end of its
@@ -159,8 +170,11 @@ func (r *resultUses) keyAt(base string, pos token.Pos) string {
 		}
 		since = at
 	}
-	return fmt.Sprintf("%s#%d", base, since)
+	return resultKeyAt(base, since)
 }
+
+// resultKeyAt is the key of the value base is given by the assignment at pos.
+func resultKeyAt(base string, pos token.Pos) string { return fmt.Sprintf("%s#%d", base, pos) }
 
 // keysAt names every Result a read of base at pos can see: the one keyAt gives in source order,
 // and, for each loop body holding pos, every later assignment in that body, whose value the read
@@ -169,7 +183,7 @@ func (r *resultUses) keysAt(base string, pos token.Pos) []string {
 	all := []string{r.keyAt(base, pos)}
 	for _, at := range r.assigned[base] {
 		if at > pos && r.sameLoop(pos, at) {
-			all = append(all, fmt.Sprintf("%s#%d", base, at))
+			all = append(all, resultKeyAt(base, at))
 		}
 	}
 	return all
@@ -219,7 +233,7 @@ func promotedResultPath(pass *analysis.Pass, sel *ast.SelectorExpr) (string, boo
 // sameLoop is whether one loop body holds both positions.
 func (r *resultUses) sameLoop(a, b token.Pos) bool {
 	for _, span := range r.loops {
-		if span[0] <= a && a < span[1] && span[0] <= b && b < span[1] {
+		if inSpan(span, a) && inSpan(span, b) {
 			return true
 		}
 	}
@@ -308,6 +322,7 @@ func collectResultUses(pass *analysis.Pass, body *ast.BlockStmt) *resultUses {
 		byKey:    map[string]*resultUse{},
 		assigned: map[string][]token.Pos{},
 		moved:    map[token.Pos]token.Pos{},
+		spans:    cutShortSpans(pass, body),
 	}
 	recordAssignments(pass, uses, body)
 	ast.Inspect(body, func(n ast.Node) bool {
@@ -381,6 +396,9 @@ func markField(pass *analysis.Pass, uses *resultUses, sel *ast.SelectorExpr) {
 		return
 	}
 	for _, key := range uses.keysAt(base, sel.X.Pos()) {
+		if sel.Sel.Name == "Code" && uses.notCutShort(base, key, sel.X.Pos()) {
+			continue
+		}
 		markRead(uses.of(key), sel)
 	}
 }

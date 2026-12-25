@@ -630,8 +630,15 @@ var kitHomes = map[string]string{
 	"qa/internal/emit": "qakit/emit", "qa/internal/rootargs": "qakit/rootargs",
 }
 
+// kitTwins is kitHomes for a package that is still here while its callers move to the kit's: a rule
+// about it holds for both. Its row moves to kitHomes in the commit that deletes it here.
+var kitTwins = map[string]string{"qa/internal/proc": "qakit/proc"}
+
 // kitHome is owner's package path in kitModule, when owner is a kit unit or a package below one.
 func kitHome(owner string) (string, bool) {
+	if twin, ok := kitTwins[owner]; ok {
+		return kitModule + "/" + twin, true
+	}
 	for unit, home := range kitHomes {
 		if owner == unit || strings.HasPrefix(owner, unit+"/") {
 			return kitModule + "/" + home + owner[len(unit):], true

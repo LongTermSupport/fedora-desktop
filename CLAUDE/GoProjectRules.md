@@ -148,8 +148,8 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_semgrep_check_id`          | semgrep's raw `check_id` read anywhere but `semgrepreport.Result.Rule`, so a finding's rule is named by the dotted directory of the `--config` path as well (a checkout path, different on every machine and invocation)                                                                                                    | `qa-changed`'s semgrep check printed `home.runner.work.fedora-desktop.fedora-desktop..semgrep.<rule>` in CI (issue #646), and six more readers in `src-go/qa`                                                                                                                |
 | `project_runner_verdict_in_status`  | a process runner's own verdict about a run (a leftover process, a timeout, a kill, a start failure, the harness ending it) written into the child's exit status, or a status a kill leaves at -1 compared by order, so a caller reading the status with the tool's own meaning takes the runner's failure for a non-failure | issue #713: `qa-changed`'s runCmd turned a leftover semgrep run into Code 1, semgrep's "findings", and a clean report passed                                                                                                                                                 |
 | `project_semgrep_exit_judged`       | a function that runs semgrep in JSON mode and judges the run's exit status itself, so an abnormal exit is reported by its status and stderr while the cause, which semgrep wrote into the report's `errors`, is dropped                                                                                                     | `qa-changed`'s argv-leak gate (`ghscopes`) printed only `semgrep failed (exit 2)` (issue #706), and the `patterns`, `readywait`, `sttrules` and `changed` semgrep runs                                                                                                       |
-| `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                           | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
-| `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                          | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
+| `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                             | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
+| `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                            | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -6255,9 +6255,19 @@ assigned on two branches of an `if` or `switch`, judged by source order only; an
 read that decides nothing (`_ = res.TimedOut`). **Flagged though hazard-free**: a copy of a
 judged Result into another variable.
 
+**The kit's runner.** `qakit/proc` of `lts-agentic-go-kit` has the same `Result`, judged the same
+way (`kitTwins` in `table.go` names it, for this rule and every other that names the runner). Its
+`CutShort()` answers for both verdicts with an error or nil. It counts only where it decides: a
+`Code` read is judged when every way to it passes a `CutShort` of the same run that answered nil,
+as after `if err := res.CutShort(); err != nil { return err }`, in an `else`, a later `case`, or
+the rest of the condition. An answer thrown away or printed, one about another run, one asked
+after the `Code` read, or one joined with a second condition does not count. This is stricter than
+for the two fields, where any read counts. A function that hands a Result on only after such a
+check, or beside its answer (`return res, res.CutShort()`), judges its run.
+
 **How to fix a violation.** Treat `res.TimedOut` and `res.Leftover` as a failure of the command
-before reading `res.Code`, or run the command through the package's own judging wrapper and read
-the code it hands back.
+before reading `res.Code` (with the kit's runner, return `res.CutShort()`), or run the command
+through the package's own judging wrapper and read the code it hands back.
 
 - Red, fixture: `testdata/runnerverdictdropped` (the code read with neither verdict, with only
   `TimedOut`, with only `Leftover`, in a `switch`, off a call, through a field path, in a
@@ -6275,6 +6285,9 @@ the code it hands back.
   (`forPostJudged`, red at `2c9374fcd` as a false positive). The read-before-return and
   promoted cases were added red on their own (`40cd0f381`); the first found one real site,
   `privatenames.askStatus`, fixed test first (`b7c79ba78`).
+- Red, fixture for the kit's runner: `fix/qa/badcutshort` (neither verdict nor `CutShort`, and each
+  way of asking without acting on the answer first), clean: `fix/qa/goodcutshort`.
+  `TestRunnerRulesKnowTheKitsRunner` holds the other rules that name the runner to the kit's path.
 - Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
 
 ### project_exit_folded_to_absence

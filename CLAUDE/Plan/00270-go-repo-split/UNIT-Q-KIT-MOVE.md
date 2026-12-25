@@ -10,6 +10,9 @@ The kit version is `v0.15.0`. The order of the commits, each built and tested be
 4. The import paths are rewritten by a program, so that this commit holds nothing else.
 5. `cmdmain` and `cmdmaintest`, then `discovery`, then the old names go.
 
+Edits made by a program are recorded, with the program's text, in
+[UNIT-Q-KIT-MOVE-PROGRAMS.md](UNIT-Q-KIT-MOVE-PROGRAMS.md).
+
 ## Tests that do not move
 
 The three scenarios of `qa/internal/proc/tree_test.go` (a whole process tree is ended) are not moved:
