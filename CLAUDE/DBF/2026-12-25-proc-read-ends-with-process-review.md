@@ -85,3 +85,29 @@ files; 230 helper and plan-checker tests; the shell lines; the count of files sw
 
 **Not verified by the reviewer:** red at `1367ac7e3` and `f9ee2347d`; the quotations of section 4 and clause 3.3 Part B;
 the plan-drift test; that the new tests fail without the fixes; the Go places; the whole-tree gate.
+
+## Fourth review, of commit 565e3b3e4
+
+**Verdict: does not conform.** The red and green runs reproduce, but the rule still reports sound code, one narrowing
+sentence does not hold, and the record makes a false claim. Its findings, shortened:
+
+1. Work (3.1, upper bound). Sound code is reported beyond the four known forms: the kernel's own files under a named root,
+   the reader's own number in `os.path.join`, `.joinpath`, `str()` and an imported `getpid`, a handler that raises in an
+   `else` or after an early `return`, an inner `try` that answers inside an outer one that raises, and a program's name in
+   a variable called `proc`.
+2. Work (3.3 Part B, 4). The sentence for another error raised in the handler does not show the hazard absent. That goes
+   to the owner.
+3. Record and QA.md. The reader's own number is not left out as claimed, and the known reports are more than four.
+4. Work and record (3.1). The second search found a read the first had missed, so a third technique is owed.
+5. Record (4). It does not say that the rule stays unmerged while referrals are pending. The fixes may land without it.
+6. Work (3.2, 4). Shell and Go stay undefended. To refer them is allowed, but a shell rule is the practitioner's to build.
+7. Work (3.1), minor. A generator read after its `try` is missed and not named.
+
+Of the third review's nine it found 1, 6, 8 and 9 resolved, 7 but for one limit, 3 and 4 partly, 2 not, and 5 open with
+the owner.
+
+**Reproduced:** all four red commits with the record's counts; `565e3b3e4` green on five files by name; the sweep, 57
+files and seven findings in the one fixture; 230 helper and plan-checker tests; the quotations of sections 3 and 4.
+
+**Not verified by the reviewer:** the original symptom and the plan-drift test; that the new tests fail without the fixes;
+the Go places; the whole-tree gate; the timing figure.

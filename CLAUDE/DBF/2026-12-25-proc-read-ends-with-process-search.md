@@ -59,6 +59,6 @@ Every Python and Go file with a finding also holds the text `/proc`, so the firs
 none there. It was unsure of `derive.py`'s opening of the init process's directory; that takes every failure and says
 so.
 
-Limits. One of its searches, for the file names behind a shell variable or a format mark, was refused by the harness and
+Its limits. One of its searches, for the file names behind a shell variable or a format mark, was refused by the harness and
 not run. Its text searches showed it some lines of the rule files, which it did not open. It did not read most of the
 tests.
