@@ -1274,6 +1274,11 @@
                   local repo="$1"
                   local repo_path=""
 
+                  # A pasted address may end in a slash; "owner/" names no repository and keeps it.
+                  if [[ "$repo" == */*/ ]]; then
+                      repo="${repo%/}"
+                  fi
+
                   # Extract repo path from various formats
                   if [[ "$repo" == https://github.com/* ]]; then
                       repo_path=$(echo "$repo" | sed 's|https://github.com/||' | sed 's|\.git$||')
@@ -1284,21 +1289,20 @@
                       repo_path="${repo_path%.git}"
                   fi
 
+                  # With no folder name, git below would act on the repository the person is in.
+                  if [[ -z "${repo_path##*/}" ]]; then
+                      echo "Error: no GitHub repository in '${repo}'; give owner/name or its github.com address" >&2
+                      return 1
+                  fi
+
                   # Clone as the right account; gh is put back where it was afterwards
                   local exit_code=0
                   __gh_as_account "{{ username }}" gh repo clone "$repo_path" -- --config core.sshCommand="$(__gh443_sshcmd ~/.ssh/github_{{ alias }})" || exit_code=$?
+                  # A failed clone made no folder: one of that name is somebody else's.
+                  [[ $exit_code -eq 0 ]] || return "$exit_code"
 
                   # Set the remote to use the specific SSH key
-                  if [[ -n "$repo_path" ]]; then
-                      local dir_name="${repo_path##*/}"
-                      if [[ -d "$dir_name" ]]; then
-                          cd "$dir_name"
-                          git remote set-url origin "git@github.com-{{ alias }}:${repo_path}.git"
-                          cd - > /dev/null
-                      fi
-                  fi
-
-                  return $exit_code
+                  git -C "${repo_path##*/}" remote set-url origin "git@github.com-{{ alias }}:${repo_path}.git"
               }
 
               function remote-{{ alias }}() {

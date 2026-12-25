@@ -127,7 +127,7 @@ func TestTheSameChangePassesWithoutTheRow(t *testing.T) {
 	}
 }
 
-// Q118: a change to a frozen file that only removes lines passes; the four removal-only edits
+// The owner's decision: a change to a frozen file that only removes lines passes; the four removal-only edits
 // Unit T makes (13, 9, 3 and 20 lines removed, none added) are the case.
 func TestARemovalOnlyChangeToAFrozenFilePasses(t *testing.T) {
 	f := &fakeEnv{table: oneRow, replies: map[string]string{
@@ -142,7 +142,7 @@ func TestARemovalOnlyChangeToAFrozenFilePasses(t *testing.T) {
 	}
 }
 
-// Q118: an added line, an added (even empty) file, a mode-only change or a binary change under a
+// The owner's decision: an added line, an added (even empty) file, a mode-only change or a binary change under a
 // frozen tree still fails; only a change that removes lines and adds none passes.
 func TestAnythingButALineRemovalUnderAFrozenTreeFails(t *testing.T) {
 	for name, numstat := range map[string]string{

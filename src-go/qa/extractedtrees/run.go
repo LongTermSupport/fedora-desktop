@@ -46,7 +46,7 @@ const usageText = `usage: qa-extracted-trees [--root DIR | --scripts DIR] [--bas
 The freeze gate for trees moved out of this repository (Plan 00270): a change that adds or
 modifies a file under a tree listed in src-go/extracted-trees.tsv fails, naming the repository
 the tree now lives in. Deleting a file under a listed tree is allowed, and so is a change to one
-that only removes lines (git's numstat: none added, some removed; the owner's Q118), so code a
+that only removes lines (git's numstat: none added, some removed; the owner's decision), so code a
 deletion leaves unused can go. An added file, an added line or a binary change still fails.
 
   (no flags)      the change from where HEAD split from $QA_BASH_LIMITS_BASE, else from
@@ -168,7 +168,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 // untracked files a commit of the work tree would carry. Deletions are left out: removing a
 // frozen tree is allowed. A file whose change only removes lines (git's numstat: none added,
 // some removed) is returned apart, as a removal: the owner allowed those under a frozen tree
-// (Q118), so code a deletion leaves unused can go. Every other change, a binary one included,
+// so code a deletion leaves unused can go. Every other change, a binary one included,
 // is a changed file.
 func changedFiles(ctx context.Context, env Env, root, base string) (changed, removals []string, err error) {
 	if base == "" {

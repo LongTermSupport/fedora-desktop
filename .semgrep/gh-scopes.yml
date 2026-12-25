@@ -51,3 +51,39 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: GitHub OAuth scope requirements stated outside their single source
+
+  # Rule: a public file says what the owner decided, not the number of the question (Defence Before
+  # Fix; CLAUDE/QA.md "owner-question-number").
+  #
+  # The owner's questions are numbered in a private room. A number from it tells a reader of this
+  # public repository nothing, and points at a place they cannot open.
+  #
+  # WRONG: # --continue is refused (the owner's ruling, then the number of the question)
+  # RIGHT: # --continue is refused (the owner's ruling)
+  #
+  # A heuristic, by the number's length: the owner's questions have two or three digits here, and a
+  # plan's own numbered questions and the chat tool's examples have one. An owner's question with
+  # one digit passes.
+  - id: owner-question-number
+    pattern-regex: '\bQ[1-9][0-9]{1,2}\b'
+    message: >
+      owner-question-number: this names a question by its number in a private room, which a reader
+      of a public file cannot open. Say in words what was decided. Judged by length (two or three
+      digits), so a one-digit number passes. NOT covered by this rule: files under CLAUDE/Plan, and
+      .claude/branch-removals.jsonl, which the hooks daemon writes and nobody edits by hand.
+      See CLAUDE/QA.md "owner-question-number".
+    paths:
+      exclude:
+        # This rule and its fixture.
+        - '.semgrep/gh-scopes.*'
+        # Not covered, and the message says so: plans still hold such numbers.
+        - 'CLAUDE/Plan/**'
+        # The hooks daemon's own record of removed branches: written by a machine, edited by nobody.
+        # This one file: the leading slash keeps a copy elsewhere in.
+        - '/.claude/branch-removals.jsonl'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: maintainability
+      confidence: MEDIUM
+      dbf-class: a public file that cites a decision by a number only a private room explains

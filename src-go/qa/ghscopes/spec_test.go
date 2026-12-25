@@ -66,6 +66,19 @@ func TestAFindRaceFindingIsNamedAndCountedInItsOwnWords(t *testing.T) {
 		"find-race-negated-stat-test: 1 line(s) in 1 file(s) run find -ignore_readdir_race with a negated stat test. See CLAUDE/QA.md \"find-race-negated-stat-test\".\n")
 }
 
+// A question's number is a class of its own beside the scopes.
+func TestAQuestionNumberIsNamedAndCountedApartFromTheScopes(t *testing.T) {
+	w := newWorld(t, map[string]string{"docs/guide.md": "x\n"})
+	w.run.scan = func(files []string) string {
+		return reportOf(scannable(files), []ruleHit{{"owner-question-number", "docs/guide.md", 7}})
+	}
+	got := w.main()
+	wantExit(t, got, ExitFailed)
+	wantIn(t, "stdout", got.stdout,
+		"docs/guide.md:7  owner-question-number\n",
+		"owner-question-number: 1 line(s) in 1 file(s) cite a decision by the number of a question in a private room. See CLAUDE/QA.md \"owner-question-number\".\n")
+}
+
 // The uid-only owner test is a class of its own beside the race (issue #563).
 func TestAFindOwnerFindingIsNamedAndCountedApartFromTheRace(t *testing.T) {
 	w := findRaceWorld(t, map[string]string{"tasks/probe.yml": "x\n"})

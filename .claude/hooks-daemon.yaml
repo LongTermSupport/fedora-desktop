@@ -56,7 +56,7 @@ branches:
   # branches; advise only printed the delete, and nothing ran it (Plan 00250 TRIAGE cause 2).
   cleanup_after_merge:
     mode: act
-  # For now, the owner's answer of 22 Dec (Q173): the removal-rate limit must never hold back
+  # For now, the owner's answer of 22 Dec: the removal-rate limit must never hold back
   # branch hygiene, so agreed no-value removals are not deferred while the limit itself is
   # discussed with hooks-daemon. window_days keeps its default.
   reject:
@@ -128,7 +128,7 @@ handlers:
     secret_file_guard: {enabled: true}                      # Never read *.secret*/vault-pass/SSH keys into context
     daemon_location_guard: {enabled: true, priority: 11}    # Prevent cd into .claude/hooks-daemon
     absolute_path: {enabled: true, priority: 12}            # Require absolute paths in file operations
-    error_hiding_blocker: {enabled: true, priority: 13, options: {exclude_paths: [".semgrep/*.bash"]}}  # Block || true, except: pass, empty catch; the semgrep fixtures hold deliberately bad lines (owner approved, Q84)
+    error_hiding_blocker: {enabled: true, priority: 13, options: {exclude_paths: [".semgrep/*.bash"]}}  # Block || true, except: pass, empty catch; the semgrep fixtures hold deliberately bad lines (owner approved)
     security_antipattern: {enabled: true, priority: 15}     # Block hardcoded secrets and injection
     pipe_blocker: {enabled: true, priority: 15}             # Block dangerous pipe patterns
     worktree_file_copy: {enabled: true, priority: 15}       # Prevent worktree file copies
@@ -288,8 +288,8 @@ handlers:
           # ignores it, so this entry is the durable record, not an injected authorisation.
           - id: watchlist-issue-filing
             enabled: true
-          # The owner's answer to Q95 ("May agents clean up expired scratch files in
-          # fedora-desktop on their own?"), 9 Dec: "agents MUST be able to do their own
+          # The owner's answer to the question "May agents clean up expired scratch files in
+          # fedora-desktop on their own?", 9 Dec: "agents MUST be able to do their own
           # housekeeping. Uncontrolled scratch is not acceptable at all and must be fixed.
           # Normal housekeeping and clean up MUST NOT be a human task". The daemon deletes an
           # expired entry by itself, with no archive to restore from; this lets an agent

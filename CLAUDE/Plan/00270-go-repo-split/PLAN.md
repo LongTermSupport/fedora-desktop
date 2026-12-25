@@ -451,6 +451,12 @@ Task detail, status notes and the repository-boundary decision are in
     - Three project rules name the path `qa/internal/proc` (`runnerverdict.go`, `groupkillseam.go`
       and `execOwners` in `table.go`). Each follows the type to the kit with a red fixture for the
       new path, or it goes blind without a word.
+    - A named step for the fourth, `project_runner_verdict_dropped` (issue #718): in the same commit
+      that points the rule's package constant at the kit's process package, and before any caller
+      import is rewritten, three red fixtures first (the answer of `CutShort` thrown away; read off a
+      different run's result; its error ignored where success acts), then the rule's notion of
+      "judged" follows the kit's `CutShort`. Acceptance: the rule is not silent over the moved tree,
+      and that commit is reviewed on its own.
     - `discovery` changes its callers: `--scripts` is gone, `Env.TreesFile` is required, and
       `tracked-playbooks`, `tracked-helper-tests` and `tracked-plan-tests` become `Env.Extra`. It
       waits for the kit release that refuses a root inside another checkout (issue #752). The tests

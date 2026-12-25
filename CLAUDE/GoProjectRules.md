@@ -1761,7 +1761,7 @@ one-minute timer that fails the test and closes `c`, and the timer stops when th
 
 - Green: every wait bound with `testconn.Bound`; 0 findings.
 
-- Allowed, by the owner's decision (#307, Q26), one row of `connReadAllowances` with its reason:
+- Allowed, by the owner's decision (#307), one row of `connReadAllowances` with its reason:
   the fake inbox's accept loop (`fakeinbox` `Inbox.accept`), a goroutine for the inbox's life
   that Close ends and no test waits on; binding it to a test's TB was tried and does not compile.
   `TestTestConnReadAllowance` proves a row excuses its one function only (a second unbounded
@@ -4203,7 +4203,7 @@ is the one parser of that grammar; every reader of the selectors asks it.
 **Why it exists.** fedora-desktop#411: `registry.ResumeID` read the selectors for itself and took
 the word after `--resume` whatever it was, while `withoutSelectors` (through `selectorOf`) took it
 only when it was not a flag. A session launched as `ccy --resume --teams <seats>` (a supported
-launch since owner ruling Q70) was put in the restore manifest by `ccy-sessions restore` as
+launch, by the owner's ruling) was put in the restore manifest by `ccy-sessions restore` as
 resuming `--teams`.
 
 **What it flags**, outside `_test.go`, in `internal/registry` and every package that imports it

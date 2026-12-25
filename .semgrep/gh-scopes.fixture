@@ -42,3 +42,27 @@ scopes_raw=$(gh auth status --json hosts | jq -r '.hosts["github.com"][] | .scop
 
 # ok: gh-scope-outside-ssot
 git clone --depth 1 https://github.com/example/repo.git
+
+# === owner-question-number ===
+
+# --- the number of a question in the private room: reported ---
+
+# ruleid: owner-question-number
+# The kettle is never filled twice (the owner's ruling Q90), whatever the menu says
+# ruleid: owner-question-number
+	{"kettle-lid", "Q91: the lid stays shut while it boils"},
+# ruleid: owner-question-number
+pours one cup (never two; the owner's Q901). It runs at tea time
+# ruleid: owner-question-number
+- **A spill is wiped at once** (the Q902 review).
+
+# --- words, a plan's own question, the chat tool's examples: clean ---
+
+# ok: owner-question-number
+# The kettle is never filled twice (the owner's ruling), whatever the menu says
+# ok: owner-question-number
+# no forwarding shim is kept (the plan's Q4).
+# ok: owner-question-number
+teamchat thread Q1 --close
+# ok: owner-question-number
+FAQ12 and SEQ100 are not questions, and neither is Q1234

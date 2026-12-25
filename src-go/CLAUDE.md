@@ -201,7 +201,7 @@ handover while the last reader is moved.
   to prompt (Plan 00183, F1-F9 in its package doc): `git fetch` with ssh in BatchMode (added to
   the ssh command git would use), no terminal prompt, no askpass, stdin from `/dev/null`,
   bounded by `FetchBound`; the host's ssh keys reach only the remotes in `/etc/git-trusted-remotes`
-  (gitx's `trusted.go`, Plan 00266 review 5), and an https remote gets no login (Q14, F10).
+  (gitx's `trusted.go`, Plan 00266 review 5), and an https remote gets no login (the owner's decision, F10).
 - `internal/promptgit/` — `git-prompt-git`, the shell prompt's own git (Plan 00266 review 4,
   P1-P6 in its package doc): installed as `/usr/local/libexec/git-prompt/git`, which the prompt
   hook puts first on PATH for bash-git-prompt's calls only; each call runs through
@@ -591,7 +591,7 @@ the refusal to pass over a script semgrep did not read or parse. git and semgrep
 `qa/internal/proc`, faked in the unit tests; `SPEC-qa-patterns.md` (P1-P18) is the specification.
 
 `qa/ghscopes` + `qa/cmd/qa-gh-scopes` (same nested module) are `scripts/qa-gh-scopes.bash`, the
-`gh-scope-outside-ssot` gate: semgrep stays the engine and `.semgrep/gh-scopes.yml` the data; the
+`gh-scope-outside-ssot` and `owner-question-number` gate: semgrep stays the engine and `.semgrep/gh-scopes.yml` the data; the
 Go owns scope (what git would publish, handed by name, minus what `scripts/qa-trees.tsv` keeps
 out of every gate, read through `qa/internal/qatrees`), the rule self-test against its fixture and
 the refusal to pass over a file semgrep did not read (the rule's own `paths.exclude` globs say

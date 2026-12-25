@@ -80,7 +80,7 @@ func sweepLiterals(t *testing.T, root string, tracked, deleted, frozen []string)
 		if !ok || !strings.HasSuffix(rel, ".go") || strings.HasPrefix(rel, "vendor/") || strings.HasPrefix(rel, "qa/") || slices.Contains(strings.Split(rel, "/"), "testdata") {
 			continue
 		}
-		// A frozen tree still here is skipped, with the owner's approval (Plan 00270, Q76): it is
+		// A frozen tree still here is skipped, with the owner's approval (Plan 00270): it is
 		// maintained in its own repository, not here; its dead literals are fixed upstream
 		// (https://github.com/LongTermSupport/lts-agentic-teamchat/issues/86) and leave with the
 		// tree. The frozen trees come from src-go/extracted-trees.tsv, so the skip ends when the
