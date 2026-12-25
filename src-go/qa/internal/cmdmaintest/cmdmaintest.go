@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const childEnv = "QA_CMDMAINTEST_CHILD"

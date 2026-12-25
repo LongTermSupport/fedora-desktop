@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // scriptedRunner is a proc.Runner that answers by the joined argv and records every call.

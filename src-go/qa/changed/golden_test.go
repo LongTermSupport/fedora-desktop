@@ -17,8 +17,8 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // The golden replay: scenarios.json is a corpus of command lines over a small world

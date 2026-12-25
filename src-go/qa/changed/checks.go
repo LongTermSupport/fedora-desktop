@@ -11,9 +11,9 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/ghscopes"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/js"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // checkResult is how one check ended: its merged output and the status that decides pass or fail.

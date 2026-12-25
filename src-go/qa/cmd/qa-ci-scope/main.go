@@ -13,7 +13,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/ciscope"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func main() {

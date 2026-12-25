@@ -14,8 +14,8 @@ import (
 	"slices"
 	"syscall"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // IsSelfTest is whether argv is semgrepreport's self-test: semgrep's scan subcommand, which the

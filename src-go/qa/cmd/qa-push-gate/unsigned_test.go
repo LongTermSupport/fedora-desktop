@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/unsigned"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // commitUnsigned adds a commit with signing off, as a clone whose git config does not sign does.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // The corpus below is scripts/test-qa-helper-summary.bash's own, case for case: that suite drove

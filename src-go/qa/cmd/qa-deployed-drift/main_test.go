@@ -9,7 +9,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/deployeddrift"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func git(t *testing.T, dir string, args ...string) {

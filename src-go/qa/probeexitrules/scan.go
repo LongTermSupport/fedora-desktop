@@ -14,9 +14,9 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/probeexit"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/qatrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // playDirs hold the YAML whose scripts the rule judges: plays, task files and roles.

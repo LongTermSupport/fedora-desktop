@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/untrackedaudit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func main() {
