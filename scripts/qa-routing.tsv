@@ -500,7 +500,7 @@ also	helpers/vmtest/request.py,playbooks/imports/optional/common/play-vm-test-la
 also	CLAUDE/Plan/README.md	go	-	qa/planscriptlogging
 also	files/var/local/claude-code/cc,files/var/local/claude-code/cc-teams.bash	go	-	qa/seattext
 also	files/opt/claude-yolo/optional/agent-bus/settings.json,playbooks/imports/optional/common/play-agent-bus-element.yml,tasks/element-team-ca.yml,tasks/https-team-ca.yml,tasks/lightning-team-ca.yml,tasks/lightning-team-preset.yml	go	-	qa/teamchatseparate
-also	extensions/package-lock.json,scripts/ci-install-gitleaks.bash,scripts/qa-changed.bash,scripts/qa-gitleaks.bash	go	-	qa/toolchain
+also	extensions/package-lock.json,scripts/ci-install-gitleaks.bash,scripts/qa-changed.bash,scripts/qa-gitleaks.bash,scripts/release.bash	go	-	qa/toolchain
 # The VM-test manifest gate judges the manifest (which it covers), the Fedora version it composes
 # base names with, the host's validator (the three helpers and the stdin reader it imports), the guest scripts it
 # counts and resolves, and runs whole when one changes or is deleted, or its own wrapper, Go
