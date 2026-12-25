@@ -1,7 +1,7 @@
 # Conformance review: git run by a play in an unchecked directory (issue #792)
 
 The reviewer's report on `1ca788d80`, in its words. What each finding led to is in
-[the record](2026-12-25-play-git-directory.md#conformance-review).
+[the record](2026-12-25-play-git-directory.md#conformance-reviews).
 
 **Verdict: does not conform** (findings 1-4). Neither the red nor the green run was reproduced.
 

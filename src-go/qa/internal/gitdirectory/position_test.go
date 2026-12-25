@@ -9,18 +9,28 @@ import (
 
 func TestJudgeFindsGitBehindTheCommandsThatRunIt(t *testing.T) {
 	for name, script := range map[string]string{
-		"sudo by its path":        `/usr/bin/sudo -u x git -C "$dir" status`,
-		"sudo, bare":              `sudo git fetch`,
-		"timeout with a duration": `timeout -k 5 30 git fetch`,
-		"runuser":                 `runuser -u x -- git fetch`,
-		"env with a variable":     `env LC_ALL=C git fetch`,
-		"nohup":                   `nohup git fetch`,
-		"xargs":                   `xargs -r -n 1 git -C "$dir" add`,
-		"find":                    `find . -name x -exec git add {} \;`,
-		"a shell's command":       `bash -c 'cd "$1" && git fetch' _ "$dir"`,
-		"a shell under sudo":      `sudo -u x bash -c "git -C /x fetch"`,
-		"an array that is git":    "GIT=(git -c a=b)\n\"${GIT[@]}\" fetch",
-		"an array with a runner":  "GIT=(sudo -u x git)\n\"${GIT[@]}\" fetch",
+		"sudo by its path":         `/usr/bin/sudo -u x git -C "$dir" status`,
+		"sudo, bare":               `sudo git fetch`,
+		"timeout with a duration":  `timeout -k 5 30 git fetch`,
+		"runuser":                  `runuser -u x -- git fetch`,
+		"env with a variable":      `env LC_ALL=C git fetch`,
+		"nohup":                    `nohup git fetch`,
+		"xargs":                    `xargs -r -n 1 git -C "$dir" add`,
+		"find":                     `find . -name x -exec git add {} \;`,
+		"sudo, joined options":     `sudo -Hu "$u" git pull`,
+		"sudo, joined value":       `sudo -ualice git pull`,
+		"su":                       `su "$u" -c 'git pull'`,
+		"runuser with a command":   `runuser -u x -c 'git pull'`,
+		"eval":                     `eval "git pull"`,
+		"a shell with options":     `bash -euo pipefail -c 'git pull'`,
+		"a shell, joined command":  `bash -lc 'git pull'`,
+		"a variable that is git":   `"$git_bin" -C "$dir" log`,
+		"a sort key is no address": `git ls-remote --sort=version:refname origin`,
+		"two directories":          "git init sub\ngit -C /x -C sub log",
+		"a shell's command":        `bash -c 'cd "$1" && git fetch' _ "$dir"`,
+		"a shell under sudo":       `sudo -u x bash -c "git -C /x fetch"`,
+		"an array that is git":     "GIT=(git -c a=b)\n\"${GIT[@]}\" fetch",
+		"an array with a runner":   "GIT=(sudo -u x git)\n\"${GIT[@]}\" fetch",
 	} {
 		if got := judge(t, script); len(got) != 1 {
 			t.Errorf("%s: %d findings, want 1: %v", name, len(got), got)
@@ -35,6 +45,7 @@ func TestJudgeLeavesTheWordsOfAnotherCommandAlone(t *testing.T) {
 		"a list of packages":      `pkgs=(git curl)`,
 		"a list with git second":  `pkgs=(curl git)`,
 		"found by command":        `command -v git`,
+		"a search for the word":   `grep git -C 2 f`,
 		"no index":                `git diff --no-index a b`,
 		"the machine's lfs":       `git lfs install --system`,
 		"an address without ://":  `git ls-remote git@example.com:x/y.git`,
@@ -61,6 +72,12 @@ func TestJudgeReadsAnExportedVariableUntilItsListEnds(t *testing.T) {
 		"another variable":          {"export GIT_PAGER=cat\ngit log", 1},
 		"named and given no value":  {"export GIT_DIR\ngit log", 1},
 		"in the same function":      {"f() {\nexport GIT_DIR=/x/.git\ngit log\n}", 0},
+		"in a loop":                 {"for d in a; do\nexport GIT_DIR=/x\ngit log\ndone", 0},
+		"in a while":                {"while a; do\nexport GIT_DIR=/x\ngit log\ndone", 0},
+		"in a case":                 {"case a in\na)\nexport GIT_DIR=/x\ngit log\n;;\nesac", 0},
+		"joined by and":             {"export GIT_DIR=/x && git log", 0},
+		"after the joined list":     {"export GIT_DIR=/x && true\ngit log", 1},
+		"into a shell's command":    {"export GIT_DIR=/x\nbash -c 'git log'", 0},
 		"in a subshell, then after": {"(\nexport GIT_DIR=/x/.git\n)\ngit log", 1},
 	} {
 		if got := judge(t, c.script); len(got) != c.want {
@@ -76,7 +93,8 @@ func TestADirectoryIsClearedOnlyByWhatRanBefore(t *testing.T) {
 	}{
 		"cloned later":            {"git -C \"$dir\" log\ngit clone \"$url\" \"$dir\"", 1},
 		"checked later":           {"git -C \"$top\" log\ntop=$(checked_top x)", 1},
-		"made in another, before": {"f() {\ngit -C \"$dir\" log\n}\ng() {\ngit init \"$dir\"\nf\n}", 0},
+		"made in another":         {"g() {\ngit init \"$dir\"\n}\nf() {\ngit -C \"$dir\" log\n}", 1},
+		"made by the script":      {"f() {\ngit -C \"$dir\" log\n}\ngit init \"$dir\"\nf", 0},
 		"made in the same, later": {"f() {\ngit -C \"$dir\" log\ngit init \"$dir\"\n}", 1},
 	} {
 		if got := judge(t, c.script); len(got) != c.want {
@@ -92,6 +110,9 @@ func TestAHereFunctionExcusesOnlyThePersonsOwnDirectory(t *testing.T) {
 	}{
 		"elsewhere inside it":    {`git_here() { git -C "$1" log; }`, 1},
 		"after a cd inside it":   {`git_here() { cd "$1" && git log; }`, 1},
+		"hands on after a cd":    {"git_here() { cd /x; git \"$@\"; }\ngit_here status", 1},
+		"called after a cd":      {"cd /x\ngit_here status", 1},
+		"a cd in another":        {"f() { cd /x; }\ngit_here status", 0},
 		"called with elsewhere":  {"git_here() { command git \"$@\"; }\ngit_here -C \"$dir\" log", 1},
 		"as an account, there":   {"git_here_as() { x \"$@\"; }\ngit_here_as work -C \"$dir\" log", 1},
 		"as an account, here":    {"git_here_as() { x \"$@\"; }\ngit_here_as work log", 0},

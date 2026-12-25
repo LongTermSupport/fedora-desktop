@@ -78,7 +78,7 @@ var treeWalkers = []treeWalker{
 		return under(rel, "playbooks", "tasks") && isYAML(rel)
 	}},
 	{"qa/ansible", "qa/ansible/installershell_test.go", func(rel string) bool {
-		return path.Dir(rel) == "fedora-install" && (path.Ext(rel) == ".bash" || path.Ext(rel) == ".cfg")
+		return under(rel, "fedora-install") && slices.Contains([]string{".bash", ".sh", ".cfg"}, path.Ext(rel))
 	}},
 	{"qa/ansible", "qa/ansible/catalogue_test.go", func(rel string) bool {
 		dir := path.Dir(rel)

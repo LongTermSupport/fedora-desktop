@@ -40,6 +40,7 @@ func TestPlayGitReportsADirectoryNoTaskChecked(t *testing.T) {
 		"moved away":        asksFirst + "    - ansible.builtin.shell:\n        cmd: cd /x && git fetch\n        chdir: '{{ d }}'\n",
 		"first of two":      asksFirst + "    - ansible.builtin.shell: git -C /x fetch; git -C '{{ d }}' log\n",
 		"beside the check":  "    - ansible.builtin.shell: git -C '{{ d }}' rev-parse --show-prefix; git -C /x log\n" + answered,
+		"in the check task": "    - ansible.builtin.shell: git -C '{{ d }}' push; git -C '{{ d }}' rev-parse --show-prefix\n" + answered,
 		"check has a when":  asksFirst + "      when: a\n" + readsLog,
 		"check in a play":   asksFirst + "- hosts: all\n  tasks:\n" + readsLog,
 		"another made":      "    - ansible.builtin.shell: git clone u {{ e }}; git -C {{ d }} log\n",
@@ -71,6 +72,27 @@ func TestPlayGitLeavesACheckedDirectoryAlone(t *testing.T) {
 		if got := playGit(t, tasks); len(got) != 0 {
 			t.Errorf("%s: %q", name, got)
 		}
+	}
+}
+
+func TestPlayGitSaysWhyShellCannotBeJudged(t *testing.T) {
+	missing := "    - ansible.builtin.copy:\n        dest: /etc/profile.d/x.sh\n        src: '{{ root_dir }}/files/x.sh'\n"
+	for tasks, why := range map[string]string{
+		missing:                      "files/x.sh cannot be read",
+		include + "          if (\n": "must be followed by",
+	} {
+		if got := playGit(t, tasks); len(got) != 1 || !strings.Contains(got[0], "cannot judge it: ") || !strings.Contains(got[0], why) {
+			t.Errorf("%q: %q", why, got)
+		}
+	}
+}
+
+func TestPlayGitReadsAnIncludeCopiedFromTheCheckout(t *testing.T) {
+	tree := fstest.MapFS{"files/x.sh": {Data: []byte("true\nf() { git -C \"$1\" log; }\n")}}
+	play := "- hosts: localhost\n  tasks:\n    - ansible.builtin.copy:\n        dest: /etc/profile.d/x.sh\n        src: '{{ root_dir }}/files/x.sh'\n"
+	got := playGitDirectories(tree, []yamlSource{{rel: "p.yml", data: []byte(play)}})
+	if len(got) != 1 || !strings.HasPrefix(got[0], "files/x.sh:2: ") {
+		t.Errorf("%q", got)
 	}
 }
 

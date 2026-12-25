@@ -223,11 +223,19 @@ func parseInclude(inc includeText) (parsedInclude, string) {
 	if inc.readFail != "" {
 		return parsedInclude{}, ruleHead(inc.taskAt) + "this task writes a shell include the rule cannot judge: " + inc.readFail
 	}
-	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(neutralJinja(inc.text)), inc.rel)
+	file, err := parseShell(inc)
 	if err != nil {
 		return parsedInclude{}, ruleHead(inc.taskAt) + "this task writes a shell include that cannot be parsed as bash, so the rule cannot judge it: " + err.Error()
 	}
 	return parsedInclude{inc: inc, file: file, funcs: functionsOf(file)}, ""
+}
+
+// parseShell is the syntax tree of one text, or why there is none.
+func parseShell(inc includeText) (*syntax.File, error) {
+	if inc.readFail != "" {
+		return nil, errors.New(inc.readFail)
+	}
+	return syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(neutralJinja(inc.text)), inc.rel)
 }
 
 // judgeInclude says what in one include fails after the snapshot replays it. globals is every

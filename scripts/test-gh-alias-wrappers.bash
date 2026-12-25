@@ -414,6 +414,12 @@ start primary
 snap_check "clone-lts" "output of repo clone owner/repo -- --config core.sshCommand=ssh -F /dev/null -o HostName=github.com -p 22 -i $work/home/.ssh/github_lts -o IdentitiesOnly=yes -o AddKeysToAgent=yes
 rc=0" clone-lts owner/repo
 start primary
+snap_check "gh-update-git-config" "Updated git user.email to: output of api user --jq .email // empty
+Updated git user.name to: lts-user
+rc=0" gh-update-git-config lts
+check "  sets both on the repository it is typed in" "git config user.email output of api user --jq .email // empty
+git config user.name lts-user" "$(grep_lines -F 'git config user.' "$STUB_DIR/calls.log")"
+start primary
 snap_check "remote-lts -y" "
 rc=0" remote-lts -y
 check "  points origin at the alias's host" "yes" "$(yes_no -xF 'git remote set-url origin git@github.com-lts:owner/repo.git' "$STUB_DIR/calls.log")"

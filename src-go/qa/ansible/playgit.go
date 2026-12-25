@@ -61,12 +61,12 @@ func playGitDirectories(fsys fs.FS, sources []yamlSource) []string {
 // judgeShell judges the shell one task writes, or one piece of the installer's.
 func judgeShell(inc includeText) []string {
 	inc.text = namedJinja(inc.text)
-	parsed, fail := parseInclude(inc)
-	if fail != "" {
-		return []string{playGitHead(inc.taskAt) + "the shell here cannot be read or parsed, so the rule cannot judge it"}
+	file, err := parseShell(inc)
+	if err != nil {
+		return []string{playGitHead(inc.taskAt) + "the shell here cannot be read or parsed, so the rule cannot judge it: " + err.Error()}
 	}
 	var out []string
-	for _, f := range gitdirectory.Judge(parsed.file) {
+	for _, f := range gitdirectory.Judge(file) {
 		at := inc.rel + ":" + strconv.Itoa(inc.first+f.Line-1)
 		out = append(out, playGitHead(at)+"git "+f.Verb+" runs in a directory nothing checked")
 	}
@@ -140,9 +140,12 @@ func (c checks) judge(t uxTask) []string {
 
 func (c checks) judgeCommand(t uxTask, conditions []string) []string {
 	git := readGitTask(t)
-	for _, dir := range git.asked {
-		c[dir] = append(c[dir], conditions)
-	}
+	// The answer is judged when the task ends, so a check covers the tasks after its own.
+	defer func() {
+		for _, dir := range git.asked {
+			c[dir] = append(c[dir], conditions)
+		}
+	}()
 	if inEnvironment(t, gitCeiling) || inEnvironment(t, "GIT_DIR") {
 		return nil
 	}

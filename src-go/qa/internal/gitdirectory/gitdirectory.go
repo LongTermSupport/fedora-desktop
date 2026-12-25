@@ -10,9 +10,10 @@
 //     --global, --system or --file;
 //   - it is the check itself: rev-parse --show-prefix or --show-toplevel;
 //   - its directory was given by a check (checked_top), or made by the same script (init, clone or
-//     worktree add on the same words), and not later in the same function;
-//   - it names no directory and stands in a function of HereFunctions, or is run by one: those say
-//     that the repository around the caller's directory is the one meant;
+//     worktree add on the same words), earlier in the same function or outside every function;
+//   - it names no directory and stands in a function of HereFunctions, or is run by one, and the
+//     function it is written in never changes directory: those names say that the repository around
+//     the caller's directory is the one meant;
 //   - it hands on its caller's words, git "$@": the function it stands in is then a git command
 //     itself, judged wherever the script calls it.
 //
@@ -64,16 +65,17 @@ func Judge(file *syntax.File) []Finding {
 	var found []Finding
 	r.eachCommand(file, func(node syntax.Node, git command) {
 		at := node.Pos().Offset()
-		if r.funcs.here(at) {
-			git.here = true
-		}
+		named := r.funcs.here(at)
+		moves := r.funcs.moves(at)
+		git.here = (git.here || named) && !moves
+		git.leaves = named && moves
 		if git.clean() || exported.cover(at) || r.funcs.cleared(made[git.directory], at) {
 			return
 		}
 		found = append(found, Finding{Line: int(node.Pos().Line()), Verb: git.verb, Directory: git.directory})
 	})
 	syntax.Walk(file, func(node syntax.Node) bool {
-		if call, ok := node.(*syntax.CallExpr); ok {
+		if call, ok := node.(*syntax.CallExpr); ok && !exported.cover(call.Pos().Offset()) {
 			for _, inner := range judgeInner(texts(call.Args)) {
 				inner.Line = int(call.Pos().Line())
 				found = append(found, inner)
@@ -116,12 +118,16 @@ func Asked(file *syntax.File) []string {
 func Moves(node syntax.Node) bool {
 	found := false
 	syntax.Walk(node, func(node syntax.Node) bool {
-		if call, ok := node.(*syntax.CallExpr); ok && len(call.Args) > 0 {
-			found = found || slices.Contains([]string{"cd", "pushd"}, text(call.Args[0]))
+		if call, ok := node.(*syntax.CallExpr); ok {
+			found = found || isMove(call)
 		}
 		return !found
 	})
 	return found
+}
+
+func isMove(call *syntax.CallExpr) bool {
+	return len(call.Args) > 0 && slices.Contains([]string{"cd", "pushd", "popd"}, text(call.Args[0]))
 }
 
 // reader reads the git commands of one script.
@@ -213,6 +219,7 @@ type command struct {
 	gitDir    bool
 	wrapped   bool // run through one of the script's wrappers
 	here      bool // in or through a function that means the person's own checkout
+	leaves    bool // in such a function, which changes directory
 }
 
 // named is whether the command says which repository it means, or how far up git may look.
@@ -229,7 +236,7 @@ func (c command) handsOn() bool {
 }
 
 func (c command) clean() bool {
-	return c.named() || c.handsOn() || c.asksNoRepository() || c.here && c.directory == ""
+	return c.named() || c.handsOn() && !c.leaves || c.asksNoRepository() || c.here && c.directory == ""
 }
 
 // asksNoRepository is whether the command reads no repository, or asks only which one it is in.
@@ -240,7 +247,9 @@ func (c command) asksNoRepository() bool {
 	case "config":
 		return slices.ContainsFunc(c.rest, ownConfig)
 	case "ls-remote":
-		return slices.ContainsFunc(c.rest, func(word string) bool { return strings.Contains(word, ":") })
+		return slices.ContainsFunc(c.rest, func(word string) bool {
+			return !strings.HasPrefix(word, "-") && strings.Contains(word, ":")
+		})
 	case "diff":
 		return slices.Contains(c.rest, "--no-index")
 	case "lfs":
@@ -268,6 +277,7 @@ func (r reader) parse(call *syntax.CallExpr) (command, bool) {
 		return c, false
 	}
 	name := words[at]
+	handed := false
 	switch {
 	case isGit(name):
 	case r.wrappers[name]:
@@ -281,6 +291,7 @@ func (r reader) parse(call *syntax.CallExpr) (command, bool) {
 		if at = handedTo(words); at < 0 {
 			return c, false
 		}
+		handed = true
 	}
 	for _, word := range words[:at] {
 		if name, _, ok := strings.Cut(word, "="); ok {
@@ -288,6 +299,10 @@ func (r reader) parse(call *syntax.CallExpr) (command, bool) {
 		}
 	}
 	c.options(words[min(at+1, len(words)):])
+	// A word git with a -C after it, given to another command, is a git command only with a verb.
+	if handed && !slices.Contains(verbs, c.verb) && !strings.HasPrefix(c.verb, "$") {
+		return c, false
+	}
 	return c, true
 }
 
@@ -297,7 +312,7 @@ func (c *command) options(words []string) {
 		switch word := words[i]; {
 		case word == "-C" && i+1 < len(words):
 			i++
-			c.directory = words[i]
+			c.directory = below(c.directory, words[i])
 		case word == "-c" && i+1 < len(words):
 			i++
 		case word == "--git-dir":
@@ -314,6 +329,14 @@ func (c *command) options(words []string) {
 			return
 		}
 	}
+}
+
+// below is the directory a -C names after the one before it.
+func below(before, dir string) string {
+	if before == "" || strings.HasPrefix(dir, "/") {
+		return dir
+	}
+	return before + "/" + dir
 }
 
 // directories are the words a script may give git, made by it or given by a check, and where.
