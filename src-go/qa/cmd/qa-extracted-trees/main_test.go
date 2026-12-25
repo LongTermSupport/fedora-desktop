@@ -137,7 +137,7 @@ func TestDeletingAFrozenTreePasses(t *testing.T) {
 	}
 }
 
-// Q118 against real git output: a change that only removes lines from a frozen file passes and
+// Removal-only changes against real git output: a change that only removes lines from a frozen file passes and
 // is counted as a removal under a frozen tree; a mode-only change (numstat 0 0) and an added line
 // still fail.
 func TestARemovalOnlyChangePassesAndAModeOrLineChangeFails(t *testing.T) {

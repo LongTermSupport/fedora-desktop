@@ -1,5 +1,5 @@
 // Package checkoutgate is the checkout-gate command (Plan 00265 Task 4.1, register R78, the
-// owner's Q18): run.bash runs it before it runs any play (a single play, `--changed`,
+// owner's decision): run.bash runs it before it runs any play (a single play, `--changed`,
 // `--rerun`, `--optional-only` and the main playbook of an install), and refuses the run
 // when the checkout holds work no commit does, or is not level with its upstream after a
 // fetch, because a play deployed from such a checkout deploys code that is not on the remote

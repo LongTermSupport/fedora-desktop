@@ -2480,7 +2480,7 @@ restore starts with `up -d` on the host.
 
 - teamchat in the image delivers by volume only: a delivery holds as many entries as fit its
   12 KiB, no longer at most 8, and what does not fit is counted on its `more pending` line and
-  follows in the next delivery (Plan 00267 Task 7.6, the owner's Q19).
+  follows in the next delivery (Plan 00267 Task 7.6, the owner's decision).
 - One delivery is in sections, one per kind pending (HUMAN, PEER and PING, TIMEOUT, NOTICE),
   each headed by an `==` line with the delivery's nonce, then teamchat's facts in a section of
   their own (Plan 00267 Task 7.7). The SessionStart frame text and the teamchat skill say so.
@@ -2993,7 +2993,7 @@ A teamchat v2 member's SessionStart is usable again, and `/exit` no longer ends 
 
 ## 3.124.40 — container 2.84.76
 
-`ccy --teams <seats> --continue` (or `-c`) is still refused (exit 64, owner's ruling Q67), but
+`ccy --teams <seats> --continue` (or `-c`) is still refused (exit 64, the owner's ruling), but
 the refusal now names the right conversation (issue #409). `ccy-teams` is rebuilt on the host;
 the image is unchanged.
 
@@ -3003,14 +3003,14 @@ the image is unchanged.
   the seats held, and its `conversation.json`; on teamchat, the session whose `desired.json`
   in the seat store names them, and its link's record. Both are read as `ccy-sessions restore`
   reads them, transcript included. The old hint ("the seat's last transcript") is gone: the
-  newest transcript may be another seat's, the hazard Q67 refuses.
+  newest transcript may be another seat's, the hazard that ruling refuses.
 - **New verb `ccy-teams seats conversation <seat>@<team>[,...]`**, run from the checkout,
   prints that id alone on stdout. It refuses (exit 1) when no session held the seats, none
   recorded a conversation, more than one did, or the id is recorded by another session too (a
   stale record): each refusal names the sessions, their seats and when each record was
   written, the newest marked but not chosen.
 - **No id: the picker.** When none can be named the refusal gives the reason and points at a
-  bare `ccy --resume --teams <seats>` (owner's ruling Q70), which reaches Claude Code as
+  bare `ccy --resume --teams <seats>` (the owner's ruling), which reaches Claude Code as
   `--resume` with nothing after it, so its own picker runs; the seat's SessionStart hook
   records the conversation picked. The arguments are still never rewritten and nothing is
   resumed on its own.
@@ -3331,7 +3331,7 @@ it. The image carries the new `teamchat`.
   `ManagedOOMMemoryPressure=kill` on `user@.service` is set back to `auto` by a system drop-in
   (`play-systemd-user-tweaks.yml`); the old user-manager drop-in never applied.
 
-- **`--continue` with team seats is refused** (owner's ruling Q67), exit 64, naming
+- **`--continue` with team seats is refused** (the owner's ruling), exit 64, naming
   `ccy --resume <conversation id> --teams <seats>` and where to find the id; ccy never rewrites
   the arguments.
 
@@ -3367,7 +3367,7 @@ it. The image carries the new `teamchat`.
 
 ## 3.122.48 — container 2.84.43
 
-- **A close now says what happens at its bounds** (Plan 00257 Q52 review). The Close question
+- **A close now says what happens at its bounds** (Plan 00257, review of the close rules). The Close question
   and progress line in ccy-sessions, `ccy --stop`, its `--help` line and the `ccy-teams shutdown`
   preview said a turn "is never interrupted", but a host session still not ready at the bound is
   stopped. They now say: a turn is given up to 300 s from the start of the wait and is never
@@ -3401,7 +3401,7 @@ it. The image carries the new `teamchat`.
 ## 3.122.45 — container 2.84.43
 
 - **Closing a session never interrupts a turn** (Plan 00257 SPEC-team-close D2, TC8, TC12, the
-  owner's answer to Q52; sessclose C4, Plan 00201 SPEC-shutdown SD10). `ccy-teams shutdown`
+  owner's answer on closing; sessclose C4, Plan 00201 SPEC-shutdown SD10). `ccy-teams shutdown`
   (the team row's Close every session), `ccy --stop` and ccy-sessions' Close no longer press
   Escape at a busy box: they wait for the turn to end and the box to be ready and empty, up to
   300 s (was 30 s after the Escape), the same bound the team's Compact every session gives a busy
@@ -3412,7 +3412,7 @@ it. The image carries the new `teamchat`.
 ## 3.122.44 — container 2.84.43
 
 - **ccy-teams' team row names its two lines that act on every session by what they do**
-  (Plan 00257 SPEC-team-close D1, the owner's answer to Q52). "Shut down every session of
+  (Plan 00257 SPEC-team-close D1, the owner's answer on closing). "Shut down every session of
   `<team>`" is now **Close every session of `<team>` (compact, then exit)**, and "Wind down the
   team's sessions" is now **Compact every session of `<team>` (stays open)**. Their questions
   follow: crumbs `<team> › Close`, "Close N sessions of `<team>`?", and `<team> › Compact`,

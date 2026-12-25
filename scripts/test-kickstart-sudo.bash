@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The kickstart's passwordless sudo lasts for first boot only, and the play's grant follows the
-# host's declared choice, set last in a main run (Q15).
+# host's declared choice, set last in a main run.
 #
 #   1. The first-boot wrapper (the AUTOSTART_SCRIPT heredoc of fedora-install/ks.cfg, read from
 #      the file, never copied here) removes the kickstart's rule with `sudo -n` (never a prompt)
