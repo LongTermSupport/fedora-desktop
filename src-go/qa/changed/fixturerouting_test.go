@@ -129,6 +129,7 @@ func TestAShellScriptRunsOnlyTheGoTestsThatReadIt(t *testing.T) {
 // rule's proof would otherwise pass diff-mode QA (issue #670). The reverse check,
 // TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow, judges only files a row already routes.
 func TestEveryFixtureAGoTestReadsIsRoutedToItsPackage(t *testing.T) {
+	t.Parallel()
 	s := realSession(t)
 	readers := goFixtureReaders(t, s.root)
 	unread := fixturesWithNoReader(t, s.root, readers)

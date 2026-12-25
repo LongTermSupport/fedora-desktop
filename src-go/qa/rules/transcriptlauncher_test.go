@@ -13,6 +13,7 @@ import (
 // forms, the other launcher named the same way, the clean forms beside them (the record's prefix,
 // a launcher handed in), the owner naming one, and a test file.
 func TestTranscriptLauncher(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "transcriptlauncher")
 	analysistest.Run(t, root, TranscriptLauncher,
 		"fix/internal/teamchat/transcript", "fix/internal/conversation", "fix/internal/sessions")

@@ -17,6 +17,7 @@ import (
 // renamed over the target, an exclusive create, OpenFile without O_TRUNC (an append), an
 // in-place writer only called, never handed on, a function literal called at once, a test).
 func TestWriterSeamInPlace(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "writerseam")
 	analysistest.Run(t, root, WriterSeamInPlace, "fix/internal/seamio", "fix/internal/badseam", "fix/internal/goodseam")
 }

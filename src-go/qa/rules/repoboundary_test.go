@@ -24,6 +24,7 @@ import (
 // the order or inside a group, stays and stays-v1 importing anything, a package importing itself
 // from its external test, the standard library, and the nested qa module, which is not judged.
 func TestRepoBoundary(t *testing.T) {
+	t.Parallel()
 	groups := []repoUnit{
 		{unit: "internal/kitleaf", group: groupKit},
 		{unit: "internal/kitok", group: groupKit},

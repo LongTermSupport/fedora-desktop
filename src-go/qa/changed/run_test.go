@@ -1013,6 +1013,7 @@ func TestRunnerFailureOfACheckIsReportedAsAFailure(t *testing.T) {
 	}
 }
 
+// It stays serial: it changes the directory of the whole test process, which every other test shares.
 func TestRelativeRootAndScriptsBecomeAbsoluteBeforeAnythingRunsElsewhere(t *testing.T) {
 	w := newRunWorld(t)
 	w.changeKept()

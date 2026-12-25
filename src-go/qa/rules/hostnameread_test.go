@@ -18,6 +18,7 @@ import (
 // commands complete the picture. They have a testdata root of their own, because the exemption is
 // a file path.
 func TestHostnameRead(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "hostnameread")
 	analysistest.Run(t, root, HostnameRead,
 		"fix/internal/teamchat/badhost", "fix/internal/teamchat/declare", "fix/internal/teamchat/other",

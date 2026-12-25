@@ -14,6 +14,7 @@ import (
 // spellings (Lstat, an || with the type check, the stat on the line before the if, an else that
 // drops it too) and the clean forms (the error wrapped, errors.Is, os.IsNotExist, a test file).
 func TestStatErrorDropped(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "staterror")
 	analysistest.Run(t, root, StatErrorDropped, "fix/internal/badstat", "fix/internal/goodstat", "fix/internal/badnil", "fix/internal/goodnil")
 }

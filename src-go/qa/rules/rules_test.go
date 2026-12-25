@@ -17,16 +17,19 @@ import (
 // much or too little fails here. The fixtures reproduce the defects the tools actually hit.
 
 func TestSeamExec(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SeamExec, "fix/internal/execx", "fix/qa/internal/proc", "fix/internal/badexec")
 }
 
 func TestSeamCommands(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SeamCommands,
 		"fix/internal/execx", "fix/internal/sudo", "fix/internal/badcmd", "fix/other/internal/tmuxccy",
 		"fix/internal/podfreeze", "fix/internal/lxcfreeze", "fix/internal/sessprobe", "fix/internal/badrun")
 }
 
 func TestSeamCommandsDynamicNames(t *testing.T) {
+	t.Parallel()
 	allow := []allowance{
 		{pkg: "internal/dynamic", fn: "Launch", reason: "the program is chosen at run time"},
 		{pkg: "internal/dynamic", fn: "Runner.Run", reason: "the program is chosen at run time"},
@@ -38,6 +41,7 @@ func TestSeamCommandsDynamicNames(t *testing.T) {
 // function hand a run-time inner program to lxc-attach; without the row the finding stays, and a
 // wrapper that is not inner is not excused by it.
 func TestSeamCommandsInnerDynamic(t *testing.T) {
+	t.Parallel()
 	allow := []allowance{
 		{pkg: "internal/teamchat/host/lxc/lxccmd", fn: "LXC.Guest", reason: "the host-written kit binary"},
 		{pkg: "internal/teamchat/host/lxc/lxccmd", fn: "LXC.Inside", reason: "the host-written kit binary"},
@@ -49,6 +53,7 @@ func TestSeamCommandsInnerDynamic(t *testing.T) {
 // A shellStrings row excuses its function's shell string and nothing else: the neighbour is
 // flagged, and an owned program in the excused function still is.
 func TestSeamCommandsShellStrings(t *testing.T) {
+	t.Parallel()
 	allow := []allowance{
 		{pkg: "internal/shellstring", fn: "Configured", reason: "a command line the user configured"},
 		{pkg: "internal/shellstring", fn: "Runner.Run", reason: "a command line the user configured"},
@@ -66,45 +71,55 @@ func TestEveryShellStringHasAReason(t *testing.T) {
 }
 
 func TestSubmitUnchecked(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SubmitUnchecked, "fix/sub/internal/tmuxccy", "fix/sub/badsubmit", "fix/sub/loneenter")
 }
 
 func TestTmuxTargets(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), TmuxTargets, "fix/internal/tmuxccy", "fix/internal/term")
 }
 
 func TestTestClock(t *testing.T) {
+	t.Parallel()
 	allow := []clockAllowance{{pkg: "internal/allowedclock", fn: "TestRealWait", reason: "proves the real sleep ran"}}
 	analysistest.Run(t, analysistest.TestData(), newTestClock(allow), "fix/internal/badclock", "fix/internal/allowedclock")
 }
 
 func TestHomeAbbrev(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), HomeAbbrev, "fix/internal/term", "fix/qa/rules", "fix/internal/badhome")
 }
 
 func TestSelfErasingClipboard(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SelfErasingClipboard, "fix/qa/rules", "fix/internal/badclip")
 }
 
 func TestFakeClockCount(t *testing.T) {
+	t.Parallel()
 	allow := []allowance{{pkg: "internal/countallowed", fn: "TestNothingWaits", reason: "claims nothing at all is armed"}}
 	analysistest.Run(t, analysistest.TestData(), newFakeClockCount(allow), "fix/internal/fakeclock", "fix/internal/othertimers",
 		"fix/internal/badcount", "fix/internal/countallowed")
 }
 
 func TestGoroutineEnd(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), GoroutineEnd, "fix/internal/badgo", "fix/internal/checkedgo")
 }
 
 func TestLeakcheckOnce(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), LeakcheckOnce, "fix/internal/twicecheck")
 }
 
 func TestSelfChildStderr(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SelfChildStderr, "fix/internal/selfchild", "fix/internal/argschild", "fix/internal/fileschild", "fix/internal/otherchild")
 }
 
 func TestTestConnRead(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), TestConnRead, "fix/internal/connread", "fix/internal/fakepeer")
 }
 
@@ -112,6 +127,7 @@ func TestTestConnRead(t *testing.T) {
 // judged, while a second unbounded read in the same package (another method) and a function of
 // the same name on no receiver are; fakepeer, with no row, is judged whole.
 func TestTestConnReadAllowance(t *testing.T) {
+	t.Parallel()
 	allow := []allowance{{pkg: "internal/fakeallowed", fn: "Box.accept", reason: "the fixture's excused accept loop"}}
 	analysistest.Run(t, analysistest.TestData(), newTestConnRead(allow), "fix/internal/fakeallowed", "fix/internal/fakepeer")
 }
@@ -129,6 +145,7 @@ func TestTestConnReadAllowancesAreOneRow(t *testing.T) {
 }
 
 func TestTestSpin(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), TestSpin, "fix/internal/spin")
 }
 
@@ -136,30 +153,37 @@ func TestTestSpin(t *testing.T) {
 // not act: the fixture has the clock moves, sends and closes in it (a select's, a nested
 // function literal's) and the reads, receives, steps and conditions held in a variable beside them.
 func TestFakeRestart(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), FakeRestart, "fix/internal/badrestart")
 }
 
 func TestPollPure(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), PollPure, "fix/internal/pollpure")
 }
 
 func TestSemgrepTestRunner(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SemgrepTestRunner, "fix/internal/badsemgreptest")
 }
 
 func TestWaitDelay(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), WaitDelay, "fix/internal/badwait")
 }
 
 func TestCommandFailureDropped(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), CommandFailureDropped, "fix/internal/execx", "fix/internal/wrapper", "fix/internal/badfailure")
 }
 
 func TestRefusalKind(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), RefusalKind, "fix/internal/declare", "fix/internal/badrefusal")
 }
 
 func TestHiddenBindings(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), HiddenBindings, "fix/internal/ui", "fix/internal/ui/notab", "fix/internal/badbind", "fix/qa/rules",
 		"fix/qa/hiddenbindings", "fix/internal/badtea", "fix/internal/ui/frame")
 }
@@ -167,6 +191,7 @@ func TestHiddenBindings(t *testing.T) {
 // A package with no test file is flagged; a test file of its own package or of an external test
 // package (x_test) satisfies the rule.
 func TestPackageTests(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), PackageTests, "fix/internal/notests", "fix/internal/withtests", "fix/internal/externaltests")
 }
 
@@ -174,6 +199,7 @@ func TestPackageTests(t *testing.T) {
 // way of writing the call, and the clean forms (the caller's own uid, -1, a branch or a skip on
 // the user being root) beside them.
 func TestTestChown(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), TestChown, "fix/internal/badchown", "fix/internal/guardedchown")
 }
 
@@ -182,6 +208,7 @@ func TestTestChown(t *testing.T) {
 // package, a wrapper, a file's own methods, a test helper, another package's function through the
 // exported fact) compared in order, and the sorted and order-free forms beside them.
 func TestListingOrder(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), ListingOrder, "fix/internal/badlisting", "fix/internal/badlistingx")
 }
 
@@ -191,18 +218,22 @@ func TestListingOrder(t *testing.T) {
 // ParseFile, an fs.FS), with the checks that do not guard (a suffix, !IsDir, a warning that falls
 // through, a check of another name, a check joined by ||) and the ones that do beside them.
 func TestWalkOpen(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), WalkOpen, "fix/internal/badwalk")
 }
 
 func TestZombieExit(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), ZombieExit, "fix/internal/badzombie")
 }
 
 func TestRowKind(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), RowKind, "fix/internal/teams/board", "fix/internal/badrowkind")
 }
 
 func TestChildExit(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), ChildExit, "fix/internal/term", "fix/internal/badexit", "fix/internal/promptgit")
 }
 
@@ -210,6 +241,7 @@ func TestChildExit(t *testing.T) {
 // round and with !=, beside IsSession, another kind and a plain string; an IsSession method,
 // which defines the question, is not judged.
 func TestSessionKind(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SessionKind, "fix/internal/badsessionkind")
 }
 
@@ -217,6 +249,7 @@ func TestSessionKind(t *testing.T) {
 // literal, a named constant, "" and a folded constant, beside a type computed from the session's
 // kind and one passed on; the agentbus client's own default-taking wrapper is not judged.
 func TestSeatMemberType(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SeatMemberType, "fix/internal/agentbus", "fix/internal/badmembertype")
 }
 
@@ -227,6 +260,7 @@ func TestSeatMemberType(t *testing.T) {
 // StartPlan that starts fresh without asking recordedElsewhere, or dropping its answer, is
 // flagged (fedora-desktop#431).
 func TestStartDecision(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), StartDecision, "fix/internal/registry", "fix/internal/conversation", "fix/internal/badstart",
 		"fix/unguarded/internal/conversation", "fix/ignored/internal/conversation", "fix/discarded/internal/conversation")
 }
@@ -237,6 +271,7 @@ func TestStartDecision(t *testing.T) {
 // selector spelled to build arguments, test files and a package that reads no record (its own
 // --continue) are not judged.
 func TestSelectorParse(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SelectorParse, "selector/internal/registry", "selector/badreader", "selector/ownflags")
 }
 
@@ -364,9 +399,11 @@ func TestKitHomesAreTheExtractedKitTrees(t *testing.T) {
 }
 
 func TestRawConnProbe(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), RawConnProbe, "fix/internal/badraw")
 }
 
 func TestContainerPidsLimit(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), ContainerPidsLimit, "fix/internal/badpids")
 }
