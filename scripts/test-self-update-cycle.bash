@@ -729,7 +729,7 @@ check "the repository around the clone is clean" "" "$(git -C "$CLONE" status --
 cycle run --dry-run
 check "a signed repository around the clone is not taken for it (20)" "20" "$RC"
 check "and nothing is called" "" "$(calls)"
-rm -rf "$AROUND/.git"
+rm -rf "${AROUND:?}/.git"
 mv "$SCRATCH/clone.git" "$CLONE/.git"
 cycle run --dry-run
 check "with its own .git back, the clone is judged again" "0" "$RC"

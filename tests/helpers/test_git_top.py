@@ -398,6 +398,7 @@ class TestTheRule(unittest.TestCase):
         return findings(head + textwrap.dedent(body), "t.py")
 
     def reported(self, cases: tuple[tuple[str, str], ...]) -> None:
+        self.assertTrue(cases, "no case to judge")
         for body, directory in cases:
             with self.subTest(body=body):
                 found = self.judge(body)
@@ -405,6 +406,7 @@ class TestTheRule(unittest.TestCase):
                 self.assertTrue(found[0].endswith(f": {directory}"), found)
 
     def clean(self, bodies: tuple[str, ...]) -> None:
+        self.assertTrue(bodies, "no case to judge")
         for body in bodies:
             with self.subTest(body=body):
                 self.assertEqual(self.judge(body), [])
