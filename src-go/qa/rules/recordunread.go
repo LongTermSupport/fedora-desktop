@@ -29,9 +29,7 @@ A type is no answer but an object that notes failures as it goes (a printer, a s
 own methods puts its failure in through a pointer, or the failure field's address is taken. One held by pointer is not
 judged where another function filled it.
 
-Not caught: a record of another package's type held by pointer, since what fills it is not seen; one
-read straight from a list or a map without a variable;
-a text field of another package's type, or one filled from a variable that holds the error's text; a
+Not caught: a record read straight from a list or a map without a variable; a text field of another package's type, or one filled from a variable that holds the error's text; a
 method of another package's type, taken to ask; a failure used without telling the person or the
 caller.
 
@@ -39,7 +37,15 @@ How to fix: ask for the failure and use the answer, or read the value through a 
 only when there is no failure.`,
 	Run:        perPass(runRecordFailureUnread),
 	ResultType: noResultType,
+	FactTypes:  []analysis.Fact{new(notesFailuresFact)},
 }
+
+// notesFailuresFact marks a type that notes failures as it goes, for the packages that use it.
+type notesFailuresFact struct{}
+
+func (*notesFailuresFact) AFact() {}
+
+func (*notesFailuresFact) String() string { return "notes failures as it goes" }
 
 const recordUnreadMsg = "%s is read and its failure (%s) is not asked for in this function (project_record_failure_unread): a value beside a failure is no answer"
 
@@ -92,6 +98,11 @@ func runRecordFailureUnread(pass *analysis.Pass) {
 		if decl.Body != nil {
 			k.learnObject(fn, decl)
 			ast.Inspect(decl.Body, k.learnLent)
+		}
+	}
+	for obj := range k.objects {
+		if obj != nil && obj.Pkg() == pass.Pkg {
+			pass.ExportObjectFact(obj, new(notesFailuresFact))
 		}
 	}
 	for _, f := range pass.Files {
@@ -288,7 +299,7 @@ func (k *recordFailures) judgePlaces(body *ast.BlockStmt) {
 }
 
 // answers is whether e, which names at, holds an answer: a record by value, or by pointer one of a
-// type of the package that is no object. A method's receiver is its caller's to ask.
+// type that is no object. A method's receiver is its caller's to ask.
 func (s *recordScan) answers(e ast.Expr, at recordAt) bool {
 	root, ok := at.root.(*types.Var)
 	if !ok || root.IsField() || root.Kind() == types.RecvVar && at.path == "" {
@@ -302,7 +313,7 @@ func (s *recordScan) answers(e ast.Expr, at recordAt) bool {
 		return true
 	}
 	name := typeNameOf(t)
-	return name != nil && name.Pkg() == s.pass.Pkg && !s.objects[name]
+	return name != nil && !s.objects[name] && !s.pass.ImportObjectFact(name, new(notesFailuresFact))
 }
 
 // filledHere are the places the function puts a call's record in, or a copy of another place's:

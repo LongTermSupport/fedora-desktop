@@ -149,7 +149,7 @@ func askedThenCopied(a answer) string {
 }
 
 // printer is no answer: it notes its own failure as it goes, and is asked at the end.
-type printer struct {
+type printer struct { // want printer:"notes failures as it goes"
 	lines int
 	err   error
 }
@@ -168,7 +168,7 @@ type page struct{ to *printer }
 func countedInField(p page) int { return p.to.lines }
 
 // session hands its failure's address to a writer, which notes one there as it goes.
-type session struct {
+type session struct { // want session:"notes failures as it goes"
 	lines  int
 	failed error
 	out    writer

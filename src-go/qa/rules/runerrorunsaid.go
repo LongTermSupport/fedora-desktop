@@ -15,9 +15,9 @@ import (
 // RunErrorUnsaid flags a command's run whose error leaves the function by no path's end.
 var RunErrorUnsaid = &analysis.Analyzer{
 	Name: "project_run_error_unsaid",
-	Doc: `project_run_error_unsaid flags, outside test files, a call of the kit's execx runner (Run, or
-execx.Combined) from which some path reaches the function's end with the run's error unsaid: not
-returned, not of a kind the path tested for, and not said.
+	Doc: `project_run_error_unsaid flags, outside test files, a call of the kit's execx runner (Run,
+Foreground, or execx.Combined) from which some path reaches the function's end with the run's error
+unsaid: not returned, not of a kind the path tested for, and not said.
 
 The caller takes what the function answers for the command's own answer, when the command gave
 none. The error counts whichever of Stdout, Stderr and the exit code is read, and also when none is:
@@ -81,6 +81,8 @@ type runErrorPkg struct {
 	pass  *analysis.Pass
 	decls map[*types.Func]*ast.FuncDecl
 	does  map[errorParam]bool
+	// ends is whether a function of the package asks why the context it is given ended.
+	ends map[*types.Func]bool
 }
 
 // runCall is one error followed through one function, and the variables that say something of it.
@@ -127,7 +129,7 @@ type unsaidWalk struct {
 }
 
 func runRunErrorUnsaid(pass *analysis.Pass) {
-	k := &runErrorPkg{pass: pass, decls: declsByFunc(pass), does: map[errorParam]bool{}}
+	k := &runErrorPkg{pass: pass, decls: declsByFunc(pass), does: map[errorParam]bool{}, ends: map[*types.Func]bool{}}
 	for _, f := range pass.Files {
 		if isTestFile(pass, f) {
 			continue
@@ -245,7 +247,7 @@ func (k *runErrorPkg) every(fn *types.Func, i int, duty errorDuty) bool {
 // isExecxRun is whether fn runs a command through the kit's execx and gives its error back.
 func isExecxRun(fn *types.Func) bool {
 	return fn != nil && fn.Pkg() != nil && strings.HasSuffix(fn.Pkg().Path(), "/execx") &&
-		(fn.Name() == "Run" || fn.Name() == "Combined")
+		(fn.Name() == "Run" || fn.Name() == "Combined" || fn.Name() == "Foreground")
 }
 
 // follow finds the variables made from the error: an error, a record, a text, a kind test's ok.
@@ -700,7 +702,7 @@ func (rc *runCall) asksContext(m ast.Node, c types.Object) bool {
 }
 
 // contextError is whether e asks why a context ended: by itself, or through a function of the
-// package judged that takes a context alone, asks it, and answers with an error.
+// package judged that answers with an error.
 func (rc *runCall) contextError(e ast.Expr) bool {
 	if id, ok := ast.Unparen(e).(*ast.Ident); ok {
 		return rc.ends[rc.pass.TypesInfo.Uses[id]]
@@ -712,8 +714,34 @@ func (rc *runCall) contextError(e ast.Expr) bool {
 	if rc.asksContext(call, nil) {
 		return true
 	}
-	return isError(rc.pass.TypesInfo.TypeOf(call)) && len(call.Args) == 1 &&
-		rc.inOwn(call, func(ast.Node) bool { return true }, rc.asksContext)
+	return isError(rc.pass.TypesInfo.TypeOf(call)) && rc.asksEnd(call)
+}
+
+// asksEnd is whether call gives a context alone to a function of the package judged that asks why
+// it ended, by itself or through another such function.
+func (rc *runCall) asksEnd(call *ast.CallExpr) bool {
+	fn := rc.callee(call)
+	if fn == nil || len(call.Args) != 1 {
+		return false
+	}
+	if asks, known := rc.runErrorPkg.ends[fn]; known {
+		return asks
+	}
+	// A function that only calls itself asks nothing.
+	rc.runErrorPkg.ends[fn] = false
+	asks := rc.inOwn(call, func(ast.Node) bool { return true }, func(m ast.Node, given types.Object) bool {
+		if rc.asksContext(m, given) {
+			return true
+		}
+		inner, ok := m.(*ast.CallExpr)
+		if !ok || len(inner.Args) != 1 {
+			return false
+		}
+		id, isID := ast.Unparen(inner.Args[0]).(*ast.Ident)
+		return isID && rc.pass.TypesInfo.Uses[id] == given && rc.asksEnd(inner)
+	})
+	rc.runErrorPkg.ends[fn] = asks
+	return asks
 }
 
 // isRunError is whether o is the error or, once the error was kept, an error made from it.
