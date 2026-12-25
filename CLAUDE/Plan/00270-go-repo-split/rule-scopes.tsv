@@ -34,7 +34,7 @@ project_poll_pure	PollPure	generic	Judges conditions of leakcheck.Poll/Drive (in
 project_fake_restart	FakeRestart	generic	Names no module path (a type Server in any package named fake*); in practice only teamchat's matrix/fakehs matches.
 project_walk_open	WalkOpen	generic	Judges any open of a walked name (os, io/fs, path/filepath); names no module package.
 project_zombie_exit	ZombieExit	generic	Judges any Z-state /proc stat reading; names no module package.
-project_container_pids_limit	ContainerPidsLimit	ccy	Enforces ccy's container limit set, whose one builder is internal/ccylimits (Limits.Run).
+project_container_pids_limit	ContainerPidsLimit	ccy	Enforces ccy's container limit set, whose four flags ccy's own launcher settles, in ccy's repository.
 project_row_kind	RowKind	ccy	Judges composite literals of internal/teams/board's Row.
 project_child_exit	ChildExit	generic	Owner is internal/term (kit) and the class fits any Go code; its pass-through rows (internal/promptgit, internal/vmtest) are stays rows, kept by fedora-desktop's copy only.
 project_session_kind	SessionKind	ccy	Judges comparisons with internal/teams/board's KindCcy.

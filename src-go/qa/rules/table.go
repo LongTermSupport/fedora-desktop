@@ -169,11 +169,6 @@ var dynamicNames = []allowance{
 		reason: "a queued unit: the plan script, playbook or run.bash that meta-deploy.list names, as an executable file of this checkout (issue 488)",
 	},
 	{
-		pkg:    "internal/engine",
-		fn:     "Engine.cmd",
-		reason: "the ccy launcher's container engine, podman or docker: an Engine's kind is unexported and set only by engine.New, which refuses any other name",
-	},
-	{
 		pkg:    "internal/ccystart",
 		fn:     "Start",
 		reason: "the ccy session's own command as the container was started with it, behind the bus claim or teamchat run and the supervisor wrapper: the entrypoint's final exec (Plan 00209 Task 4.2)",
@@ -518,7 +513,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/bootfloor", group: groupStays},
 	{unit: "internal/bus", group: groupStaysV1},
 	{unit: "internal/incontainer", group: groupStays},
-	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
 	{unit: "internal/chatclientinfo", group: groupStays},
 	{unit: "internal/checkoutgate", group: groupStays},
@@ -527,7 +521,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/desktopenv", group: groupCcy},
 	{unit: "internal/diskalert", group: groupStays},
 	{unit: "internal/diskspace", group: groupStays},
-	{unit: "internal/engine", group: groupCcy},
 	{unit: "internal/fetchage", group: groupStays},
 	{unit: "internal/ftpcamera", group: groupStays},
 	{unit: "internal/ghaccount", group: groupStays},

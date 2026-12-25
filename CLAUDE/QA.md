@@ -2166,11 +2166,8 @@ engine word is not at command position), do not count. The class it defends is "
 container relies on the engine's default limits", whatever the container is for: the
 session, the npm update, `setup-token`, or a probe. A Semgrep rule in
 `.semgrep/bash-conventions.yml`, run by `qa-patterns.bash` and proven against
-`.semgrep/bash-conventions.bash`. The Go front's runs (`ccy --help`, and the token check,
-network check and version probe the bash asks it for: `engine.ClaudeHelp`, `RunWithSecret`,
-`RunOnNetwork`, `ClaudeVersion`) take the same set, `ccylimits.Limits.Run`, held to the
-library by `TestTheLibrarysValues`, by `TestTheLauncherChecksRunUnderTheLimits` and by the
-difftest scenarios. The Semgrep rule does not read Go: its Go counterpart is the project rule
+`.semgrep/bash-conventions.bash`. ccy's Go commands live in ccy's own repository, whose tests
+hold their runs to the same set. The Semgrep rule does not read Go: its Go counterpart is the project rule
 [project_container_pids_limit](GoProjectRules.md#project_container_pids_limit), which found
 `ccc`'s two runs (its entry lists what it cannot see).
 
@@ -5908,7 +5905,7 @@ list (no base), a base git cannot show (a new table, a bad ref), or a text eithe
 
 **The go packages column.** go-qa's diff mode sees only `src-go/`, so a routing row that sends a
 file outside it to the `go` check carries a fifth column: the src-go packages whose tests read the
-file, comma-separated and relative to `src-go` (`internal/ccylimits`, or `internal/ccylaunch/...`
+file, comma-separated and relative to `src-go` (`internal/toolrange`, or `internal/bus/...`
 for every package below a directory). `qa-changed` passes their union, sorted, to go-qa as
 `--also-packages` (go-qa-ci's flag; it runs them and their importers, not under `-race`, and does
 not count them for coverage, since none of their statements changed). The value `@full` instead

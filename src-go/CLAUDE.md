@@ -131,9 +131,7 @@ handover while the last reader is moved.
   `ttyecho` (the terminal's echo held off from an interactive command's first screen to the end
   of its run, so keys typed between two screens are not echoed but kept for the next screen,
   except a screen `ui.Drain` marks to discard them: the one after a leave, and every screen of a
-  destructive flow; a child given the terminal runs in the mode found),
-  `engine` (the ccy launcher's container engine: selection, the questions it asks podman or
-  docker, the rootless and SELinux verdicts, the relabel preflight; E1-E9 in its package doc)
+  destructive flow; a child given the terminal runs in the mode found)
   and `desktopenv` (the environment a desktop application is
   started with: the user manager's, never the caller's, which may be an agent's; D1-D3,
   issue #587, rule `project_desktop_launch_caller_env`).

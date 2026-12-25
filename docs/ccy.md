@@ -1498,8 +1498,8 @@ are not given the limits.
 
 **Running sessions** keep the cgroup and limits they started with until relaunched; `podman update` cannot move a running container into the slice.
 
-The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
-tested against it). The rules that hold every ccy run to the whole set:
+The setting lives in `lib/container-limits.bash`. The rules that hold every ccy run to the whole
+set:
 [ccy-container-default-pids-limit](../CLAUDE/QA.md#ccy-container-default-pids-limit) (bash) and
 [project_container_pids_limit](../CLAUDE/GoProjectRules.md#project_container_pids_limit) (Go).
 
