@@ -245,6 +245,7 @@ for address in "https://github.com/owner/repo/" "https://github.com/owner/repo.g
     rm -rf "$work/repo"
 done
 
+# Each leaves no folder name; without its slash "https://github.com" matches none of the address forms.
 for address in "" "ssh://example.com/owner/repo" "https://github.com/" "owner/"; do
     start primary
     OUT="$(run_fn clone-lts "$address")"
