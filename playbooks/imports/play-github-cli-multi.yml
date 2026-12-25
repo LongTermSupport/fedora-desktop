@@ -1004,6 +1004,19 @@
                   printf 'ssh -F /dev/null -o HostName=%s -p %s -i %s -o IdentitiesOnly=yes -o AddKeysToAgent=yes' "$host" "$port" "$key"
               }
 
+              # Git on the checkout the person stands in, which is the one they mean: as plain
+              # git, through git() and its account routing, and as a named account. Any other
+              # git command names its repository (rule play-git-directory-unchecked).
+              function git_here() {
+                  command git "$@"
+              }
+              function git_here_routed() {
+                  git "$@"
+              }
+              function git_here_as() {
+                  __gh_account_git "$@"
+              }
+
               # Quick status check for all GitHub accounts
               function gh-status() {
                   echo "GitHub CLI Account Status:"
@@ -1065,8 +1078,8 @@
                       id=$(GH_TOKEN="$token" gh api user --jq .id) || return 1
                       email="${id}+${login}@users.noreply.github.com"
                   fi
-                  git config user.email "$email" || return 1
-                  git config user.name "$login" || return 1
+                  git_here config user.email "$email" || return 1
+                  git_here config user.name "$login" || return 1
                   echo "Updated git user.email to: $email"
                   echo "Updated git user.name to: $login"
               }
@@ -1169,7 +1182,7 @@
                   done
                   # A lone owner/repo means origin, unless a remote has that name.
                   local remotes
-                  if ! remotes="$(command git remote 2>&1)"; then
+                  if ! remotes="$(git_here remote 2>&1)"; then
                       echo "remote-$alias: cannot list the remotes: $remotes" >&2
                       return 1
                   fi
@@ -1181,7 +1194,7 @@
                   remote="${remote:-origin}"
 
                   local current
-                  if ! current="$(command git remote get-url "$remote" 2>&1)"; then
+                  if ! current="$(git_here remote get-url "$remote" 2>&1)"; then
                       echo "remote-$alias: cannot read remote '$remote': $current" >&2
                       return 1
                   fi
@@ -1217,7 +1230,7 @@
                               ;;
                       esac
                   fi
-                  command git remote set-url "$remote" "$target"
+                  git_here remote set-url "$remote" "$target"
                   echo "$remote now uses the $alias account." >&2
               }
 
@@ -1302,7 +1315,7 @@
                   [[ $exit_code -eq 0 ]] || return "$exit_code"
 
                   # Set the remote to use the specific SSH key
-                  git -C "${repo_path##*/}" remote set-url origin "git@github.com-{{ alias }}:${repo_path}.git"
+                  git --git-dir="${repo_path##*/}/.git" remote set-url origin "git@github.com-{{ alias }}:${repo_path}.git"
               }
 
               function remote-{{ alias }}() {
@@ -1573,7 +1586,7 @@
               function git-checkout-default() {
                   local branch
                   branch=$(git-branch-default) || return $?
-                  git checkout "$branch"
+                  git_here_routed checkout "$branch"
               }
 
               {% for alias in github_accounts.keys() %}
@@ -1584,7 +1597,7 @@
               function git-{{ alias }}-checkout-default() {
                   local branch
                   branch=$(git-{{ alias }}-branch-default) || return $?
-                  git-{{ alias }} checkout "$branch"
+                  git_here_as {{ alias }} checkout "$branch"
               }
               {% endfor %}
 

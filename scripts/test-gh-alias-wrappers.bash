@@ -396,6 +396,17 @@ rc=0" git-branch-default
 snap_check "git-lts-branch-default" "main
 rc=0" git-lts-branch-default
 start primary
+echo lts >"$STUB_DIR/alias"
+snap_check "git-checkout-default" "
+rc=0" git-checkout-default
+check "  checks out as the repository's account" "yes" "$(yes_no -e ' checkout main$' <<<"$(grep_lines -F -e "$account_git" "$STUB_DIR/calls.log")")"
+start primary
+rm -f "$STUB_DIR/alias"
+snap_check "git-lts-checkout-default" "
+rc=0" git-lts-checkout-default
+check "  checks out as the named account" "yes" "$(yes_no -e ' checkout main$' <<<"$(grep_lines -F -e "$account_git" "$STUB_DIR/calls.log")")"
+echo lts >"$STUB_DIR/alias"
+start primary
 snap_check "gh-lts" "output of api user
 rc=0" gh-lts api user
 check "  runs as the alias's account and puts gh back" "primary" "$(cat "$STUB_DIR/active")"

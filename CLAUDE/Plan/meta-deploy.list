@@ -264,7 +264,9 @@ playbooks/imports/play-git-configure-and-tools.yml
 
 # Plan 00286 (no prompt beyond the run's sudo priming): installs /usr/local/bin/_gh-print-auth-url
 # and ~/.local/bin/_git-account-helper; each old name becomes a two-line shim that execs the new
-# one. Report the PLAY RECAP line.
+# one. Issue #792: the account commands in ~/.bashrc-includes name the repository they work on
+# (clone-<alias> sets the remote of the clone it made); what each command does is unchanged, in a
+# new terminal. Report the PLAY RECAP line.
 playbooks/imports/play-github-cli-multi.yml
 
 # Plan 00286 (no prompt beyond the run's sudo priming): moves the play's helpers to _fd- names,

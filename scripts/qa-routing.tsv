@@ -552,7 +552,7 @@ also	vars/lightning-team-defaults.json,playbooks/imports/optional/common/play-ag
 # The plan checkers beside the plan tests read these product files at run time.
 also	files/usr/local/sbin/agent-bus-install,files/usr/local/share/agent-bus/tuwunel.pin,files/var/local/claude-yolo/lib/token-management.bash,files/opt/claude-yolo/optional/agent-bus/settings.json,src-go/internal/lightning/lightning.go,vars/lightning-team-defaults.json,playbooks/imports/optional/common/play-agent-bus-element.yml,tests/helpers/agent_bus/test_play_lightning_defaults.py,src-go/internal/pingbus/statusline/statusline.go,src-go/internal/pingbus/statusline/golden/testdata/golden/*	plan-tests	-
 also	scripts/qa-plan-tests.bash,src-go/qa/plantests/*,src-go/qa/cmd/qa-plan-tests/*,src-go/qa/discovery/*,helpers/qa_environment/unittest_counts.py,helpers/qa_environment/session_env.py,scripts/lib/go-tool.bash,src-go/qa/internal/cmdmain/*	plan-tests	-
-also	src-go/qa/ansible/*,src-go/qa/cmd/qa-ansible/*,src-go/qa/internal/cmdmain/*	ansible-patterns	-
+also	src-go/qa/ansible/*,src-go/qa/cmd/qa-ansible/*,src-go/qa/internal/gitdirectory/*,src-go/qa/internal/cmdmain/*	ansible-patterns	-
 # The fixtures under tests/fixtures are read by Go tests, which go-qa's diff mode cannot see, so
 # a change to any of them runs every package that reads one (#670). qa/changed is among them: its
 # TestEveryFixtureAGoTestReadsIsRoutedToItsPackage proves each reader routed, and the reverse
