@@ -573,7 +573,7 @@ come from the syntax tree), `playbooks/playbook-main.yml` as YAML, and `scripts/
 `markdown` list of `qa/internal/repofiles` (what git would publish) narrowed to the core documents, a link
 target is asked its trackedness through the `tracked-files` list, and an empty scope, an unread
 file or an unparsed file is exit 2. git goes through `qakit/proc`, faked in the unit tests;
-`SPEC-qa-docs.md` (D1-D25) is the specification, proven by unit tests over on-disk trees and
+`SPEC-qa-docs.md` (D1-D26) is the specification, proven by unit tests over on-disk trees and
 real-git tests in `qa/cmd/qa-docs`, and `scripts/test-qa-docs-exit-codes.bash` drives the built
 tool over fixture trees.
 
