@@ -267,19 +267,18 @@ rules:
       symbolic_propagation: true
     pattern-sources:
       # An f-string, raw or not, in any quotes. The reader's own number is not another process.
-      - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])/proc/\{(?!os\.getpid\(\)\})'
-      - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])\{(self\.)?_?(proc(_?(root|dir|path|fs))?)\}/\{'
-      - pattern: '"/proc/" + $X'
       - patterns:
-          - pattern-either:
-              - pattern: $F % $X
-              - pattern: $F.format(...)
-          - metavariable-regex:
-              metavariable: $F
-              regex: '["'']/proc/(%[a-z(]|\{)'
+          - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])/proc/\{(?!os\.getpid\(\))'
+          - pattern-not-inside: f"/proc/{os.getpid()}..."
+      - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])\{(self\.)?_?(proc(_?(root|dir|path|fs))?)\}/\{'
       # A root the file itself shows, followed by its value.
       - patterns:
           - pattern-either:
+              - pattern: '"/proc/" + $X'
+              - pattern: '"/proc" + $X'
+              - pattern: '"...".format("/proc", ...)'
+              - pattern: '"..." % ("/proc", ...)'
+              - pattern: f'{"/proc"}/{$X}...'
               - pattern: pathlib.Path("/proc") / $X
               - pattern: pathlib.Path("/proc").joinpath($X, ...)
               - pattern: os.path.join("/proc", $X, ...)
@@ -287,6 +286,16 @@ rules:
           - pattern-not: pathlib.Path("/proc") / "..." / $Y
           - pattern-not: pathlib.Path("/proc").joinpath("...", ...)
           - pattern-not: os.path.join("/proc", "...", ...)
+          - pattern-not: '"/proc/" + str(os.getpid())'
+      - patterns:
+          - pattern-either:
+              - pattern: $F % $X
+              - pattern: $F.format(...)
+          - pattern-not: $F % os.getpid()
+          - pattern-not: $F.format(os.getpid())
+          - metavariable-regex:
+              metavariable: $F
+              regex: '["'']/proc/(%[a-z(]|\{)'
       - exact: true
         pattern-either:
           - pattern: pathlib.Path("/proc").iterdir()
@@ -298,17 +307,22 @@ rules:
               - pattern: glob.iglob($G, ...)
           - metavariable-regex:
               metavariable: $G
-              regex: '["'']/proc/[\[*?]'
+              regex: '["'']/proc/\d*[\[*?]'
       # A root that comes in as a parameter or an attribute, known only by its name; and /proc/.
       - patterns:
           - pattern-either:
               - pattern: $ROOT / $X
               - pattern: $ROOT.joinpath($X, ...)
+              - pattern: $ROOT + $X
+              - pattern: $ROOT + "..." + $X
+              - pattern: '"...".format($ROOT, ...)'
               - pattern: '"..." % ($ROOT, ...)'
               - pattern: os.path.join($ROOT, $X, ...)
               - pattern: pathlib.Path($ROOT, $X, ...)
           - pattern-not: $ROOT / "..."
           - pattern-not: $ROOT / "..." / $Y
+          - pattern-not: $ROOT + "..."
+          - pattern-not: $ROOT + str(os.getpid())
           - pattern-not: $ROOT.joinpath("...", ...)
           - pattern-not: os.path.join($ROOT, "...", ...)
           - pattern-not: pathlib.Path($ROOT, "...", ...)
@@ -323,6 +337,8 @@ rules:
               - pattern: os.scandir($ROOT)
           - metavariable-regex: *proc-root
     pattern-sinks:
+      # Two sinks, one for each end, since a read must take both. Only the body of a try is
+      # cleared: a read in its handler, its else or its finally has no answer there.
       - patterns:
           - pattern-either: &proc-readers
               - pattern: open($P, ...)
@@ -330,8 +346,11 @@ rules:
               - pattern: io.open($P, ...)
               - pattern: os.open($P, ...)
               - pattern: os.readlink($P, ...)
+              - pattern: os.readlink(path=$P, ...)
               - pattern: os.listdir($P)
+              - pattern: os.listdir(path=$P)
               - pattern: os.scandir($P)
+              - pattern: os.scandir(path=$P)
               - pattern: $P.open(...)
               - pattern: $P.read_text(...)
               - pattern: $P.read_bytes(...)
@@ -343,294 +362,218 @@ rules:
                       metavariable: $READ
                       regex: '^_?(read|load|slurp|open)(_\w*)?$'
           - focus-metavariable: $P
-          # Any failure, under every name it has. A pattern with an else or a finally would cover
-          # the reads in them too, so those forms stay reported.
           - pattern-not-inside:
               patterns:
-                - pattern-either:
-                    - pattern: |
-                        try:
-                            ...
-                        except $ANY:
-                            ...
-                    - pattern: |
-                        try:
-                            ...
-                        except $ANY as $E:
-                            ...
-                    - pattern: |
-                        try:
-                            ...
-                        except (..., $ANY, ...):
-                            ...
-                    - pattern: |
-                        try:
-                            ...
-                        except (..., $ANY, ...) as $E:
-                            ...
+                - pattern-either: &answered
+                    - patterns:
+                        - pattern-either: &a-try
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except $ANY:
+                                    $...HANDLER
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except (..., $ANY, ...):
+                                    $...HANDLER
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except $ANY:
+                                    $...HANDLER
+                                else:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except (..., $ANY, ...):
+                                    $...HANDLER
+                                else:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except $ANY:
+                                    $...HANDLER
+                                finally:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except (..., $ANY, ...):
+                                    $...HANDLER
+                                finally:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except $ANY:
+                                    $...HANDLER
+                                else:
+                                    ...
+                                finally:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except (..., $ANY, ...):
+                                    $...HANDLER
+                                else:
+                                    ...
+                                finally:
+                                    ...
+                        # A handler that ends by raising the same error again gives no answer. A
+                        # raise under an if leaves the other branch to give it.
+                        - metavariable-pattern:
+                            metavariable: $...HANDLER
+                            pattern-either:
+                              - patterns:
+                                  - pattern-not: |
+                                      ...
+                                      raise
+                              - &raise-under-an-if
+                                pattern: |
+                                  ...
+                                  if $C:
+                                      ...
+                                      raise
+                                  ...
+                    - patterns:
+                        - pattern-either: &a-try-with-a-name
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except $ANY as $E:
+                                    $...HANDLER
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except (..., $ANY, ...) as $E:
+                                    $...HANDLER
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except $ANY as $E:
+                                    $...HANDLER
+                                else:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except (..., $ANY, ...) as $E:
+                                    $...HANDLER
+                                else:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except $ANY as $E:
+                                    $...HANDLER
+                                finally:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except (..., $ANY, ...) as $E:
+                                    $...HANDLER
+                                finally:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except $ANY as $E:
+                                    $...HANDLER
+                                else:
+                                    ...
+                                finally:
+                                    ...
+                            - pattern: |
+                                try:
+                                    $...BODY
+                                except (..., $ANY, ...) as $E:
+                                    $...HANDLER
+                                else:
+                                    ...
+                                finally:
+                                    ...
+                        - metavariable-pattern:
+                            metavariable: $...HANDLER
+                            pattern-either:
+                              - patterns:
+                                  - pattern-not: |
+                                      ...
+                                      raise
+                                  - pattern-not: |
+                                      ...
+                                      raise $E
+                                  - pattern-not: |
+                                      ...
+                                      raise $E from $CAUSE
+                              - *raise-under-an-if
                     - pattern: |
                         with contextlib.suppress(..., $ANY, ...):
-                            ...
+                            $...BODY
                 - metavariable-regex:
                     metavariable: $ANY
-                    regex: '^(OSError|IOError|EnvironmentError|(os|socket|select)\.error|(Base)?Exception)$'
-          # Both ends, in one handler or in two.
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., FileNotFoundError, ..., ProcessLookupError, ...):
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., ProcessLookupError, ..., FileNotFoundError, ...):
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., FileNotFoundError, ..., ProcessLookupError, ...) as $E:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., ProcessLookupError, ..., FileNotFoundError, ...) as $E:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except FileNotFoundError:
-                  ...
-              except ProcessLookupError:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except ProcessLookupError:
-                  ...
-              except FileNotFoundError:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except FileNotFoundError as $E:
-                  ...
-              except ProcessLookupError:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except FileNotFoundError:
-                  ...
-              except ProcessLookupError as $F:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except FileNotFoundError as $E:
-                  ...
-              except ProcessLookupError as $F:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except ProcessLookupError as $E:
-                  ...
-              except FileNotFoundError:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except ProcessLookupError:
-                  ...
-              except FileNotFoundError as $F:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except ProcessLookupError as $E:
-                  ...
-              except FileNotFoundError as $F:
-                  ...
-          - pattern-not-inside: |
-              with contextlib.suppress(..., FileNotFoundError, ..., ProcessLookupError, ...):
-                  ...
-          - pattern-not-inside: |
-              with contextlib.suppress(..., ProcessLookupError, ..., FileNotFoundError, ...):
-                  ...
-      # A handler that ends by raising the same error again took nothing as an answer.
+                    regex: '^(FileNotFoundError|OSError|IOError|EnvironmentError|(os|socket|select)\.error|(Base)?Exception)$'
+                - focus-metavariable: $...BODY
       - patterns:
           - pattern-either: *proc-readers
           - focus-metavariable: $P
-          - pattern-either:
-              - pattern-inside: |
-                  try:
-                      ...
-                  except OSError:
-                      ...
-                      raise
-              - pattern-inside: |
-                  try:
-                      ...
-                  except OSError as $E:
-                      ...
-                      raise
-              - pattern-inside: |
-                  try:
-                      ...
-                  except (..., OSError, ...):
-                      ...
-                      raise
-              - pattern-inside: |
-                  try:
-                      ...
-                  except (..., OSError, ...) as $E:
-                      ...
-                      raise
-              - pattern-inside: |
-                  try:
-                      ...
-                  except (..., ProcessLookupError, ...):
-                      ...
-                      raise
-              - pattern-inside: |
-                  try:
-                      ...
-                  except (..., ProcessLookupError, ...) as $E:
-                      ...
-                      raise
-              - pattern-inside: |
-                  try:
-                      ...
-                  except Exception:
-                      ...
-                      raise
-              - pattern-inside: |
-                  try:
-                      ...
-                  except Exception as $E:
-                      ...
-                      raise
-              - pattern-inside: |
-                  try:
-                      ...
-                  except OSError as $E:
-                      ...
-                      raise $E
-              - pattern-inside: |
-                  try:
-                      ...
-                  except (..., OSError, ...) as $E:
-                      ...
-                      raise $E
-              - pattern-inside: |
-                  try:
-                      ...
-                  except (..., ProcessLookupError, ...) as $E:
-                      ...
-                      raise $E
-              - pattern-inside: |
-                  try:
-                      ...
-                  except Exception as $E:
-                      ...
-                      raise $E
-              - pattern-inside: |
-                  try:
-                      ...
-                  except OSError as $E:
-                      ...
-                      raise $E from $CAUSE
-              - pattern-inside: |
-                  try:
-                      ...
-                  except (..., OSError, ...) as $E:
-                      ...
-                      raise $E from $CAUSE
-              - pattern-inside: |
-                  try:
-                      ...
-                  except (..., ProcessLookupError, ...) as $E:
-                      ...
-                      raise $E from $CAUSE
-              - pattern-inside: |
-                  try:
-                      ...
-                  except Exception as $E:
-                      ...
-                      raise $E from $CAUSE
-          # A raise under an if of such a handler leaves the other branch to give the answer.
-          - pattern-not-inside: |
-              try:
-                  ...
-              except OSError:
-                  ...
-                  if $C:
-                      ...
-                      raise
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except OSError as $E:
-                  ...
-                  if $C:
-                      ...
-                      raise
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., OSError, ...):
-                  ...
-                  if $C:
-                      ...
-                      raise
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., OSError, ...) as $E:
-                  ...
-                  if $C:
-                      ...
-                      raise
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., ProcessLookupError, ...):
-                  ...
-                  if $C:
-                      ...
-                      raise
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., ProcessLookupError, ...) as $E:
-                  ...
-                  if $C:
-                      ...
-                      raise
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except Exception:
-                  ...
-                  if $C:
-                      ...
-                      raise
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except Exception as $E:
-                  ...
-                  if $C:
-                      ...
-                      raise
-                  ...
+          - pattern-not-inside:
+              patterns:
+                - pattern-either: *answered
+                - metavariable-regex:
+                    metavariable: $ANY
+                    regex: '^(ProcessLookupError|OSError|IOError|EnvironmentError|(os|socket|select)\.error|(Base)?Exception)$'
+                - focus-metavariable: $...BODY
+      # A handler for one end that raises it again, whatever a wider handler below it answers.
+      - patterns:
+          - pattern-either: *proc-readers
+          - focus-metavariable: $P
+          - pattern-inside:
+              patterns:
+                - pattern-either:
+                    - patterns:
+                        - pattern-either: *a-try
+                        - metavariable-pattern:
+                            metavariable: $...HANDLER
+                            patterns:
+                              - pattern: |
+                                  ...
+                                  raise
+                              - pattern-not: |
+                                  ...
+                                  if $C:
+                                      ...
+                                      raise
+                                  ...
+                    - patterns:
+                        - pattern-either: *a-try-with-a-name
+                        - metavariable-pattern:
+                            metavariable: $...HANDLER
+                            patterns:
+                              - pattern-either:
+                                  - pattern: |
+                                      ...
+                                      raise
+                                  - pattern: |
+                                      ...
+                                      raise $E
+                                  - pattern: |
+                                      ...
+                                      raise $E from $CAUSE
+                              - pattern-not: |
+                                  ...
+                                  if $C:
+                                      ...
+                                      raise
+                                  ...
+                - metavariable-regex:
+                    metavariable: $ANY
+                    regex: '^(FileNotFoundError|ProcessLookupError)$'
+                - focus-metavariable: $...BODY
     message: >
       proc-read-ends-with-process: this reads a file of a process that can end at any moment.
       Read it once, and take both the missing path and the ended process as the answer that it

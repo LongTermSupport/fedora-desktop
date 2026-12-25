@@ -1759,8 +1759,10 @@ happened. Outside are `/proc/self`, because the reader itself is that process, f
   function. The engine follows a value inside one function only.
 - A file opened inside the `try` and read after it, or a read written there in a `lambda` or a `def`
   and run later.
-- A read inside a handler of a `try` that names both errors, which the engine cannot tell from the
-  body.
+- That a handler is too wide. The fixture has no case for a bare `except` or for a `suppress` of
+  `Exception`: ruff refuses the first (E722, which CI runs), and only the hook that sees a file being
+  written refuses the second, so a file that was not written through it can hold one.
+- A walk by `glob.glob` whose pattern is held in a name.
 - The condition of a `raise` under an `if`.
 - A path put together with `"/".join`, taken from `os.walk`, or opened relative to a directory held
   open (`dir_fd=`).
@@ -1773,12 +1775,11 @@ happened. Outside are `/proc/self`, because the reader itself is that process, f
 
 **What it reports though it is sound.**
 
-- A `try` that also has an `else` or a `finally`. A pattern for one would cover the reads in the
-  `else` and the `finally` too. Put the read in a small function of its own.
+- The reader's own number joined by `/` (`Path("/proc") / str(os.getpid())`). Write `/proc/self`.
 - A handler that names a tuple held in a constant (`except GONE:`). The engine does not follow it.
   Write both errors out.
-- The two errors taken by two nested `try` statements, or a handler that raises again into an outer
-  `try` that gives the answer. Let one of them take both.
+- A handler for one of the two errors that raises it again into an outer `try` that gives the
+  answer. Let the outer one take it.
 - A name that stands for a kernel file and is handed in as a value (`f"/proc/{name}"`).
 
 **How to fix a finding.** Read the file once, inside `try`, and let `except (FileNotFoundError, ProcessLookupError)` give the answer "gone". Drop an `exists()` that stood in for it. Where any
