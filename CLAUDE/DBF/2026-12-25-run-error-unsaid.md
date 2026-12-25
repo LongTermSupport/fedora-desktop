@@ -76,7 +76,7 @@ Clause 3.1: "the search is complete when the last technique added found nothing 
 | one kind tested, the others fall through   | the same                                                               | `oneKindNamed`                                             |
 | a killed command taken for one that exited | the same, since `3a93cc55a`, and asking what decides since `4ff7a2a75` | `anyEnd`, `anyEndInHelper`, `exitedDropped`, `codeNotZero` |
 | not said, or said only under a debug flag  | the same                                                               | the fixture's helper cases                                 |
-| the error put in a record                  | `project_record_failure_unread`                                        | `badunread`, 25 cases                                      |
+| the error put in a record                  | `project_record_failure_unread`                                        | `badunread`, 26 cases                                      |
 | the error discarded outright               | `project_command_failure_dropped`                                      | `badkitfailure`, `spelled.go`                              |
 | handed through a parameter or an interface | taken as not said by the first rule, and as asked by the record one    | named as a limit in the catalogue                          |
 
@@ -123,7 +123,10 @@ gate loads every package of both modules.
 | all project rules                            | `3a93cc55a`                                          | 0        | 0           |
 
 The two rules' last tightening, `4ff7a2a75`, found nothing more: an answer held by pointer is now judged like one held by
-value, and all project rules report 0 in both modules at that commit.
+value, and all project rules report 0 in both modules at that commit and with the correction after it.
+
+**A stated limit, measured:** the record rule does not judge a record of another package's type held by pointer. With that
+line taken out it reports 0 more in both modules, and does report such a place in a trial package.
 
 **Remaining in this repository:** none known. Nothing is suppressed, baselined or left out by a row.
 
@@ -139,7 +142,8 @@ value, and all project rules report 0 in both modules at that commit.
 | `project_command_failure_dropped`, widened | its new fixture lines, before `ab7dcef42`                   | `ab7dcef42` |
 
 **The last tightening**, `4ff7a2a75`, was seen red on 6 new fixture cases: 4 for how a command ended, 2 for an answer held
-by pointer. Two more new cases were caught already and are kept.
+by pointer. Two more new cases were caught already and are kept. The commit after it adds one case, seen red: a method that
+fills a copy does not make its type an object.
 
 **One commit has the wrong message.** `f87acf8cb` holds this record, its searches and the program's text, and no rule. Its
 message is a copy of `d8b00aa24`'s, by mistake. The red run is `d8b00aa24` alone.

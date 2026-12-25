@@ -196,6 +196,21 @@ func fromPointer(h *held) string {
 	return h.out // want `project_record_failure_unread`
 }
 
+// built is filled by a method on a copy, which the value it is called on never sees.
+type built struct {
+	out string
+	err error
+}
+
+func (b built) with(err error) built {
+	b.err = err
+	return b
+}
+
+func fromBuilt(b *built) string {
+	return b.out // want `project_record_failure_unread`
+}
+
 func fromList(all []answer) string {
 	for _, a := range all { // want `project_record_failure_unread`
 		if a.out != "" {

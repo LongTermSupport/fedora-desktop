@@ -26,7 +26,7 @@ not judged. A method that reads its own receiver is judged where it is called.
 The ask may stand anywhere in the function: the order is not judged.
 
 A type is no answer but an object that notes failures as it goes (a printer, a session) when one of its
-own methods puts its failure in, or the failure field's address is taken. One held by pointer is not
+own methods puts its failure in through a pointer, or the failure field's address is taken. One held by pointer is not
 judged where another function filled it.
 
 Not caught: a record of another package's type held by pointer, since what fills it is not seen; one
@@ -128,7 +128,8 @@ func (k *recordFailures) learn(n ast.Node) bool {
 	return true
 }
 
-// learnObject records the type fn is a method of when fn puts a failure in its receiver.
+// learnObject records the type fn is a method of when fn puts a failure in its receiver, reached
+// through a pointer: one put in a copy is not noted by the value fn is called on.
 func (k *recordFailures) learnObject(fn *types.Func, decl *ast.FuncDecl) {
 	if decl.Recv == nil || len(decl.Recv.List[0].Names) == 0 {
 		return
@@ -137,9 +138,12 @@ func (k *recordFailures) learnObject(fn *types.Func, decl *ast.FuncDecl) {
 	puts := someNode(decl.Body, func(n ast.Node) bool {
 		as, ok := n.(*ast.AssignStmt)
 		return ok && slices.ContainsFunc(as.Lhs, func(lhs ast.Expr) bool {
-			of := k.failureField(lhs)
-			id, isID := of.(*ast.Ident)
-			return isID && recv != nil && k.pass.TypesInfo.Uses[id] == recv
+			id, isID := k.failureField(lhs).(*ast.Ident)
+			if !isID || recv == nil || k.pass.TypesInfo.Uses[id] != recv {
+				return false
+			}
+			sel, isSel := ast.Unparen(lhs).(*ast.SelectorExpr)
+			return isSel && k.pass.TypesInfo.Selections[sel].Indirect()
 		})
 	})
 	if puts {

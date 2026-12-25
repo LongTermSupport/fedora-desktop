@@ -6414,8 +6414,8 @@ The ask may stand anywhere in the function: the order is not judged.
 
 **An object is no answer.** Some types note their own failures as they go (a printer, a session, one
 run of a tool) and are asked at their end, not at each read. The type's own code says which they are:
-one of its methods puts the failure in, or the failure field's address is taken, so that a writer can
-put one there later. An object held by pointer is not judged where another function filled it. Any other
+one of its methods puts the failure in through a pointer (one put in a copy does not count), or the
+failure field's address is taken, so that a writer can put one there later. An object held by pointer is not judged where another function filled it. Any other
 type of the package is an answer, by value or by pointer.
 
 **Not caught:** a record of another package's type held by pointer, since what fills it is not seen; a
@@ -6428,7 +6428,7 @@ is not built: it needs the other package's say of which field is its failure, an
 method that gives it only when there is no failure. Where a failure is about one field only, put the
 two in a record of their own.
 
-- Red, fixture: `testdata/recordunread`, 25 findings in `badunread`; clean: `goodunread`.
+- Red, fixture: `testdata/recordunread`, 26 findings in `badunread`; clean: `goodunread`.
 - Red, real tree: at the call, 4 findings in `src-go` and 0 in `src-go/qa` (6 with the two that were
   fixed before the rule was written); at the reader, 2 and 1; answers held by pointer, 0 and 0; with
   them fixed, 0 in both.
