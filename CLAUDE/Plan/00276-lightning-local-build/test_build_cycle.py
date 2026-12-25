@@ -404,6 +404,20 @@ class BuildCycleTest(unittest.TestCase):
         self.assertFalse(old.exists())
         self.assertIn(f"BUILT={self.lts_tip}", res.stdout)
 
+    def test_a_mirror_that_is_no_repository_stops_and_leaves_the_one_above_alone(self) -> None:
+        # The user keeps their home under git, and the mirror's directory holds no repository.
+        git("init", "-q", str(self.home), cwd=self.tmp, env=self.git_env)
+        git("remote", "add", "origin", "https://example.com/home.git", cwd=self.home, env=self.git_env)
+        mirror = self.cache / self.lts.name
+        mirror.mkdir(parents=True)
+        res = self.run_step("source")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertNotIn("BUILT=", res.stdout)
+        self.assertIn(f"{mirror} is not a git repository", res.stdout + res.stderr)
+        origin = git("remote", "get-url", "origin", cwd=self.home, env=self.git_env)
+        self.assertEqual(origin, "https://example.com/home.git")
+        self.assertEqual(git("for-each-ref", cwd=self.home, env=self.git_env), "")
+
     def test_a_ref_given_is_built(self) -> None:
         git("tag", "pinned", self.lts_tip, cwd=self.clone, env=self.git_env)
         git(

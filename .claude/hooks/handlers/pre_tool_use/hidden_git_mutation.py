@@ -253,15 +253,29 @@ def _absolute(directory: str, operand: str) -> str:
     return os.path.realpath(path)
 
 
-def _is_committed(path: str) -> bool:
-    """Whether the file is in its repository's HEAD. Outside any repository, or on any error, no."""
-    result = subprocess.run(  # FAIL-FAST-OK: a non-zero answer means uncommitted, read below
-        ["git", "-C", os.path.dirname(path), "cat-file", "-e", f"HEAD:./{os.path.basename(path)}"],
+def own_repository_env() -> dict[str, str]:
+    """The environment in which git finds the repository from the directory it is given."""
+    return {name: value for name, value in os.environ.items() if name not in ("GIT_DIR", "GIT_WORK_TREE")}
+
+
+def _git(directory: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # FAIL-FAST-OK: the caller reads a non-zero answer as uncommitted
+        ["git", "-C", directory, *args],
         capture_output=True,
+        text=True,
         check=False,
         timeout=_GIT_TIMEOUT_SECONDS,
+        env=own_repository_env(),
     )
-    return result.returncode == 0
+
+
+def _is_committed(path: str) -> bool:
+    """Whether the file is in the HEAD of the checkout it lies in. Outside any, or on any error, no."""
+    asked = _git(os.path.dirname(path), "rev-parse", "--show-toplevel")
+    if asked.returncode != 0:
+        return False
+    top = asked.stdout.removesuffix("\n")
+    return _git(top, "cat-file", "-e", f"HEAD:{os.path.relpath(path, top)}").returncode == 0
 
 
 def _is_python(path: str, text: str) -> bool:

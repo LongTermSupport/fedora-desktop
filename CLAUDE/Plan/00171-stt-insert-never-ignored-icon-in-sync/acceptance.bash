@@ -111,10 +111,12 @@ done
 printf '=== extension files deployed and identical ===\n'
 # Every tracked file of the extension but its schemas (compiled on the host, not copied),
 # so a file added to the extension cannot be left out of this check
+# shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+top="$(source "${repoRoot}/scripts/lib/checked-top.bash" && cd -- "${repoRoot}" && checked_top "plan 00171")" || exit 1
 extFiles=()
 while IFS= read -r tracked; do
     extFiles+=("${tracked#extensions/"${extUuid}"/}")
-done < <(git -C "${repoRoot}" ls-files -- "extensions/${extUuid}/" ":(exclude)extensions/${extUuid}/schemas/")
+done < <(git -C "${top}" ls-files -- "extensions/${extUuid}/" ":(exclude)extensions/${extUuid}/schemas/")
 if [[ "${#extFiles[@]}" -eq 0 ]]; then
     printf '[FATAL] git ls-files found no files under extensions/%s\n' "${extUuid}" >&2
     exit 1

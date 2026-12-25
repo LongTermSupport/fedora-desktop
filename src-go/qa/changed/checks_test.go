@@ -672,21 +672,6 @@ func TestSemgrepErrorsFailTheCheck(t *testing.T) {
 	}
 }
 
-// A rule that does not block yet is shown, and fails the check only beside one that blocks.
-func TestAReportingRuleIsShownAndDoesNotFailTheCheck(t *testing.T) {
-	const reporting = `{"path":"a.bash","start":{"line":3},"check_id":"qa-gate-bare-git","extra":{"message":"m"}}`
-	res := semgrepOn(t, func(dir string) string { return mirrorReport(dir, reporting, "") })
-	if res.code != 0 || !strings.Contains(res.output, "REPORT qa-gate-bare-git (blocks with #791): a.bash:3\n") {
-		t.Errorf("a reporting rule: %+v", res)
-	}
-	res = semgrepOn(t, func(dir string) string {
-		return mirrorReport(dir, reporting+`,{"path":"a.bash","start":{"line":4},"check_id":"rule-x","extra":{"message":"m"}}`, "")
-	})
-	if res.code != 1 {
-		t.Errorf("a blocking rule beside a reporting one passed: %+v", res)
-	}
-}
-
 func TestAFileSemgrepDidNotScanFailsTheCheck(t *testing.T) {
 	res := semgrepOn(t, func(string) string { return `{"results":[],"errors":[],"paths":{"scanned":["a.bash"]}}` })
 	if res.code == 0 || !strings.Contains(res.output, "tests/b.bash") || !strings.Contains(res.output, "did not scan") {

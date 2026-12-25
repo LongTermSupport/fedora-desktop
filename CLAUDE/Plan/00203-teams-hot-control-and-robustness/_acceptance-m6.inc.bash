@@ -171,7 +171,7 @@ set -eo pipefail
 source /var/local/claude-yolo/lib/common-pure.bash
 source /var/local/claude-yolo/lib/tmux-session.bash
 source /var/local/claude-code/cc-teams.bash
-checkout="$(git rev-parse --show-toplevel)"
+checkout="${M6_CHECKOUT:?}"
 tmp="$(mktemp -d "${XDG_RUNTIME_DIR:?}/cc-teams.XXXXXX")"
 printf '%s\n' "${tmp}" >"${M6_HOME_FILE:?}"
 if [[ -n "$1" ]]; then cc_teams_split_args --teams "$1"; else cc_teams_split_args --bus; fi
@@ -206,7 +206,10 @@ m6_prepare() {
     inventory="$(cd -- "${PLAN_REPO_ROOT}" && ansible-inventory --host localhost </dev/null)" || return 1
     address="$(python3 -I -c 'import json, sys; v = json.load(sys.stdin).get("agent_bus_address", ""); print(v if isinstance(v, str) else "")' <<<"${inventory}")" || return 1
     [[ -n "${address}" ]] || { printf '[FAIL] no agent_bus_address in the host_vars\n' >&2; return 1; }
-    url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00203 m6")" || return 1
+    url="$(git -C "${top}" remote get-url origin)" || return 1
     org="$("${M3_CHECK[@]}" github-owner "${url}")" || return 1
     mapfile -t ports < <("${M3_CHECK[@]}" bus-ports 2 "${PLAN_REPO_ROOT}/environment/localhost/host_vars/localhost.yml")
     [[ "${#ports[@]}" -eq 2 ]] || { printf '[FAIL] no two free bus ports\n' >&2; return 1; }
@@ -251,7 +254,7 @@ m6_up() {
 m6_launch() {
     local name="$1" seats="$2" command
     local -a record=(--bus) env=("M6_STANDIN_DIR=${M6_STANDIN_DIR}" "M6_STANDIN_PID=${M6_EV}/${name}.claude.pid"
-        "M6_SETTINGS_COPY=${M6_EV}/${name}.settings.json" "M6_HOME_FILE=${M6_EV}/${name}.home")
+        "M6_SETTINGS_COPY=${M6_EV}/${name}.settings.json" "M6_HOME_FILE=${M6_EV}/${name}.home" "M6_CHECKOUT=${PLAN_REPO_ROOT}")
     [[ -z "${seats}" ]] || record=(--teams "${seats}")
     [[ -z "${3:-}" ]] || env+=("M6_DETACH=$(m6_ev "${name}.detached.pid")")
     [[ " ${M6_NAMES[*]} " == *" ${name} "* ]] || M6_NAMES+=("${name}")

@@ -19,6 +19,7 @@
 # picture, and each result is checked explicitly.
 
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 # Every git call here sees only the fixture's own config: a machine whose global config signs
 # every commit would sign the "unsigned" fixtures too, and the refusal cases would test nothing.

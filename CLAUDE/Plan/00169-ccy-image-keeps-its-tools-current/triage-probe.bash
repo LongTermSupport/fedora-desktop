@@ -50,10 +50,13 @@ probe_host_git() {
 
 probe_extensions() {
     local format keys status
-    format="$(git -C "${repoRoot}" config --get core.repositoryformatversion)"
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${repoRoot}/scripts/lib/checked-top.bash" && cd -- "${repoRoot}" && checked_top "plan 00169")" || return 1
+    format="$(git -C "${top}" config --get core.repositoryformatversion)"
     fact "- core.repositoryformatversion: ${format}"
     # `git config --get-regexp` exits 1 when no key matches, which is a fact here, not a fault.
-    if keys="$(git -C "${repoRoot}" config --get-regexp '^extensions\.')"; then
+    if keys="$(git -C "${top}" config --get-regexp '^extensions\.')"; then
         fact "- extensions.* keys:"
         while IFS= read -r line; do
             fact "  - \`${line}\`"

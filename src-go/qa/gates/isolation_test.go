@@ -167,7 +167,7 @@ func TestIsolationPinsTheLocaleAndDropsTheShellsInheritance(t *testing.T) {
 	if c.Drop == nil {
 		t.Fatal("no Drop: the machine's environment reaches the suite whole")
 	}
-	for _, key := range []string{"LANG", "LANGUAGE", "LC_COLLATE", "LC_ALL", "BASH_FUNC_which%%", "BASH_ENV", "ENV", "PATH"} {
+	for _, key := range []string{"LANG", "LANGUAGE", "LC_COLLATE", "LC_ALL", "BASH_FUNC_which%%", "BASH_ENV", "ENV", "PATH", "GIT_DIR", "GIT_WORK_TREE"} {
 		if !c.Drop(key) {
 			t.Errorf("%s is inherited", key)
 		}

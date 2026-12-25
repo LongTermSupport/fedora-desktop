@@ -68,6 +68,23 @@
       # present-but-empty artefact satisfied a presence check.
       failed_when: not hooks_lib.stat.exists or hooks_lib.stat.size == 0
 
+    # git finds a repository by walking up: a directory with a broken .git inside another
+    # checkout would be answered for by that checkout.
+    - name: Verify the checkout is the top of its own repository
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ repo_path }}"
+          - rev-parse
+          - --show-prefix
+      register: own_top
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        own_top.rc != 0 or own_top.stdout != ''
+        or lookup('ansible.builtin.env', 'GIT_DIR', 'GIT_WORK_TREE', wantlist=True) | join('') != ''
+
     - name: Configure git to use tracked hooks directory
       community.general.git_config:
         name: core.hooksPath

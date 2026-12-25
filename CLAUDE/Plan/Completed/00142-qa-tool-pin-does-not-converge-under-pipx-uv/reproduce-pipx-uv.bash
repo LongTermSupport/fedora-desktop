@@ -39,10 +39,8 @@ while [[ "${REPO_ROOT}" != "/" ]] && [[ ! -e "${REPO_ROOT}/ansible.cfg" ]]; do
     fi
     REPO_ROOT="$(dirname "${REPO_ROOT}")"
 done
-if [[ ! -e "${REPO_ROOT}/ansible.cfg" ]]; then
-    printf '[FATAL] no ansible.cfg above %s\n' "${SCRIPT_DIR}" >&2
-    exit 1
-fi
+[[ -e "${REPO_ROOT}/ansible.cfg" ]] ||
+    { printf '[FATAL] no ansible.cfg above %s\n' "${SCRIPT_DIR}" >&2; exit 1; }
 PLAY_REL="playbooks/imports/play-python.yml"
 
 pipx_python=""
@@ -147,7 +145,9 @@ then
     exit 1
 fi
 
-if ! git -C "${REPO_ROOT}" show "${before_ref}:${PLAY_REL}" > "${work}/before-play.yml"; then
+# shellcheck source-path=SCRIPTDIR source=../../../../scripts/lib/checked-top.bash
+top="$(source "${REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${REPO_ROOT}" && checked_top "plan 00142")" || exit 2
+if ! git -C "${top}" show "${before_ref}:${PLAY_REL}" > "${work}/before-play.yml"; then
     echo "ERROR: cannot read ${PLAY_REL} at ${before_ref}" >&2
     exit 2
 fi

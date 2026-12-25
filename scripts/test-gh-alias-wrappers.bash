@@ -16,6 +16,7 @@
 # picture, and each result is checked explicitly.
 
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -30,7 +31,7 @@ extract() {
     local fn="$1"
     awk -v fn="$fn" '
         index($0, "function " fn "() {") { p = 1; match($0, /^ */); indent = RLENGTH }
-        p { print substr($0, indent + 1) }
+        p && !/^ *\{%.*%\}$/ { print substr($0, indent + 1) }
         p && substr($0, indent + 1) == "}" { exit }
     ' "$PLAY" | awk '{ gsub(/\{\{ alias \}\}/, "lts"); gsub(/\{\{ username \}\}/, "lts-user"); print }' >>"$work/fn.bash"
     if ! grep -qF "function ${fn//\{\{ alias \}\}/lts}() {" "$work/fn.bash"; then
@@ -40,9 +41,14 @@ extract() {
 }
 
 : >"$work/fn.bash"
-for fn in __gh_active_account __gh_as_account "gh-{{ alias }}" "clone-{{ alias }}" "gh-token-{{ alias }}"; do
+for fn in __gh_active_account __gh_as_account "gh-{{ alias }}" "clone-{{ alias }}" "gh-token-{{ alias }}" \
+    git-init-with-account; do
     extract "$fn"
 done
+# init_in <folder> <args...> — git-init-with-account run in that folder.
+cat >>"$work/fn.bash" <<'FN'
+init_in() { cd "$1" && shift && git-init-with-account "$@"; }
+FN
 # clone-<alias> builds an ssh command with this play helper; its shape is not under test.
 cat >>"$work/fn.bash" <<'FN'
 __gh443_sshcmd() { echo "ssh -i $1"; }
@@ -252,6 +258,21 @@ for address in "" "ssh://example.com/owner/repo" "https://github.com/" "owner/";
     check "an address with no repository in it is refused: '$address'" "rc=1" "$(printf '%s\n' "$OUT" | awk 'END {print}')"
     check "  and nothing is cloned" "" "$(cat "$STUB_DIR/calls.log")"
 done
+
+echo "== git-init-with-account"
+mkdir -p "$work/new" "$work/outer/inner/.git/HEAD"
+if ! git init -q "$work/outer"; then
+    echo "FAIL: could not make the test repository" >&2
+    exit 1
+fi
+OUT="$(run_fn init_in "$work/new" lts owner/repo)"
+check "a new repository gets the alias's remote" "git@github.com-lts:owner/repo.git" "$(git -C "$work/new" remote get-url origin)"
+OUT="$(run_fn init_in "$work/new" lts owner/repo)"
+check "a remote that cannot be added is a failure" "no" "$([ "${OUT##*rc=}" = 0 ] && echo yes || echo no)"
+OUT="$(run_fn init_in "$work/outer/inner" lts owner/repo)"
+check "a folder git cannot make a repository in is a failure" "no" "$([ "${OUT##*rc=}" = 0 ] && echo yes || echo no)"
+check "  and the repository around it gets no remote" "" "$(git -C "$work/outer" remote)"
+check "  and nothing says it worked" "no" "$(yes_no 'Repository initialized' <<<"$OUT")"
 
 echo "== gh-token-lts"
 start primary

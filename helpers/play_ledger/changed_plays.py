@@ -90,6 +90,7 @@ from typing import TextIO
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.play_ledger import git_history, group_vars, ledger, retired, store
+from helpers.play_ledger.repo import own_repository_env, require_top
 from helpers.self_update import affected_plays
 
 EXIT_OK = 0
@@ -210,9 +211,10 @@ def main_order_at(repo_root: str, commit: str) -> list[str]:
     when that commit has no main playbook. Raises when git cannot say."""
     if not commit or commit.startswith("-"):
         raise ValueError(f"{commit!r} is not a commit")
+    require_top(repo_root)
     listed = subprocess.run(
         ["git", "-C", repo_root, "ls-tree", "--full-tree", "--name-only", commit, "--", MAIN_PLAYBOOK],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, check=False, env=own_repository_env(),
     )
     if listed.returncode != 0:
         raise ValueError(f"git ls-tree {commit} failed: {listed.stderr.strip()}")
@@ -220,7 +222,7 @@ def main_order_at(repo_root: str, commit: str) -> list[str]:
         return []
     shown = subprocess.run(
         ["git", "-C", repo_root, "show", f"{commit}:{MAIN_PLAYBOOK}"],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, check=False, env=own_repository_env(),
     )
     if shown.returncode != 0:
         raise ValueError(f"git show {commit}:{MAIN_PLAYBOOK} failed: {shown.stderr.strip()}")
@@ -248,11 +250,13 @@ def changed_since(repo_root: str, commit: str) -> list[str]:
     """
     if not commit or commit.startswith("-"):
         raise ValueError(f"{commit!r} is not a commit")
+    require_top(repo_root)
     result = subprocess.run(
         ["git", "-C", repo_root, "diff", "--name-only", "--no-renames", "-z", commit, "--"],
         capture_output=True,
         text=True,
         check=False,
+        env=own_repository_env(),
     )
     if result.returncode != 0:
         raise ValueError(f"git diff {commit} failed: {result.stderr.strip()}")

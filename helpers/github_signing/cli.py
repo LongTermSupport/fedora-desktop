@@ -35,7 +35,6 @@ only the answer. Exit 1 on any refusal.
 from __future__ import annotations
 
 import argparse
-import os
 import pathlib
 import stat
 import subprocess
@@ -45,6 +44,7 @@ import tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from helpers.github_signing import signing
+from helpers.play_ledger.repo import own_repository_env
 
 HOST = "github.com"
 
@@ -54,7 +54,7 @@ class Refusal(Exception):
 
 
 def _run(argv: list[str], token: str | None = None) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "GH_TOKEN": token} if token else None
+    env = own_repository_env() | ({"GH_TOKEN": token} if token else {})
     return subprocess.run(argv, capture_output=True, text=True, check=False, env=env)
 
 

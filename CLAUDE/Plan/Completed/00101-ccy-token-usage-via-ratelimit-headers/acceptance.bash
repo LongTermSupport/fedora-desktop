@@ -70,7 +70,15 @@ exec > >(tee "$LOG") 2>&1
 echo "Logging this run to: $LOG" >&2
 echo "" >&2
 
-REPO_ROOT="$(git rev-parse --show-toplevel)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+while [[ "$REPO_ROOT" != "/" && ! -e "$REPO_ROOT/ansible.cfg" ]]; do
+    if [[ -e "$REPO_ROOT/.git" ]]; then
+        printf '[FATAL] no ansible.cfg between this script and the repo root %s\n' "$REPO_ROOT" >&2
+        exit 1
+    fi
+    REPO_ROOT="$(dirname "$REPO_ROOT")"
+done
+[[ -e "$REPO_ROOT/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above this script\n' >&2; exit 1; }
 REPO_LIB="$REPO_ROOT/files/var/local/claude-yolo/lib/token-management.bash"
 REPO_CCY="$REPO_ROOT/files/var/local/claude-yolo/claude-yolo"
 DEPLOYED_LIB="/var/local/claude-yolo/lib/token-management.bash"

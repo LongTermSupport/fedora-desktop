@@ -68,8 +68,10 @@ plan_start_log auto
 source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
 plan_git_tmp
 
+# shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00262")" || exit 1
 after="${AFTER:-origin/qa-changed-lean}"
-before="${BEFORE:-$(git -C "${PLAN_REPO_ROOT}" merge-base origin/F44 "${after}")}"
+before="${BEFORE:-$(git -C "${top}" merge-base origin/F44 "${after}")}"
 wtRoot="${PLAN_GIT_TMP}/qa-measure"
 one="${PLAN_SCRIPT_DIR}/measure-qa-changed-one.bash"
 edited="src-go/internal/teams/app.go"
@@ -82,16 +84,16 @@ readonly REPORT
     printf '| run | seconds | exit | suites skipped | log |\n|---|---|---|---|---|\n'
 } >"${REPORT}"
 
-plan_gather_leg "remove leftover worktrees" "${one}" --remove "${wtRoot}/before" "${wtRoot}/after"
+plan_gather_leg "remove leftover worktrees" "${one}" --remove "${top}" "${wtRoot}/before" "${wtRoot}/after"
 for side in before after; do
     ref="${before}"
     [[ "${side}" == after ]] && ref="${after}"
-    plan_gather_leg "${side}: worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${PLAN_GIT_TMP}/qa-measure/${side}" "${ref}"
+    plan_gather_leg "${side}: worktree at ${ref}" git -C "${top}" worktree add --detach "${PLAN_GIT_TMP}/qa-measure/${side}" "${ref}"
     plan_gather_leg "${side}: the one-package change" "${one}" --edit "${wtRoot}/${side}/${edited}"
     passes="${PLAN_RUN_DIR}/${side}-suite-passes"
     plan_gather_leg "${side}: one-package" "${one}" "${wtRoot}/${side}" "${side}-one-package" "${REPORT}" "${passes}"
     plan_gather_leg "${side}: no-op repeat" "${one}" "${wtRoot}/${side}" "${side}-no-op-repeat" "${REPORT}" "${passes}"
 done
-plan_gather_leg "remove the worktrees" "${one}" --remove "${wtRoot}/before" "${wtRoot}/after"
+plan_gather_leg "remove the worktrees" "${one}" --remove "${top}" "${wtRoot}/before" "${wtRoot}/after"
 
 plan_finish

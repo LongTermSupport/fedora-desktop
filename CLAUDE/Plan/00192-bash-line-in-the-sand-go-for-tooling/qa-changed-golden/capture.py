@@ -24,6 +24,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -241,10 +242,16 @@ def write_tree(root, files, mode_exec=()):
             path.chmod(0o755)
 
 
+def world_env():
+    """The environment for the world's git: no machine config, and no repository named by the caller."""
+    kept = {name: value for name, value in os.environ.items() if name not in ("GIT_DIR", "GIT_WORK_TREE")}
+    return {**kept, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+
+
 def build_world(root, legacy):
     """The world repository at root, committed; returns the first commit's id."""
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-    env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+    env = world_env()
     sh(["git", "init", "-q"], root, env)
     write_tree(root, WORLD)
     for rel, text in legacy.items():
@@ -323,7 +330,7 @@ def run_one(scen_, rev_files, first_holder):
         bindir = tmp / "bin"
         bindir.mkdir()
         stub_tools(stub, bindir)
-        env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+        env = world_env()
         first = build_world(root, rev_files)
         apply_setup(root, scen_["setup"], env)
         for name in scen_.get("missing", []):
@@ -348,9 +355,9 @@ def run_one(scen_, rev_files, first_holder):
         }
 
 
-def legacy_files(rev):
+def legacy_files(rev, top):
     """The bash as it was at the revision: the files the golden is recorded from."""
-    return {rel: sh(["git", "show", f"{rev}:{rel}"], REPO) + "\n" for rel in LEGACY}
+    return {rel: sh(["git", "show", f"{rev}:{rel}"], top) + "\n" for rel in LEGACY}
 
 
 def main():
@@ -360,8 +367,12 @@ def main():
     parser.add_argument("--out", default=str(TESTDATA))
     opts = parser.parse_args()
     out = Path(opts.out)
-    rev = sh(["git", "rev-parse", opts.rev], REPO)
-    legacy = legacy_files(rev)
+    sys.path.insert(0, str(REPO))
+    from tests.helpers.git_top import checked_top
+
+    top = checked_top(REPO)
+    rev = sh(["git", "rev-parse", opts.rev], top)
+    legacy = legacy_files(rev, top)
     scenarios = build_scenarios()
     (out / "golden").mkdir(parents=True, exist_ok=True)
     (out / "world.json").write_text(json.dumps(WORLD, indent=1, sort_keys=True) + "\n")

@@ -18,6 +18,7 @@
 # Exit codes: 0 = every case passed; 1 = at least one case failed.
 
 set -euo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GATE="$REPO_ROOT/scripts/qa-docs.bash"

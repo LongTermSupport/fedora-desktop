@@ -29,6 +29,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
+from helpers.play_ledger.repo import own_repository_env, require_top
 from helpers.pyenv import resolver
 
 
@@ -49,7 +50,7 @@ def _pyenv_env(pyenv_root: str) -> dict[str, str]:
     return env
 
 
-def _refresh_definitions(pyenv_root: str, env: dict[str, str]) -> None:
+def _refresh_definitions(pyenv_root: str) -> None:
     """Refresh python-build definitions by force-aligning the pyenv repo to upstream.
 
     `pyenv update` is deliberately avoided: it walks every plugin and its
@@ -66,15 +67,21 @@ def _refresh_definitions(pyenv_root: str, env: dict[str, str]) -> None:
       — untouched. That is why this is preferred over nuke-and-reclone: same
       pristine-upstream result, without discarding compiled Pythons.
 
-    If `~/.pyenv` exists but is not a git checkout, that is a broken install the
-    installer task owns — fail loudly rather than silently re-cloning.
+    If `~/.pyenv` exists but is not the top of a git checkout of its own, that is a
+    broken install the installer task owns — fail loudly rather than silently
+    re-cloning.
     """
     if not os.path.isdir(os.path.join(pyenv_root, ".git")):
         sys.exit(
             f"ERROR: {pyenv_root} is not a git checkout — remove it and re-run the "
             "pyenv installer task (the 'Pyenv Python Version Management' play step)."
         )
+    try:
+        require_top(pyenv_root, run=subprocess.run)
+    except ValueError as error:
+        sys.exit(f"ERROR: {error} — remove it and re-run the pyenv installer task.")
     git = ["git", "-C", pyenv_root]
+    env = own_repository_env()
     subprocess.run([*git, "fetch", "--quiet", "origin"], check=True, text=True, env=env)
     subprocess.run([*git, "reset", "--hard", "FETCH_HEAD"], check=True, text=True, env=env)
 
@@ -99,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Refresh definitions so newly released minors/patches are known. Fail fast:
     # check=True turns any git error into a non-zero exit the playbook will see.
-    _refresh_definitions(args.pyenv_root, env)
+    _refresh_definitions(args.pyenv_root)
 
     listing = subprocess.run(
         [pyenv, "install", "--list"], check=True, text=True, capture_output=True, env=env

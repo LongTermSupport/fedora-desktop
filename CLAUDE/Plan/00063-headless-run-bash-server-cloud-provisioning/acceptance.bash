@@ -17,7 +17,15 @@
 # Usage:  ./CLAUDE/Plan/00063-headless-run-bash-server-cloud-provisioning/acceptance.bash
 set -euo pipefail
 
-REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+while [[ "$REPO_ROOT" != "/" && ! -e "$REPO_ROOT/ansible.cfg" ]]; do
+    if [[ -e "$REPO_ROOT/.git" ]]; then
+        printf '[FATAL] no ansible.cfg between this script and the repo root %s\n' "$REPO_ROOT" >&2
+        exit 1
+    fi
+    REPO_ROOT="$(dirname "$REPO_ROOT")"
+done
+[[ -e "$REPO_ROOT/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above this script\n' >&2; exit 1; }
 RUN_BASH="$REPO_ROOT/run.bash"
 DROP_USER="nobody"
 

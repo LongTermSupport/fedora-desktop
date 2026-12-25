@@ -293,19 +293,26 @@ report_deployment_state() {
         echo "deployed ccy : MISSING ($host_ccy)"
     fi
 
-    if repo_root="$(git rev-parse --show-toplevel)"; then
-        repo_lib="$repo_root/files/var/local/claude-yolo/lib/token-management.bash"
-        if [ -f "$repo_lib" ]; then
-            echo ""
-            echo "repo lib     : $repo_lib"
-            echo "  version    : $(grep -m1 '^# Version:' "$repo_lib")"
-            if [ -f "$host_lib" ]; then
-                if diff -q "$repo_lib" "$host_lib" > /dev/null; then
-                    echo "  vs deployed: IDENTICAL"
-                else
-                    echo "  vs deployed: DIFFERENT — the host is running older code."
-                    echo "               Deploy it: CLAUDE/Plan/00100-*/deploy.bash"
-                fi
+    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+    while [[ "$repo_root" != "/" && ! -e "$repo_root/ansible.cfg" ]]; do
+        if [[ -e "$repo_root/.git" ]]; then
+            printf '[FATAL] no ansible.cfg between this script and the repo root %s\n' "$repo_root" >&2
+            exit 1
+        fi
+        repo_root="$(dirname "$repo_root")"
+    done
+    [[ -e "$repo_root/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above this script\n' >&2; exit 1; }
+    repo_lib="$repo_root/files/var/local/claude-yolo/lib/token-management.bash"
+    if [ -f "$repo_lib" ]; then
+        echo ""
+        echo "repo lib     : $repo_lib"
+        echo "  version    : $(grep -m1 '^# Version:' "$repo_lib")"
+        if [ -f "$host_lib" ]; then
+            if diff -q "$repo_lib" "$host_lib" > /dev/null; then
+                echo "  vs deployed: IDENTICAL"
+            else
+                echo "  vs deployed: DIFFERENT — the host is running older code."
+                echo "               Deploy it: CLAUDE/Plan/00100-*/deploy.bash"
             fi
         fi
     fi

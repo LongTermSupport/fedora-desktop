@@ -69,6 +69,7 @@ from typing import Protocol, TextIO
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
+from helpers.play_ledger.repo import own_repository_env, require_top
 from helpers.play_lock import lock as play_lock
 from helpers.self_update import affected_plays, alerts, coupled_pins, gate, published, update
 
@@ -896,9 +897,13 @@ class RealHost:
         return None
 
     def check_remote(self, url: str) -> str | None:
+        try:
+            require_top(self._clone)
+        except ValueError as error:
+            return f"the deploy clone's {_REMOTE} remote cannot be read: {error}"
         result = subprocess.run(
             ["git", "-C", self._clone, "config", "--get", f"remote.{_REMOTE}.url"],
-            capture_output=True, text=True, check=False,
+            capture_output=True, text=True, check=False, env=own_repository_env(),
         )
         if result.returncode != 0:
             return f"the deploy clone has no {_REMOTE} remote"

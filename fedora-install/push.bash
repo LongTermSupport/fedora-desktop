@@ -522,7 +522,7 @@ push_projects() {
 
         # Only git's "No such remote" skips; a repository git cannot read stops the scan, so the
         # manifest is never short without saying so (issue #719).
-        if ! probe_capture origin_url 2 -e "error: No such remote 'origin'" git -C "$repo_dir" remote get-url origin; then
+        if ! probe_capture origin_url 2 -e "error: No such remote 'origin'" git --git-dir="$git_dir" remote get-url origin; then
             warning "No origin remote: ${rel_path} — skipping"
             skip_count=$((skip_count + 1))
             continue

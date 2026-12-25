@@ -8,6 +8,8 @@
 # stdio of lxc-attach is a pipe, because lxc-attach makes the files it is handed the container
 # root's own, mode 0600, and would re-own a shared input such as /dev/null.
 
+unset GIT_DIR GIT_WORK_TREE
+
 #: Every container these scripts make or remove starts with this; no other name is touched.
 readonly LT_PREFIX="t00203-"
 #: The coordinator's container first: Task 3.23 adds it first, the worker second.

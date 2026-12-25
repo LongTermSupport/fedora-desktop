@@ -56,7 +56,7 @@ printf 'VMTEST-CHECK-PLANNED %d\n' "${PLANNED}"
 
 # ── the shared product checks (as the server script) ─────────────────────────────────
 head=""
-if head="$(git -C "${REPO}" rev-parse HEAD 2>&1)"; then
+if head="$(git --git-dir="${REPO}/.git" rev-parse HEAD 2>&1)"; then
     if [[ "${head}" == "${VMTEST_COMMIT:-}" ]]; then
         check pass repo-cloned-at-pinned-commit "${head:0:12}"
     else

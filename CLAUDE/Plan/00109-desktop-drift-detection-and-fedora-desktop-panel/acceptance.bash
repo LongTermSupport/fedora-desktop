@@ -890,13 +890,16 @@ printf '\n'
 # passphrase-dependent remote fail here rather than hang there for ever.
 check 17 "this checkout has a remote a timer can fetch with no agent present"
 remote_url=""
-if ! remote_url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin 2>&1)"; then
+# shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+if ! top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00109 check 17" 2>&1)"; then
+    bad "this checkout cannot be asked for its remote" "${top}"
+elif ! remote_url="$(git -C "${top}" remote get-url origin 2>&1)"; then
     bad "this checkout has no 'origin' remote" \
         "the freshness axis would report 'never reached the remote' for ever: ${remote_url}"
 else
     ls_out=""
     if ls_out="$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' \
-        git -C "${PLAN_REPO_ROOT}" ls-remote --exit-code origin HEAD 2>&1)"; then
+        git -C "${top}" ls-remote --exit-code origin HEAD 2>&1)"; then
         ok "origin (${remote_url}) resolves non-interactively"
         printf '        last recorded successful fetch: %s\n' "${LEDGER_CLOCK}"
     else

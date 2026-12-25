@@ -22,6 +22,7 @@
 #
 # `set -e` is deliberately NOT used: every case runs so the summary is the full picture.
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -252,6 +253,15 @@ else
     d="$work/unknown"; stale_checkout "$d"
     check "a 40-hex ref origin does not hold: aborts" "aborted" "$(run_fd "0123456789abcdef0123456789abcdef01234567" "$d" "$origin" pull)"
     check "a branch origin does not hold: aborts" "aborted" "$(run_fd no-such-branch "$d" "$origin" pull)"
+
+    # A directory that is no checkout of its own, inside another repository: that one stays as it is.
+    outer="$work/outer"; stale_checkout "$outer"; mkdir "$outer/plain"
+    state_of() { head_of "$1" && branch_of "$1" && origin_of "$1"; }
+    outer_was="$(state_of "$outer")"
+    check "a plain directory inside another repository, with a ref: aborts" "aborted" "$(run_fd "$c2" "$outer/plain" "$origin" pull)"
+    check "  and that repository is untouched" "$outer_was" "$(state_of "$outer")"
+    check "a plain directory inside another repository, no ref, pull: aborts" "aborted" "$(run_fd "" "$outer/plain" "$origin" pull --ff-only)"
+    check "  and that repository is untouched" "$outer_was" "$(state_of "$outer")"
 fi
 
 # 4. Capability marker. A caller that verifies a commit refuses to hand off unless run.bash

@@ -9,6 +9,8 @@
 # CCY_LAUNCHER, AGENT_BUS, LAST_LAUNCH, CHECKS and the waits), never executed: no shell options,
 # no exit.
 
+unset GIT_DIR GIT_WORK_TREE
+
 # Each session's launcher pid, the write end of its input fifo, and its container, by seat.
 declare -A PID=() FD=() CTR=()
 LAUNCH_CONF_SAVED=""

@@ -132,13 +132,17 @@ need() {
 need jq
 need timeout
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # This script lives in its plan folder (CLAUDE/Plan/NNNNN-*/), not at repo root,
-# so resolve the repo root via git rather than a fixed parent-dir hop.
-if ! REPO_ROOT="$(cd "$SCRIPT_DIR" && git rev-parse --show-toplevel 2>&1)"; then
-    echo "Cannot locate repo root (not a git checkout?): $REPO_ROOT" >&2
-    exit 1
-fi
+# so walk up to the repo root rather than take a fixed parent-dir hop.
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+while [[ "$REPO_ROOT" != "/" && ! -e "$REPO_ROOT/ansible.cfg" ]]; do
+    if [[ -e "$REPO_ROOT/.git" ]]; then
+        printf '[FATAL] no ansible.cfg between this script and the repo root %s\n' "$REPO_ROOT" >&2
+        exit 1
+    fi
+    REPO_ROOT="$(dirname "$REPO_ROOT")"
+done
+[[ -e "$REPO_ROOT/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above this script\n' >&2; exit 1; }
 
 # The DBus interface and signal the watchdog emits, read from this checkout's
 # helpers/containerwatch/cli.py (DBUS_INTERFACE, DBUS_SIGNAL) rather than copied.

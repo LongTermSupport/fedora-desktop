@@ -206,8 +206,11 @@
         path: "/home/{{ user_login }}/.config/git/ignore"
 
     # Every run fetches from GitHub. An existing checkout moves to the pin (a detached HEAD); an
-    # edit to a tracked file in it stops the play (force: false).
+    # edit to a tracked file in it stops the play (force: false). The ceiling keeps git in this
+    # folder: a broken .git there fails, and a repository around it is never used.
     - name: Check Out bash-git-prompt at Its Pinned Commit
+      environment:
+        GIT_CEILING_DIRECTORIES: "/home/{{ user_login }}"
       ansible.builtin.git:
         repo: https://github.com/magicmonty/bash-git-prompt.git
         dest: "/home/{{ user_login }}/.bash-git-prompt"
