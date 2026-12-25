@@ -233,8 +233,9 @@ fixed and gave three remarks:
 | 2. the runners and the verbs are closed lists       | named as a limit in QA.md                                                                        |
 | 3. `gh-update-git-config` now writes with plain git | intended: it writes to the checkout the person stands in, and the account suite holds it         |
 
-The sixteen new cases that expect a finding (twelve in shell, four in a play) were seen red on the rule as it was. The tree has no
-such place: the stricter rule passes on it. For `GIT_DIR` the finding is about a command that can never work, since git refuses an
+Seventeen new cases expect a finding: thirteen in shell and four in a play. Sixteen were seen red on the rule as it was. The
+seventeenth, `export` with an empty value, was a finding already and is kept as a guard. The message of `3673e1c06` says sixteen
+expect one, which is one short. The tree has no such place: the stricter rule passes on it. For `GIT_DIR` the finding is about a command that can never work, since git refuses an
 empty one; for the ceiling it is the hazard itself, since git takes an empty one as none.
 
 **The finding that stands.** The second and the third review hold that the rule stays unmerged until the owner has answered for
