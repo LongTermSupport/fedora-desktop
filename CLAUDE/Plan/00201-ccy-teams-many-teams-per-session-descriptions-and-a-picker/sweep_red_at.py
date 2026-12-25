@@ -8,12 +8,13 @@ import sys
 
 sys.path.insert(0, ".")
 r = importlib.import_module("tests.helpers.plan_acceptance.test_cited_constant_copy_rule")
+top = importlib.import_module("tests.helpers.git_top").checked_top(".")
 
 rev = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
 needles = r.owned_needles(r.owned_values())
 subject = r.subject_sources()
-files = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev, "CLAUDE/Plan"], capture_output=True, text=True,
-                       check=True).stdout.split()
+files = subprocess.run(["git", "-C", top, "ls-tree", "-r", "--name-only", rev, "CLAUDE/Plan"],
+                       capture_output=True, text=True, check=True).stdout.split()
 total = 0
 for rel in files:
     parts = rel.split("/")
@@ -21,7 +22,8 @@ for rel in files:
         continue
     if not rel.endswith((".py", ".bash", ".sh")):
         continue
-    source = subprocess.run(["git", "show", f"{rev}:{rel}"], capture_output=True, text=True, check=True).stdout
+    source = subprocess.run(["git", "-C", top, "show", f"{rev}:{rel}"],
+                            capture_output=True, text=True, check=True).stdout
     lines = set(r.detect(rel, source, subject))
     if r._owned_scope(rel):
         lines.update(r.detect_owned(rel, source, needles))

@@ -318,12 +318,14 @@ llb_lts_url_from() {
 }
 
 llb_resolve_lts_url() {
-    local origin
+    local origin top
     if [[ -n "${llbLtsUrl}" ]]; then
         return 0
     fi
-    if ! origin="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)"; then
-        llb_fail "[FAIL] this checkout has no origin remote, so the URL of ${llbLtsSlug} cannot be derived"
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    if ! top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00276")" \
+        || ! origin="$(git -C "${top}" remote get-url origin)"; then
+        llb_fail "[FAIL] this checkout is not its own work tree's top level or has no origin remote, so the URL of ${llbLtsSlug} cannot be derived"
         return 1
     fi
     llbLtsUrl="$(llb_lts_url_from "${origin}")" || return 1

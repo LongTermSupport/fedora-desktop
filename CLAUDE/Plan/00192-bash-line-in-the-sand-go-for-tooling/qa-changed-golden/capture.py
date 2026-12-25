@@ -24,6 +24,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -348,9 +349,9 @@ def run_one(scen_, rev_files, first_holder):
         }
 
 
-def legacy_files(rev):
+def legacy_files(rev, top):
     """The bash as it was at the revision: the files the golden is recorded from."""
-    return {rel: sh(["git", "show", f"{rev}:{rel}"], REPO) + "\n" for rel in LEGACY}
+    return {rel: sh(["git", "show", f"{rev}:{rel}"], top) + "\n" for rel in LEGACY}
 
 
 def main():
@@ -360,8 +361,12 @@ def main():
     parser.add_argument("--out", default=str(TESTDATA))
     opts = parser.parse_args()
     out = Path(opts.out)
-    rev = sh(["git", "rev-parse", opts.rev], REPO)
-    legacy = legacy_files(rev)
+    sys.path.insert(0, str(REPO))
+    from tests.helpers.git_top import checked_top
+
+    top = checked_top(REPO)
+    rev = sh(["git", "rev-parse", opts.rev], top)
+    legacy = legacy_files(rev, top)
     scenarios = build_scenarios()
     (out / "golden").mkdir(parents=True, exist_ok=True)
     (out / "world.json").write_text(json.dumps(WORLD, indent=1, sort_keys=True) + "\n")

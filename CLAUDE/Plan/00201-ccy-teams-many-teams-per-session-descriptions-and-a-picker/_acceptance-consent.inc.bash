@@ -138,7 +138,10 @@ consent_leftovers() {
 
 consent_make_checkout() {
     local url org
-    url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00201 consent")" || return 1
+    url="$(git -C "${top}" remote get-url origin)" || return 1
     org="$("${CHECK[@]}" github-owner "${url}")" || return 1
     SCRATCH="${PLAN_GIT_TMP:?}/consent"
     mkdir -- "${SCRATCH}" || return 1

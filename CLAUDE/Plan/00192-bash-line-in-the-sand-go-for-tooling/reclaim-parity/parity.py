@@ -54,7 +54,10 @@ sys.exit(0)
 def build(impl, rev, work):
     target = os.path.join(work, "reclaim")
     if impl == "bash":
-        src = subprocess.run(["git", "-C", ROOT, "show", rev + ":files/home/.local/bin/reclaim"],
+        sys.path.insert(0, ROOT)
+        from tests.helpers.git_top import checked_top
+
+        src = subprocess.run(["git", "-C", checked_top(ROOT), "show", rev + ":files/home/.local/bin/reclaim"],
                              check=True, capture_output=True).stdout
         with open(target, "wb") as f:
             f.write(src)

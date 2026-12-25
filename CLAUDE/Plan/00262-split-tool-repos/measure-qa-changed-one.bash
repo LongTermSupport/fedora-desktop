@@ -5,7 +5,7 @@
 #
 # Usage: measure-qa-changed-one.bash <worktree> <label> <report> <suite-pass-dir>
 #        measure-qa-changed-one.bash --edit <go-file>     append the one-package change
-#        measure-qa-changed-one.bash --remove <dir>...    remove these worktrees if present
+#        measure-qa-changed-one.bash --remove <checkout> <dir>...    remove these worktrees of it if present
 set -euo pipefail
 
 if [[ "${1:-}" == --edit && $# -eq 2 ]]; then
@@ -13,10 +13,11 @@ if [[ "${1:-}" == --edit && $# -eq 2 ]]; then
     exit 0
 fi
 if [[ "${1:-}" == --remove ]]; then
-    shift
+    checkout="$2"
+    shift 2
     for dir in "$@"; do
         if [[ -e "${dir}" ]]; then
-            git -C "${dir%/*}" worktree remove --force "${dir}"
+            git -C "${checkout}" worktree remove --force "${dir}"
         fi
     done
     exit 0
