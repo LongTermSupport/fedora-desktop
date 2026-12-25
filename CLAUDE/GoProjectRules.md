@@ -6342,7 +6342,10 @@ graph. The error is no longer unsaid once the path has
   `ExitedNonZero`, `IsNotInstalled`), or a function of the package that makes one of them on the error
   it is given and uses the answer: in a condition, or in what it returns. A record made from the error
   is asked the same way, by a field or by a method that reads it and uses what it read. The branch where
-  the test holds counts as handled whichever way the test points. Used is not the same as decides: a
+  the test holds counts as handled whichever way the test points. A test for an `execx.ExitError`
+  counts only where the function also asks how the command ended, by the error's `Code` or `Signal` or
+  by `ExitedNonZero`: a command killed by a signal gives an `ExitError` too, and what it printed is no
+  answer. Used is not the same as decides: a
   condition whose branches do the same, or an answer joined with a constant, passes;
 - said it in a normal run: through `fmt`, `log`, a file, the kit's `Printer`, or a function of the
   package that does so with it on every path. One that writes only under a debug flag does not, and
@@ -6377,9 +6380,10 @@ qa runner's verdicts and its status are read. The next wider rule, any call's er
 asked after a first, the first may be left quietly only when it is absent; any other failure of it is
 said first.
 
-- Red, fixture: `testdata/runerrorunsaid`, 32 findings in `badunsaid`; clean: `goodunsaid`, 31 functions.
-- Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`, with the first camera fixes in; with the
-  rest fixed, 0 in both.
+- Red, fixture: `testdata/runerrorunsaid`, 34 findings in `badunsaid`; clean: `goodunsaid`.
+- Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`, with the first camera fixes in; 1 more in
+  `src-go` once a test for an `ExitError` had to ask how the command ended; with the rest fixed, 0 in
+  both.
 
 ### project_record_failure_unread
 
@@ -6390,31 +6394,40 @@ answer that was never given.
 **Why it exists.** Issue #762. `project_run_error_unsaid` stops where an error is put in a record,
 and the callers of that record were judged by nothing.
 
-**What it flags**, outside test files: a call that gives a record, put in a variable or a field, of
-which the function reads a value and never the failure; and a value read straight off the call. A
-record's failure is a field of type `error`, or a field of the package's own type that the package
+**What it flags**, outside test files: a record of which the function reads a value and never the
+failure, wherever the record came from: a call, a parameter, a field or a package variable another
+function filled, a list, a map, a channel, a call with several results; and a value read straight off
+a call. Both sides are judged: the call that made the record, and every function that reads one. A
+method that reads its own receiver is judged where it is called. A record's failure is a field of type `error`, or a field of the package's own type that the package
 puts an error in, as itself or in a text, by name or by place. No field name is trusted. The
 function has asked when it reads that field, or calls a method of the record that asks, and uses the
 answer: one put in `_`, or in a variable nothing uses, is thrown away. A function of the package that
 is given the record is judged by what it does with it, and so is a copy. Handing the whole record to
-a function of another package counts as asking, as does returning it. A record is followed by its
+a function of another package, to a method of an interface or to a function held in a variable counts
+as asking, as does returning it. A record is followed by its
 variable, so two of one name are two records. A type that is an error itself is the failure, not a
 record of one, and is not judged.
 
 The ask may stand anywhere in the function: the order is not judged.
 
-**Not caught:** a record taken from a list, a map, a channel, or a call with several results; a text
-field of another package's type, or one filled from a variable that holds the error's text; a method
-of another package's type, which is taken to ask; a failure used without telling the person or the
-caller. The next wider rule, which follows a record through those, is not built: it needs the type's
-own say of which field is its failure.
+**An object is no answer.** A value held by pointer that the function did not get from a call is taken
+for an object that notes its own failures as it goes (a printer, a session, one run of a tool): it is
+asked at its end, not at each read. Without this line the reader's side gave about 370 findings in the
+two modules, nearly all on such objects; with it, 3.
+
+**Not caught:** an answer another function gave by pointer; a record read straight from a list or a
+map without a variable; a text field of another package's type, or one filled from a variable that
+holds the error's text; a method of another package's type, which is taken to ask; a failure used
+without telling the person or the caller. The next wider rule, which follows a record through those,
+is not built: it needs the type's own say of which field is its failure, and whether it is an answer.
 
 **How to fix a violation.** Ask for the failure and use the answer, or read the value through a
-method that gives it only when there is no failure.
+method that gives it only when there is no failure. Where a failure is about one field only, put the
+two in a record of their own.
 
-- Red, fixture: `testdata/recordunread`, 17 findings in `badunread`; clean: `goodunread`.
-- Red, real tree: 4 findings in `src-go`, 0 in `src-go/qa`; 6 with the two that were fixed before the
-  rule was written; with the four fixed, 0 in both.
+- Red, fixture: `testdata/recordunread`, 23 findings in `badunread`; clean: `goodunread`.
+- Red, real tree: at the call, 4 findings in `src-go` and 0 in `src-go/qa` (6 with the two that were
+  fixed before the rule was written); at the reader, 2 and 1; with them fixed, 0 in both.
 
 ### project_exit_folded_to_absence
 

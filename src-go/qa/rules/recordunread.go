@@ -12,20 +12,24 @@ import (
 // RecordFailureUnread flags a record whose value is read and whose failure is not.
 var RecordFailureUnread = &analysis.Analyzer{
 	Name: "project_record_failure_unread",
-	Doc: `project_record_failure_unread flags, outside test files, a record a call gave whose value a
-function reads without asking the field that holds its failure.
+	Doc: `project_record_failure_unread flags, outside test files, a record whose value a function reads
+without asking the field that holds its failure, wherever the record came from: a call, a parameter,
+a field or variable another function filled, a list, a map.
 
 A record holds a failure when one of its fields is an error, or when the package puts an error in
 one (as itself or in a text). The function has asked when it reads that field, or calls a method
 that does, and uses the answer; a function of the package it hands the record to is judged the same
-way. Handing the whole record to anything else counts as asking. A copy is followed. A type that is
-an error itself is not judged.
+way. Handing the whole record to anything else counts as asking: another package's function, a method
+of an interface, a function held in a variable. A copy is followed. A type that is an error itself is
+not judged. A method that reads its own receiver is judged where it is called.
 
 The ask may stand anywhere in the function: the order is not judged.
 
-Not caught: a record taken from a list, a map, a channel or a result with several values; a text
-field of another package's type, or one filled from a variable that holds the error's text; a method
-of another package's type, taken to ask; a failure used without telling the person or the caller.
+Not caught: a record another function gave by pointer, taken for an object that notes its own
+failures as it goes (a printer, a session); one read straight from a list or a map without a variable;
+a text field of another package's type, or one filled from a variable that holds the error's text; a
+method of another package's type, taken to ask; a failure used without telling the person or the
+caller.
 
 How to fix: ask for the failure and use the answer, or read the value through a method that gives it
 only when there is no failure.`,
@@ -62,9 +66,10 @@ type recordFailures struct {
 type recordScan struct {
 	*recordFailures
 	body *ast.BlockStmt
-	// records and answers are being followed, so a copy of a copy ends.
+	// records, and the variables asked holds an ask's answer in, are being followed, so a copy of a
+	// copy ends.
 	records map[recordAt]bool
-	answers map[types.Object]bool
+	asked   map[types.Object]bool
 }
 
 func runRecordFailureUnread(pass *analysis.Pass) {
@@ -87,7 +92,7 @@ func runRecordFailureUnread(pass *analysis.Pass) {
 }
 
 func (k *recordFailures) scan(body *ast.BlockStmt) *recordScan {
-	return &recordScan{recordFailures: k, body: body, records: map[recordAt]bool{}, answers: map[types.Object]bool{}}
+	return &recordScan{recordFailures: k, body: body, records: map[recordAt]bool{}, asked: map[types.Object]bool{}}
 }
 
 // learn records each field n puts an error in.
@@ -180,8 +185,97 @@ func (k *recordFailures) failureOf(t types.Type) *types.Var {
 	return nil
 }
 
-// judge reports each record a call in body gives whose value is read and its failure is not.
+// judge reports each record whose value body reads and whose failure it does not ask for.
 func (k *recordFailures) judge(body *ast.BlockStmt) {
+	k.judgeCalls(body)
+	k.judgePlaces(body)
+}
+
+// judgePlaces judges each place in body that holds a record another function, a list, a map or a
+// result with several values gave it.
+func (k *recordFailures) judgePlaces(body *ast.BlockStmt) {
+	s := k.scan(body)
+	seen := s.filledHere()
+	withParents(body, func(n ast.Node, _ []ast.Node) {
+		e, ok := n.(ast.Expr)
+		if !ok {
+			return
+		}
+		at, ok := s.placeOf(e)
+		if !ok || seen[at] || !s.answers(e, at) {
+			return
+		}
+		seen[at] = true
+		if use := s.reads(at); use.value && !use.asked {
+			failure := k.failureOf(k.pass.TypesInfo.TypeOf(e))
+			k.pass.Reportf(e.Pos(), recordUnreadMsg, types.ExprString(e), failure.Name())
+		}
+	})
+}
+
+// answers is whether e, which names at, holds an answer: a record by value. One held by pointer is
+// an object that notes its own failures as it goes, and a method's receiver is its caller's to ask.
+func (s *recordScan) answers(e ast.Expr, at recordAt) bool {
+	root, ok := at.root.(*types.Var)
+	if !ok || root.IsField() || root.Kind() == types.RecvVar && at.path == "" {
+		return false
+	}
+	t := s.pass.TypesInfo.TypeOf(e)
+	if t == nil || s.failureOf(t) == nil {
+		return false
+	}
+	_, byPointer := t.Underlying().(*types.Pointer)
+	return !byPointer
+}
+
+// filledHere are the places the function puts a call's record in, or a copy of another place's:
+// each is judged at the call, or with the place it is a copy of.
+func (s *recordScan) filledHere() map[recordAt]bool {
+	filled := map[recordAt]bool{}
+	ast.Inspect(s.body, func(n ast.Node) bool {
+		into, from := putsInto(n)
+		if len(into) != len(from) {
+			return true
+		}
+		for i, lhs := range into {
+			if at, ok := s.placeOf(lhs); ok && s.judgedAtSource(from[i]) {
+				filled[at] = true
+			}
+		}
+		return true
+	})
+	return filled
+}
+
+// putsInto is what n, an assignment or a declaration, puts values in, and the values.
+func putsInto(n ast.Node) (into, from []ast.Expr) {
+	switch n := n.(type) {
+	case *ast.AssignStmt:
+		return n.Lhs, n.Rhs
+	case *ast.ValueSpec:
+		for _, name := range n.Names {
+			into = append(into, name)
+		}
+		return into, n.Values
+	}
+	return nil, nil
+}
+
+// judgedAtSource is whether a record e gives is judged where e stands: a call, or another place.
+func (s *recordScan) judgedAtSource(e ast.Expr) bool {
+	e = ast.Unparen(e)
+	if ref, ok := e.(*ast.UnaryExpr); ok && ref.Op == token.AND {
+		e = ast.Unparen(ref.X)
+	}
+	if _, ok := e.(*ast.CallExpr); ok {
+		return true
+	}
+	_, ok := s.placeOf(e)
+	return ok
+}
+
+// judgeCalls judges each record a call in body gives.
+func (k *recordFailures) judgeCalls(body *ast.BlockStmt) {
 	withParents(body, func(n ast.Node, up []ast.Node) {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
@@ -273,11 +367,16 @@ func (s *recordScan) selected(sel *ast.SelectorExpr, up []ast.Node) recordUse {
 	return does
 }
 
-// storedInto is whether e is where an assignment puts a value.
+// storedInto is whether e is where an assignment or a range loop puts a value.
 func storedInto(e ast.Expr, up []ast.Node) bool {
 	e, parent, _ := around(e, up)
-	as, ok := parent.(*ast.AssignStmt)
-	return ok && slices.Contains(as.Lhs, e)
+	switch n := parent.(type) {
+	case *ast.AssignStmt:
+		return slices.Contains(n.Lhs, e)
+	case *ast.RangeStmt:
+		return n.Key == e || n.Value == e
+	}
+	return false
 }
 
 // handed is what the function call calls does with the record it is given as arg.
@@ -441,11 +540,11 @@ func (s *recordScan) answerUsed(lhs ast.Expr) bool {
 		return true
 	}
 	o := s.pass.TypesInfo.ObjectOf(id)
-	if s.answers[o] {
+	if s.asked[o] {
 		return false
 	}
-	s.answers[o] = true
-	defer delete(s.answers, o)
+	s.asked[o] = true
+	defer delete(s.asked, o)
 	found := false
 	withParents(s.body, func(n ast.Node, up []ast.Node) {
 		use, isID := n.(*ast.Ident)

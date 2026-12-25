@@ -208,9 +208,10 @@ func neutralJinja(text string) string {
 	})
 }
 
-// parsedInclude is an include's text parsed as bash, with its functions.
+// parsedInclude is an include's text parsed as bash, with its functions and where the text is.
 type parsedInclude struct {
-	inc   includeText
+	rel   string
+	first int // the line of rel the text's first line is
 	file  *syntax.File
 	funcs []*syntax.FuncDecl
 }
@@ -227,7 +228,7 @@ func parseInclude(inc includeText) (parsedInclude, string) {
 	if err != nil {
 		return parsedInclude{}, ruleHead(inc.taskAt) + "this task writes a shell include that cannot be parsed as bash, so the rule cannot judge it: " + err.Error()
 	}
-	return parsedInclude{inc: inc, file: file, funcs: functionsOf(file)}, ""
+	return parsedInclude{rel: inc.rel, first: inc.first, file: file, funcs: functionsOf(file)}, ""
 }
 
 // judgeInclude says what in one include fails after the snapshot replays it. globals is every
@@ -239,7 +240,7 @@ func judgeInclude(p parsedInclude, globals, commands map[string]bool) []string {
 			continue
 		}
 		for _, d := range droppedUses(fn, globals, commands) {
-			found = append(found, ruleHead(p.inc.rel+":"+strconv.Itoa(p.inc.first+d.line-1))+d.why)
+			found = append(found, ruleHead(p.rel+":"+strconv.Itoa(p.first+d.line-1))+d.why)
 		}
 	}
 	return found

@@ -73,7 +73,7 @@ func directMethod() string {
 	return probe("a").both() // want `project_record_failure_unread`
 }
 
-func show(a answer) string { return a.out }
+func show(a answer) string { return a.out } // want `project_record_failure_unread`
 
 func shownInPart() string {
 	a := probe("a") // want `project_record_failure_unread`
@@ -87,7 +87,7 @@ func shownInPartAtOnce() string {
 // again only calls itself with the record, which asks nothing.
 func again(a answer, n int) string {
 	if n > 0 {
-		return again(a, n-1)
+		return again(a, n-1) // want `project_record_failure_unread`
 	}
 	return a.out
 }
@@ -155,5 +155,37 @@ func byPlace() string {
 // asker takes the probe as a value, as a test's fake would be given.
 func asker(ask func(string) answer) string {
 	a := ask("a") // want `project_record_failure_unread`
+	return a.out
+}
+
+func fill(f *facts) { f.first = probe("a") }
+
+// filledElsewhere reads what fill put there.
+func filledElsewhere(f *facts) string {
+	return f.first.out // want `project_record_failure_unread`
+}
+
+var latest answer
+
+func remember() { latest = probe("a") }
+
+func fromPackage() string {
+	return latest.out // want `project_record_failure_unread`
+}
+
+func fromList(all []answer) string {
+	for _, a := range all { // want `project_record_failure_unread`
+		if a.out != "" {
+			return "some"
+		}
+	}
+	return "none"
+}
+
+func fromMap(all map[string]answer) string {
+	a, ok := all["a"] // want `project_record_failure_unread`
+	if !ok {
+		return "none"
+	}
 	return a.out
 }

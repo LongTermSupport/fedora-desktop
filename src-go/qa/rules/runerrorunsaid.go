@@ -26,7 +26,9 @@ a check that did not run is no pass.
 RIGHT, on every path:
  - return the error, bare or wrapped;
  - test its kind (errors.Is, errors.As, execx.ExitedNonZero, or a function of the package that does)
-   and return or say every other kind: naming one kind and letting the rest fall through is a finding;
+   and return or say every other kind: naming one kind and letting the rest fall through is a finding,
+   and so is an execx.ExitError taken for the command's own exit where nothing asks its Code or its
+   Signal: a command killed by a signal gives one too;
  - say it in a normal run: through fmt, log, a file, the kit's Printer, or a function of the package
    whose body does so with it on every path. One that writes only under a debug flag does not;
  - after testing the error itself, state a failure and end in one: an error, a non-zero exit, false.
@@ -404,7 +406,37 @@ func (rc *runCall) kindTest(e ast.Expr, kept bool) bool {
 	if !ok || !slices.ContainsFunc(call.Args, func(a ast.Expr) bool { return rc.names(a, kept) }) {
 		return false
 	}
-	return isKindTest(rc.callee(call))
+	return isKindTest(rc.callee(call)) && (!rc.anyExit(call) || rc.asksHowItEnded(rc.body))
+}
+
+// anyExit is whether call tests for an execx.ExitError, which a command killed by a signal gives too.
+func (rc *runCall) anyExit(call *ast.CallExpr) bool {
+	t := rc.pass.TypesInfo.TypeOf(call)
+	if tuple, ok := t.(*types.Tuple); ok && tuple.Len() > 0 {
+		t = tuple.At(0).Type()
+	} else if len(call.Args) == 2 {
+		t = rc.pass.TypesInfo.TypeOf(call.Args[1])
+	}
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	return exitTypeName(t) == "ExitError"
+}
+
+// asksHowItEnded is whether body tells a command's own exit from its end by a signal: it reads an
+// exit error's Code or Signal, or asks execx.ExitedNonZero.
+func (rc *runCall) asksHowItEnded(body *ast.BlockStmt) bool {
+	return someNode(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.CallExpr:
+			fn := rc.callee(n)
+			return isKindTest(fn) && fn.Name() == "ExitedNonZero"
+		case *ast.SelectorExpr:
+			return (n.Sel.Name == "Code" || n.Sel.Name == "Signal") &&
+				exitTypeName(rc.pass.TypesInfo.TypeOf(n.X)) == "ExitError"
+		}
+		return false
+	})
 }
 
 // isKindTest is whether fn is one of the tests of an error's kind of the standard library or execx.
@@ -430,6 +462,9 @@ func (rc *runCall) ownTest(call *ast.CallExpr, kept bool) bool {
 	return rc.inOwn(call, func(a ast.Node) bool { return rc.names(a, kept) }, func(m ast.Node, given types.Object) bool {
 		test, ok := m.(*ast.CallExpr)
 		if !ok || len(test.Args) == 0 || !isKindTest(rc.callee(test)) {
+			return false
+		}
+		if rc.anyExit(test) && !rc.asksHowItEnded(rc.decls[rc.callee(call)].Body) {
 			return false
 		}
 		id, isID := ast.Unparen(test.Args[0]).(*ast.Ident)

@@ -642,6 +642,23 @@ func TestSSHVerdicts(t *testing.T) {
 	w.mustContain("stderr", "ssh -F /dev/null -o IdentityAgent=none -i ~/.ssh/github_work -T git@github.com")
 }
 
+// E20: what an ssh ended by a signal printed is no verdict on the key.
+func TestSSHKilledIsInconclusive(t *testing.T) {
+	for _, login := range []string{"alice", "bob"} {
+		w := newWorld(t)
+		w.config("work:alice")
+		w.ready("work", "alice")
+		w.sshKilledAfter = "Hi " + login + "! You've successfully authenticated"
+		if code := w.run("--setup-all"); code != term.ExitOK {
+			t.Errorf("%s: exit %d", login, code)
+		}
+		w.mustContain("stderr", "⚠ SSH test inconclusive for work — ssh was stopped before it ended (ssh killed by SIGKILL: Hi "+login+"!")
+		if strings.Contains(w.stderr.String(), "SSH verified") || strings.Contains(w.stderr.String(), "authenticates as") {
+			t.Errorf("%s: a verdict from a killed ssh:\n%s", login, w.stderr.String())
+		}
+	}
+}
+
 // E14.
 func TestTheBrowserHelper(t *testing.T) {
 	w := newWorld(t)

@@ -21,10 +21,11 @@ type Runner interface {
 	Run(ctx context.Context, c Cmd) (Result, error)
 }
 
-// ExitError is a command that ran and exited non-zero.
+// ExitError is a command that ran and exited non-zero, or was killed by a signal.
 type ExitError struct {
 	Name   string
 	Code   int
+	Signal int
 	Stderr string
 }
 
@@ -33,7 +34,7 @@ func (e *ExitError) Error() string { return e.Name + " exited" }
 // ExitedNonZero is whether err is a program that ended itself with a non-zero status.
 func ExitedNonZero(err error) bool {
 	var exit *ExitError
-	return errors.As(err, &exit)
+	return errors.As(err, &exit) && exit.Signal == 0
 }
 
 // Combined runs c and gives its two outputs as one text.

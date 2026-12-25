@@ -56,8 +56,14 @@ type App struct {
 // mount is one rclone mount and what its process says about it (E8, E9).
 type mount struct {
 	name, remotePath, target string
-	rcAddr, cacheDir         string
-	rcErr                    string // set when the RC address cannot be decided
+	cacheDir                 string
+	rc                       rcAddress
+}
+
+// rcAddress is a mount's RC address: neither field is set when it has no --rc.
+type rcAddress struct {
+	addr    string
+	problem string // why the address cannot be decided
 }
 
 // run holds one invocation's state.
@@ -275,8 +281,8 @@ func (r *run) listMounts(ctx context.Context) ([]mount, error) {
 	mounts := make([]mount, 0, len(found))
 	for _, f := range found {
 		m := mount{name: f.Name, remotePath: f.RemotePath, target: f.Target}
-		if m.rcAddr, err = f.RCAddr(); err != nil {
-			m.rcErr = err.Error()
+		if m.rc.addr, err = f.RCAddr(); err != nil {
+			m.rc.problem = err.Error()
 		}
 		m.cacheDir = filepath.Join(r.env.Getenv("HOME"), ".cache", "rclone")
 		if dirs := rclonerc.FlagValues(f.Args, "--cache-dir"); len(dirs) > 0 {
@@ -290,7 +296,7 @@ func (r *run) listMounts(ctx context.Context) ([]mount, error) {
 // describe prints a mount's summary line (E12-E14).
 func (r *run) describe(ctx context.Context, m mount) {
 	name := "  " + r.paint(cyan, m.name) + "  "
-	if m.rcErr == "" && m.rcAddr == "" {
+	if m.rc.problem == "" && m.rc.addr == "" {
 		r.line(name + r.paint(dim, "(no --rc; cannot query)"))
 		return
 	}
@@ -328,10 +334,10 @@ func (r *run) describe(ctx context.Context, m mount) {
 
 // query asks a mount's RC for vfs/stats; a non-empty reason is why it could not (E12).
 func (r *run) query(ctx context.Context, m mount) (stats, string) {
-	if m.rcErr != "" {
-		return stats{}, m.rcErr
+	if m.rc.problem != "" {
+		return stats{}, m.rc.problem
 	}
-	out, err := r.rc.Ask(ctx, m.rcAddr, "vfs/stats")
+	out, err := r.rc.Ask(ctx, m.rc.addr, "vfs/stats")
 	if err != nil {
 		var rcErr *rclonerc.RCError
 		if !errors.As(err, &rcErr) {

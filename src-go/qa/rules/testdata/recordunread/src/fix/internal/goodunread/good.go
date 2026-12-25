@@ -120,6 +120,46 @@ func given() answer {
 	return a
 }
 
+// askedElsewhereFilled reads what another function put there, and asks it.
+func askedElsewhereFilled(f *facts) string {
+	if !f.first.ok() {
+		return ""
+	}
+	return f.first.out
+}
+
+func askedFromList(all []answer) []string {
+	var out []string
+	for _, a := range all {
+		if a.ok() {
+			out = append(out, a.out)
+		}
+	}
+	return out
+}
+
+func askedThenCopied(a answer) string {
+	if a.gone != "" {
+		return a.gone
+	}
+	b := a
+	return b.out
+}
+
+// printer is no answer: it notes its own failure as it goes, and is asked at the end.
+type printer struct {
+	lines int
+	err   error
+}
+
+func (p *printer) print(s string) {
+	if _, err := fmt.Println(s); err != nil {
+		p.err = err
+	}
+}
+
+func counted(p *printer) int { return p.lines }
+
 // failed is an error itself: the caller holds the failure, not a record of it.
 type failed struct {
 	name  string

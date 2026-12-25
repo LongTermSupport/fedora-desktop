@@ -936,6 +936,11 @@ func (r *run) sshTest(ctx context.Context, s stream, a account, key string) sshV
 		r.badf(s, "SSH test of github_%s could not run: %v", a.alias, err)
 		return sshFailed
 	}
+	if err != nil && !execx.ExitedNonZero(err) {
+		r.warnf(s, "SSH test inconclusive for %s — ssh was stopped before it ended (%v)", a.alias, err)
+		r.sshByHand(s, a)
+		return sshInconclusive
+	}
 	login := sshLogin(out)
 	switch {
 	case strings.EqualFold(login, a.username):
@@ -951,8 +956,13 @@ func (r *run) sshTest(ctx context.Context, s stream, a account, key string) sshV
 		how = err.Error()
 	}
 	r.warnf(s, "SSH test inconclusive for %s — the key may need time to propagate (%s)", a.alias, how)
-	r.advicef(s, "Manual test: ssh -F /dev/null -o IdentityAgent=none -i ~/.ssh/github_%s -T git@github.com", a.alias)
+	r.sshByHand(s, a)
 	return sshInconclusive
+}
+
+// sshByHand names the command that runs the SSH test by hand.
+func (r *run) sshByHand(s stream, a account) {
+	r.advicef(s, "Manual test: ssh -F /dev/null -o IdentityAgent=none -i ~/.ssh/github_%s -T git@github.com", a.alias)
 }
 
 // --- --check (E25) ---

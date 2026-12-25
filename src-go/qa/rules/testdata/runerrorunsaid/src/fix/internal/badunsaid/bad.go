@@ -403,4 +403,28 @@ func (e env) ownPage(ctx context.Context) string {
 	return string(res.Stdout)
 }
 
+// anyEnd takes every exit error for the command's own exit, one killed by a signal too.
+func (e env) anyEnd(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	var exit *execx.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		return "", err
+	}
+	return string(res.Stdout), nil
+}
+
+func ended(err error) bool {
+	_, ok := errors.AsType[*execx.ExitError](err)
+	return ok
+}
+
+// anyEndInHelper asks the same through a function of the package.
+func (e env) anyEndInHelper(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil && !ended(err) {
+		return "", err
+	}
+	return string(res.Stdout), nil
+}
+
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }

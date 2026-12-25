@@ -456,4 +456,13 @@ func (e env) kindKeptFirst(ctx context.Context) (bool, error) {
 	return false, err
 }
 
+// ownExit takes an exit error for the answer only when no signal ended the command.
+func (e env) ownExit(ctx context.Context) (bool, error) {
+	_, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok && exit.Signal == 0 {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
