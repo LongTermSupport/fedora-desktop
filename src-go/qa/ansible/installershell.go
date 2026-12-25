@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,32 +19,36 @@ var (
 	shellProgram    = regexp.MustCompile(`(?:^|/)(?:ba)?sh$`)
 )
 
-// installerShell is the shell of the installer's folder: its bash files, and each script section
-// of its kickstart files. A tree without the folder has none.
+// installerShell is the shell of the installer's folder and those in it: its bash and sh files, and
+// each script section of its kickstart files. A tree without the folder has none.
 func installerShell(fsys fs.FS) []includeText {
-	entries, err := fs.ReadDir(fsys, systemInstallDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return []includeText{{rel: systemInstallDir, first: 1, taskAt: systemInstallDir, readFail: err.Error()}}
-	}
 	var out []includeText
-	for _, entry := range entries {
-		rel := path.Join(systemInstallDir, entry.Name())
-		ext := path.Ext(rel)
-		if entry.IsDir() || ext != ".bash" && ext != ".cfg" {
-			continue
+	unread := func(rel string, err error) {
+		out = append(out, includeText{rel: rel, first: 1, taskAt: rel, readFail: err.Error()})
+	}
+	err := fs.WalkDir(fsys, systemInstallDir, func(rel string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) || rel != systemInstallDir {
+				unread(rel, err)
+			}
+			return nil
+		}
+		if !entry.Type().IsRegular() || !slices.Contains([]string{".bash", ".sh", ".cfg"}, path.Ext(rel)) {
+			return nil
 		}
 		data, err := fs.ReadFile(fsys, rel)
 		switch {
 		case err != nil:
-			out = append(out, includeText{rel: rel, first: 1, taskAt: rel, readFail: err.Error()})
-		case ext == ".bash":
-			out = append(out, includeText{rel: rel, first: 1, text: string(data), taskAt: rel})
-		default:
+			unread(rel, err)
+		case path.Ext(rel) == ".cfg":
 			out = append(out, kickstartShell(rel, string(data))...)
+		default:
+			out = append(out, includeText{rel: rel, first: 1, text: string(data), taskAt: rel})
 		}
+		return nil
+	})
+	if err != nil {
+		unread(systemInstallDir, err)
 	}
 	return out
 }

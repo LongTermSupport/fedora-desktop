@@ -7,13 +7,18 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-func judge(t *testing.T, script string) []Finding {
+func parsed(t *testing.T, script string) *syntax.File {
 	t.Helper()
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Judge(file)
+	return file
+}
+
+func judge(t *testing.T, script string) []Finding {
+	t.Helper()
+	return Judge(parsed(t, script))
 }
 
 func TestJudgeReportsAGitWhoseDirectoryNobodyChecked(t *testing.T) {

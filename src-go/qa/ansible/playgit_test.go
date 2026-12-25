@@ -13,6 +13,8 @@ func playGit(t *testing.T, tasks string) []string {
 
 const (
 	asksTop   = "    - ansible.builtin.command:\n        argv: [git, -C, '{{ d }}', rev-parse, --show-prefix]\n      register: top\n"
+	answered  = "      register: top\n      failed_when: top.rc != 0 or top.stdout != ''\n"
+	asksBelow = "    - ansible.builtin.command:\n        cmd: git -C /x/sub rev-parse --show-prefix\n" + answered
 	asksFirst = asksTop + "      failed_when: top.rc != 0 or top.stdout != ''\n"
 	readsLog  = "    - ansible.builtin.command:\n        argv: [git, -C, '{{ d }}', log]\n"
 	hooksPath = "    - ansible.builtin.command:\n        cmd: git config core.hooksPath\n      args:\n        chdir: '{{ d }}'\n"
@@ -34,6 +36,13 @@ func TestPlayGitReportsADirectoryNoTaskChecked(t *testing.T) {
 		"written script":    script + "          #!/usr/bin/env bash\n          git -C \"$1\" log\n",
 		"unreadable script": script + "          #!/bin/sh\n          if (\n",
 		"include":           include + "          f() { git -C \"$1\" log; }\n",
+		"cron job":          "    - ansible.builtin.cron:\n        name: x\n        job: cd /x && git fetch\n",
+		"moved away":        asksFirst + "    - ansible.builtin.shell:\n        cmd: cd /x && git fetch\n        chdir: '{{ d }}'\n",
+		"first of two":      asksFirst + "    - ansible.builtin.shell: git -C /x fetch; git -C '{{ d }}' log\n",
+		"beside the check":  "    - ansible.builtin.shell: git -C '{{ d }}' rev-parse --show-prefix; git -C /x log\n" + answered,
+		"check has a when":  asksFirst + "      when: a\n" + readsLog,
+		"check in a play":   asksFirst + "- hosts: all\n  tasks:\n" + readsLog,
+		"another made":      "    - ansible.builtin.shell: git clone u {{ e }}; git -C {{ d }} log\n",
 	} {
 		if got := playGit(t, tasks); len(got) != 1 || !strings.Contains(got[0], rulePlayGitDirectory) {
 			t.Errorf("%s: %q", name, got)
@@ -53,6 +62,11 @@ func TestPlayGitLeavesACheckedDirectoryAlone(t *testing.T) {
 		"script":        script + "          #!/bin/bash\n          git clone \"$1\" \"$2\"\n          git -C \"$2\" log\n",
 		"no script":     script + "          git log\n",
 		"include":       include + "          git_here() { command git log \"$@\"; }\n",
+		"same when":     asksFirst + "      when: a\n" + readsLog + "      when: a\n",
+		"no when check": asksFirst + readsLog + "      when: a\n",
+		"same expr":     "    - ansible.builtin.shell: git clone u {{ d }}; git -C {{ d | quote }} log\n",
+		"below chdir":   asksBelow + "    - ansible.builtin.command:\n        cmd: git -C sub log\n        chdir: /x\n",
+		"dnf command":   "    - ansible.builtin.command: dnf install -y git curl\n",
 	} {
 		if got := playGit(t, tasks); len(got) != 0 {
 			t.Errorf("%s: %q", name, got)

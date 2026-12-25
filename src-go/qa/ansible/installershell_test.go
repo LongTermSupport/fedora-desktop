@@ -20,6 +20,8 @@ func installerFindings(files map[string]string) []string {
 func TestPlayGitReadsTheInstallersShell(t *testing.T) {
 	for name, c := range map[string]struct{ file, text, at string }{
 		"bash file":       {"fedora-install/x.bash", "#!/usr/bin/env bash\n" + looksUp, "fedora-install/x.bash:2: "},
+		"sh file":         {"fedora-install/x.sh", looksUp, "fedora-install/x.sh:1: "},
+		"in a folder":     {"fedora-install/lib/x.bash", looksUp, "fedora-install/lib/x.bash:1: "},
 		"kickstart":       {"fedora-install/ks.cfg", "lang en\n%post --erroronfail\nset -e\n" + looksUp + "%end\n", "fedora-install/ks.cfg:4: "},
 		"named bash":      {"fedora-install/ks.cfg", "%pre --interpreter=/bin/bash\n" + looksUp + "%end\n", "fedora-install/ks.cfg:2: "},
 		"second section":  {"fedora-install/ks.cfg", "%pre\n:\n%end\n%post\n" + looksUp + "%end\n", "fedora-install/ks.cfg:5: "},

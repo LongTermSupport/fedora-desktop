@@ -4340,26 +4340,34 @@ reads every play and task file, and `fedora-install/`:
 
 - an `ansible.builtin.git` task with no `GIT_CEILING_DIRECTORIES` in its environment, its own or
   a block's;
-- a `community.general.git_config` task with a `repo`, and a `command`, `shell` or `raw` task
-  that runs git, when no earlier task of the file asked `git rev-parse --show-prefix` of the same
-  directory and failed on an answer (`failed_when` holding `<register>.stdout != ''`);
+- a `community.general.git_config` task with a `repo`, and a `command`, `shell` or `raw` task or
+  a `cron` job that runs git, when no earlier task of the same play (or file of tasks) asked
+  `git rev-parse --show-prefix` of the same directory and failed on an answer (`failed_when`
+  holding `<register>.stdout != ''`); a check with a `when` counts only for a task that has the
+  same `when`;
 - the shell a task writes: the interactive includes that
   [shell-snapshot-dropped-name](#shell-snapshot-dropped-name) reads, and any `copy` whose
   `content` starts with a sh or bash shebang;
-- the `*.bash` files of `fedora-install/`, and each script section of its kickstart files that a
-  shell runs.
+- the `*.bash` and `*.sh` files of `fedora-install/` and its folders, and each script section of
+  its kickstart files that a shell runs.
 
-The shell is parsed (`src-go/qa/internal/gitdirectory`), and a git command in it is clean when it
-names its repository (`--git-dir`, `GIT_DIR`), bounds the search (`GIT_CEILING_DIRECTORIES`),
-asks no repository (`clone`, `init`, `--version`, `config --global`), is the check itself, works
-in a directory the same script made or `checked_top` gave, or stands in a function named
-`git_here`, `git_here_routed` or `git_here_as`. A function that only hands its own words to git
+The shell is parsed (`src-go/qa/internal/gitdirectory`). Git is found where it runs: as the
+command, behind a program that runs another (`sudo`, `env`, `timeout`, `xargs`, `find -exec` and
+their like), in the text of `bash -c`, and through an array or a function that holds it. It is
+clean when it names its repository (`--git-dir`, `GIT_DIR`), bounds the search
+(`GIT_CEILING_DIRECTORIES`), stands after an `export` of either in the same list of commands or
+one around it, asks no repository (`clone`, `init`, `--version`, `config --global`), is the check
+itself, works in a directory the same script made or `checked_top` gave before it, or names no
+directory and runs in or through a function named `git_here`, `git_here_routed` or
+`git_here_as`. Those names excuse only the directory the person stands in: a `-C`, or a `cd` in
+the function, is judged as anywhere else. A function that only hands its own words to git
 (`git "$@"`) is itself read as a git command wherever the script calls it. Shell the rule cannot
 parse is reported.
 
 Not read: a command handed to a function as a word (`f git`), which looks the same as a package's
-name; shell inside a here-document; an alias, which its person types in the checkout they stand in; and the files a play copies
-from `files/`, which are scripts of their own.
+name, unless a `-C` follows it; shell inside a here-document; an alias, which its person types in
+the checkout they stand in; the command line of a systemd unit; and the files a play copies or
+templates from `files/`, which are scripts of their own.
 
 **Why it exists.** Git looks for a repository from the directory it is given upwards. A directory
 that is not the top of a checkout can therefore answer for a repository around it (issue #792;
