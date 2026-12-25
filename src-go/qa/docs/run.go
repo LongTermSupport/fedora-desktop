@@ -1,7 +1,8 @@
 // Package docs is the documentation integrity gate: every relative link of the core documents
 // must point at something this repository tracks, every anchor at a real heading, every playbook
 // the main play imports must be named in the two catalogue documents, every topic file in the
-// index, and every gate qa-all runs in the QA document's tables. Markdown is read with a
+// index, every gate qa-all runs in the QA document's tables, and a rule or gate has one section in
+// a document. Markdown is read with a
 // CommonMark parser, the playbook list as YAML, the gate table by the loader qa-all uses; the
 // specification is the plan's SPEC-qa-docs.md.
 package docs
@@ -57,7 +58,8 @@ Checks the core documents: every relative link target exists and is tracked, eve
 a heading, every playbook playbooks/playbook-main.yml imports is named in docs/playbooks.md and
 docs/architecture.md, every playbooks/...yml path written in those documents, run.bash,
 scripts/ (test suites aside) and files/ is a tracked playbook, every topic file directly under CLAUDE/ is in CLAUDE.md, and every gate in
-scripts/qa-gates.tsv has a row in CLAUDE/QA.md (and the reverse). CLAUDE/Plan is out of scope.
+scripts/qa-gates.tsv has a row in CLAUDE/QA.md (and the reverse), and a heading that is only the
+name of a rule or a gate stands once in its document. CLAUDE/Plan is out of scope.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory, which holds qa-trees.tsv; the root is its parent
@@ -183,7 +185,11 @@ func (g *gate) run() (ExitCode, error) {
 	if err != nil {
 		return ExitCannotRun, err
 	}
-	findings = append(append(append(append(findings, catalogue...), topics...), inventory...), plays...)
+	doubled, err := g.checkSections(population)
+	if err != nil {
+		return ExitCannotRun, err
+	}
+	findings = append(append(append(append(append(findings, catalogue...), topics...), inventory...), plays...), doubled...)
 	return g.finish(population, tracked, findings, vendored)
 }
 
