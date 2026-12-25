@@ -333,14 +333,14 @@ def scan_proc_root(
             attr = parse_cgroup(_read_text(cgroup_path))
         except CgroupV1Error:
             raise
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             continue  # process exited between listdir and read
         if attr is None or not os.path.isfile(stat_path):
             continue
 
         try:
             starttime = parse_starttime(_read_text(stat_path))
-        except (FileNotFoundError, IndexError, ValueError):
+        except (FileNotFoundError, ProcessLookupError, IndexError, ValueError):
             continue
         age_s = compute_age_s(starttime, btime, now, clock_ticks)
         if age_s < age_threshold:
@@ -355,7 +355,7 @@ def scan_proc_root(
         try:
             cmdline = _read_bytes(cmdline_path)
             status = _read_text(status_path)
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             continue
 
         container_pid = parse_nspid(status)

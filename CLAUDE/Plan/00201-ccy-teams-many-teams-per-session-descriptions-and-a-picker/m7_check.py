@@ -539,9 +539,14 @@ def session_status_line(proc: pathlib.Path, payload: bytes) -> str:
     command = line.get("command") if isinstance(line, dict) else None
     if not isinstance(command, str) or not command.strip():
         raise Failed(f"{settings_path} names no status line command: {line!r}")
-    env = dict(item.split("=", 1) for item in (entry / "environ").read_bytes().decode("utf-8", "replace").split("\0") if "=" in item)
+    try:
+        environ = (entry / "environ").read_bytes().decode("utf-8", "replace")
+        directory = os.readlink(entry / "cwd")
+    except (FileNotFoundError, ProcessLookupError) as exc:
+        raise Failed(f"claude's process {entry.name} ended before its status line could be drawn") from exc
+    env = dict(item.split("=", 1) for item in environ.split("\0") if "=" in item)
     result = subprocess.run(["/bin/sh", "-c", command], input=payload, capture_output=True, env=env,
-                            cwd=os.readlink(entry / "cwd"), timeout=STATUS_LINE_TIMEOUT_S, check=False)
+                            cwd=directory, timeout=STATUS_LINE_TIMEOUT_S, check=False)
     text = result.stdout.decode("utf-8", "replace")
     if result.returncode != 0:
         raise Failed(f"the status line command {command!r} exited {result.returncode}: {text!r} "
