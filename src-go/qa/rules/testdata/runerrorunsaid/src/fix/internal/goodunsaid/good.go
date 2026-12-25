@@ -532,6 +532,47 @@ func stopOf(ctx context.Context) error {
 	return nil
 }
 
+// oneOf and otherOf call each other, and oneOf asks why the context ended.
+func oneOf(ctx context.Context) error {
+	if err := otherOf(ctx); err != nil {
+		return err
+	}
+	return context.Cause(ctx)
+}
+
+func otherOf(ctx context.Context) error {
+	if cause := oneOf(ctx); cause != nil {
+		return cause
+	}
+	return nil
+}
+
+// stoppedByOne asks through the one that asks the context itself.
+func stoppedByOne(ctx context.Context, f execx.Foregrounder) error {
+	exit, err := f.Foreground(execx.Cmd{Name: "a"})
+	if stop := oneOf(ctx); stop != nil {
+		return stop
+	}
+	if err != nil {
+		return err
+	}
+	warnf("exit %d", exit.Code)
+	return nil
+}
+
+// stoppedByOther asks through the one that asks the context only by way of the first.
+func stoppedByOther(ctx context.Context, f execx.Foregrounder) error {
+	exit, err := f.Foreground(execx.Cmd{Name: "a"})
+	if stop := otherOf(ctx); stop != nil {
+		return stop
+	}
+	if err != nil {
+		return err
+	}
+	warnf("exit %d", exit.Code)
+	return nil
+}
+
 // foregroundStopped ends in the stop, which a helper of a helper asks for, or says the error.
 func foregroundStopped(ctx context.Context, f execx.Foregrounder) error {
 	exit, err := f.Foreground(execx.Cmd{Name: "a"})
