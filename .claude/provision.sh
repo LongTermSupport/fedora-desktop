@@ -713,7 +713,7 @@ _provision_gate() (
 
 # The target as a clone of its own in the stage, the one tag fetched from the
 # fixed URL. Nothing of the live clone, its git directory included, is written.
-# A stage an earlier, killed sync left behind is replaced. Fails, and exits,
+# A stage a killed sync or a stop for the reading left is replaced. Fails, and exits,
 # when the tag cannot be fetched or does not name its own version.
 _provision_stage_target() {
     local -a stage_git=(git -C "$SYNC_STAGE_DIR")
@@ -973,10 +973,11 @@ _provision_sync_clone() {
     local gate_status=0
     _provision_gate || gate_status=$?
     if [[ "$gate_status" -eq "$GATE_NEEDS_ACKNOWLEDGEMENT" ]]; then
-        _provision_stage_remove
+        # The stage holds the documents just listed; the next sync replaces it.
         _provision_say ""
         _provision_say "PROVISION STOPPED before changing anything: the target release asks for its reading list to be confirmed."
         _provision_say "The clone is still at v$PRESENT_VERSION; no venv was built and the daemon was not stopped."
+        _provision_say "The documents stay in $SYNC_STAGE_DIR until the next run of this script."
         exit "$GATE_NEEDS_ACKNOWLEDGEMENT"
     elif [[ "$gate_status" -ne 0 ]]; then
         _provision_sync_abort "the pre-deploy gate of $TAG could not decide (its output is above)."
@@ -1815,6 +1816,7 @@ _provision_equal_version() {
 # ------------------------------------------------------------------
 # Step 2: is this a fresh checkout?
 # ------------------------------------------------------------------
+SYNC_WITHOUT_VENV=false
 if _daemon_clone_present; then
     # The resolved interpreter must also exist on disk, so it is judged as well
     # as the status of _resolve_python_cmd.
@@ -1822,7 +1824,17 @@ if _daemon_clone_present; then
     if ! _resolve_python_cmd; then
         PYTHON_CMD=""
     fi
-    if [[ -n "$PYTHON_CMD" && -f "$PYTHON_CMD" ]]; then
+    if [[ ! -f "$PYTHON_CMD" && ! -f "$DAEMON_DIR/bin/hooks-daemon" ]]; then
+        # A clone from before the wrapper has no command that could build its venv
+        # (GitHub #834). A sync needs neither, so it is the repair.
+        if ! PRESENT_VERSION="$(_clone_version)" || [[ "$PRESENT_VERSION" == "$VERSION" ]]; then
+            _provision_fail "a daemon clone is already here, with no venv for this project path and no bin/hooks-daemon to build one." \
+                "Move $DAEMON_DIR aside, then run this again: it installs $TAG afresh."
+        fi
+        _provision_say "The daemon clone has no venv for this project path and no bin/hooks-daemon to build one: replacing it."
+        SYNC_WITHOUT_VENV=true
+    fi
+    if [[ "$SYNC_WITHOUT_VENV" == true || (-n "$PYTHON_CMD" && -f "$PYTHON_CMD") ]]; then
         if ! PRESENT_VERSION="$(_clone_version)"; then
             _provision_fail "a daemon clone is already here, but its version.py cannot be read, so it cannot be compared with $TAG." \
                 "Repair it first: $DAEMON_DIR/bin/hooks-daemon repair" \
