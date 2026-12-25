@@ -1317,8 +1317,8 @@ rules:
     message: >
       qa-suite-own-checkout-git: git asked about the script's own checkout, which nobody checked is
       its work tree's top level; in a copy inside another checkout git lists the other one's files.
-      Take the directory from checked_top (scripts/lib/checked-top.bash). See CLAUDE/QA.md
-      "qa-suite-own-checkout-git".
+      Take the directory from checked_top (scripts/lib/checked-top.bash). One file is not read, CLAUDE/Plan/mkplan.bash: the hooks
+      daemon writes it and owns its fix. See CLAUDE/QA.md "qa-suite-own-checkout-git".
     paths:
       include:
         - 'scripts/qa-*.bash'
@@ -1348,7 +1348,8 @@ rules:
     message: >
       plan-root-from-git: a plan script takes its checkout from git, which answers for the work tree
       it finds, not the one the script lies in. Walk up from the script to ansible.cfg (R1 of
-      CLAUDE/PlanScriptStandards.md). See CLAUDE/QA.md "plan-root-from-git".
+      CLAUDE/PlanScriptStandards.md). One file is not read, CLAUDE/Plan/mkplan.bash: the hooks
+      daemon writes it and owns its fix. See CLAUDE/QA.md "plan-root-from-git".
     paths:
       include:
         - 'CLAUDE/Plan/**/*.bash'

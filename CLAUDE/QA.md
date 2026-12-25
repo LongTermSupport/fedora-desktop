@@ -2647,8 +2647,9 @@ In Python keep the checked root in a variable called `top`, or have the list ask
 **It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
 
 **What it does not see.** In a shell command, the checkout under another variable name. Git in a
-scratch repository the suite made is not this class and is not flagged. `CLAUDE/Plan/mkplan.bash` is
-the hooks daemon's file and is not read.
+scratch repository the suite made is not this class and is not flagged. One file is
+left out, by its exact path: `CLAUDE/Plan/mkplan.bash`, which the hooks daemon writes and whose fix it
+owns (hooks-daemon #1148). The exclusion goes when that fix lands.
 
 ### qa-suite-cd-then-git
 
@@ -2673,17 +2674,23 @@ plan script knows where it lies, so it needs no git to find its checkout.
 **It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
 
 **What it does not see.** A root taken from git in another way than `--show-toplevel` in a
-substitution. `CLAUDE/Plan/mkplan.bash` is the hooks daemon's file and is not read.
+substitution. One file is left out, by its exact path: `CLAUDE/Plan/mkplan.bash`, for the reason
+[qa-suite-own-checkout-git](#qa-suite-own-checkout-git) gives.
 
 ### suite-git-root-unchecked
 
-**What it is.** A Python suite that asks git about the checkout it lies in, by `-C` or `cwd=`, with a
-directory worked out from its own `__file__` or handed on as `repo_root`. The rule is a unit test,
-`tests/helpers/test_git_top.py`, and reads every Python file under `tests/`.
+**What it is.** A Python suite or helper that asks git about a directory nobody checked is the top of its own
+checkout. The rule is a unit test, `tests/helpers/test_git_top.py`, and reads every Python file under `tests/` and
+`helpers/`. A git command is a list, a list bound to a name, or a shell string that starts with `git `; its directory
+is given by `-C`, `--git-dir`, `--work-tree` or `cwd=`.
+
+In a suite the finding is a directory worked out from the suite's `__file__`, handed on as `repo_root`, or imported
+from another suite, and a command with no directory. In a helper the finding is a module that asks git about a
+directory and never checks one, or a git command that does not get the repository's own environment.
 
 **Why it is banned.** The class and the reason are those of [qa-gate-bare-git](#qa-gate-bare-git).
 
-**How to fix a finding.**
+**How to fix a finding.** In a suite:
 
 ```python
 from tests.helpers.git_top import checked_top
@@ -2691,12 +2698,23 @@ from tests.helpers.git_top import checked_top
 subprocess.run(["git", "-C", checked_top(REPO_ROOT), "ls-files"], check=True)
 ```
 
+In a helper:
+
+```python
+from helpers.play_ledger.repo import own_repository_env, require_top
+
+require_top(repo_root)
+subprocess.run(["git", "-C", repo_root, "ls-files"], check=True, env=own_repository_env())
+```
+
+**Outside the rule.** A helper that asks `--show-toplevel` wants whichever checkout the directory is in. One that
+makes its own repository needs only the environment.
+
 **It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
 
-**What it does not see.** The directory under a name that is not a plain module-level assignment worked
-out from `__file__`: a local variable, a class attribute, a name set under an `if`, an imported one. A
-git command built elsewhere than in the call, given as `args=` or as a shell string, given its
-repository by `--git-dir`, or asked with no directory at all.
+**What it does not see.** A command built by a call or by joining lists, a shell string that starts with another
+command, and a call that passes its directory in `**` arguments. In a helper it asks whether the module checks a
+directory, not whether each function does: a test of the function holds that.
 
 ### go-build-reads-caller-git
 

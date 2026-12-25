@@ -140,3 +140,24 @@ func TestRealSemgrepScansTestsDirectoriesAndLargeScripts(t *testing.T) {
 		}
 	}
 }
+
+// Of the plan scripts only the daemon's own CLAUDE/Plan/mkplan.bash is left out of the two checkout
+// rules: a neighbour, and a file of the same name in another folder, are read.
+func TestRealSemgrepLeavesOutOnlyTheDaemonsPlanHelper(t *testing.T) {
+	script := "#!/usr/bin/bash\nREPO_ROOT=\"$(git rev-parse --show-toplevel)\"\ngit -C \"$REPO_ROOT\" ls-files\n"
+	got := realRun(t, map[string]string{
+		"CLAUDE/Plan/mkplan.bash":         script,
+		"CLAUDE/Plan/mkplan-2.bash":       script,
+		"CLAUDE/Plan/00001-x/mkplan.bash": script,
+	})
+	if strings.Contains(got.stdout, "CLAUDE/Plan/mkplan.bash:") {
+		t.Errorf("the daemon's file was read:\n%s", got.stdout)
+	}
+	for _, rel := range []string{"CLAUDE/Plan/mkplan-2.bash", "CLAUDE/Plan/00001-x/mkplan.bash"} {
+		for rule, line := range map[string]string{"plan-root-from-git": ":2", "qa-suite-own-checkout-git": ":3"} {
+			if !strings.Contains(got.stdout, "REPORT "+rule+" (blocks with #791): "+rel+line+"\n") {
+				t.Errorf("%s did not report %s%s:\n%s", rule, rel, line, got.stdout)
+			}
+		}
+	}
+}
