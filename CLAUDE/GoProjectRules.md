@@ -6407,7 +6407,7 @@ that gives it only when there is no failure.
 
 - Red, fixture: `testdata/recordunread`, 8 findings in `badunread`; clean: `goodunread`.
 - Red, real tree: 4 findings in `src-go`, 0 in `src-go/qa`; 6 with the two that were fixed before the
-  rule was written.
+  rule was written; with the four fixed, 0 in both.
 
 ### project_exit_folded_to_absence
 

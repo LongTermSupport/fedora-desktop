@@ -86,7 +86,8 @@ type facts struct {
 	vaNvidia                    outcome
 	journal                     outcome
 	journalLines                []string
-	i2cNoise                    int // nvidia-gpu i2c timeout lines left out (E23a)
+	journalWhole                bool // E24: read in full, so no line found means none
+	i2cNoise                    int  // nvidia-gpu i2c timeout lines left out (E23a)
 	keyFile                     bool
 	keyErr                      error // the key file could not be looked at: neither there nor absent
 	mokProven                   bool  // E13 turned an uncertain key into an enrolled one
@@ -168,11 +169,6 @@ func (f *facts) vulkanOK() bool {
 		}
 	}
 	return false
-}
-
-// journalRead is E24: the kernel journal was read in full, so no line found means none.
-func (f *facts) journalRead() bool {
-	return f.journal.ok() && strings.TrimSpace(f.journal.errOut) == ""
 }
 
 // runFunc runs one reading command through probe.
@@ -298,7 +294,7 @@ func (f *facts) gpu(run runFunc, present func(string) bool) {
 		f.smi = run(execx.Cmd{Name: "nvidia-smi", Args: []string{
 			"--query-gpu=name,driver_version,memory.total", "--format=csv,noheader",
 		}})
-		for _, l := range lines(f.smi.out) {
+		for _, l := range lines(f.smi.answer()) {
 			var gpu [3]string
 			for i, field := range strings.SplitN(l, ",", 3) {
 				gpu[i] = strings.TrimSpace(field)
@@ -309,14 +305,15 @@ func (f *facts) gpu(run runFunc, present func(string) bool) {
 
 	if f.glxPresent = present("glxinfo"); f.glxPresent {
 		f.glx = run(execx.Cmd{Name: "glxinfo", Args: []string{"-B"}})
-		f.vendor = glxString(f.glx.out, "OpenGL vendor string:")
-		f.renderer = glxString(f.glx.out, "OpenGL renderer string:")
-		f.glVersion = glxString(f.glx.out, "OpenGL version string:")
+		said := f.glx.answer()
+		f.vendor = glxString(said, "OpenGL vendor string:")
+		f.renderer = glxString(said, "OpenGL renderer string:")
+		f.glVersion = glxString(said, "OpenGL version string:")
 	}
 
 	if f.vkPresent = present("vulkaninfo"); f.vkPresent {
 		f.vk = run(execx.Cmd{Name: "vulkaninfo", Args: []string{"--summary"}})
-		f.devices = vulkanDevices(f.vk.out)
+		f.devices = vulkanDevices(f.vk.answer())
 	}
 
 	if f.vaPresent = present("vainfo"); f.vaPresent {
@@ -340,6 +337,7 @@ func glxString(out, label string) string {
 // kernelJournal is E23: the NVIDIA lines of this boot's kernel errors, the last 5.
 func (f *facts) kernelJournal(run runFunc) {
 	f.journal = run(execx.Cmd{Name: "journalctl", Args: []string{"-k", "-b", "-p", "err", "--no-pager"}})
+	f.journalWhole = f.journal.ok() && strings.TrimSpace(f.journal.errOut) == ""
 	for _, l := range lines(f.journal.out) {
 		if strings.HasPrefix(l, "-- ") && strings.HasSuffix(l, " --") {
 			continue

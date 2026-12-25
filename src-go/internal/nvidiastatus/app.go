@@ -129,6 +129,14 @@ func (o outcome) ok() bool { return o.problem == "" && o.code == 0 }
 
 func (o outcome) both() string { return o.out + o.errOut }
 
+// answer is what a program that worked printed; of one that failed, nothing.
+func (o outcome) answer() string {
+	if !o.ok() {
+		return ""
+	}
+	return o.out
+}
+
 // why is the failure in one line: the problem, or the exit code and the first line it said.
 func (o outcome) why() string {
 	if o.problem != "" {

@@ -390,7 +390,7 @@ func (r *report) vainfo(label string, va outcome) bool {
 // journal is E23 and E24.
 func (r *report) journal(f *facts) {
 	r.section("8. RECENT DRIVER LOGS (THIS BOOT)")
-	if !f.journalRead() {
+	if !f.journalWhole {
 		why := firstLine(f.journal.errOut)
 		if !f.journal.ok() {
 			why = f.journal.why()
@@ -404,7 +404,7 @@ func (r *report) journal(f *facts) {
 		for _, l := range f.journalLines {
 			r.detail(l)
 		}
-	case f.journalRead():
+	case f.journalWhole:
 		r.good("Recent errors: None found")
 	}
 	if f.i2cNoise > 0 {
