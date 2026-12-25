@@ -7,6 +7,7 @@ import io
 import os
 import stat
 import zipfile
+from os import getpid
 from pathlib import Path
 
 
@@ -1105,10 +1106,186 @@ def its_own_by_percent():
     return open("/proc/%d/stat" % os.getpid(), encoding="ascii")
 
 
-# Reported though it is sound: the reader's own number joined by a slash. Write /proc/self.
 def its_own_by_a_slash():
-    # todook: proc-read-ends-with-process
+    # ok: proc-read-ends-with-process
     return (Path("/proc") / str(os.getpid()) / "stat").read_text()
+
+
+def its_own_by_join():
+    # ok: proc-read-ends-with-process
+    return open(os.path.join("/proc", str(os.getpid()), "stat"), encoding="ascii")
+
+
+def its_own_by_joinpath():
+    # ok: proc-read-ends-with-process
+    return Path("/proc").joinpath(str(os.getpid()), "stat").read_text()
+
+
+def its_own_as_text():
+    # ok: proc-read-ends-with-process
+    return Path(f"/proc/{str(os.getpid())}/stat").read_text()
+
+
+def its_own_by_an_imported_name():
+    # ok: proc-read-ends-with-process
+    return Path(f"/proc/{getpid()}/stat").read_text()
+
+
+OWN = os.getpid()
+
+
+def its_own_by_a_constant():
+    # ok: proc-read-ends-with-process
+    return Path(f"/proc/{OWN}/stat").read_text()
+
+
+# Reported though it is sound: the reader's own number held in an attribute.
+class HoldsItsOwn:
+    def __init__(self):
+        self.pid = os.getpid()
+
+    def text(self):
+        # todook: proc-read-ends-with-process
+        return Path(f"/proc/{self.pid}/stat").read_text()
+
+
+# A thread of the reader ends as a process does.
+def its_own_thread(tid):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"/proc/self/task/{tid}/stat").read_text()
+
+
+def its_own_thread_by_number(tid):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"/proc/{os.getpid()}/task/{tid}/stat").read_text()
+
+
+# Not seen: the same thread, joined to the root part by part.
+def its_own_thread_by_a_slash(tid):
+    # todoruleid: proc-read-ends-with-process
+    return (Path("/proc") / str(os.getpid()) / "task" / tid / "stat").read_text()
+
+
+def a_kernel_setting_by_plus(proc_root, name):
+    # ok: proc-read-ends-with-process
+    return open(proc_root + "/sys/" + name, encoding="ascii")
+
+
+def a_kernel_setting_by_format(proc_root, name):
+    # ok: proc-read-ends-with-process
+    return open("{}/sys/{}".format(proc_root, name), encoding="ascii")
+
+
+def a_kernel_setting_by_percent(proc_root, name):
+    # ok: proc-read-ends-with-process
+    return open("%s/sys/%s" % (proc_root, name), encoding="ascii")
+
+
+def a_log_named_after_a_program(proc, code):
+    # ok: proc-read-ends-with-process
+    return open("{}-{}.log".format(proc, code), encoding="ascii")
+
+
+# A raise at the handler's end is reached whatever an if before it did.
+def raised_under_an_if_and_at_the_end(pid, note):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        if exc.errno == 2:
+            note(exc)
+            raise
+        raise
+
+
+def raised_under_an_if_and_by_name_at_the_end(pid, strict):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        if strict:
+            raise
+        raise exc
+
+
+def one_end_raised_under_an_if_and_at_the_end(pid, strict):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except ProcessLookupError:
+        if strict:
+            raise
+        raise
+    except OSError:
+        return None
+
+
+# An if that answers on one side does.
+def answered_after_two_ifs(pid, strict, other):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        if strict:
+            raise
+        if other:
+            raise exc
+        return None
+
+
+def raised_in_the_else(pid, known):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        if exc.errno in known:
+            return None
+        else:
+            raise
+
+
+def answered_then_raised(pid, known):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        if exc.errno in known:
+            return None
+        raise
+
+
+def skipped_then_raised(pids, known):
+    for pid in pids:
+        try:
+            # ok: proc-read-ends-with-process
+            yield Path(f"/proc/{pid}/stat").read_text()
+        except OSError as exc:
+            if exc.errno in known:
+                continue
+            raise
+
+
+# Reported though it is sound: the outer handler raises for its other read alone.
+def answered_inside_one_that_raises(pid, settings):
+    try:
+        wanted = Path(settings).read_text()
+        try:
+            # todook: proc-read-ends-with-process
+            return Path(f"/proc/{pid}/stat").read_text() == wanted
+        except (FileNotFoundError, ProcessLookupError):
+            return None
+    except FileNotFoundError:
+        raise
+
+
+# Not seen: a generator made in the try and read after it.
+def read_by_a_generator(pids):
+    try:
+        # todoruleid: proc-read-ends-with-process
+        texts = (Path(f"/proc/{pid}/stat").read_text() for pid in pids)
+    except OSError:
+        return []
+    return list(texts)
 
 
 def _claude_processes(proc_root):
