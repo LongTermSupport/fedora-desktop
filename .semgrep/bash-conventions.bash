@@ -1494,7 +1494,8 @@ stamped_from_nothing() {
 # plan-git-repo-in-checkout: a finding of this rule on an unmarked line fails the self-test.
 
 scratch="${PLAN_RUN_DIR}/scratch-repo"
-# ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
+# script-repo-in-caller-git reports a file once, at its first repository: this one.
+# ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git, script-repo-in-caller-git
 git init -q "${scratch}"
 repo_in_the_run_directory() {
     # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
@@ -1754,24 +1755,6 @@ fixture_plan_kept_repo_by_directory() {
     git --git-dir="${keptThree}" fetch --quiet
     # ruleid: ccy-host-git-unhardened
     git -C "${keptThreeOther}" fetch --quiet
-}
-
-# --- script-repo-in-caller-git ---
-fixture_script_repo_in_caller_git() {
-    # ruleid: script-repo-in-caller-git
-    set -euo pipefail
-    work=$(mktemp -d)
-    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
-    git init -q "$work/repo"
-    # ok: script-repo-in-caller-git
-    set -uo pipefail
-    unset GIT_DIR GIT_WORK_TREE
-    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
-    git -C "$work" clone -q "$work/repo" copy
-    # ok: script-repo-in-caller-git
-    set -euo pipefail
-    # git init -q "$work/repo" in a comment makes nothing
-    unset GIT_DIR GIT_WORK_TREE
 }
 
 # --- qa-suite-cd-then-git ---

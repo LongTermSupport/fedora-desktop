@@ -2637,8 +2637,10 @@ checkout.
 ([GoProjectRules.md](GoProjectRules.md)), the bash suites and hook libraries have
 [qa-suite-own-checkout-git](#qa-suite-own-checkout-git) and
 [qa-suite-cd-then-git](#qa-suite-cd-then-git), the plan scripts have
-[plan-root-from-git](#plan-root-from-git), and the Python suites have
-[suite-git-root-unchecked](#suite-git-root-unchecked).
+[plan-root-from-git](#plan-root-from-git), and Python has
+[suite-git-root-unchecked](#suite-git-root-unchecked). A repository a script keeps or makes has
+[plan-kept-repo-by-directory](#plan-kept-repo-by-directory) and
+[script-repo-in-caller-git](#script-repo-in-caller-git).
 
 ### qa-suite-own-checkout-git
 
@@ -2688,6 +2690,46 @@ plan script knows where it lies, so it needs no git to find its checkout.
 **What it does not see.** A root taken from git in another way than `--show-toplevel` in a
 substitution. One file is left out, by its exact path: `CLAUDE/Plan/mkplan.bash`, for the reason
 [qa-suite-own-checkout-git](#qa-suite-own-checkout-git) gives.
+
+### plan-kept-repo-by-directory
+
+**What it is.** A plan script that takes a kept repository from `plan_git_cache` and then runs
+`git -C` or `cd` on that directory.
+
+**Why it is banned.** The folder is kept between runs, so it can be there without being a whole
+repository, and git given a directory may answer from a repository around it (issue #791).
+
+**How to fix a finding.** Name the repository, so that git reads that one or fails:
+
+```bash
+git --git-dir="$mirror" rev-parse --git-dir >/dev/null || fail "$mirror is not a git repository"
+git --git-dir="$mirror" fetch origin
+```
+
+**What it does not see.** A kept repository whose path does not come from `plan_git_cache`, and one
+handed to a function under another name.
+
+### script-repo-in-caller-git
+
+**What it is.** A script in `scripts/`, suites included, that makes a repository (`git init`,
+`git clone`, `git worktree add`) with no `unset GIT_DIR GIT_WORK_TREE` on an earlier line. A file has
+one finding, at the first repository it makes.
+
+**Why it is banned.** Those two variables decide which repository git uses, before `-C` and before the
+current directory. A script that makes its own repository must act on that one only (issue #791).
+
+**How to fix a finding.** Put this line after `set -…`. A gate that calls `checked_top` puts it after
+that call, because `checked_top` reads the variables:
+
+```bash
+unset GIT_DIR GIT_WORK_TREE
+```
+
+`qa-all.bash` and `qa-changed.bash` drop both variables for every check they start
+([suite-env-isolated](#suite-env-isolated)). The line in the script covers a run by hand.
+
+**What it does not see.** A repository made through a wrapper with another name than `in_git` or
+`git_in`, and a fixture repository made by a Python or Go test.
 
 ### suite-git-root-unchecked
 
@@ -4869,7 +4911,7 @@ unattended is the owner's decision.
 `scripts/qa-gates.tsv`, each check and suite) runs in `gates.Isolation`
 (`src-go/qa/gates/isolation.go`). It sets the locale to `C.UTF-8` (`LC_ALL`), and drops the
 machine's `LANG`, `LANGUAGE` and `LC_*`. It drops every exported bash function
-(`BASH_FUNC_*`), `BASH_ENV` and `ENV`. It also replaces each PATH directory that holds a command
+(`BASH_FUNC_*`), `BASH_ENV` and `ENV`, and `GIT_DIR` and `GIT_WORK_TREE`. It also replaces each PATH directory that holds a command
 this repository ships with a stand-in that holds everything else in that directory. The
 shipped commands are the rows of `scripts/go-binary-suites.tsv` and the files of
 `files/home/.local/bin`. A suite therefore finds the checkout's copy it put on PATH itself, or

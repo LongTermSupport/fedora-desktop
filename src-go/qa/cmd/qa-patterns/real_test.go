@@ -142,6 +142,35 @@ func TestRealSemgrepScansTestsDirectoriesAndLargeScripts(t *testing.T) {
 	}
 }
 
+// script-repo-in-caller-git: a script that makes a repository drops GIT_DIR and GIT_WORK_TREE
+// first. A strict-mode line in a script it writes later does not ask for a second one.
+func TestRealSemgrepAsksAScriptToDropTheCallersGitBeforeItMakesARepository(t *testing.T) {
+	const drop, create = "unset GIT_DIR GIT_WORK_TREE\n", "git -c user.name=t init -q \"$work/repo\"\n"
+	const strict = "#!/usr/bin/bash\nset -uo pipefail\n"
+	got := realRun(t, map[string]string{
+		"scripts/test-kept.bash":     strict + create,
+		"scripts/test-late.bash":     strict + create + drop,
+		"scripts/test-clone.bash":    strict + "git clone -q \"$work/repo\" \"$work/copy\"\n",
+		"scripts/test-worktree.bash": strict + "git -C \"$top\" worktree add -q \"$work/tree\"\n",
+		"scripts/test-dropped.bash":  strict + drop + create + "cat > \"$work/x\" <<'X'\nset -euo pipefail\nX\n" + create,
+		"scripts/test-comment.bash":  strict + "# git init -q makes a repository\n",
+	})
+	for rel, line := range map[string]string{
+		"test-kept": "3", "test-late": "3", "test-clone": "3", "test-worktree": "3",
+	} {
+		found := regexp.MustCompile("(?m)^  ✗ scripts/" + rel + "\\.bash\n    .*script-repo-in-caller-git:" + line + " ")
+		if !found.MatchString(got.stdout) {
+			t.Errorf("%s was not refused at line %s:\n%s", rel, line, got.stdout)
+		}
+	}
+	for _, rel := range []string{"test-dropped", "test-comment"} {
+		clean := regexp.MustCompile("(?m)^  ✗ scripts/" + rel + "\\.bash\n    .*script-repo-in-caller-git")
+		if clean.MatchString(got.stdout) {
+			t.Errorf("%s was refused:\n%s", rel, got.stdout)
+		}
+	}
+}
+
 // Of the plan scripts only the daemon's own CLAUDE/Plan/mkplan.bash is left out of the two checkout
 // rules: a neighbour, and a file of the same name in another folder, are read.
 func TestRealSemgrepLeavesOutOnlyTheDaemonsPlanHelper(t *testing.T) {

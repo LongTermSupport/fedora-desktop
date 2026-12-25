@@ -1,5 +1,6 @@
 """The rule suite-git-root-unchecked (Defence Before Fix; CLAUDE/QA.md; issues #752 and #791), and the
-check it asks for. It reads every Python file git would publish under `tests/` and `helpers/` with `ast`.
+check it asks for. It reads every Python file git would publish with `ast`: those under SUITE_TREES as
+suites, every other one as a helper.
 
 A git command is a list or tuple whose first word is "git", or a string starting with `git ` given to a
 runner (`run`, `check_output`, `check_call`, `call`, `Popen`). It may be the first argument, `args=`, or
