@@ -252,6 +252,14 @@ else
     d="$work/unknown"; stale_checkout "$d"
     check "a 40-hex ref origin does not hold: aborts" "aborted" "$(run_fd "0123456789abcdef0123456789abcdef01234567" "$d" "$origin" pull)"
     check "a branch origin does not hold: aborts" "aborted" "$(run_fd no-such-branch "$d" "$origin" pull)"
+
+    # A directory that is no checkout of its own, inside another repository: that one stays as it is.
+    outer="$work/outer"; stale_checkout "$outer"; mkdir "$outer/plain"
+    outer_was="$(head_of "$outer") $(branch_of "$outer") $(origin_of "$outer")"
+    check "a plain directory inside another repository, with a ref: aborts" "aborted" "$(run_fd "$c2" "$outer/plain" "$origin" pull)"
+    check "  and that repository is untouched" "$outer_was" "$(head_of "$outer") $(branch_of "$outer") $(origin_of "$outer")"
+    check "a plain directory inside another repository, no ref, pull: aborts" "aborted" "$(run_fd "" "$outer/plain" "$origin" pull --ff-only)"
+    check "  and that repository is untouched" "$outer_was" "$(head_of "$outer") $(branch_of "$outer") $(origin_of "$outer")"
 fi
 
 # 4. Capability marker. A caller that verifies a commit refuses to hand off unless run.bash

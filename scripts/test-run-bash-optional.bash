@@ -99,12 +99,15 @@ echo "fake sudo: unexpected call: $*" >&2
 exit 97
 EOF
 # git and gh stand-ins for create_github_issue: FAKE_NOT_A_REPO=1 makes the checkout no repository
-# (a real failure of the issue step); gh must never be called, as every case declines or fails first.
+# (a real failure of the issue step), FAKE_PREFIX a directory below another one's top; gh must
+# never be called, as every case declines or fails first.
 cat >"$BIN/git" <<'EOF'
 #!/usr/bin/env bash
 [ "${FAKE_NOT_A_REPO:-0}" = 1 ] && { echo "fatal: not a git repository" >&2; exit 128; }
+if [ "$1" = -C ]; then [ "$2" = "$PWD" ] || { echo "fake git: asked in $2" >&2; exit 97; }; shift 2; fi
 case "$*" in
     "rev-parse --git-dir") echo .git ;;
+    "rev-parse --show-prefix") printf '%s\n' "${FAKE_PREFIX:-}" ;;
     "branch --show-current") echo test-branch ;;
     "rev-parse --short HEAD") echo abc1234 ;;
     *) echo "fake git: unexpected call: $*" >&2; exit 97 ;;
@@ -245,6 +248,10 @@ run_case 'A\ny\n' menu FAKE_RC="play-a.yml=4" FAKE_NOT_A_REPO=1
 check "an optional play, the issue step failing: it says why" "yes" "$(said "Not in a git repository")"
 check "and warns the issue was not created" "yes" "$(said "The GitHub issue was not created (status 1)")"
 check "and the plays after it still run" "play-a.yml play-b.yml play-c.yml " "$(plays_run)"
+
+run_case 'A\ny\n' menu FAKE_RC="play-a.yml=4" FAKE_PREFIX=sub/
+check "a directory below another checkout's top: no issue is offered" "no" "$(said "Issue creation cancelled")"
+check "and it says why" "yes" "$(said "is not the top level of a git checkout")"
 
 run_case 'y\n' main-failure
 check "the main play: the decline is said" "yes" "$(said "Issue creation cancelled")"
