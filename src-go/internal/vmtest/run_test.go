@@ -105,7 +105,7 @@ func TestE46VerdictAndJudge(t *testing.T) {
 	k = runKit(t, "pass")
 	k.fake.On(helperArgv("judge_run"), execx.Result{ExitCode: 2})
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
-	k.wantErr("ERROR: could not judge the run; see " + k.path("runs/"+runID) + ": python3 exited 2; ")
+	k.wantErr("ERROR: could not judge the run; see " + k.path("runs/"+runID) + ": run helpers.vmtest.judge_run: python3 exited 2; ")
 	if k.out.Len() != 0 {
 		t.Fatal("an unjudged run printed a verdict")
 	}
@@ -129,7 +129,7 @@ func TestE46VerdictAndJudge(t *testing.T) {
 	k = runKit(t, "pass")
 	k.fake.On(append(helperArgv("refresh"), "certify"), execx.Result{ExitCode: 2})
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
-	k.wantErr("ERROR: could not apply the run's refresh outcome to " + k.path("bases/server-fast-44/base.json") + ": python3 exited 2\n")
+	k.wantErr("ERROR: could not apply the run's refresh outcome to " + k.path("bases/server-fast-44/base.json") + ": run helpers.vmtest.refresh: python3 exited 2\n")
 }
 
 // E28-E33: every refusal comes before anything boots.

@@ -16,5 +16,5 @@ import (
 func TestErrorFoldedToAbsence(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "foldabsence")
-	analysistest.Run(t, root, ErrorFoldedToAbsence, "fix/internal/badfold", "fix/internal/goodfold")
+	analysistest.Run(t, root, ErrorFoldedToAbsence, "fix/internal/badfold", "fix/internal/goodfold", "fix/internal/beyondfold")
 }

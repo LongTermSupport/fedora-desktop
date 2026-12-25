@@ -92,7 +92,7 @@ func (c *cli) deployedMatchesCommit(ctx context.Context, l *lab, deployed, commi
 	}
 	var body bytes.Buffer
 	if _, err = c.env.Runner.Run(ctx, execx.Cmd{Name: "curl", Args: []string{"-fsSL", l.commitCopyURL(commit, name)}, Stdout: &body, Stderr: c.env.Stderr}); err != nil {
-		return ctxErr(ctx, failf("commit %s holds no %s to vouch for the deployed copy (stage: harness): %v; re-run %s on the host", commit[:12], name, err, playName))
+		return ctxErr(ctx, failf("could not fetch commit %s's %s, which vouches for the deployed copy (stage: harness): %v; once it can be fetched, re-run %s on the host", commit[:12], name, err, playName))
 	}
 	sum := sha256.Sum256(body.Bytes())
 	if want := hex.EncodeToString(sum[:]); want != have {

@@ -123,9 +123,10 @@ func nmByUUID(verb, uuid string, more ...string) execx.Cmd {
 	return execx.Cmd{Name: progNmcli, Args: append([]string{argConnection, verb, "uuid", uuid}, more...)}
 }
 
-// reason is what a failed command said: its stderr, else its stdout, else the error.
+// reason is what a failed command said: its stderr, else its stdout, else the error. One that a
+// signal ended did not say why it ended, so the error, which does, is the reason.
 func reason(res execx.Result, err error) string {
-	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr != nil {
+	if execx.ExitedNonZero(err) {
 		for _, text := range []string{string(res.Stderr), string(res.Stdout)} {
 			if s := strings.TrimSpace(text); s != "" {
 				return s

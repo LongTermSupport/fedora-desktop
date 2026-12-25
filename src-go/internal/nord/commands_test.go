@@ -1,8 +1,10 @@
 package nord
 
 import (
+	"syscall"
 	"testing"
 
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
@@ -106,6 +108,9 @@ func TestStatusAddressUnknown(t *testing.T) {
 		},
 		"not an IP address: \"<html>\"": func(w *world) { w.curlOut = "<html>" },
 		"curl is not installed":         func(w *world) { delete(w.installed, "curl") },
+		"curl: curl killed by SIGKILL": func(w *world) {
+			w.curlErr = &execx.ExitError{Name: "curl", Code: -1, Signal: syscall.SIGKILL}
+		},
 	}
 	for why, set := range cases {
 		w := newWorld(t)
@@ -113,6 +118,15 @@ func TestStatusAddressUnknown(t *testing.T) {
 		set(w)
 		wantCode(t, w.run("status"), term.ExitOK)
 		w.wantOut("Public IP: unknown (" + why + ")\n")
+	}
+}
+
+// The words of a command ended by a signal are not why it ended, so its end is said with them.
+func TestTheReasonOfACommandEndedByASignalSaysSo(t *testing.T) {
+	const said = "Connection activating"
+	err := &execx.ExitError{Name: "nmcli", Code: -1, Signal: syscall.SIGTERM, Stderr: said}
+	if got, want := reason(execx.Result{Stderr: []byte(said)}, err), "nmcli killed by SIGTERM: "+said; got != want {
+		t.Errorf("reason %q, want %q", got, want)
 	}
 }
 

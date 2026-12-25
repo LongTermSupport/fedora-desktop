@@ -146,6 +146,14 @@ Numbers are cited by the tests.
   does not run is `{..., line: <the row's line>, problem: this document lists the gate but qa-all.bash does not run it}`. Both directions: a one-way check lets a row stand for a gate that no longer runs.
   The set is derived, never re-enumerated here.
 
+### One section for each name
+
+- D26. A heading whose whole text is an identifier (lower-case words and digits joined by `_` or
+  `-`) stands once in a document of the population. The second and each later one is
+  `{file: <doc>, line: <its line>, target: <name>, problem: has a section of its own already, at line <first>}`.
+  An ordinary heading may repeat, and one name may have a section in two documents. A name of one
+  word (`release`), or one with words after it, reads as an ordinary heading and is not judged.
+
 ### Output
 
 - D22. On a clean run stdout is the `⚠` block (empty, but built and printed on every run, so the
@@ -164,24 +172,24 @@ Numbers are cited by the tests.
 
 ## 3. Departures from the bash and its Python checker
 
-| Id  | Before                                                                                                  | Now                                                                                  |
-| --- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| B1  | the population was a file-system walk, so an ignored document was scanned here and absent in CI         | what git would publish, the shared `markdown` list and trees table (D4)              |
-| B2  | links by regular expression over lines: reference links, titled links and links in nested blocks missed | a CommonMark parser (D8); headings in lists and quotations and Setext headings count |
-| B3  | the destination was used as written                                                                     | percent-decoded; an undecodable one is a finding (D10)                               |
-| B4  | an absolute `/path` link resolved against the file system root                                          | a finding of its own (D9)                                                            |
-| B5  | catalogue and index by substring: `play-a.yml` satisfied by `play-play-a.yml`                           | whole token (D18, D19)                                                               |
-| B6  | `import_playbook` lines found by regular expression, only those whose base name began `play-`           | the YAML parsed; every import is named by its base name (D17)                        |
-| B7  | zero imports, zero topic files, zero gates were findings                                                | exit 2: discovery is broken, not the tree (D17, D19, D20)                            |
-| B8  | the gate table was split on tabs by hand; QA.md rows by a line regular expression, fences included      | `qa/gates` (strict, the loader qa-all uses); tables read by the parser (D20, D21)    |
-| B9  | a stale QA.md row was reported at line 0                                                                | at its own line (D21)                                                                |
-| B10 | the summary could go negative when a finding sat in a file outside the population                       | `total` includes such files (D23)                                                    |
-| B11 | the checker's crash was told from its findings by a two-hop JSON validation in the wrapper              | one program: exit 2 for any run that could not complete (D2)                         |
-| B12 | the topic files were listed from the file system, ignored ones included                                 | from the same population as everything else (D19)                                    |
-| B13 | a closed stdout exited 1 or lost the verdict                                                            | exit 2 (D2)                                                                          |
-| B14 | the OK line named three checks                                                                          | names the fourth, the gate inventory (D22)                                           |
-| B15 | an untracked nested repository's documents vanished from the walk unannounced                           | the shared discovery refuses it (exit 2) unless the trees table excludes it          |
-| B16 | `--root` or `--scripts` given an empty value, or a value that begins with `-`, was taken as the value, and an empty root was read as "not given", so the gate judged the working directory | exit 2: `<flag> needs a directory`, with the usage (D1) |
+| Id  | Before                                                                                                                                                                                     | Now                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| B1  | the population was a file-system walk, so an ignored document was scanned here and absent in CI                                                                                            | what git would publish, the shared `markdown` list and trees table (D4)              |
+| B2  | links by regular expression over lines: reference links, titled links and links in nested blocks missed                                                                                    | a CommonMark parser (D8); headings in lists and quotations and Setext headings count |
+| B3  | the destination was used as written                                                                                                                                                        | percent-decoded; an undecodable one is a finding (D10)                               |
+| B4  | an absolute `/path` link resolved against the file system root                                                                                                                             | a finding of its own (D9)                                                            |
+| B5  | catalogue and index by substring: `play-a.yml` satisfied by `play-play-a.yml`                                                                                                              | whole token (D18, D19)                                                               |
+| B6  | `import_playbook` lines found by regular expression, only those whose base name began `play-`                                                                                              | the YAML parsed; every import is named by its base name (D17)                        |
+| B7  | zero imports, zero topic files, zero gates were findings                                                                                                                                   | exit 2: discovery is broken, not the tree (D17, D19, D20)                            |
+| B8  | the gate table was split on tabs by hand; QA.md rows by a line regular expression, fences included                                                                                         | `qa/gates` (strict, the loader qa-all uses); tables read by the parser (D20, D21)    |
+| B9  | a stale QA.md row was reported at line 0                                                                                                                                                   | at its own line (D21)                                                                |
+| B10 | the summary could go negative when a finding sat in a file outside the population                                                                                                          | `total` includes such files (D23)                                                    |
+| B11 | the checker's crash was told from its findings by a two-hop JSON validation in the wrapper                                                                                                 | one program: exit 2 for any run that could not complete (D2)                         |
+| B12 | the topic files were listed from the file system, ignored ones included                                                                                                                    | from the same population as everything else (D19)                                    |
+| B13 | a closed stdout exited 1 or lost the verdict                                                                                                                                               | exit 2 (D2)                                                                          |
+| B14 | the OK line named three checks                                                                                                                                                             | names the fourth, the gate inventory (D22)                                           |
+| B15 | an untracked nested repository's documents vanished from the walk unannounced                                                                                                              | the shared discovery refuses it (exit 2) unless the trees table excludes it          |
+| B16 | `--root` or `--scripts` given an empty value, or a value that begins with `-`, was taken as the value, and an empty root was read as "not given", so the gate judged the working directory | exit 2: `<flag> needs a directory`, with the usage (D1)                              |
 
 ## 4. Seams
 

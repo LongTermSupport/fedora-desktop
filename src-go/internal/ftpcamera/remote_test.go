@@ -329,7 +329,7 @@ func TestCopyVerificationFails(t *testing.T) {
 	scriptRC(k, []string{vfs(0, 0, 0)}, []string{"{}"})
 	k.fake.On([]string{"rclone", "check"}, execx.Result{Stderr: []byte("1 differences found\n"), ExitCode: 1})
 	k.wantCode(k.run("--copy"), term.ExitFailure)
-	k.wantErr("Verification failed: rclone exited 1\n1 differences found\n", "Run ftp-camera --copy again to copy only the files still missing.\n")
+	k.wantErr("Verification failed: rclone exited 1\n1 differences found\n", "Run ftp-camera --copy again: it copies only the files the mount does not hold yet.\n")
 	k.wantOut("] all uploads complete\n")
 }
 
