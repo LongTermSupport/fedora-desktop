@@ -66,8 +66,8 @@ type Spec struct {
 	moreFixtures []string
 	// stillScans names the rows of scripts/qa-trees.tsv this gate scans all the same. Only
 	// `.semgrep`, for gh-scopes, find-race and arch-pin: they scanned the other rules and
-	// fixtures before the table governed them, and narrowing a gate is the owner's call (Q18 of
-	// issue #217, accept the narrowing or keep the coverage; pending). Each still drops its own
+	// fixtures before the table governed them, and narrowing a gate is the owner's call (issue
+	// #217, accept the narrowing or keep the coverage; pending). Each still drops its own
 	// rule and fixture by its paths.exclude. TestOnlySemgrepIsStillScanned holds the list.
 	stillScans []string
 	// stillScansFiles names single published files inside an excluded row of

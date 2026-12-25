@@ -117,7 +117,7 @@ func TestTestConnReadAllowance(t *testing.T) {
 }
 
 // The real table excuses exactly one site, the fake inbox's accept loop (fedora-desktop#307,
-// the owner's decision Q26), and gives its reason.
+// the owner's decision), and gives its reason.
 func TestTestConnReadAllowancesAreOneRow(t *testing.T) {
 	if len(connReadAllowances) != 1 {
 		t.Fatalf("want one allowance row, got %d", len(connReadAllowances))

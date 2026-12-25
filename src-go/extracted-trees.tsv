@@ -2,7 +2,7 @@
 # split). The freeze gate, scripts/qa-extracted-trees.bash (Go: src-go/qa/extractedtrees),
 # refuses a change that adds or modifies a file under a listed tree and names the repository the
 # tree now lives in; deleting a file under one is allowed, and so is a change to one that only
-# removes lines (none added; the owner's Q118). It runs in qa-changed.bash and
+# removes lines (none added; the owner's decision). It runs in qa-changed.bash and
 # qa-all.bash. A row is added in the commit that extracts its tree, never ahead of it,
 # and that commit deletes the tree here: a row for a tree still here fails the package's tests.
 #

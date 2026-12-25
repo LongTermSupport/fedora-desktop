@@ -163,8 +163,8 @@ func inRow(rel string, dirs []string) bool {
 	return slices.ContainsFunc(dirs, func(dir string) bool { return strings.Contains("/"+rel+"/", "/"+dir+"/") })
 }
 
-// The exception to the table is the semgrep tree and nothing else (owner ruling Q18 of issue
-// #217 pending): a daemon-deployed or vendored row added here would reopen what the ruling
+// The exception to the table is the semgrep tree and nothing else (the owner's ruling on
+// issue #217 is pending): a daemon-deployed or vendored row added here would reopen what the ruling
 // keeps out, so it fails this test rather than pass the drift test above.
 func TestOnlySemgrepIsStillScanned(t *testing.T) {
 	for _, spec := range []Spec{GHScopes, FindRace, ArchPin, ArgvLeak, PlaceIssuedToken, BootHold, GHPoll, SecretScreen, TempExclusive, PromptGit, NoticeStack} {
