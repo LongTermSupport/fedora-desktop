@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/howended"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
@@ -85,17 +86,6 @@ func (c *cli) mountPath(ctx context.Context, remote string) (string, error) {
 		return target, nil
 	}
 	return target + "/" + rel, nil
-}
-
-// howEnded is how a failed command ended (its exit code or signal, or why it did not run),
-// without its output.
-func howEnded(err error) string {
-	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok {
-		bare := *exitErr
-		bare.Stderr = ""
-		return bare.Error()
-	}
-	return err.Error()
 }
 
 // foundMount is what findMount found: the mount and its source, or, when there is none, why
@@ -327,7 +317,7 @@ func (c *cli) verifyOnRemote(ctx context.Context, remote string, count int) erro
 	out, err := execx.Combined(ctx, c.env.Runner, execx.Cmd{Name: "rclone", Args: []string{"check", c.upload, remote, "--one-way"}})
 	if err != nil {
 		e := c.err
-		e.f("%sVerification failed: %s%s\n%s\n\n", e.r, howEnded(err), e.n, strings.TrimRight(out, "\n"))
+		e.f("%sVerification failed: %s%s\n%s\n\n", e.r, howended.Text(err), e.n, strings.TrimRight(out, "\n"))
 		e.f("%sSome files may not have reached Drive.%s\n", e.y, e.n)
 		e.f("Run %sftp-camera --copy%s again: it copies only the files the mount does not hold yet.\n", e.c, e.n)
 		return errFailed

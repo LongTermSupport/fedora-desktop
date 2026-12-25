@@ -535,6 +535,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/histclean", group: groupStays},
 	{unit: "internal/historypick", group: groupStays},
 	{unit: "internal/hostgit", group: groupStays},
+	{unit: "internal/howended", group: groupStays},
 	{unit: "internal/importrewrite", group: groupStays},
 	{unit: "internal/lightning", group: groupCcy},
 	{unit: "internal/matrixclientguards", group: groupStays},
