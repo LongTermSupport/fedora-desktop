@@ -150,6 +150,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_semgrep_exit_judged`       | a function that runs semgrep in JSON mode and judges the run's exit status itself, so an abnormal exit is reported by its status and stderr while the cause, which semgrep wrote into the report's `errors`, is dropped                                                                                                     | `qa-changed`'s argv-leak gate (`ghscopes`) printed only `semgrep failed (exit 2)` (issue #706), and the `patterns`, `readywait`, `sttrules` and `changed` semgrep runs                                                                                                       |
 | `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                             | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
 | `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                            | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
+| `project_run_error_unsaid`          | a run of the kit's `execx` runner whose error is neither returned, handled by its kind, nor said where a path of the function ends, so the function's answer is taken for the command's own                                                                                                                                 | issue #762, and 18 findings in `src-go`                                                                                                                                                                                                                                      |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -6313,6 +6314,52 @@ through the package's own judging wrapper and read the code it hands back.
   `project_seam_commands`, `project_command_failure_dropped` and `project_group_kill_seam`) have no
   fixture of their own on that path; only `TestOwnedBy` covers them.
 - Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
+
+### project_run_error_unsaid
+
+**What it is about.** The kit's `execx` runner gives a `Result` and an error. The error says how the
+run ended: not installed, a non-zero exit, a signal, a deadline, a process left holding the output
+(`ErrWaitDelay`, beside a complete `Result` whose exit code is 0). A function that goes on to its end
+without returning that error, handling its kind or saying it gives its caller an answer the command
+did not give.
+
+**Why it exists.** Issue #762, first written for `ErrWaitDelay` alone as the sibling of
+`project_runner_verdict_dropped`. Two independent readings of the callers showed the wider class: the
+same paths drop every other error too.
+
+**What it flags**, outside test files: a call of `Run`, or of `execx.Combined`, from which one path
+reaches the function's end with the error unsaid. The paths are those of the function's control-flow
+graph. The error is no longer unsaid once the path has
+
+- returned it, bare, wrapped, or as a named result;
+- tested its kind and taken the branch where the test holds. The other branch goes on unsaid, so
+  naming one kind and letting the rest fall through to the answer is a finding. A test is `errors.Is`,
+  `errors.As`, `errors.AsType`, `execx.ExitedNonZero`, or a function of the package that makes one of
+  the first three on the error it is given;
+- given it to a writer of `runErrorSayers`, the calls that speak in a normal run. A log line shown only
+  with a debug flag is not one. An unlisted writer is a finding, so a new one is added there with a
+  test that was red without it;
+- tested the error itself, stated a failure without the error's text (`runErrorFailers`), and ended in
+  a failure: an error, a non-zero exit, `false`. A failure stated and then a success is a finding.
+
+Whether the output is read makes no difference: a check that did not run is no pass. A context that
+ended counts as a failure stated on its own branch only. A copy, a text or a list of errors holds the
+error only on a path that put it there. The same run again is a retry, judged on its own; another
+command's error written over an unsaid one is a finding.
+
+**Where it stops.** An error stored outside a local variable, sent on a channel, or kept as what a
+function of the package made of it: that code answers for it from there. A caller of a function that
+hands the runner's error on is not judged. Against its neighbours: `project_error_folded_to_absence`
+judges an error turned into "not there", and `project_runner_verdict_dropped` the order in which the
+qa runner's verdicts and its status are read. The next wider rule, any call's error, is not built:
+`errcheck` already holds a dropped one, and most calls are not commands.
+
+**How to fix a violation.** Return the error, or say it with the answer. When a second source is
+asked after a first, the first may be left quietly only when it is absent; any other failure of it is
+said first.
+
+- Red, fixture: `testdata/runerrorunsaid`, 16 findings in `badunsaid`; clean: `goodunsaid`, 17 functions.
+- Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`.
 
 ### project_exit_folded_to_absence
 
