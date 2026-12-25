@@ -232,9 +232,10 @@ not complete (semgrep missing or broken, a file handed to it not scanned).
 
 const walkUsageText = `usage: qa-walk-open [--root DIR] [--scripts DIR] [PATH...]
 
-The rule in .semgrep/walk-open.yml (Python that opens an entry a directory walk found without
-checking it is a regular file, so a named pipe blocks it for ever) over every Python file git
-would publish, after proving the rule against its fixture in .semgrep/.
+The rules in .semgrep/walk-open.yml (Python that opens an entry a directory walk found without
+checking it is a regular file, so a named pipe blocks it for ever; Python that reads a process's
+/proc file without taking the process's end as an answer) over every Python file git would
+publish, after proving each rule against its fixture in .semgrep/.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
