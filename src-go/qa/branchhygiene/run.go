@@ -47,6 +47,8 @@ type Env struct {
 	// Eval makes a root path free of symlinks (filepath.EvalSymlinks).
 	Eval rootpath.Eval
 	Now  func() time.Time
+	// Sleep pauses between two looks at origin while a landing is cleaned up.
+	Sleep func(d time.Duration)
 	// Git runs git in the repository root.
 	Git      proc.Runner
 	ReadFile func(path string) ([]byte, error)
@@ -58,6 +60,9 @@ const usageText = `usage: qa-branch-hygiene [--root DIR] [--scripts DIR]
 Judges the remote branches of origin against scripts/branch-policy.toml: a cap on open work
 branches, no branch merged into the default branch left undeleted, no work branch dormant past
 the limits unless parked with a reason and a review date. Run after "git fetch --prune origin".
+
+In a GitHub run for a push to F44 it first gives the branches that push merged 30 minutes to be
+deleted, fetching once a minute, then judges everything. Any other run judges at once.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
@@ -94,13 +99,11 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
 	}
-	branches, err := readBranches(env, root)
+	branches, findings, err := judge(env, root, pol, errOut)
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
 	}
-	now := env.Now()
-	findings := Evaluate(pol, branches, now)
 	report(out, pol, branches, findings, env.Getenv("GITHUB_ACTIONS") != "")
 	if slices.ContainsFunc(findings, func(f Finding) bool { return f.Fail }) {
 		return ExitFailed
