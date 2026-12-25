@@ -47,6 +47,38 @@ func ToldBefore(path string) error {
 	return nil
 }
 
+// JoinedHeld asks for the one kind through a variable.
+func JoinedHeld(id string) error {
+	_, err := lookup(id)
+	gone := errors.Is(err, ErrAbsent)
+	if err != nil && gone {
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return err
+}
+
+// JoinedEqualKind reaches its else only with the one kind.
+func JoinedEqualKind(id string) error {
+	if _, err := lookup(id); err == nil || !errors.Is(err, ErrAbsent) {
+		return err
+	} else {
+		return fmt.Errorf("record %s is not there", id)
+	}
+}
+
+// ToldWithDefer has a deferred closure that sets the error after the claim is made.
+func ToldWithDefer(path string, end func() error) (err error) {
+	defer func() { err = errors.Join(err, end()) }()
+	info, err := os.Stat(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err != nil || info.IsDir() {
+		return fmt.Errorf("%s is missing", path)
+	}
+	return nil
+}
+
 // JoinedOrTold claims absence, for an empty answer or an error, only after the error was told.
 func JoinedOrTold(id string) error {
 	if got, err := lookup(id); err != nil || got == "" {

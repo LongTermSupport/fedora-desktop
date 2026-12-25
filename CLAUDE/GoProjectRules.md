@@ -5362,9 +5362,8 @@ for "the conversation has no transcript on this host", so an unreadable transcri
 folded it back into one.
 
 **What it flags**, in non-test files: an `if` whose condition is `err != nil`, alone or joined with
-other tests by `&&` or `||` (its body is judged), or exactly `err == nil` (its `else` block is
-judged), and whose failure branch says a thing is absent,
-by a string constant (a literal, or a named constant: `msgNoSession`)
+other tests by `&&` or `||` (its body is judged), or `err == nil`, alone or joined (its `else` block
+is judged), and whose failure branch says a thing is absent, by a string constant (a literal, or a named constant: `msgNoSession`)
 with words such as "not there", "is missing", "does not exist", "no longer exists", "not found",
 "no such", "gone", "has no", "no transcript", "not installed", or by an error value named for
 absence (`ErrNoTranscript`, `ErrCheckoutGone`), while the body never examines `err`: no
@@ -5377,15 +5376,17 @@ errors mean the program cannot be run from `PATH`, so "not installed" is the who
 is a path that can fail to be looked at, and is judged like any other call. A usage or help page
 is not excluded: a branch that prints one for every error is flagged until it examines the error
 (`branchdelete` and `deployeddrift` now print the usage page only for a usage error). A joined
-condition is not flagged when it asks, with `&&`, for one kind of the error
+condition is not flagged when it lets only one kind of the error into that branch
 (`err != nil && errors.Is(err, X)`), or when an earlier `if` in the same block has already left
-with every other kind (`if err != nil && !errors.Is(err, X) { return err }`).
+with every other kind (`if err != nil && !errors.Is(err, X) { return err }`). The earlier `if` does
+not count once the error is assigned again, nor for an error whose address is taken or that a
+function literal sets (a deferred one apart).
 
 **Known limits** (a toolchain gap: a syntactic rule cannot express them): a branch whose message
 holds no absence word (a silent `return false` or `nil`); a message built by a function from the
 error; a claim made after the `if`; a test for nil held in a variable (kept as
-`testdata/foldabsence/.../beyondfold`);
-an error examined to pick one type while the rest still folds
+`testdata/foldabsence/.../beyondfold`); whether the kind told apart is itself absence (every error
+but `ErrBusy` returned, then "not there" said for `ErrBusy`); an error examined to pick one type while the rest still folds
 (`keeper`'s `reread`, which sends the other errors on as `missing`).
 
 **How to fix a violation.** Tell absence from a failure where the claim is made
