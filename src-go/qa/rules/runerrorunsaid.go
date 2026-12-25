@@ -204,10 +204,12 @@ func (k *runErrorPkg) following(err types.Object, duty errorDuty, sig *ast.FuncT
 	return rc
 }
 
-// callee is the function call calls, or nil. typeutil.Callee, not calledFunc: that one does not see
-// a call with its type argument written.
-func (k *runErrorPkg) callee(call *ast.CallExpr) *types.Func {
-	fn, ok := typeutil.Callee(k.pass.TypesInfo, call).(*types.Func)
+func (k *runErrorPkg) callee(call *ast.CallExpr) *types.Func { return calledOrigin(k.pass, call) }
+
+// calledOrigin is the function call calls, or nil. typeutil.Callee, not calledFunc: that one does
+// not see a call with its type argument written.
+func calledOrigin(pass *analysis.Pass, call *ast.CallExpr) *types.Func {
+	fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
 	if !ok {
 		return nil
 	}

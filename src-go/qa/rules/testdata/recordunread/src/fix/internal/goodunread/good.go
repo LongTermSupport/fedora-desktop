@@ -58,6 +58,62 @@ func handedOn() string {
 
 func show(a answer) string { return a.gone + a.out }
 
+func passedOn() string {
+	a := probe("a")
+	return pass(a, 2) + a.out
+}
+
+func pass(a answer, n int) string {
+	if n > 0 {
+		return pass(a, n-1)
+	}
+	return show(a)
+}
+
+func printed() string {
+	a := probe("a")
+	fmt.Println(a)
+	return a.out
+}
+
+func (a answer) warn() {
+	if !a.ok() {
+		fmt.Println(a.gone)
+	}
+}
+
+func warned() string {
+	a := probe("a")
+	a.warn()
+	return a.out
+}
+
+func copied() string {
+	a := probe("a")
+	b := a
+	if b.gone != "" {
+		return b.gone
+	}
+	return a.out
+}
+
+func askedThroughAVariable() string {
+	a := probe("a")
+	works := a.ok()
+	if !works {
+		return ""
+	}
+	return a.out
+}
+
+type facts struct{ first answer }
+
+func keptForLater(f *facts) string {
+	a := probe("a")
+	f.first = a
+	return a.out
+}
+
 func given() answer {
 	a := probe("a")
 	a.name = "b"

@@ -6393,19 +6393,26 @@ and the callers of that record were judged by nothing.
 **What it flags**, outside test files: a call that gives a record, put in a variable or a field, of
 which the function reads a value and never the failure; and a value read straight off the call. A
 record's failure is a field of type `error`, or a field of the package's own type that the package
-puts an error in, as itself or in a text. No field name is trusted. The function has asked when it
-reads that field, calls a method of the record that reads it, or hands the whole record on. A type
-that is an error itself is the failure, not a record of one, and is not judged.
+puts an error in, as itself or in a text, by name or by place. No field name is trusted. The
+function has asked when it reads that field, or calls a method of the record that asks, and uses the
+answer: one put in `_`, or in a variable nothing uses, is thrown away. A function of the package that
+is given the record is judged by what it does with it, and so is a copy. Handing the whole record to
+a function of another package counts as asking, as does returning it. A record is followed by its
+variable, so two of one name are two records. A type that is an error itself is the failure, not a
+record of one, and is not judged.
+
+The ask may stand anywhere in the function: the order is not judged.
 
 **Not caught:** a record taken from a list, a map, a channel, or a call with several results; a text
-field of another package's type; a method of another package's type, which is taken to ask; a
-failure asked for and then ignored. The next wider rule, which follows a record through those, is not
-built: it needs the type's own say of which field is its failure.
+field of another package's type, or one filled from a variable that holds the error's text; a method
+of another package's type, which is taken to ask; a failure used without telling the person or the
+caller. The next wider rule, which follows a record through those, is not built: it needs the type's
+own say of which field is its failure.
 
-**How to fix a violation.** Ask for the failure before the value, or read the value through a method
-that gives it only when there is no failure.
+**How to fix a violation.** Ask for the failure and use the answer, or read the value through a
+method that gives it only when there is no failure.
 
-- Red, fixture: `testdata/recordunread`, 8 findings in `badunread`; clean: `goodunread`.
+- Red, fixture: `testdata/recordunread`, 17 findings in `badunread`; clean: `goodunread`.
 - Red, real tree: 4 findings in `src-go`, 0 in `src-go/qa`; 6 with the two that were fixed before the
   rule was written; with the four fixed, 0 in both.
 

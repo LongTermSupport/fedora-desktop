@@ -73,6 +73,85 @@ func directMethod() string {
 	return probe("a").both() // want `project_record_failure_unread`
 }
 
+func show(a answer) string { return a.out }
+
+func shownInPart() string {
+	a := probe("a") // want `project_record_failure_unread`
+	return show(a)
+}
+
+func shownInPartAtOnce() string {
+	return show(probe("a")) // want `project_record_failure_unread`
+}
+
+// again only calls itself with the record, which asks nothing.
+func again(a answer, n int) string {
+	if n > 0 {
+		return again(a, n-1)
+	}
+	return a.out
+}
+
+func roundAndRound() string {
+	a := probe("a") // want `project_record_failure_unread`
+	return again(a, 2)
+}
+
+func thrownAway() string {
+	a := probe("a") // want `project_record_failure_unread`
+	_ = a
+	return a.out
+}
+
+func copied() string {
+	a := probe("a") // want `project_record_failure_unread`
+	b := a
+	return b.out
+}
+
+func (a answer) mentions() string {
+	_ = a.gone
+	return a.out
+}
+
+func byMention() string {
+	a := probe("a") // want `project_record_failure_unread`
+	return a.mentions()
+}
+
+func askedForNothing() string {
+	a := probe("a") // want `project_record_failure_unread`
+	why := a.gone
+	_ = why
+	return a.out
+}
+
+// twoOfOneName asks the second a, which says nothing of the first.
+func twoOfOneName(first bool) string {
+	if first {
+		a := probe("a") // want `project_record_failure_unread`
+		return a.out
+	}
+	a := probe("b")
+	if a.gone != "" {
+		return a.gone
+	}
+	return a.out
+}
+
+// pair puts its error in by place, not by name.
+type pair struct{ out, gone string }
+
+func both(name string) pair {
+	out, err := run(name)
+	return pair{out, fmt.Sprint(err)}
+}
+
+func byPlace() string {
+	p := both("a") // want `project_record_failure_unread`
+	return p.out
+}
+
 // asker takes the probe as a value, as a test's fake would be given.
 func asker(ask func(string) answer) string {
 	a := ask("a") // want `project_record_failure_unread`
