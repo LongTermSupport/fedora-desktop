@@ -71,9 +71,13 @@ func (c *cli) mountPath(ctx context.Context, remote string) (string, error) {
 		for _, u := range found.unread {
 			why.WriteString("\n  " + u)
 		}
-		return "", advise("No rclone mount found for remote '%s'\n"+
+		none := &advice{text: fmt.Sprintf("No rclone mount found for remote '%s'\n"+
 			"  Is rclone-%s.service running?\n"+
-			"  Start it: systemctl --user start rclone-%s%s", name, name, name, why.String())
+			"  Start it: systemctl --user start rclone-%s%s", name, name, name, why.String())}
+		if len(found.unread) > 0 {
+			none.cause = errors.New(strings.Join(found.unread, "; "))
+		}
+		return "", none
 	}
 	srcPath := strings.SplitN(source, ":", 2)
 	rel := strings.TrimPrefix(strings.TrimPrefix(path, srcPath[len(srcPath)-1]), "/")
@@ -154,9 +158,9 @@ func (c *cli) push(ctx context.Context) error {
 	o.f("%sVerify on the remote, then remove locally when ready.%s\n", o.y, o.n)
 	mount, err := c.mountPath(ctx, remote)
 	if err != nil {
-		// No mount, or a findmnt that ran and refused, is no hint; a findmnt that could not run
-		// is a fault the person should see, though the push itself succeeded.
-		if cause := errors.Unwrap(err); cause != nil && !execx.ExitedNonZero(cause) {
+		// No mount is no hint. A mount that could not be looked for is a fault the person should
+		// see, though the push itself succeeded.
+		if errors.Unwrap(err) != nil {
 			c.err.f("WARNING: no mount hint: %v\n", err)
 		}
 		return nil

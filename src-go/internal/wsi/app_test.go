@@ -511,6 +511,18 @@ func TestW23ClaudeReplacesTheTextOrLeavesTheRawTextOnTheClipboard(t *testing.T) 
 		t.Fatalf("calls %q", k.calls())
 	}
 
+	// A raw transcript that could not be copied is not claimed to be on the clipboard.
+	k = newKit(t)
+	k.desktop()
+	k.run.On([]string{"_wsi-claude-process"}, execx.Result{ExitCode: 1, Stderr: []byte("_wsi-claude-process: Not logged in\n")})
+	k.run.On([]string{"wl-copy"}, execx.Result{ExitCode: 1, Stderr: []byte("no seat")})
+	if code := k.exec("--claude-process"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if n := k.notes(); len(n) == 0 || n[len(n)-1] != "'Claude post-processing failed: Not logged in (exit 1). Nothing was pasted. The raw transcript could not be copied either: wl-copy exited 1: no seat'|'dialog-error'|0" {
+		t.Fatalf("with no clipboard, notes %q", n)
+	}
+
 	// The panel passes --no-notify unless Show Notifications is on (its default is off): the
 	// failure must still be seen, or Ctrl+Insert looks as if it did nothing (Plan 00208 Task 3.1)
 	k = newKit(t)

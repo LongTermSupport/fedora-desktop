@@ -213,10 +213,10 @@ func (r *run) claude(ctx context.Context, text string) (string, error) {
 		reason = strings.TrimPrefix(said, "_wsi-claude-process: ") + " (" + how + ")"
 	}
 	r.logError(ctx, "Claude: "+reason)
+	raw := "The raw transcript is on the clipboard: Ctrl+V."
 	if cerr := r.copyText(ctx, selectionClipboard, text, true); cerr != nil {
-		r.log.debug("The raw transcript could not be copied either: " + cerr.Error())
+		raw = "The raw transcript could not be copied either: " + cerr.Error()
 	}
-	r.panel.notify(ctx, "Claude post-processing failed: "+reason+". Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.",
-		errorIcon, notifyStaysMS)
+	r.panel.notify(ctx, "Claude post-processing failed: "+reason+". Nothing was pasted. "+raw, errorIcon, notifyStaysMS)
 	return "", errFailed
 }

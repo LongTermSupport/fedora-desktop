@@ -205,7 +205,9 @@ Python and are run from the directory the binary is in.
   the text. Otherwise the reason is its stderr, newlines as spaces, less a leading
   `wsi-claude-process: ` (empty: `exit <n>, no output`): `Claude: <reason>` (W9), the raw text
   copied to the CLIPBOARD (W27), a notification that stays (`dialog-error`, 0 ms)
-  `Claude post-processing failed: <reason>. Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.`, exit 1.
+  `Claude post-processing failed: <reason>. Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.`
+  (a copy that failed: `The raw transcript could not be copied either: <reason>` in place of the
+  last sentence), exit 1.
 - W24. `--wrap-marker` without `--claude-process`: the text becomes `speech-to-text:"<text>"`.
 - W25. The text plus a newline is saved to `~/.cache/speech-to-text/last-transcription.txt`
   (directory created); a failure is a problem (W9) and the dictation goes on.

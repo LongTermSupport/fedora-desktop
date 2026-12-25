@@ -77,7 +77,12 @@ func (c *cli) detectHotspot(ctx context.Context) hotspotInfo {
 	if conn == "" {
 		return hotspotInfo{}
 	}
-	h := hotspotInfo{conn: conn, dev: c.nmValue(ctx, "GENERAL.DEVICES", conn)}
+	dev, err := c.nmcli(ctx, "-g", "GENERAL.DEVICES", nmConn, nmShow, conn)
+	if err != nil {
+		c.err.f("WARNING: could not read the device of '%s', so no hotspot is used: %v\n", conn, err)
+		return hotspotInfo{}
+	}
+	h := hotspotInfo{conn: conn, dev: strings.TrimSpace(string(dev.Stdout))}
 	if h.dev == "" {
 		return hotspotInfo{}
 	}

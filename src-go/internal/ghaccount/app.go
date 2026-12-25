@@ -946,7 +946,11 @@ func (r *run) sshTest(ctx context.Context, s stream, a account, key string) sshV
 		r.advicef(s, "Delete this key from %s's GitHub settings, then re-run", login)
 		return sshWrongAccount
 	}
-	r.warnf(s, "SSH test inconclusive for %s — the key may need time to propagate", a.alias)
+	how := "ssh exited 0 and named no account"
+	if err != nil {
+		how = err.Error()
+	}
+	r.warnf(s, "SSH test inconclusive for %s — the key may need time to propagate (%s)", a.alias, how)
 	r.advicef(s, "Manual test: ssh -F /dev/null -o IdentityAgent=none -i ~/.ssh/github_%s -T git@github.com", a.alias)
 	return sshInconclusive
 }

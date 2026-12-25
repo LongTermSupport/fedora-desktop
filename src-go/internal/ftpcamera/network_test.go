@@ -2,6 +2,7 @@ package ftpcamera
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,6 +160,25 @@ func TestDetectWifiFailures(t *testing.T) {
 		t.Errorf("iw broken: %+v", got)
 	}
 	k.wantErr("WARNING: could not read the WiFi link of 'wlp1': exec format error\n")
+}
+
+// E45: an active shared connection whose device nmcli refuses to name is no hotspot, and said.
+func TestHotspotDeviceRefused(t *testing.T) {
+	k := newKit(t)
+	k.path("nmcli")
+	k.fake.OnFunc([]string{"nmcli"}, func(c execx.Cmd) (execx.Result, error) {
+		switch {
+		case slices.Contains(c.Args, "ipv4.method"):
+			return execx.Result{Stdout: []byte("shared\n")}, nil
+		case slices.Contains(c.Args, "GENERAL.DEVICES"):
+			return execx.Result{ExitCode: 8, Stderr: []byte("Error: NetworkManager is not running.\n")}, nil
+		}
+		return execx.Result{Stdout: []byte("Hotspot\n")}, nil
+	})
+	if got := newCLI(k.app().Env).detectHotspot(t.Context()); got != (hotspotInfo{}) {
+		t.Errorf("got %+v", got)
+	}
+	k.wantErr("WARNING: could not read the device of 'Hotspot', so no hotspot is used: nmcli exited 8: Error: NetworkManager is not running.\n")
 }
 
 // E45: a field nmcli answers it has none of is "" and silent; an nmcli that could not run says why.

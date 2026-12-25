@@ -190,8 +190,9 @@ The tests cite these numbers.
 - E29. After the remote prerequisites (E23) and an existing upload directory, prints the source
   and destination, then runs `rclone copy <upload> <remote> --progress --transfers 4 --checkers 8 --update` on the terminal. Its failure is `ERROR: rclone copy failed: ...`, exit 1. Success
   prints `Push complete.`, the retained-copy lines, and, when the mount resolves (E24), the
-  `rclone-cache-warm <mount path>` hint; no mount, or a findmnt that ran and failed, is no hint
-  and no word, and a findmnt that could not run is `WARNING: no mount hint: <E24's error>`.
+  `rclone-cache-warm <mount path>` hint; no mount is no hint
+  and no word, and a findmnt that failed, for the list or for a mount's source, is
+  `WARNING: no mount hint: <E24's error>`.
   Exit 0.
 
 ### --copy-preflight
@@ -267,13 +268,14 @@ The tests cite these numbers.
   whose `ipv4.method` is `shared` (a connection whose method cannot be read prints
   `WARNING: could not read ipv4.method for '<name>': <reason>` and is passed over); its device
   (`GENERAL.DEVICES`), the device's first IPv4 address (`ip -4 addr show dev <dev>`) and its
-  SSID. Any of the first three missing: no hotspot. The active list or the address read failing
-  is no hotspot too, said as
-  `WARNING: could not list the active connections, so no hotspot is used: <reason>` or
-  `WARNING: could not read the address of '<dev>', so no hotspot is used: <reason>`. A field
-  nmcli ran and refused (a wired shared connection has no SSID) is empty, silently; a field
-  nmcli could not run to read is `WARNING: could not read <field> of '<name>': <reason>`, and
-  empty.
+  SSID. Any of the first three missing: no hotspot. The active list, the device or the address
+  read failing is no hotspot too, said as
+  `WARNING: could not list the active connections, so no hotspot is used: <reason>`,
+  `WARNING: could not read the device of '<name>', so no hotspot is used: <reason>` or
+  `WARNING: could not read the address of '<dev>', so no hotspot is used: <reason>`. An SSID
+  nmcli ran and refused (a wired shared connection has none) is empty, silently; one nmcli
+  could not run to read is `WARNING: could not read 802-11-wireless.ssid of '<name>': <reason>`,
+  and empty.
 - E46. WiFi context: when `iw` is on PATH and a WiFi device exists, `iw dev <dev> link` gives the
   frequency (MHz, whole) and signal (dBm); below 3000 MHz is 2.4 GHz, below 5926 is 5, else 6.
   Nothing here is an error: a probe that ran and failed is unknown; one that could not run

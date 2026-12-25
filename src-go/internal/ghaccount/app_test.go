@@ -638,7 +638,7 @@ func TestSSHVerdicts(t *testing.T) {
 	if code := w.run("--setup-all"); code != term.ExitOK {
 		t.Fatalf("inconclusive: exit %d", code)
 	}
-	w.mustContain("stderr", "⚠ SSH test inconclusive for work")
+	w.mustContain("stderr", "⚠ SSH test inconclusive for work — the key may need time to propagate (ssh exited 255: ssh: connect to host github.com port 22: Connection timed out)\n")
 	w.mustContain("stderr", "ssh -F /dev/null -o IdentityAgent=none -i ~/.ssh/github_work -T git@github.com")
 }
 
