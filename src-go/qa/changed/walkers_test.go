@@ -77,6 +77,9 @@ var treeWalkers = []treeWalker{
 	{"qa/commandclass", "qa/commandclass/commandclass_test.go", func(rel string) bool {
 		return under(rel, "playbooks", "tasks") && isYAML(rel)
 	}},
+	{"qa/ansible", "qa/ansible/installershell_test.go", func(rel string) bool {
+		return path.Dir(rel) == "fedora-install" && (path.Ext(rel) == ".bash" || path.Ext(rel) == ".cfg")
+	}},
 	{"qa/ansible", "qa/ansible/catalogue_test.go", func(rel string) bool {
 		dir := path.Dir(rel)
 		return path.Ext(rel) == ".md" && (dir == "CLAUDE" || dir == "docs" || path.Dir(dir) == "docs")

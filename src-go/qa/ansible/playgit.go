@@ -20,7 +20,8 @@ import (
 // GIT_CEILING_DIRECTORIES in its environment; a git_config task on a repository, and a command,
 // shell or raw task that runs git, whose directory an earlier task of the same file must have
 // asked for with `git rev-parse --show-prefix` and failed on when the answer is not empty; and
-// the shell includes and scripts the plays write, judged as a script is (package gitdirectory).
+// the shell includes and scripts the plays write, and the installer's shell (installerShell), each
+// judged on its syntax tree (package gitdirectory).
 
 const rulePlayGitDirectory = "play-git-directory-unchecked"
 
@@ -33,7 +34,7 @@ var shellShebang = regexp.MustCompile(`^#!.*\b(?:ba)?sh\b`)
 func playGitHead(at string) string { return at + ": " + rulePlayGitDirectory + ": " }
 
 // playGitDirectories returns the rule's findings: the tasks', in file then task order, then the
-// written shell's.
+// written shell's, then the installer's.
 func playGitDirectories(fsys fs.FS, sources []yamlSource) []string {
 	var out []string
 	var scripts []includeText
@@ -45,17 +46,18 @@ func playGitDirectories(fsys fs.FS, sources []yamlSource) []string {
 			}
 		}
 	}
-	for _, inc := range append(allIncludes(fsys, sources), scripts...) {
-		out = append(out, judgeWrittenShell(inc)...)
+	scripts = append(allIncludes(fsys, sources), scripts...)
+	for _, inc := range append(scripts, installerShell(fsys)...) {
+		out = append(out, judgeShell(inc)...)
 	}
 	return out
 }
 
-// judgeWrittenShell judges the shell one task writes.
-func judgeWrittenShell(inc includeText) []string {
+// judgeShell judges the shell one task writes, or one piece of the installer's.
+func judgeShell(inc includeText) []string {
 	parsed, fail := parseInclude(inc)
 	if fail != "" {
-		return []string{playGitHead(inc.taskAt) + "this task writes shell that cannot be read, so the rule cannot judge it"}
+		return []string{playGitHead(inc.taskAt) + "the shell here cannot be read or parsed, so the rule cannot judge it"}
 	}
 	var out []string
 	for _, f := range gitdirectory.Judge(parsed.file) {

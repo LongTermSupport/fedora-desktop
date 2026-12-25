@@ -4335,7 +4335,8 @@ GitHub accounts include through the same filter.
 ### play-git-directory-unchecked
 
 **What it is.** Git run by a play, or in shell a play writes to a machine, in a directory that
-nothing showed to be the top of its own checkout. The rule reads every play and task file:
+nothing showed to be the top of its own checkout; and the same in the installer's shell. The rule
+reads every play and task file, and `fedora-install/`:
 
 - an `ansible.builtin.git` task with no `GIT_CEILING_DIRECTORIES` in its environment, its own or
   a block's;
@@ -4344,7 +4345,9 @@ nothing showed to be the top of its own checkout. The rule reads every play and 
   directory and failed on an answer (`failed_when` holding `<register>.stdout != ''`);
 - the shell a task writes: the interactive includes that
   [shell-snapshot-dropped-name](#shell-snapshot-dropped-name) reads, and any `copy` whose
-  `content` starts with a sh or bash shebang.
+  `content` starts with a sh or bash shebang;
+- the `*.bash` files of `fedora-install/`, and each script section of its kickstart files that a
+  shell runs.
 
 The shell is parsed (`src-go/qa/internal/gitdirectory`), and a git command in it is clean when it
 names its repository (`--git-dir`, `GIT_DIR`), bounds the search (`GIT_CEILING_DIRECTORIES`),
@@ -4355,7 +4358,7 @@ in a directory the same script made or `checked_top` gave, or stands in a functi
 parse is reported.
 
 Not read: a command handed to a function as a word (`f git`), which looks the same as a package's
-name; an alias, which its person types in the checkout they stand in; and the files a play copies
+name; shell inside a here-document; an alias, which its person types in the checkout they stand in; and the files a play copies
 from `files/`, which are scripts of their own.
 
 **Why it exists.** Git looks for a repository from the directory it is given upwards. A directory

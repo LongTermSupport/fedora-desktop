@@ -561,6 +561,10 @@ also	tests/fixtures/*	go	covered	qa/ansible,qa/ansiblepause,qa/changed,qa/hidden
 # The sudoers-rule check of qa-ansible reads the sudoers sources the plays install and the root
 # installers' put_file lines, so a change to one runs the gate.
 also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-
+# Its play-git-directory-unchecked check judges the installer's shell too: the bash files and the
+# kickstart files' script sections.
+also	fedora-install/*.bash,fedora-install/*.cfg	ansible-patterns	-
+also	fedora-install/*.bash,fedora-install/*.cfg	go	walked	qa/ansible
 # Each .semgrep/ file is read by one gate and no per-file check applies to it (.semgrep is an
 # excluded shell tree, so the rows below would only report it skipped). These rows end the search
 # with no check and no cover: the patterns row above, or the suite that names the file in
