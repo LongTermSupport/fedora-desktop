@@ -96,6 +96,25 @@ func TestTheRealEngineDropsExcludedNamesAtAnyDepth(t *testing.T) {
 	}
 }
 
+// owner-question-number leaves out one exact file, the hooks daemon's own record: the same number in
+// a file beside it, or in one of the same name elsewhere, is refused.
+func TestTheRealEngineLeavesOutOnlyTheDaemonsRecordOfRemovedBranches(t *testing.T) {
+	cited := "see Q" + "901\n"
+	code, stdout, stderr := realRun(t, map[string]string{
+		".claude/branch-removals.jsonl":   cited,
+		".claude/branch-removals-2.jsonl": cited,
+		"x/.claude/branch-removals.jsonl": cited,
+	})
+	if code != ghscopes.ExitFailed || strings.Contains(stdout, "\n.claude/branch-removals.jsonl:") || strings.HasPrefix(stdout, ".claude/branch-removals.jsonl:") {
+		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	for _, want := range []string{".claude/branch-removals-2.jsonl:1  ", "x/.claude/branch-removals.jsonl:1  "} {
+		if !strings.Contains(stdout, want+"owner-question-number\n") {
+			t.Errorf("no finding at %s\n%s", want, stdout)
+		}
+	}
+}
+
 // This project's own files inside .claude/ccy are read although scripts/qa-trees.tsv keeps the
 // rest of that tree out (issues #408 and #412): a finding in each is reported, and the
 // daemon-deployed supervisor's is not.

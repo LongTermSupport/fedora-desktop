@@ -69,7 +69,8 @@ rules:
     message: >
       owner-question-number: this names a question by its number in a private room, which a reader
       of a public file cannot open. Say in words what was decided. Judged by length (two or three
-      digits), so a one-digit number passes; files under CLAUDE/Plan are NOT covered by this rule.
+      digits), so a one-digit number passes. NOT covered by this rule: files under CLAUDE/Plan, and
+      .claude/branch-removals.jsonl, which the hooks daemon writes and nobody edits by hand.
       See CLAUDE/QA.md "owner-question-number".
     paths:
       exclude:
@@ -78,7 +79,8 @@ rules:
         # Not covered, and the message says so: plans still hold such numbers.
         - 'CLAUDE/Plan/**'
         # The hooks daemon's own record of removed branches: written by a machine, edited by nobody.
-        - '.claude/branch-removals.jsonl'
+        # This one file: the leading slash keeps a copy elsewhere in.
+        - '/.claude/branch-removals.jsonl'
     languages: [generic]
     severity: ERROR
     metadata:

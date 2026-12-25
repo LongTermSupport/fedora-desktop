@@ -950,8 +950,9 @@ own numbered questions and the chat tool's examples have one. An owner's questio
 passes.
 
 **Not covered.** `CLAUDE/Plan/`, where plans and their journals still hold such numbers: a clean run
-says nothing about them. `.claude/branch-removals.jsonl`, which the hooks daemon writes and nobody
-edits. The trees `scripts/qa-trees.tsv` keeps out of every gate. The rest of `.claude/` is read.
+says nothing about them. `.claude/branch-removals.jsonl`, that one file, because the hooks daemon
+writes it and nobody edits it by hand; a file beside it, or of its name elsewhere, is read. The trees
+`scripts/qa-trees.tsv` keeps out of every gate. The rest of `.claude/` is read.
 
 ### checkout-ref-bypass
 
