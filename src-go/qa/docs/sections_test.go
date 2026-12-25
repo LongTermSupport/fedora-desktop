@@ -4,12 +4,12 @@ import "testing"
 
 func TestSectionsAnIdentifierWithTwoSectionsIsAFindingNamingBoth(t *testing.T) {
 	w := newWorld(t, map[string]string{
-		"CLAUDE/GoProjectRules.md": "# Rules\n\n### project_a_rule\n\nOne.\n\n### `project_b_rule`\n\n### project_a_rule\n\nTwo.\n",
-		"CLAUDE.md":                claudeText + "| [GoProjectRules.md](CLAUDE/GoProjectRules.md) | rules |\n",
-		"docs/README.md":           "# Docs\n\n## a-gate-id\n\n## `a-gate-id`\n",
+		"CLAUDE/SampleRules.md": "# Rules\n\n### project_a_rule\n\nOne.\n\n### `project_b_rule`\n\n### project_a_rule\n\nTwo.\n",
+		"CLAUDE.md":             claudeText + "| [SampleRules.md](CLAUDE/SampleRules.md) | rules |\n",
+		"docs/README.md":        "# Docs\n\n## a-gate-id\n\n## `a-gate-id`\n",
 	})
 	w.wantFindings(
-		"CLAUDE/GoProjectRules.md:9  project_a_rule  — has a section of its own already, at line 3",
+		"CLAUDE/SampleRules.md:9 project_a_rule  — has a section of its own already, at line 3",
 		"docs/README.md:5  a-gate-id  — has a section of its own already, at line 3",
 	)
 }
