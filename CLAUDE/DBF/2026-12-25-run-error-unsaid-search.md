@@ -122,3 +122,21 @@ error.
 | any                                                                      | none in the class                        |
 | `wsi/prepare.go:304,348`, `ftpcamera/upload.go:237`, `vmtest/run.go:447` | a true failure that leaves out its cause |
 | `rclonerc/rclonerc.go:123`, `nord/connect.go:128`, `convert/app.go:221`  | unsure, of the same kind                 |
+
+## Seventh search
+
+**Technique:** forward from every run. Each call that starts a command was listed by plain text, and the reader wrote down
+where its error goes on every path: returned, tested, said, dropped, never tested, or stored, and then who reads the store.
+It did not start from error branches and skipped no call for naming its error.
+
+**Read:** every listed call, on the tree at `96249bbdb`, the vendored kit among them; the trees that moved to ccy's
+repository were left out. The updater behind `tool-versions` and one part of `gh-account-setup` were not followed to the top.
+
+| Place                                                                                 | The searcher's word                                        |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `open/launch.go:135`                                                                  | in the class; judged outside here, for the reason given    |
+| two more of this repository's, both named by an earlier search                        | one in the class, one unsure; both taken as in the class   |
+| `vmtest`'s and other tools' failures that add the run's error to a cause of their own | in the class; judged outside here, since the error is said |
+| places that turn a signal into an exit status, and two others                         | unsure; judged outside here, since the failure stands      |
+| failures that show the program's words or a signal's number and not the error         | true, without the cause                                    |
+| the kit's, and another repository's                                                   | reported to their owners, and not listed here              |

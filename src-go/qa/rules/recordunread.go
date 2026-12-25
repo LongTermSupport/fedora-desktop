@@ -19,8 +19,8 @@ a field or variable another function filled, a list, a map.
 A record holds a failure when one of its fields is an error, or when the package puts an error in
 one (as itself or in a text). The function has asked when it reads that field, or calls a method
 that does, and uses the answer; a function of the package it hands the record to is judged the same
-way. Handing the whole record to anything else counts as asking: another package's function, a method
-of an interface, a function held in a variable. A copy is followed. A type that is an error itself is
+way. Handing the whole record to a method of an interface or a function held in a variable counts as
+asking. A copy is followed. A type that is an error itself is
 not judged. A method that reads its own receiver is judged where it is called.
 
 The ask may stand anywhere in the function: the order is not judged.

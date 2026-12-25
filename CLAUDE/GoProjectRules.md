@@ -6364,7 +6364,10 @@ A function that shows a command's words where it has some, and the error only wh
 not. A call that cannot be looked into, such as one through a parameter, says nothing.
 
 Whether the output is read makes no difference: a check that did not run is no pass. A context that
-ended counts as a failure stated on its own branch only. A copy, a text, a record or a list of errors
+ended counts as a failure stated on its own branch only. The function asks for that end itself, or
+through functions of the package that hand the reason back, however they call each other. That is
+sound: what the caller gets is why the run was stopped, and it cannot be taken for the command's
+own answer. A copy, a text, a record or a list of errors
 holds the error only on a path that put it there. Whether there was an error, given back alone, is not
 the error. The same run again is a retry, judged on its own; another command's error written over an
 unsaid one is a finding.
@@ -6405,7 +6408,7 @@ puts an error in, as itself or in a text, by name or by place. No field name is 
 function has asked when it reads that field, or calls a method of the record that asks, and uses the
 answer: one put in `_`, or in a variable nothing uses, is thrown away. A function of the package that
 is given the record is judged by what it does with it, and so is a copy. Handing the whole record to
-a function of another package, to a method of an interface or to a function held in a variable counts
+a method of an interface or to a function held in a variable counts
 as asking, as does returning it. A record is followed by its
 variable, so two of one name are two records. A type that is an error itself is the failure, not a
 record of one, and is not judged.
@@ -6419,16 +6422,20 @@ failure field's address is taken, so that a writer can put one there later. An o
 type is an answer, by value or by pointer. Another package's type is told apart the same way: the
 judgement of its own package goes with it to the packages that use it.
 
-**Not caught:** a record read straight from a list or a map without a variable; a text field of another package's type, or one filled from a variable that
-holds the error's text; a method of another package's type, which is taken to ask; a failure used
-without telling the person or the caller. The next wider rule, which follows a record through those,
-is not built: it needs the other package's say of which text field is its failure.
+A list's item or a map's is judged where it is read, and two items are one when they are written
+alike. Another package's exported fields and functions are judged as this package's are: which field
+holds a failure's words, and which function does not ask, go with that package to those that use it.
+
+**Not caught:** a package not read in the same run (a vendored one), whose functions are taken to ask
+and whose types to be answers; an item written in two ways, taken for two; a failure used without
+telling the person or the caller. The next wider rule, which judges what is done with a failure once
+it is asked for, is not built: every sound caller decides something by it, in its own way.
 
 **How to fix a violation.** Ask for the failure and use the answer, or read the value through a
 method that gives it only when there is no failure. Where a failure is about one field only, put the
 two in a record of their own.
 
-- Red, fixture: `testdata/recordunread`, 27 findings in `badunread`; clean: `goodunread`.
+- Red, fixture: `testdata/recordunread`, 33 findings in `badunread`; clean: `goodunread`.
 - Red, real tree: at the call, 4 findings in `src-go` and 0 in `src-go/qa` (6 with the two that were
   fixed before the rule was written); at the reader, 2 and 1; answers held by pointer, 0 and 0; with
   them fixed, 0 in both.
