@@ -76,3 +76,21 @@ way: the status of a run that left a process is no answer, so it is not read as 
 
 A test that goes red over a non-zero exit with a child left behind is the expected difference, not a
 fault of the move.
+
+## Discovery
+
+`qa/discovery` and `qa/internal/rootpath` are deleted, each with its row in
+`src-go/extracted-trees.tsv`. `qa/internal/repofiles` holds what is this repository's own: where the
+table of trees is, and the lists of playbooks, helper tests and plan tests. Thirteen gates each held
+a copy of the function that asks for a list and splits the answer; they now call `repofiles.List`.
+These edits were made by hand, no program.
+
+Proof: the command built before the change and the one built after it print the same bytes for each of
+the twelve lists, over a checkout of this repository.
+
+What differs:
+
+- `qa-discovery` takes `--root` only. Nothing here gave it `--scripts`.
+- The table of trees is always the listed tree's own `scripts/qa-trees.tsv`.
+- `repofiles.List` refuses a path outside the root by name, for every gate; before, only one gate
+  looked.

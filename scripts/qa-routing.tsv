@@ -171,18 +171,18 @@ also	scripts/qa-notice-stack.bash,scripts/lib/go-tool.bash	notice-stack	-
 # a change to a Python file anywhere, by the post row below, and when its rule, fixture, wrapper
 # or tool change; the rule and fixture are its own data and count as covered.
 also	.semgrep/exit-count.*	exit-count	covered
-also	scripts/qa-exit-count.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-exit-count/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	exit-count	-
+also	scripts/qa-exit-count.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-exit-count/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	exit-count	-
 # The statvfs-block-size gate (check statvfs-size) runs whole (one semgrep pass, seconds) for a
 # change to a Python file anywhere, by the post row below, and when its rule, fixture, wrapper or
 # tool change; the rule and fixture are its own data and count as covered.
 also	.semgrep/statvfs-size.*	statvfs-size	covered
-also	scripts/qa-statvfs-size.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-statvfs-size/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	statvfs-size	-
+also	scripts/qa-statvfs-size.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-statvfs-size/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	statvfs-size	-
 # The path-run-import-unbootstrapped gate (check path-run-import) runs whole (one semgrep pass,
 # seconds) for a change to a Python file anywhere, by the post row below, and when its rule,
 # fixtures, wrapper or tool change; the rule and its three fixtures are its own data and count as
 # covered.
 also	.semgrep/path-run-import*	path-run-import	covered
-also	scripts/qa-path-run-import.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-path-run-import/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	path-run-import	-
+also	scripts/qa-path-run-import.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-path-run-import/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	path-run-import	-
 # Every semgrep rule gate still reads this project's own config inside .claude/ccy, a tree
 # scripts/qa-trees.tsv keeps out of every gate (ghscopes' ccyProjectFiles, issue #412), so a
 # change to one of those files runs each gate whole.
@@ -198,22 +198,22 @@ also	.claude/ccy/.gitignore,.claude/ccy/ccy.env,.claude/ccy/ccy.env.local.dist,.
 also	.claude/ccy/.gitignore,.claude/ccy/ccy.env,.claude/ccy/ccy.env.local.dist,.claude/ccy/mounts	prompt-git	-
 also	.claude/ccy/.gitignore,.claude/ccy/ccy.env,.claude/ccy/ccy.env.local.dist,.claude/ccy/mounts	notice-stack	-
 # The Python gate runs whole when its tool, the ruff config, the pin, its wrapper or the table of excluded trees change.
-also	src-go/qa/python/*,src-go/qa/cmd/qa-python/*,src-go/qa/discovery/*	python	-
+also	src-go/qa/python/*,src-go/qa/cmd/qa-python/*,src-go/qa/internal/repofiles/*	python	-
 also	ruff.toml	python	covered
 # A Python template is compiled by the python gate once rendered, so an edit to one runs it.
 also	@pytemplate	python	-
 also	scripts/qa-python.bash,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,.qa-versions	python	-
 # The js gate: its tool, its wrapper, the shared discovery and the ESLint config it pins (the
 # per-file eslint check is given the same config).
-also	src-go/qa/js/*,src-go/qa/cmd/qa-js/*,src-go/qa/discovery/*	js	-
+also	src-go/qa/js/*,src-go/qa/cmd/qa-js/*,src-go/qa/internal/repofiles/*	js	-
 also	scripts/qa-js.bash,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	js	-
 also	extensions/.eslintrc.json	js	covered
 # The shell gate runs whole when its tool, the shared discovery, its wrapper or the table of excluded trees change.
-also	src-go/qa/bash/*,src-go/qa/cmd/qa-bash/*,src-go/qa/discovery/*	bash	-
+also	src-go/qa/bash/*,src-go/qa/cmd/qa-bash/*,src-go/qa/internal/repofiles/*	bash	-
 also	scripts/qa-bash.bash,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	bash	-
 # The ansible-syntax gate runs whole when its tool, the shared discovery that finds the playbooks,
 # its wrapper or the table of excluded trees change.
-also	src-go/qa/ansiblesyntax/*,src-go/qa/cmd/qa-ansible-syntax/*,src-go/qa/discovery/*	ansible-syntax-gate	-
+also	src-go/qa/ansiblesyntax/*,src-go/qa/cmd/qa-ansible-syntax/*,src-go/qa/internal/repofiles/*	ansible-syntax-gate	-
 also	scripts/qa-ansible-syntax.bash,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	ansible-syntax-gate	-
 # The deployed-drift gate runs whole when its tool or its wrapper changes.
 also	src-go/qa/deployeddrift/*,src-go/qa/cmd/qa-deployed-drift/*,scripts/qa-deployed-drift.bash	deployed-drift	-
@@ -329,7 +329,7 @@ also	extensions/*.js,extensions/*.mjs	eslint	tree:shell,rel:extensions
 # its own script, Go package or shared discovery. Its fixtures are read only by the Go tests of
 # the rule: the tests/fixtures/* row below sends them to the go check.
 also	playbooks/*.yml,playbooks/*.yaml,tasks/*.yml,tasks/*.yaml	ansible-pause	-
-also	scripts/qa-ansible-pause.bash,src-go/qa/ansiblepause/*,src-go/qa/cmd/qa-ansible-pause/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	ansible-pause	-
+also	scripts/qa-ansible-pause.bash,src-go/qa/ansiblepause/*,src-go/qa/cmd/qa-ansible-pause/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	ansible-pause	-
 # A Go test in src-go/qa/toolchain holds each workflow's setup-go to the Go floor, and its
 # release workflow test reads every composite action, its scope test reads the actions-qa-ci
 # record's full-run triggers, and the push gate's filter test reads the QA workflow's paths filter,
@@ -358,18 +358,18 @@ also	src-go/go.mod,src-go/qa/go.mod,scripts/qa-toolchain.bash,src-go/qa/toolchai
 # support file (the YAML logic in classify.go), and when anything it reads changes: the gate table
 # and the trees table (the inventory check and the scan), the shared discovery and gate loader, the
 # Go module's own dependencies, its wrapper, its Go package or command, or the wrapper library.
-also	scripts/qa-docs.bash,scripts/qa-gates.tsv,scripts/qa-trees.tsv,src-go/qa/docs/*,src-go/qa/cmd/qa-docs/*,src-go/qa/discovery/*,src-go/qa/gates/*,src-go/qa/go.mod,src-go/qa/go.sum,scripts/lib/go-tool.bash	docs	-
+also	scripts/qa-docs.bash,scripts/qa-gates.tsv,scripts/qa-trees.tsv,src-go/qa/docs/*,src-go/qa/cmd/qa-docs/*,src-go/qa/internal/repofiles/*,src-go/qa/gates/*,src-go/qa/go.mod,src-go/qa/go.sum,scripts/lib/go-tool.bash	docs	-
 # The ready-wait gate runs over each changed Python and shell file by name (the @py and @sh rows
 # below), and runs whole over every tracked file (too slow to do for each ordinary edit) when
 # its rule, fixtures, script, Go package, command, the shared
 # discovery or the trees table change; the .semgrep files are its own data and count as covered.
 also	.semgrep/ready-wait.yml,.semgrep/ready-wait.py,.semgrep/ready-wait.bash	ready-wait	covered
-also	scripts/qa-ready-wait-rules.bash,src-go/qa/readywait/*,src-go/qa/cmd/qa-ready-wait-rules/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	ready-wait	-
+also	scripts/qa-ready-wait-rules.bash,src-go/qa/readywait/*,src-go/qa/cmd/qa-ready-wait-rules/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	ready-wait	-
 # The hidden-bindings gate runs whole (it is fast) after any shell or Python change (the post row
 # below), and when its fixtures, wrapper, Go package, command, the shared binding reader or
 # discovery, or the Python half change; the fixtures are its own data and count as covered.
 also	tests/fixtures/hidden-bindings/*	hidden-bindings	covered
-also	scripts/qa-hidden-bindings.bash,src-go/qa/hiddenbindings/*,src-go/qa/cmd/qa-hidden-bindings/*,src-go/qa/internal/fzfbind/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,helpers/qa_environment/textual_bindings.py	hidden-bindings	-
+also	scripts/qa-hidden-bindings.bash,src-go/qa/hiddenbindings/*,src-go/qa/cmd/qa-hidden-bindings/*,src-go/qa/internal/fzfbind/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,helpers/qa_environment/textual_bindings.py	hidden-bindings	-
 # The lxc-attach-streams gate runs whole (it is fast, and a wrapper in one script makes a finding in
 # another) after any shell change (the post row below), and when its fixture, wrapper, the release pin or
 # the trees table change; the fixture is its own data and counts as covered.
@@ -381,13 +381,13 @@ also	scripts/qa-lxc-attach-streams.bash,scripts/lib/ccy-test-release-pin.bash,fi
 also	src-go/extracted-trees.tsv	extracted-trees	covered
 also	scripts/qa-extracted-trees.bash,src-go/qa/extractedtrees/*,src-go/qa/cmd/qa-extracted-trees/*,scripts/lib/go-tool.bash	extracted-trees	-
 # The plan-script-logging gate judges the shell scripts and the logs/ directories of the active
-# plans, and runs whole when one changes or is deleted, or its own script, Go package, command or
-# the shared discovery (whose shell-shebang predicate it uses) change. It reads no fixture: its
+# plans, and runs whole when one changes or is deleted, or its own script, Go package or command
+# (or the kit, whose shell-shebang predicate it uses) change. It reads no fixture: its
 # controls are Go tests, which the go check runs for a src-go change. The glob is deliberately wider
 # than the gate (the matcher's * crosses /): a shell file under Completed/ or the plan tooling runs
 # it too, though it reads neither. The walk is cheap, so the over-match is pinned, not narrowed.
 also	CLAUDE/Plan/*.bash,CLAUDE/Plan/*.sh,CLAUDE/Plan/*/logs/*	plan-script-logging	-
-also	scripts/qa-plan-script-logging.bash,src-go/qa/planscriptlogging/*,src-go/qa/cmd/qa-plan-script-logging/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash	plan-script-logging	-
+also	scripts/qa-plan-script-logging.bash,src-go/qa/planscriptlogging/*,src-go/qa/cmd/qa-plan-script-logging/*,scripts/lib/go-tool.bash	plan-script-logging	-
 # The plan-coherence gate judges every PLAN.md task list whole, so a changed or deleted PLAN.md runs it, as do
 # its own script, Go package, command and the shared helpers it is built on. The glob is wider than the
 # gate (the matcher's * crosses /): a PLAN.md under Cancelled/ runs it though it is not read; pinned.
@@ -429,25 +429,25 @@ also	scripts/qa-go-deps.bash,scripts/qa-go-vuln.bash,src-go/qa/godeps/*,src-go/q
 # fixtures, wrapper, Go package, command, the shared discovery or the trees table change; the
 # .semgrep files are its own data and count as covered.
 also	.semgrep/speech-to-text.yml,.semgrep/speech-to-text.js,.semgrep/speech-to-text.py	stt-rules	covered
-also	scripts/qa-speech-to-text-rules.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-speech-to-text-rules/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	stt-rules	-
+also	scripts/qa-speech-to-text-rules.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-speech-to-text-rules/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	stt-rules	-
 # The hook handler rules gate runs over each changed Python file by name (the @py row below), and
 # runs whole over every published Python file when its rules, fixture, wrapper, the Go package it
 # shares with the speech-to-text gate, its command, the shared discovery or the trees table
 # change; the .semgrep files are its own data and count as covered.
 also	.semgrep/hook-handlers.yml,.semgrep/hook-handlers.py	hook-handler-rules	covered
-also	scripts/qa-hook-handler-rules.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-hook-handler-rules/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	hook-handler-rules	-
+also	scripts/qa-hook-handler-rules.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-hook-handler-rules/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	hook-handler-rules	-
 # The walk-open gate runs over each changed Python file by name (the @py row below), and runs
 # whole when its rule, the rule's fixture, its wrapper, the Go package it
 # shares with the speech-to-text gate, its command, the shared discovery or the trees table change;
 # the .semgrep files are its own data and count as covered.
 also	.semgrep/walk-open.yml,.semgrep/walk-open.py	walk-open	covered
-also	scripts/qa-walk-open.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-walk-open/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	walk-open	-
+also	scripts/qa-walk-open.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-walk-open/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	walk-open	-
 # The stdin-wait gate runs over each changed Python file by name (the @py row below), and runs
 # whole when its rule, the rule's fixture, its wrapper, the Go package it shares with the
 # speech-to-text gate, its command, the shared discovery, the exclude matcher or the trees table
 # change; the .semgrep files are its own data and count as covered.
 also	.semgrep/stdin-wait.yml,.semgrep/stdin-wait.py	stdin-wait	covered
-also	scripts/qa-stdin-wait.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-stdin-wait/*,src-go/qa/discovery/*,src-go/qa/internal/semgrepreport/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	stdin-wait	-
+also	scripts/qa-stdin-wait.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-stdin-wait/*,src-go/qa/internal/repofiles/*,src-go/qa/internal/semgrepreport/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	stdin-wait	-
 # These Go tests walk a tree of the checkout, so each reads every file its row matches and no Go
 # source names them (issue #737): the push gate's search for a direct push to a protected line,
 # the readers of an extracted tree, the Matrix client guards, the register census of the plays,
@@ -459,7 +459,7 @@ also	playbooks/*,tasks/*,vars/*,files/*,helpers/*,scripts/*,tests/*,CLAUDE/Plan/
 also	helpers/*,files/*,scripts/*,tasks/*,playbooks/*,run.bash	go	walked	internal/matrixclientguards
 also	playbooks/*.yml,playbooks/*.yaml,tasks/*.yml,tasks/*.yaml,vars/*.yml,vars/*.yaml,environment/*.yml,environment/*.yaml,files/*.j2	go	walked	qa/ansible
 also	*.yml,*.yaml	go	walked	qa/toolchain
-also	*	go	walked	internal/checkoutguards,qa/discovery
+also	*	go	walked	internal/checkoutguards,qa/internal/repofiles
 # The routing tests judge the name of every file: a new kind of file is what turns them red.
 also	*	go	walked,names-only	qa/changed
 also	playbooks/imports/optional/common/*.yml,playbooks/imports/optional/hardware-specific/*.yml	go	walked	internal/consumer
@@ -508,7 +508,7 @@ also	extensions/package-lock.json,scripts/ci-install-gitleaks.bash,scripts/qa-ch
 # The guest scripts and the validator are code other checks cover; this row adds the gate.
 also	vars/vm-test-scenarios.yml	vmtest-manifest	covered
 also	vars/fedora-version.yml,helpers/vmtest/scenarios.py,helpers/vmtest/upstream.py,helpers/vmtest/validate_manifest.py,helpers/stdin_text/stdin_text.py,files/home/.local/share/vmtest/guest-acceptance-*,files/home/.local/share/vmtest/guest-prepare-*,playbooks/imports/optional/common/*,playbooks/imports/optional/hardware-specific/*	vmtest-manifest	-
-also	scripts/qa-vmtest-manifest.bash,src-go/qa/vmtestmanifest/*,src-go/qa/cmd/qa-vmtest-manifest/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	vmtest-manifest	-
+also	scripts/qa-vmtest-manifest.bash,src-go/qa/vmtestmanifest/*,src-go/qa/cmd/qa-vmtest-manifest/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	vmtest-manifest	-
 # The project-owned hooks-daemon handlers and their tests run whole (it is fast) when one changes
 # or is deleted, or the gate's wrapper, Go package or command does, or the daemon's config (its
 # plugins list is what loads a handler: K9). It needs the daemon's interpreter, so it is a gate,
@@ -551,7 +551,7 @@ also	vars/fzf-pin.yml	unit-tests:tests.helpers.version_pins.test_check_pins	-
 also	vars/lightning-team-defaults.json,playbooks/imports/optional/common/play-agent-bus-element.yml,playbooks/imports/optional/common/play-teamchat-element.yml	unit-tests:tests.helpers.agent_bus.test_play_lightning_defaults	-
 # The plan checkers beside the plan tests read these product files at run time.
 also	files/usr/local/sbin/agent-bus-install,files/usr/local/share/agent-bus/tuwunel.pin,files/var/local/claude-yolo/lib/token-management.bash,files/opt/claude-yolo/optional/agent-bus/settings.json,src-go/internal/lightning/lightning.go,vars/lightning-team-defaults.json,playbooks/imports/optional/common/play-agent-bus-element.yml,tests/helpers/agent_bus/test_play_lightning_defaults.py,src-go/internal/pingbus/statusline/statusline.go,src-go/internal/pingbus/statusline/golden/testdata/golden/*	plan-tests	-
-also	scripts/qa-plan-tests.bash,src-go/qa/plantests/*,src-go/qa/cmd/qa-plan-tests/*,src-go/qa/discovery/*,helpers/qa_environment/unittest_counts.py,helpers/qa_environment/session_env.py,scripts/lib/go-tool.bash	plan-tests	-
+also	scripts/qa-plan-tests.bash,src-go/qa/plantests/*,src-go/qa/cmd/qa-plan-tests/*,src-go/qa/internal/repofiles/*,helpers/qa_environment/unittest_counts.py,helpers/qa_environment/session_env.py,scripts/lib/go-tool.bash	plan-tests	-
 also	src-go/qa/ansible/*,src-go/qa/cmd/qa-ansible/*	ansible-patterns	-
 # The fixtures under tests/fixtures are read by Go tests, which go-qa's diff mode cannot see, so
 # a change to any of them runs every package that reads one (#670). qa/changed is among them: its

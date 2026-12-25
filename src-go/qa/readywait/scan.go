@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
@@ -105,18 +105,7 @@ func (g *gate) files(paths []string) (fileSets, error) {
 
 // discover asks the shared discovery for one list.
 func (g *gate) discover(list string) ([]string, error) {
-	var out, errs bytes.Buffer
-	env := discovery.Env{Stdout: &out, Stderr: &errs, Cwd: g.root, Runner: g.env.Runner}
-	if code := discovery.Main([]string{flagRoot, g.root, flagScripts, g.scripts, list}, env); code != discovery.ExitOK {
-		return nil, errors.New(strings.TrimPrefix(strings.TrimSpace(errs.String()), "ERROR: "))
-	}
-	var files []string
-	for rel := range strings.SplitSeq(out.String(), "\x00") {
-		if rel != "" {
-			files = append(files, rel)
-		}
-	}
-	return files, nil
+	return repofiles.List(g.env.Runner, g.root, list)
 }
 
 // classify sorts named files into Python and shell: by name, else by a shebang naming python.

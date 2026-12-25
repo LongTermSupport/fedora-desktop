@@ -31,12 +31,6 @@ const (
 // defaultReportPath is where the machine report goes unless QA_JSON_OUT says otherwise.
 const defaultReportPath = "/tmp/qa-js-results.json"
 
-// The command-line flags that take a value.
-const (
-	flagRoot    = "--root"
-	flagScripts = "--scripts"
-)
-
 // Timeouts bound each process.
 const (
 	probeTimeout = time.Minute
@@ -86,30 +80,12 @@ func parseArgs(args []string) (options, error) {
 	return options{help: parsed.Help, root: parsed.Root, scripts: parsed.Scripts}, err
 }
 
-// absolute makes a path absolute against cwd and cleans it, so the paths handed to node and
-// ESLint and the ones they print are the same text.
-func absolute(cwd, path string) string {
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(cwd, path)
-	}
-	return filepath.Clean(path)
-}
-
-// scriptsDir resolves the scripts directory under a root.
-func (o options) scriptsDir(root string) string {
-	if o.scripts != "" {
-		return o.scripts
-	}
-	return filepath.Join(root, "scripts")
-}
-
 // gate is one run.
 type gate struct {
-	env     Env
-	root    string
-	scripts string
-	report  string
-	stdout  bytes.Buffer
+	env    Env
+	root   string
+	report string
+	stdout bytes.Buffer
 }
 
 // Main runs the gate and returns the exit status.
@@ -125,7 +101,6 @@ func Main(args []string, env Env) ExitCode {
 	if g.root, err = rootpath.Root(env.Cwd, opts.root, opts.scripts); err != nil {
 		return fail(env, err, false)
 	}
-	g.scripts = absolute(env.Cwd, opts.scriptsDir(g.root))
 	g.report = env.Getenv("QA_JSON_OUT")
 	if g.report == "" {
 		g.report = defaultReportPath

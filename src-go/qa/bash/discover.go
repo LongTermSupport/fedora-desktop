@@ -1,13 +1,12 @@
 package bash
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
@@ -68,17 +67,9 @@ func (g *gate) discover() ([]string, error) {
 
 // list runs one discovery list and returns its paths relative to the root.
 func (g *gate) list(name string) ([]string, error) {
-	var stdout, stderr bytes.Buffer
-	env := discovery.Env{Stdout: &stdout, Stderr: &stderr, Cwd: g.root, Runner: g.env.Runner}
-	args := []string{flagRoot, g.root, flagScripts, g.script, name}
-	if code := discovery.Main(args, env); code != discovery.ExitOK {
-		return nil, fmt.Errorf("discovery of %s failed: %s", name, strings.TrimSpace(strings.TrimPrefix(stderr.String(), "ERROR: ")))
-	}
-	var rels []string
-	for p := range strings.SplitSeq(stdout.String(), "\x00") {
-		if p != "" {
-			rels = append(rels, strings.TrimPrefix(p, g.root+"/"))
-		}
+	rels, err := repofiles.List(g.env.Runner, g.root, name)
+	if err != nil {
+		return nil, fmt.Errorf("discovery of %s failed: %w", name, err)
 	}
 	return rels, nil
 }

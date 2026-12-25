@@ -629,6 +629,7 @@ var kitHomes = map[string]string{
 	"internal/testconn": "testkit/testconn", "internal/unitsandbox": "testkit/unitsandbox",
 	"qa/internal/cmdmain": "qakit/cmdmain", "qa/internal/cmdmaintest": "qakit/cmdmaintest",
 	"qa/internal/emit": "qakit/emit", "qa/internal/proc": "qakit/proc", "qa/internal/rootargs": "qakit/rootargs",
+	"qa/internal/rootpath": "qakit/rootpath", "qa/discovery": "qakit/discovery",
 }
 
 // kitHome is owner's package path in kitModule, when owner is a kit unit or a package below one.

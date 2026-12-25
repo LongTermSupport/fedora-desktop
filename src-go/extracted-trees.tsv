@@ -99,3 +99,5 @@ src-go/qa/internal/cmdmaintest	github.com/LongTermSupport/lts-agentic-go-kit
 src-go/qa/internal/emit	github.com/LongTermSupport/lts-agentic-go-kit
 src-go/qa/internal/proc	github.com/LongTermSupport/lts-agentic-go-kit
 src-go/qa/internal/rootargs	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/qa/internal/rootpath	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/qa/discovery	github.com/LongTermSupport/lts-agentic-go-kit

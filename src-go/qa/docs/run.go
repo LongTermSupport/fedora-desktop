@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
@@ -33,12 +33,6 @@ const (
 
 // defaultReportPath is where the machine report goes unless QA_JSON_OUT says otherwise.
 const defaultReportPath = "/tmp/qa-docs-results.json"
-
-// The command-line flags that take a value.
-const (
-	flagRoot    = "--root"
-	flagScripts = "--scripts"
-)
 
 // Env is everything the command touches outside the repository tree: the environment, the two
 // streams, the working directory, the process seam, and the file reads and writes.
@@ -91,11 +85,10 @@ func parseArgs(args []string) (options, error) {
 
 // gate is one run.
 type gate struct {
-	env     Env
-	root    string
-	scripts string
-	report  string
-	stdout  bytes.Buffer
+	env    Env
+	root   string
+	report string
+	stdout bytes.Buffer
 	// parsed caches each document read, by repository-relative path.
 	parsed map[string]document
 }
@@ -114,12 +107,6 @@ func Main(args []string, env Env) ExitCode {
 		return fail(env, "", err, false)
 	}
 	g := &gate{env: env, root: root, parsed: map[string]document{}}
-	g.scripts = opts.scripts
-	if g.scripts == "" {
-		g.scripts = filepath.Join(root, "scripts")
-	} else if !filepath.IsAbs(g.scripts) {
-		g.scripts = filepath.Join(env.Cwd, g.scripts)
-	}
 	g.report = env.Getenv("QA_JSON_OUT")
 	if g.report == "" {
 		g.report = defaultReportPath
@@ -201,22 +188,10 @@ func (g *gate) run() (ExitCode, error) {
 }
 
 // list runs one shared discovery list and returns its paths relative to the root.
-func (g *gate) list(name string, absolute bool) ([]string, error) {
-	var stdout, stderr bytes.Buffer
-	env := discovery.Env{Stdout: &stdout, Stderr: &stderr, Cwd: g.root, Runner: g.env.Runner}
-	args := []string{flagRoot, g.root, flagScripts, g.scripts, name}
-	if code := discovery.Main(args, env); code != discovery.ExitOK {
-		return nil, fmt.Errorf("discovery of %s failed: %s", name, strings.TrimSpace(strings.TrimPrefix(stderr.String(), "ERROR: ")))
-	}
-	var rels []string
-	for p := range strings.SplitSeq(stdout.String(), "\x00") {
-		if p == "" {
-			continue
-		}
-		if absolute {
-			p = strings.TrimPrefix(p, g.root+"/")
-		}
-		rels = append(rels, p)
+func (g *gate) list(name string) ([]string, error) {
+	rels, err := repofiles.List(g.env.Runner, g.root, name)
+	if err != nil {
+		return nil, fmt.Errorf("discovery of %s failed: %w", name, err)
 	}
 	return rels, nil
 }

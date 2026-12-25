@@ -5739,7 +5739,7 @@ names another repository; only the `Tree` it returns builds a command. A `Tree` 
 **Why it exists.** Issue #752: a review ran QA gates in a copy of a commit placed in a directory
 inside another checkout. `qa-bash-limits` said the enclosing checkout's HEAD "has no allowlist"
 and `qa-ansible` found no playbook under `playbooks/`, though the copy held them all: git had
-answered for the enclosing checkout. `qa/internal/rootpath` resolves a root without asking git,
+answered for the enclosing checkout. The kit's `qakit/rootpath` resolves a root without asking git,
 and bashlimits' one top-level question ran only when no `--root` was given, which its wrapper
 never does.
 

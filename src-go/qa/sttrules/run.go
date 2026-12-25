@@ -355,11 +355,10 @@ func failed(format string, args ...any) error {
 
 // gate is one run.
 type gate struct {
-	spec    Spec
-	env     Env
-	root    string
-	scripts string
-	stdout  bytes.Buffer
+	spec   Spec
+	env    Env
+	root   string
+	stdout bytes.Buffer
 	// proved is each rule the fixture proved, once, sorted: the run names them before its verdict.
 	proved []string
 	// verdict is the exit status of a run that completed.
@@ -382,10 +381,7 @@ func (s Spec) Main(args []string, env Env) ExitCode {
 	if err != nil {
 		return report(env, s.usage, err, false)
 	}
-	g := &gate{spec: s, env: env, root: root, scripts: filepath.Join(root, "scripts")}
-	if opts.scripts != "" {
-		g.scripts = opts.scripts
-	}
+	g := &gate{spec: s, env: env, root: root}
 	if err := g.run(opts.paths); err != nil {
 		return report(env, s.usage, err, false)
 	}

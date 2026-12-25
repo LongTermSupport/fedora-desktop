@@ -10,7 +10,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"path/filepath"
 	"time"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
@@ -31,18 +30,8 @@ const (
 // defaultReportPath is where the machine report goes unless QA_JSON_OUT says otherwise.
 const defaultReportPath = "/tmp/qa-python-results.json"
 
-// The command-line flags that take a value.
-const (
-	flagRoot    = "--root"
-	flagScripts = "--scripts"
-)
-
-// Where the pin and the excluded trees live, relative to the repository root and the scripts
-// directory.
-const (
-	pinFile   = ".qa-versions"
-	treesFile = "qa-trees.tsv"
-)
+// pinFile is where the pin lives, relative to the repository root.
+const pinFile = ".qa-versions"
 
 // Timeouts bound each process.
 const (
@@ -94,31 +83,13 @@ func parseArgs(args []string) (options, error) {
 	return options{help: parsed.Help, root: parsed.Root, scripts: parsed.Scripts}, err
 }
 
-// absolute makes a path absolute against cwd and cleans it, so a relative path or a trailing
-// slash cannot make the paths handed to ruff and python3 differ from the ones they print.
-func absolute(cwd, path string) string {
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(cwd, path)
-	}
-	return filepath.Clean(path)
-}
-
-// scriptsDir resolves the scripts directory under a root.
-func (o options) scriptsDir(root string) string {
-	if o.scripts != "" {
-		return o.scripts
-	}
-	return filepath.Join(root, "scripts")
-}
-
 // gate is one run.
 type gate struct {
-	env     Env
-	root    string
-	scripts string
-	report  string
-	stdout  bytes.Buffer
-	stderr  bytes.Buffer
+	env    Env
+	root   string
+	report string
+	stdout bytes.Buffer
+	stderr bytes.Buffer
 }
 
 // Main runs the gate and returns the exit status.
@@ -135,7 +106,6 @@ func Main(args []string, env Env) ExitCode {
 		return fail(env, err, false)
 	}
 	g := &gate{env: env, root: root}
-	g.scripts = absolute(env.Cwd, opts.scriptsDir(g.root))
 	g.report = env.Getenv("QA_JSON_OUT")
 	if g.report == "" {
 		g.report = defaultReportPath

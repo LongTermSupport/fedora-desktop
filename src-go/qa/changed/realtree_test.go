@@ -715,7 +715,7 @@ func TestEveryRealDocsGateInputRunsTheDocsCheck(t *testing.T) {
 	}
 	inputs := []string{
 		"scripts/qa-docs.bash", "scripts/qa-gates.tsv", "scripts/qa-trees.tsv", "playbooks/playbook-main.yml",
-		"src-go/qa/docs/run.go", "src-go/qa/cmd/qa-docs/main.go", "src-go/qa/discovery/run.go", "src-go/qa/gates/gates.go",
+		"src-go/qa/docs/run.go", "src-go/qa/cmd/qa-docs/main.go", "src-go/qa/internal/repofiles/repofiles.go", "src-go/qa/gates/gates.go",
 		"CLAUDE/QA.md", "CLAUDE.md", "docs/playbooks.md", "docs/architecture.md",
 	}
 	if len(publishedUnder(t, root, "docs")) == 0 {

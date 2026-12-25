@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/discovery"
 )
 
 // script is one shell script to scan: its path in the repository and the name it has in the

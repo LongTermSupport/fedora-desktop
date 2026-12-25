@@ -516,17 +516,17 @@ func TestExtractedTreesJudgesTheChangeFromTheBaseOrTheList(t *testing.T) {
 func TestTheGoGateRunsGoQaOverTheSameChange(t *testing.T) {
 	diff := []string{"--changed", "--base", "origin/F44"}
 	also := func(pkgs string) []string { return append(slices.Clone(diff), "--also-packages", pkgs) }
-	launcher := "internal/ccylimits,internal/checkoutguards,internal/matrixclientguards,qa/commandclass,qa/discovery,qa/extractedtrees,qa/probeexitrules,qa/pushgate,qa/toolchain"
+	launcher := "internal/ccylimits,internal/checkoutguards,internal/matrixclientguards,qa/commandclass,qa/extractedtrees,qa/internal/repofiles,qa/probeexitrules,qa/pushgate,qa/toolchain"
 	for _, c := range []struct {
 		name     string
 		explicit bool
 		files    []string
 		want     []string
 	}{
-		{"src-go only: diff mode with the walks of the whole tree", false, []string{"src-go/internal/ui/ui.go", "src-go/qa/go.mod"}, also("internal/checkoutguards,qa/discovery")},
+		{"src-go only: diff mode with the walks of the whole tree", false, []string{"src-go/internal/ui/ui.go", "src-go/qa/go.mod"}, also("internal/checkoutguards,qa/internal/repofiles")},
 		{"a mapped outside file: diff mode with its packages", false, []string{"files/var/local/claude-yolo/lib/common-pure.bash"}, also(launcher)},
-		{"a mapped outside file beside src-go", false, []string{"src-go/internal/ui/ui.go", "helpers/version_pins/manifest.py"}, also("internal/checkoutguards,internal/matrixclientguards,qa/cmd/qa-version-pins,qa/discovery,qa/extractedtrees")},
-		{"three mapped rows: their packages once each, sorted", false, []string{"tests/fixtures/ansible-sudoers/x.yml", "vars/golang.yml", ".github/workflows/qa.yml"}, also("internal/checkoutguards,internal/toolrange,qa/all,qa/ansible,qa/ansiblepause,qa/changed,qa/cmd/qa-probe-exit-rules,qa/commandclass,qa/discovery,qa/extractedtrees,qa/gates,qa/hiddenbindings,qa/internal/probeexit,qa/probeexitrules,qa/pushgate,qa/toolchain")},
+		{"a mapped outside file beside src-go", false, []string{"src-go/internal/ui/ui.go", "helpers/version_pins/manifest.py"}, also("internal/checkoutguards,internal/matrixclientguards,qa/cmd/qa-version-pins,qa/extractedtrees,qa/internal/repofiles")},
+		{"three mapped rows: their packages once each, sorted", false, []string{"tests/fixtures/ansible-sudoers/x.yml", "vars/golang.yml", ".github/workflows/qa.yml"}, also("internal/checkoutguards,internal/toolrange,qa/all,qa/ansible,qa/ansiblepause,qa/changed,qa/cmd/qa-probe-exit-rules,qa/commandclass,qa/extractedtrees,qa/gates,qa/hiddenbindings,qa/internal/probeexit,qa/internal/repofiles,qa/probeexitrules,qa/pushgate,qa/toolchain")},
 		{"a routing table: the whole gate", false, []string{"src-go/internal/ui/ui.go", "scripts/qa-gates.tsv"}, nil},
 		{"the gate's own pins: the whole gate", false, []string{"vars/golang.yml", ".qa-versions"}, nil},
 		{"the gate's wrapper: the whole gate", false, []string{"scripts/qa-go-qa.bash"}, nil},

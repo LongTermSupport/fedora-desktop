@@ -7,7 +7,7 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/discovery"
 )
 
 // A heredoc is judged as a script when what the code does with it runs it as one:

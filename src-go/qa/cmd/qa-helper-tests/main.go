@@ -4,15 +4,13 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/helpertests"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
@@ -50,17 +48,9 @@ func newEnv(stdout, stderr io.Writer, cwd string) helpertests.Env {
 // tracked is the shared discovery's tracked-helper-tests list (git's index, less deleted files),
 // repository-relative. The discovery bounds its own git processes.
 func tracked(root string) ([]string, error) {
-	var stdout, stderr bytes.Buffer
-	denv := discovery.Env{Stdout: &stdout, Stderr: &stderr, Cwd: root, Runner: proc.OS{}}
-	args := []string{"--root", root, "--scripts", filepath.Join(root, "scripts"), "tracked-helper-tests"}
-	if code := discovery.Main(args, denv); code != discovery.ExitOK {
-		return nil, fmt.Errorf("discovery of the tracked helper tests failed: %s", strings.TrimSpace(strings.TrimPrefix(stderr.String(), "ERROR: ")))
-	}
-	var rels []string
-	for rel := range strings.SplitSeq(stdout.String(), "\x00") {
-		if rel != "" {
-			rels = append(rels, rel)
-		}
+	rels, err := repofiles.List(proc.OS{}, root, "tracked-helper-tests")
+	if err != nil {
+		return nil, fmt.Errorf("discovery of the tracked helper tests failed: %w", err)
 	}
 	return rels, nil
 }
