@@ -70,15 +70,15 @@ Clause 3.1: "the search is complete when the last technique added found nothing 
 
 **Each part of the class sentence:**
 
-| Part                                       | Detected by                                                         | Shown by                          |
-| ------------------------------------------ | ------------------------------------------------------------------- | --------------------------------- |
-| not returned                               | `project_run_error_unsaid`                                          | `neverTested`, `foldedToFalse`    |
-| one kind tested, the others fall through   | the same                                                            | `oneKindNamed`                    |
-| a killed command taken for one that exited | the same, since `3a93cc55a`                                         | `anyEnd`, `anyEndInHelper`        |
-| not said, or said only under a debug flag  | the same                                                            | the fixture's helper cases        |
-| the error put in a record                  | `project_record_failure_unread`                                     | `badunread`, 23 cases             |
-| the error discarded outright               | `project_command_failure_dropped`                                   | `badkitfailure`, `spelled.go`     |
-| handed through a parameter or an interface | taken as not said by the first rule, and as asked by the record one | named as a limit in the catalogue |
+| Part                                       | Detected by                                                            | Shown by                                                   |
+| ------------------------------------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------- |
+| not returned                               | `project_run_error_unsaid`                                             | `neverTested`, `foldedToFalse`                             |
+| one kind tested, the others fall through   | the same                                                               | `oneKindNamed`                                             |
+| a killed command taken for one that exited | the same, since `3a93cc55a`, and asking what decides since `4ff7a2a75` | `anyEnd`, `anyEndInHelper`, `exitedDropped`, `codeNotZero` |
+| not said, or said only under a debug flag  | the same                                                               | the fixture's helper cases                                 |
+| the error put in a record                  | `project_record_failure_unread`                                        | `badunread`, 25 cases                                      |
+| the error discarded outright               | `project_command_failure_dropped`                                      | `badkitfailure`, `spelled.go`                              |
+| handed through a parameter or an interface | taken as not said by the first rule, and as asked by the record one    | named as a limit in the catalogue                          |
 
 **The searches' findings:**
 
@@ -122,6 +122,9 @@ gate loads every package of both modules.
 | the same, at the reader                      | `a3276df3a`                                          | 2        | 1           |
 | all project rules                            | `3a93cc55a`                                          | 0        | 0           |
 
+The two rules' last tightening, `4ff7a2a75`, found nothing more: an answer held by pointer is now judged like one held by
+value, and all project rules report 0 in both modules at that commit.
+
 **Remaining in this repository:** none known. Nothing is suppressed, baselined or left out by a row.
 
 ## Proof
@@ -134,6 +137,9 @@ gate loads every package of both modules.
 | the same, at the reader                    | 6 fixture cases, and 3 findings on the files of `a3276df3a` | `3a93cc55a` |
 | the test for how a command ended           | 2 fixture cases, and 1 finding on the file of `a3276df3a`   | `3a93cc55a` |
 | `project_command_failure_dropped`, widened | its new fixture lines, before `ab7dcef42`                   | `ab7dcef42` |
+
+**The last tightening**, `4ff7a2a75`, was seen red on 6 new fixture cases: 4 for how a command ended, 2 for an answer held
+by pointer. Two more new cases were caught already and are kept.
 
 **One commit has the wrong message.** `f87acf8cb` holds this record, its searches and the program's text, and no rule. Its
 message is a copy of `d8b00aa24`'s, by mistake. The red run is `d8b00aa24` alone.
