@@ -1397,7 +1397,7 @@ rules:
   # WRONG: set -euo pipefail                                    git init -q "$work/repo"
   # RIGHT: set -euo pipefail   unset GIT_DIR GIT_WORK_TREE      git init -q "$work/repo"
   - id: script-repo-in-caller-git
-    pattern-regex: '\A(?:(?!(?:unset (?:-v )?(?:GIT_DIR GIT_WORK_TREE|GIT_WORK_TREE GIT_DIR)|plan_init)\b)[^\n]*\n)*?\K(?![ \t]*#|(?:unset (?:-v )?(?:GIT_DIR GIT_WORK_TREE|GIT_WORK_TREE GIT_DIR)|plan_init)\b)[^\n]*\b(?:git|(?:in_git|git_in)(?:[ \t]+(?:[^ \t\n"'';|&()#]|"[^"\n]*"|''[^''\n]*'')+)?)[ \t]+(?:(?:-[cC][ \t]+(?:[^ \t\n"'';|&()#]|"[^"\n]*"|''[^''\n]*'')+|-(?:[^ \t\n"'';|&()#]|"[^"\n]*"|''[^''\n]*'')+)[ \t]+)*(?:init|clone|worktree[ \t]+add)(?=[ \t\n;&)]|\z)'
+    pattern-regex: '\A(?:(?!(?:unset (?:-v )?(?:GIT_DIR GIT_WORK_TREE|GIT_WORK_TREE GIT_DIR)|plan_init(?![ \t]*\())\b)[^\n]*\n)*?\K(?![ \t]*#|[ \t]*(?:echo|printf)[ \t]+(?:"(?:[^"\\`$\n]|\\[^\n]|\$(?!\())*"|''[^''\n]*''|[^"''\\`$;|&()<>\n]|\$(?!\()|>&[0-9])*(?:\n|\z)|(?:unset (?:-v )?(?:GIT_DIR GIT_WORK_TREE|GIT_WORK_TREE GIT_DIR)|plan_init(?![ \t]*\())\b)[^\n]*\b(?:git|(?:in_git|git_in)(?:[ \t]+(?:[^ \t\n"'';|&()#]|"[^"\n]*"|''[^''\n]*'')+)?)[ \t]+(?:(?:(?:-[cC]|--(?:git-dir|work-tree|namespace))[ \t]+(?:[^ \t\n"'';|&()#]|"[^"\n]*"|''[^''\n]*'')+|-(?:[^ \t\n"'';|&()#]|"[^"\n]*"|''[^''\n]*'')+)[ \t]+)*(?:init|clone|worktree[ \t]+add)(?=[ \t\n;&)]|\z)'
     message: >
       script-repo-in-caller-git: this script makes a git repository of its own while GIT_DIR or
       GIT_WORK_TREE of its caller may still be set, and git would then act on the caller's repository.
