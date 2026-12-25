@@ -72,7 +72,7 @@ The tests cite these numbers.
   from the environment; an empty value is the default; any other value prints
   `ERROR: <VAR> must be <kind>, got '<value>'` and exits 2.
 - E7. The upload directory is the home directory of the `camera` account
-  (`getent passwd camera`, field 6). Not found (getent exit 2, or no home field): `ERROR: 'camera' user not found — run play-ftp-camera.yml first`, exit 1; any other getent failure: `ERROR: could not look up the 'camera' user: <reason>`, exit 1. Help and usage errors do not need it.
+  (`getent passwd camera`, field 6). Not found (getent exit 2): `ERROR: 'camera' user not found — run play-ftp-camera.yml first`, exit 1; a record with no home field: `ERROR: getent's record of the 'camera' user names no home directory: "<record>"`, exit 1; any other getent failure: `ERROR: could not look up the 'camera' user: <reason>`, exit 1. Help and usage errors do not need it.
 - E8. With no arguments at all, the launcher asks once (gum if on PATH, else fzf) whether to
   start the configured launch, which `LAUNCH_MODE` (`default`, `async` or `async-copy`; default
   `async-copy`), `LAUNCH_VIEWER` (`none`, `RAW` or `JPG`; default `none`) and `LAUNCH_HOTSPOT`

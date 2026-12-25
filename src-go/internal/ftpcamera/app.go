@@ -382,10 +382,13 @@ func (c *cli) findUploadDir(ctx context.Context) error {
 	res, err := c.env.Runner.Run(ctx, execx.Cmd{Name: "getent", Args: []string{"passwd", "camera"}})
 	switch exit, exited := errors.AsType[*execx.ExitError](err); {
 	case err == nil:
-		if fields := strings.Split(strings.TrimSpace(string(res.Stdout)), ":"); len(fields) >= 6 && fields[5] != "" {
-			c.upload = fields[5]
-			return nil
+		record := strings.TrimSpace(string(res.Stdout))
+		fields := strings.Split(record, ":")
+		if len(fields) < 6 || fields[5] == "" {
+			return c.failErr("getent's record of the 'camera' user names no home directory: %q", record)
 		}
+		c.upload = fields[5]
+		return nil
 	case exited && exit.Code == getentNotFound:
 	default:
 		return c.failErr("could not look up the 'camera' user: %v", err)
