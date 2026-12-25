@@ -152,6 +152,7 @@ func TestACcChangeDoesNotSelectScriptsThatOnlyHaveCcInsideAWord(t *testing.T) {
 // Every input of the toolchain gate, routed by the real table, runs the toolchain check and is
 // covered by something (SPEC-qa-toolchain).
 func TestTheRealRoutingSendsEveryToolchainInputToTheToolchainCheck(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -273,6 +274,7 @@ var goMentionsOnly = map[[2]string]string{
 // A walked row matches whole trees for the packages that walk them, so a package that names one of
 // its files is judged file by file instead (TestEveryPackageThatNamesAWalkedFileRunsForIt).
 func TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow(t *testing.T) {
+	t.Parallel()
 	r, err := loadRouting(filepath.Join(realScripts, "qa-routing.tsv"))
 	if err != nil {
 		t.Fatal(err)
@@ -506,6 +508,7 @@ var semgrepReaders = map[string]string{
 }
 
 func TestEverySemgrepFileRoutesToTheGateThatReadsIt(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)

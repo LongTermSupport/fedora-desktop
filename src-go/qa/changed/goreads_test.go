@@ -611,6 +611,7 @@ func goRowRuns(p *plan, pkg string, importers map[string]map[string]bool) bool {
 // A file a Go test reads is reached by a change to it alone: go-qa's diff mode runs the reading
 // package for its own reasons, or a row of scripts/qa-routing.tsv names the package (issue #674).
 func TestEveryFileAGoTestReadsRunsThatTestWhenItChanges(t *testing.T) {
+	t.Parallel()
 	s := realSession(t)
 	fset, pkgs := scanGoPackages(t, filepath.Join(s.root, "src-go"))
 	importers := goImporters(pkgs)
