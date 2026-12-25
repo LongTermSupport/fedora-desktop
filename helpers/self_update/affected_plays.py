@@ -88,12 +88,17 @@ import argparse
 import ast
 import json
 import os
+import pathlib
 import posixpath
 import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from typing import TextIO
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
+from helpers.play_ledger.repo import own_repository_env, require_top
 
 #: Repo-relative, next to the only code that reads it, as helpers/play_ledger does with
 #: retired-plays.json: vars/ is Ansible's YAML, which this stdlib-only helper cannot parse.
@@ -1059,9 +1064,9 @@ def play_inputs(repo_root: str, play: str) -> Inputs:
 
 
 def _git_env() -> dict[str, str]:
-    """The environment git runs in: no global or system config, which could sign, page or
-    redirect it (helpers/CLAUDE.md)."""
-    env = {key: value for key, value in os.environ.items()
+    """The environment git runs in: the checkout's own repository, and no global or system
+    config, which could sign, page or redirect it (helpers/CLAUDE.md)."""
+    env = {key: value for key, value in own_repository_env().items()
            if key not in ("GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS")}
     env["GIT_CONFIG_GLOBAL"] = os.devnull
     env["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -1084,8 +1089,7 @@ def checkout_files(repo_root: str) -> list[str]:
 
     Raises when git cannot answer or `repo_root` is not the top of a checkout: a walk instead
     would count every ignored file."""
-    if _git(repo_root, "rev-parse", "--show-prefix").strip():
-        raise ValueError(f"{repo_root!r} is inside a git checkout, not the top of one")
+    require_top(repo_root, env=_git_env())
     return sorted(path for path in _git(repo_root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
                   if path)
 
@@ -1377,19 +1381,14 @@ def decide(repo_root: str, changed: list[str]) -> Report:
 
 
 def changed_between(repo_root: str, old: str, new: str) -> list[str]:
-    """Paths changed from `old` to `new`. `--no-renames`, so a moved file names both ends."""
+    """Paths changed from `old` to `new`. `--no-renames`, so a moved file names both ends. Raises
+    when git cannot say or `repo_root` is not the top of a checkout."""
     for ref in (old, new):
         if not ref or ref.startswith("-"):
             raise ValueError(f"{ref!r} is not a commit")
-    result = subprocess.run(
-        ["git", "-C", repo_root, "diff", "--name-only", "--no-renames", "-z", old, new, "--"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise ValueError(f"git diff {old} {new} failed: {result.stderr.strip()}")
-    return [path for path in result.stdout.split("\0") if path]
+    require_top(repo_root, env=_git_env())
+    diff = _git(repo_root, "diff", "--name-only", "--no-renames", "-z", old, new, "--")
+    return [path for path in diff.split("\0") if path]
 
 
 def _repo_root_default() -> str:

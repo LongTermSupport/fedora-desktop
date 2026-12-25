@@ -16,7 +16,7 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Callable
 
-from helpers.play_ledger.repo import own_repository_env
+from helpers.play_ledger.repo import own_repository_env, require_top
 
 Runner = Callable[..., subprocess.CompletedProcess]
 
@@ -41,10 +41,7 @@ def fetch(repo_root: str, *, run: Runner = subprocess.run) -> None:
     Raises when `repo_root` is inside another checkout and not its top: the refs refreshed
     would be that checkout's (issue #752).
     """
-    prefix = run(["git", "-C", repo_root, "rev-parse", "--show-prefix"], check=True, capture_output=True,
-                 text=True, timeout=_FETCH_TIMEOUT_SECONDS, env=own_repository_env()).stdout.strip()
-    if prefix:
-        raise ValueError(f"{repo_root!r} is inside a git checkout, not the top of one")
+    require_top(repo_root, run=run, timeout=_FETCH_TIMEOUT_SECONDS)
     run(
         ["git", "-C", repo_root, "fetch", "--quiet"],
         check=True,

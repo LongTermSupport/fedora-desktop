@@ -134,9 +134,8 @@ class TestExecutorMain(unittest.TestCase):
         ):
             rc = executor.main(["--minor-count", "1", "--pyenv-root", "/fake/.pyenv"])
         self.assertEqual(rc, 0)
-        self.assertEqual(git_calls[0][0], "fetch")
-        self.assertEqual(git_calls[1][:2], ["reset", "--hard"])
-        self.assertIn("FETCH_HEAD", git_calls[1])
+        self.assertEqual([call[0] for call in git_calls], ["rev-parse", "fetch", "reset"])
+        self.assertEqual(git_calls[2], ["reset", "--hard", "FETCH_HEAD"])
 
     def test_aborts_when_pyenv_root_is_not_a_git_checkout(self):
         # ~/.pyenv exists (pyenv binary present) but is not a git repo → fail

@@ -82,6 +82,7 @@ from typing import TextIO
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
+from helpers.play_ledger.repo import own_repository_env, require_top
 from helpers.self_update import gate
 
 EXIT_OK = 0
@@ -147,7 +148,8 @@ def _check_signers_file(path: str) -> None:
 
 
 class _Git:
-    """git against one checkout, with the deciding settings pinned on the command line."""
+    """git against one checkout, with the deciding settings pinned on the command line. Refuses a
+    directory that is not the top of a checkout of its own."""
 
     def __init__(self, checkout: str, allowed_signers: str, env: Mapping[str, str]) -> None:
         ssh_keygen = shutil.which("ssh-keygen", path=env.get("PATH"))
@@ -155,7 +157,12 @@ class _Git:
             raise Refusal(EXIT_GIT_FAILED, "ssh-keygen is not on PATH, so no signature can be verified")
         self._checkout = checkout
         # LC_ALL=C: a refused tag move is told apart from other fetch failures by git's own wording.
-        self._env = {**env, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS": "", "LC_ALL": "C"}
+        self._env = {**own_repository_env(env), "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS": "",
+                     "LC_ALL": "C"}
+        try:
+            require_top(checkout, env=self._env, timeout=_GIT_TIMEOUT_SECONDS)
+        except ValueError as error:
+            raise Refusal(EXIT_GIT_FAILED, str(error)) from error
         self._config = [
             "-c", "core.hooksPath=/dev/null",
             "-c", "core.fsmonitor=false",

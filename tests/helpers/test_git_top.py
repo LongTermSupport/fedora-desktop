@@ -53,7 +53,7 @@ HANDED_ON = "repo_root"
 CHECK = "checked_top"
 OWN_ENV = "own_repository_env"
 #: The helpers' functions that refuse a directory that is not the top of its own checkout.
-CHECKS = frozenset({"checkout_files", "head_commit"})
+CHECKS = frozenset({"checkout_files", "head_commit", "require_top"})
 RUNNERS = frozenset({"run", "check_output", "check_call", "call", "Popen"})
 QUESTIONS = frozenset({"--show-toplevel", "--show-prefix"})
 NEEDS_NO_REPOSITORY = frozenset({"init", "clone", "--version"})
