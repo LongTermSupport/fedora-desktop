@@ -149,6 +149,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_runner_verdict_in_status`  | a process runner's own verdict about a run (a leftover process, a timeout, a kill, a start failure, the harness ending it) written into the child's exit status, or a status a kill leaves at -1 compared by order, so a caller reading the status with the tool's own meaning takes the runner's failure for a non-failure | issue #713: `qa-changed`'s runCmd turned a leftover semgrep run into Code 1, semgrep's "findings", and a clean report passed                                                                                                                                                 |
 | `project_semgrep_exit_judged`       | a function that runs semgrep in JSON mode and judges the run's exit status itself, so an abnormal exit is reported by its status and stderr while the cause, which semgrep wrote into the report's `errors`, is dropped                                                                                                     | `qa-changed`'s argv-leak gate (`ghscopes`) printed only `semgrep failed (exit 2)` (issue #706), and the `patterns`, `readywait`, `sttrules` and `changed` semgrep runs                                                                                                       |
 | `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                             | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
+| `project_error_folded_to_absence`   | a failure branch that says a thing is not there for every error of the call, though the call can fail in other ways                                                                                                                                                                                                         | `transcript.For`'s unreadable transcript reported as an absent one (Plan 00266)                                                                                                                                                                                              |
 | `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                            | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
@@ -5352,10 +5353,6 @@ callers still take the boolean), and Plan 00266 lists it for the owner as a poss
 
 ### project_error_folded_to_absence
 
-**Defined and tested, not yet in the catalogue table or `All()`**: one site, `keeper/seats.go:234`,
-needs an owner decision on a report-code contract (Plan 00266). Registering it is one entry in
-`All()` and a count of 86.
-
 **What it is about.** A call can fail in more than one way: the thing is not there, it could not
 be looked at, it could not be read, the answer is malformed, the program could not start. A caller
 that has one failure branch and says "not there" in it says it for every error, whether or not the
@@ -5404,9 +5401,9 @@ the branch says (the silent folds above). It would flag most of the tree's `if e
   `:711`, the sites the plan named.
 - Red, real tree (the rule alone as a `go vet -vettool` over both modules): 54 findings, 40 in
   `src-go` and 14 in `src-go/qa`.
-- Green: 1 finding left, `keeper/seats.go:234` (the refusal code `missing` for any failure to
-  watch the desired directory, pinned by `membership_test.go` as B 2.10's contract; the owner's
-  decision), and the pair `:234`, `:254` is the whole of what is open. Of the 54: 46 fixed in the
+- Green: 0 findings in both modules, and the rule is in `All()` (issue #795). The last ones were
+  fixed or reworded there, with no exemption; the one site in teamchat's `keeper` left with
+  teamchat's source. Of the 54: 46 fixed in the
   code, test first in four groups (`subagent-reports/261203-fold-F1.md`,
   `-F2.md`, `-f3.md`, `-group-F4.md`); the rule's own gaps the groups found (a generic
   `errors.AsType[T](err)` not seen as examining, a multi-line usage text counted as a claim) were

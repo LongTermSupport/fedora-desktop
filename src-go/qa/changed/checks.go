@@ -698,8 +698,9 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 	// judged by semgrepreport alone (project_semgrep_exit_judged).
 	// The run merges its streams, so stdout is what semgrep wrote to either; the report is the file.
 	raw, readErr := os.ReadFile(report)
+	unread := readErr != nil && !errors.Is(readErr, fs.ErrNotExist)
 	if exitErr := semgrepreport.ExitError(res.Code, string(raw), res.Stdout); exitErr != nil {
-		if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
+		if unread {
 			exitErr = fmt.Errorf("%w\n  semgrep's report could not be read: %w", exitErr, readErr)
 		}
 		return checkResult{output: exitErr.Error() + "\n", code: 1}, nil

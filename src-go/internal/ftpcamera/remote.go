@@ -329,7 +329,7 @@ func (c *cli) verifyOnRemote(ctx context.Context, remote string, count int) erro
 		e := c.err
 		e.f("%sVerification failed: %s%s\n%s\n\n", e.r, howEnded(err), e.n, strings.TrimRight(out, "\n"))
 		e.f("%sSome files may not have reached Drive.%s\n", e.y, e.n)
-		e.f("Run %sftp-camera --copy%s again to copy only the files still missing.\n", e.c, e.n)
+		e.f("Run %sftp-camera --copy%s again: it copies only the files the mount does not hold yet.\n", e.c, e.n)
 		return errFailed
 	}
 	o.f("%sAll %d files verified on Drive.%s\n", o.g, count, o.n)
