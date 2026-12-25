@@ -29,3 +29,33 @@ same files, all three rules proved; 171 tests of the three changed helper test f
 
 **Not verified by the reviewer:** the plan-drift test, whose package its checkout lacked; that the tests fail without
 the fixes; the fixture's red run before the widening; issue #783; the gate over the whole tree.
+
+## Second review, of commit 6f2490c95
+
+**Verdict: does not conform.** Red and green reproduce, but the wider rule misses fixed instances and still reports sound
+code. The reviewer's findings, shortened:
+
+1. Work (3.1, 3.4). The final rule is silent on the two reads of Plan 00201's checker as they were. The path comes from
+   another function. A widening or an owner route is owed; fixing by hand is not enough.
+2. Work (3.1). Paths from `glob.glob` and `os.scandir` are missed, also under a check that the entry is a file.
+3. Work (3.1). Also missed and not named: `%i`, a root as the first of two `%` values, `.joinpath`, `open(file=...)`, a
+   handler that raises an error of another kind, and an `if` with a `raise` in another handler.
+4. Work (3.1, upper bound). Sound code reported and not named: the kernel's own trees under `/proc`, the reader's own
+   number, a tuple held in a constant, the other names of `OSError`, `BaseException`, a bare `except`, and the two errors
+   split over nested statements.
+5. Record (3.1, template). The scope table leaves out findings 1 to 3 and one of QA.md's limits, gives some misses no
+   route, quotes no clause and does not repeat the class.
+6. Work and record (3.4, 4). A script of an active plan has a shell read that is not tested, though the record says there
+   is none. The finished plans' reads are a small edit: fix them, do not refer them.
+7. Work (4). The record sets its own default for a decision that waits for the owner.
+8. Record (template, 4). The Go and shell places, and the original one, have no file and line.
+9. Record (3.5). No green run through the entry point is recorded, and the sweep's file list has no command.
+
+Of the first review's ten it found 5, 7 and 10 resolved, 1 to 4, 6 and 9 partly or weakly, and 8 not.
+
+**Reproduced:** `1367ac7e3` red, 13 cases missed and five unexpected; `7f10fd788` red, six findings in three files;
+`6f2490c95` green on the same five files; its sweep set with no finding of this rule; 171 helper tests, 59 plan-checker
+tests and two Go packages.
+
+**Not verified by the reviewer:** the plan-drift test; that the new tests fail without the fixes; issue #783 and the
+places in the moved tree; the gate over the whole tree.
