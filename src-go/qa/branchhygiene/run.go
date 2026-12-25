@@ -61,6 +61,9 @@ Judges the remote branches of origin against scripts/branch-policy.toml: a cap o
 branches, no branch merged into the default branch left undeleted, no work branch dormant past
 the limits unless parked with a reason and a review date. Run after "git fetch --prune origin".
 
+In a GitHub run for a push to F44 it first gives the branches that push merged 30 minutes to be
+deleted, fetching once a minute, then judges everything. Any other run judges at once.
+
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   -h, --help      this text
@@ -96,7 +99,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
 	}
-	branches, findings, err := judge(env, root, pol)
+	branches, findings, err := judge(env, root, pol, errOut)
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
