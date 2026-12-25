@@ -292,7 +292,7 @@ func (c *cli) sortListed(ctx context.Context, path string, tally *sortTally) err
 	name := filepath.Base(path)
 	v, why := completeness(ctx, c.env.Runner, c.onPath, path)
 	if v == truncated {
-		c.err.f("  %spartial%s  %s  (truncated at %s bytes — left in place)\n", c.err.r, c.err.n, name, sizeText(path))
+		c.err.f("  %spartial%s  %s  (truncated at %s bytes — left in place)%s\n", c.err.r, c.err.n, name, sizeText(path), checkFailure(why))
 		tally.truncated++
 		return nil
 	}

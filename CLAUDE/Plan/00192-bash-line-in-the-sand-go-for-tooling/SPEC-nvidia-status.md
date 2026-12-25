@@ -48,7 +48,7 @@ to apply to. It had no test suite.
 - E5. The report goes to stdout (it is the payload). Colour only when stdout is a terminal and
   `NO_COLOR` is unset; otherwise plain text with the same marks (`✅`, `❌`, `⚠`, `ℹ`).
 - E6. Every command runs under a fixed bound of 30 seconds. One that does not answer in time
-  (`nvidia-smi` hangs on a wedged GPU) is reported as `<program> did not answer within 30s` in
+  (`nvidia-smi` hangs on a wedged GPU) is reported as `<program> did not answer within 30s (<how it ended>)` in
   its section, and the run goes on. A child killed at the deadline reaches the probe as an exit
   by SIGTERM, not as the context's error, so the deadline is read from the context first
   (`TestTimeoutIsNamedNotTheKill`, the production 30s in a `testing/synctest` bubble). The bound

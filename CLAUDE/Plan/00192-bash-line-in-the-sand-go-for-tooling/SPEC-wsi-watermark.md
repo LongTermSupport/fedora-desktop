@@ -74,7 +74,8 @@ Python and are run from the directory the binary is in.
 - W4. A server address is probed before anything else runs:
   `curl -s -o /dev/null -w %{http_code} <addr>`; a code that does not start with `2`, or none,
   is `Can't connect to whisper.cpp server at <addr> (HTTP: <code or "connection failed">)`
-  (W9), exit 1.
+  (W9), then `; <how curl ended>` when curl failed, exit 1. A `2` code from a curl that failed goes
+  on, and says `[WSI] The whisper.cpp server answered HTTP <code>, but its check failed: <reason>`.
 
 ### One recorder at a time
 
@@ -157,7 +158,8 @@ Python and are run from the directory the binary is in.
 - W15. The `PREPARING` state (`Preparing to record...`); `pw-record --rate 44100 --channels 2 --latency 50ms /dev/shm/wfile-$USER.wav` starts (its output shown with `-d`, discarded
   otherwise); this process's PID is written to the PID file (a failure is W9, the recorder
   stopped, exit 1). After 0.3 s the `RECORDING` state (`Recording... (Insert to stop)`), unless
-  a stop is already pending or the recorder has already ended (a debug line says which).
+  a stop is already pending or the recorder has already ended (a debug line says which). A recorder
+  that fails without being told to stop is said: `[WSI] The recorder ended by itself: <reason>`.
 - W15a. Before the recorder starts, the three audio files of W6 are removed: no recorder is live
   (W5), so one present is what a run killed by the panel's Escape left, and it must never be
   read in place of this recording. A removal that fails (other than the file being absent) is

@@ -68,6 +68,18 @@ func TestSortPass(t *testing.T) {
 	}
 }
 
+// E15, E19, E61: a file found truncated after a check of it failed is said with that failure.
+func TestTruncatedSaysTheCheckThatFailed(t *testing.T) {
+	k := newKit(t)
+	k.path("exiftool")
+	k.realRoot()
+	k.fake.On([]string{"exiftool", "-s3", "-a", "-FileSize#"}, execx.Result{ExitCode: 1})
+	k.fake.On([]string{"exiftool", "-validate"}, execx.Result{Stdout: []byte("Error: File is truncated\n")})
+	k.put("DSC1.ARW", []byte("raw"), testStart)
+	k.wantCode(k.run("--sort"), term.ExitOK)
+	k.wantErr("  partial  DSC1.ARW  (truncated at 3 bytes — left in place); exiftool exited 1\n")
+}
+
 func TestSortPassPrerequisites(t *testing.T) {
 	k := newKit(t)
 	k.wantCode(k.run("--sort"), term.ExitFailure)

@@ -2,6 +2,7 @@ package sshkey
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
@@ -70,13 +71,17 @@ func (r *run) installed(ctx context.Context, install string, d destination) (boo
 	}
 	res, err := r.env.Runner.Run(ctx, execx.Cmd{Name: progSSH, Args: append(append([]string{"-v"}, args...), "exit")})
 	stderr := string(res.Stderr)
+	// What ssh wrote is the host's answer only when ssh itself ended: one that was stopped may
+	// not have come to the answer.
 	switch {
-	case err == nil, strings.Contains(stderr, acceptedMark):
+	case err == nil:
+		return true, true
+	case execx.ExitedNonZero(err) && strings.Contains(stderr, acceptedMark):
 		return true, true
 	case execx.IsNotInstalled(err):
 		r.failf("ssh is not installed.")
 		return false, false
-	case strings.Contains(stderr, "Permission denied"):
+	case execx.ExitedNonZero(err) && strings.Contains(stderr, "Permission denied"):
 		return false, true
 	}
 	r.failf("could not log in to %s with %s alone to see whether it is already installed: %s "+
@@ -84,8 +89,13 @@ func (r *run) installed(ctx context.Context, install string, d destination) (boo
 	return false, false
 }
 
-// notDebug is ssh's stderr without its -v lines, or the error when nothing else is left.
+// notDebug is ssh's stderr without its -v lines, then how ssh ended.
 func notDebug(stderr string, err error) string {
+	how := err.Error()
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
+		// Without its Stderr, which holds the -v lines.
+		how = (&execx.ExitError{Name: exit.Name, Code: exit.Code, Signal: exit.Signal}).Error()
+	}
 	var kept []string
 	for line := range strings.Lines(stderr) {
 		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "debug1:") {
@@ -93,9 +103,9 @@ func notDebug(stderr string, err error) string {
 		}
 	}
 	if len(kept) == 0 {
-		return err.Error()
+		return how + "."
 	}
-	return strings.TrimSuffix(strings.Join(kept, " "), ".") + "."
+	return strings.TrimSuffix(strings.Join(kept, " "), ".") + " (" + how + ")."
 }
 
 // publicHalf is the file ssh-copy-id installs for -i path.

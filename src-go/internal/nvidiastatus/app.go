@@ -153,7 +153,7 @@ func probe(ctx context.Context, runner execx.Runner, c execx.Cmd) outcome {
 	// Before the ExitError: os/exec reports a child killed at the deadline by its signal, so
 	// only the context says it was the deadline (TestTimeoutIsNamedNotTheKill).
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(bounded.Err(), context.DeadlineExceeded) {
-		o.problem = fmt.Sprintf("%s did not answer within %s", c.Name, commandBound)
+		o.problem = fmt.Sprintf("%s did not answer within %s (%s)", c.Name, commandBound, strings.ReplaceAll(err.Error(), "\n", "; "))
 		return o
 	}
 	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok {

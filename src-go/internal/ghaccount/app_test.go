@@ -874,6 +874,7 @@ func TestARestoreThatFailsFailsTheRun(t *testing.T) {
 	if code := w.run("--setup-all"); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
+	w.mustContain("stderr", "the account active when this started: gh exited 1: keyring locked")
 	w.mustContain("stderr", "Run: gh auth switch --hostname github.com --user alice")
 }
 

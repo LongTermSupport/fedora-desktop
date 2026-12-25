@@ -204,9 +204,13 @@ func (r *run) claude(ctx context.Context, text string) (string, error) {
 		r.log.debug("Claude processing successful: '" + processed + "'")
 		return processed, nil
 	}
-	reason := strings.TrimPrefix(strings.ReplaceAll(stderr.String(), "\n", " "), "_wsi-claude-process: ")
-	if reason == "" {
-		reason = endText(err, "exit %d, no output")
+	how := "exit 0"
+	if err != nil {
+		how = endText(err, "exit %d")
+	}
+	reason := how + ", no output"
+	if said := strings.TrimSpace(strings.ReplaceAll(stderr.String(), "\n", " ")); said != "" {
+		reason = strings.TrimPrefix(said, "_wsi-claude-process: ") + " (" + how + ")"
 	}
 	r.logError(ctx, "Claude: "+reason)
 	if cerr := r.copyText(ctx, selectionClipboard, text, true); cerr != nil {

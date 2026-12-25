@@ -58,9 +58,12 @@ func (r *run) probeServer(ctx context.Context) error {
 		if code == "" {
 			code = "connection failed"
 		}
-		return r.fail(ctx, "Can't connect to whisper.cpp server at "+r.o.server+" (HTTP: "+code+")")
+		return r.fail(ctx, "Can't connect to whisper.cpp server at "+r.o.server+" (HTTP: "+code+")"+errSuffix(err))
 	}
-	r.log.debug("Using whisper.cpp server: " + r.o.server + " (HTTP " + code + ")" + errSuffix(err))
+	if err != nil {
+		r.log.say("[WSI] The whisper.cpp server answered HTTP " + code + ", but its check failed: " + err.Error())
+	}
+	r.log.debug("Using whisper.cpp server: " + r.o.server + " (HTTP " + code + ")")
 	return nil
 }
 

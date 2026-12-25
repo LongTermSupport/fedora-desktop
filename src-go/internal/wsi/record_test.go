@@ -3,6 +3,7 @@ package wsi
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -97,6 +98,26 @@ func TestW15ARecorderThatEndsWhilePreparingSendsNoRecording(t *testing.T) {
 		t.Fatalf("states %q", k.states())
 	}
 	k.wantStderr("The recorder stopped while preparing: RECORDING is not sent")
+}
+
+func TestW15ARecorderThatFailsByItselfIsSaid(t *testing.T) {
+	k := newKit(t)
+	k.recorderEndsAtOnce, k.silent = true, true
+	k.recorderErr = errors.New("pw-record exited 1: no such device")
+	if code := k.exec(); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	k.wantStderr("[WSI] The recorder ended by itself: pw-record exited 1: no such device")
+
+	// One the run stopped ends by that signal: nothing to report.
+	k = newKit(t)
+	k.recorderErr = errors.New("pw-record exited 1")
+	if code := k.exec(); code != 0 {
+		t.Fatalf("exit %d: %s", code, k.errb.String())
+	}
+	if strings.Contains(k.errb.String(), "ended by itself") {
+		t.Fatalf("stderr %q", k.errb.String())
+	}
 }
 
 func TestW15APIDFileThatCannotBeWrittenStopsTheRecorder(t *testing.T) {

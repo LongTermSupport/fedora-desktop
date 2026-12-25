@@ -23,12 +23,10 @@ type engine struct {
 	// unused is the default-no question of removing every image no container uses, tagged
 	// ones included, asked after prune and never in the safe sweep; false when it failed.
 	unused func(r *run, ctx context.Context) bool
-	// unread is said when df fails, given what df printed and its error.
-	unread func(r *run, out string, err error)
-	// partial, when set, replaces unread when df was still refused permission: what can be read
+	// partial, when set, follows a df that was still refused permission: what can be read
 	// without df shown, and what is safe to prune offered (every unused image only with
 	// everything); false when a prune failed.
-	partial func(r *run, ctx context.Context, out string, everything bool) bool
+	partial func(r *run, ctx context.Context, refusal string, everything bool) bool
 }
 
 var podmanEngine = engine{
@@ -40,20 +38,24 @@ var podmanEngine = engine{
 	pruned:   "  Podman pruned.",
 	unused:   (*run).podmanUnused,
 	partial:  (*run).podmanPartialPrune,
-	unread: func(r *run, out string, err error) {
-		r.warn("  Cannot query podman — skipping podman prune. Reason:")
-		if out == "" {
-			out = err.Error()
-		}
-		r.show(out)
-		if strings.Contains(out, "stale temp dir") {
-			r.warn("  Your rootless podman store is wedged by stale temp dirs")
-			r.warn("  (owned by mapped sub-UIDs; 'podman unshare' cannot clear")
-			r.warn("  them). Repair it on the HOST — this only removes orphaned")
-			r.warn("  scratch as root and does NOT touch running containers/sessions:")
-			r.say("    ansible-playbook CLAUDE/Plan/00062-disk-reclaim-tui/podman-store-repair.yml")
-		}
-	},
+}
+
+// unread is said when e's df failed with err, which holds what df printed.
+func (r *run) unread(e engine, err error) {
+	if e.name == progDocker {
+		r.dimLine("  docker is installed but not usable (daemon down, or not in the docker group) — skipping (" +
+			err.Error() + ").")
+		return
+	}
+	r.warn("  Cannot query podman — skipping podman prune. Reason:")
+	r.reason(err)
+	if strings.Contains(err.Error(), "stale temp dir") {
+		r.warn("  Your rootless podman store is wedged by stale temp dirs")
+		r.warn("  (owned by mapped sub-UIDs; 'podman unshare' cannot clear")
+		r.warn("  them). Repair it on the HOST — this only removes orphaned")
+		r.warn("  scratch as root and does NOT touch running containers/sessions:")
+		r.say("    ansible-playbook CLAUDE/Plan/00062-disk-reclaim-tui/podman-store-repair.yml")
+	}
 }
 
 // dockerUnusedPrune removes every docker image no container uses, tagged ones included.
@@ -68,10 +70,6 @@ var dockerEngine = engine{
 		" no volume and no tagged image",
 	pruned: "  Docker pruned.",
 	unused: (*run).dockerUnused,
-	unread: func(r *run, _ string, err error) {
-		r.dimLine("  docker is installed but not usable (daemon down, or not in the docker group) — skipping (" +
-			err.Error() + ").")
-	},
 }
 
 // dockerUnused is E22's last docker question.
@@ -139,14 +137,16 @@ func (r *run) pruneEngine(ctx context.Context, e engine, everything bool) bool {
 	if retry, ok := e.retry(err); ok {
 		r.warn("  " + e.df.Line() + " was refused permission; reading it again inside " + e.name +
 			"'s user namespace (" + retry.Line() + "). Reason:")
-		r.show(out)
+		r.reason(err)
 		out, err = execx.Combined(ctx, r.env.Runner, retry)
 	}
 	if err != nil {
-		if e.partial != nil && refusedPermission(out) {
-			return e.partial(r, ctx, out, everything)
+		if e.partial != nil && refusedPermission(err.Error()) {
+			r.warn("  Cannot query " + e.name + " fully: " + e.df.Line() + " could not read every volume. Reason:")
+			r.reason(err)
+			return e.partial(r, ctx, err.Error(), everything)
 		}
-		e.unread(r, out, err)
+		r.unread(e, err)
 		return true
 	}
 	r.info("  " + e.title + " storage usage:")

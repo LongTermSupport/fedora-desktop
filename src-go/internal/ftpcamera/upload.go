@@ -150,7 +150,7 @@ func (s *session) screen(v verdict, why error, path, name, ts string) bool {
 	switch v {
 	case truncated:
 		e := c.err
-		e.f("  [%s%s%s] %spartial%s  %s  (truncated at %s bytes — NOT sorted; camera will retry)\n", e.c, ts, e.n, e.r, e.n, name, sizeText(path))
+		e.f("  [%s%s%s] %spartial%s  %s  (truncated at %s bytes — NOT sorted; camera will retry)%s\n", e.c, ts, e.n, e.r, e.n, name, sizeText(path), checkFailure(why))
 		s.tally.add(&s.tally.truncated)
 		c.warnWeakLink(name + " arrived truncated — the data connection dropped mid-transfer")
 		return false

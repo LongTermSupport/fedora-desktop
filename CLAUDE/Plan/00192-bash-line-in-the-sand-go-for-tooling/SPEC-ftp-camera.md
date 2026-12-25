@@ -130,11 +130,13 @@ The tests cite these numbers.
 - E18. It considers the regular files directly in the upload directory whose extension
   (case-insensitive) is jpg, jpeg, arw, mp4 or mov, in name order. Anything else, and anything
   in a subdirectory, is not touched.
-- E19. A truncated file prints `  partial  <name>  (truncated at <bytes> bytes — left in place)` on stderr and is left where it is. A file that cannot be verified is sorted. A file whose completeness check failed prints `  note: <name> could not be checked for completeness: <reason>` on stderr and is sorted as unverifiable.
+- E19. A truncated file prints `  partial  <name>  (truncated at <bytes> bytes — left in place)` on stderr, then `; <reason>` when a check of it failed, and is left where it is. A file that cannot be verified is sorted. A file whose completeness check failed prints `  note: <name> could not be checked for completeness: <reason>` on stderr and is sorted as unverifiable.
 - E20. The capture date is the first non-blank line of
   `exiftool -s3 -d %Y/%m/%d -DateTimeOriginal -CreateDate <file>` for a photo (jpg, jpeg, arw),
-  or `... -CreateDate -MediaCreateDate <file>` for a video (mp4, mov); exiftool's exit status is
-  not read. No date: `  skip  <name>  (no EXIF date)` (stdout), counted as skipped.
+  or `... -CreateDate -MediaCreateDate <file>` for a video (mp4, mov). An exiftool that fails is
+  said (`  note: the EXIF date of <name> was not read properly: <reason>`, stderr), and a date it
+  printed is still used. No date: `  skip  <name>  (no EXIF date)` (stdout), or
+  `(EXIF date not read)` when exiftool failed, counted as skipped.
 - E21. A dated file is moved, as root, with `mkdir -p <upload>/<photos|videos>/<date>/<TYPE>`
   and `mv <file> <that dir>/`, where TYPE is the extension upper-cased and ARW is RAW; it prints
   `  move  <name>  → <photos|videos>/<date>/<TYPE>/`. A failed mkdir or mv ends the pass with
@@ -313,8 +315,7 @@ The tests cite these numbers.
   `[verb]`, anything else `[ftp ]`; each as `  <tag> <line>`.
 - E53. The monitor: the upload tree is watched, the log is not the source of uploads (vsftpd
   opens its log by name for each connection, so a follower of it can lose lines). One
-  `inotifywait -m -r -q -e create,modify,close_write,moved_to --format %T|%e|%w%f --timefmt %s
-  --exclude ^<upload>/(photos|videos)($|/) <upload>` feeds every mode; the library under
+  `inotifywait -m -r -q -e create,modify,close_write,moved_to --format %T|%e|%w%f --timefmt %s --exclude ^<upload>/(photos|videos)($|/) <upload>` feeds every mode; the library under
   `photos` and `videos` is not watched and its events are ignored. A file is an upload once it
   is closed and has been untouched for `UPLOAD_STABLE_SECS` (E6); a create or modify, a resend
   included, restarts the wait. The transfer rate is measured from the first create or modify
@@ -373,7 +374,7 @@ The tests cite these numbers.
   least `LINK_RATE_MIN_BYTES` bytes and a rate below `LINK_SLOW_KBS`, the advisory for
   `transfer ran at <rate> KB/s (below <limit> KB/s)`.
 - E60. A file that is no longer there (the camera's retry already moved it) is a quiet no-op.
-- E61. A truncated file prints `  [<ts>] partial  <name>  (truncated at <bytes> bytes — NOT sorted; camera will retry)` on stderr, counts as truncated, and raises the advisory for
+- E61. A truncated file prints `  [<ts>] partial  <name>  (truncated at <bytes> bytes — NOT sorted; camera will retry)` on stderr, then `; <reason>` when a check of it failed, counts as truncated, and raises the advisory for
   `<name> arrived truncated — the data connection dropped mid-transfer`. An unverifiable file
   prints `  [<ts>] unverified  <name>  (no completeness check for this type)`, or
   `(the completeness check failed: <reason>)` when exiftool failed, and goes on.

@@ -240,14 +240,6 @@ func (r *run) heading(s stream, a account) {
 
 func (r *run) plain(s stream, text string) { r.p.Print(s.w, text+"\n") }
 
-// detail is what a failed command said, or the error when it said nothing.
-func detail(out string, err error) string {
-	if s := strings.TrimSpace(out); s != "" {
-		return s
-	}
-	return err.Error()
-}
-
 // --- where things are (E4) and the preflight (E5, E6) ---
 
 // lookFailure is ": <reason>" for a stat that failed for a reason other than the path being
@@ -339,9 +331,8 @@ func (r *run) restore(ctx context.Context, code term.ExitCode) term.ExitCode {
 	if err != nil {
 		r.warnf(r.err, "Could not read which account gh has active (%v), so it is switched back to %s anyway", err, r.startActive)
 	}
-	out, err := execx.Combined(ctx, r.env.Runner, ghCmd("auth", "switch", "--hostname", ghHost, "--user", r.startActive))
-	if err != nil {
-		r.badf(r.err, "Could not switch gh back to %s, the account active when this started: %s", r.startActive, detail(out, err))
+	if _, err := execx.Combined(ctx, r.env.Runner, ghCmd("auth", "switch", "--hostname", ghHost, "--user", r.startActive)); err != nil {
+		r.badf(r.err, "Could not switch gh back to %s, the account active when this started: %v", r.startActive, err)
 		r.advicef(r.err, "Plain gh calls act as the active account. Run: gh auth switch --hostname %s --user %s", ghHost, r.startActive)
 		if code == term.ExitOK {
 			return term.ExitFailure
@@ -790,9 +781,8 @@ func (r *run) switchTo(ctx context.Context, login string) error {
 	if strings.EqualFold(st.Active, login) {
 		return nil
 	}
-	out, err := execx.Combined(ctx, r.env.Runner, ghCmd("auth", "switch", "--hostname", ghHost, "--user", login))
-	if err != nil {
-		return r.failf("Could not switch gh to %s: %s", login, detail(out, err))
+	if _, err := execx.Combined(ctx, r.env.Runner, ghCmd("auth", "switch", "--hostname", ghHost, "--user", login)); err != nil {
+		return r.failf("Could not switch gh to %s: %v", login, err)
 	}
 	return nil
 }

@@ -25,6 +25,7 @@ type fakeRecording struct {
 	once    sync.Once
 	mu      sync.Mutex
 	stopped bool
+	err     error
 }
 
 func (f *fakeRecording) Stop() {
@@ -36,7 +37,7 @@ func (f *fakeRecording) Stop() {
 
 func (f *fakeRecording) Done() <-chan struct{} { return f.done }
 
-func (f *fakeRecording) Err() error { return nil }
+func (f *fakeRecording) Err() error { return f.err }
 
 // fakeRecorder writes the audio file when it starts (unless silent) and hands out recordings.
 type fakeRecorder struct {
@@ -56,7 +57,7 @@ func (f *fakeRecorder) Start(_ context.Context, path string, _ io.Writer) Record
 			f.k.t.Error(err)
 		}
 	}
-	f.current = &fakeRecording{done: make(chan struct{})}
+	f.current = &fakeRecording{done: make(chan struct{}), err: f.k.recorderErr}
 	if f.k.recorderEndsAtOnce {
 		f.current.Stop()
 	}
@@ -82,6 +83,7 @@ type kit struct {
 	silent             bool
 	linkLoop           bool // the recorder leaves a symlink to itself where the audio belongs
 	recorderEndsAtOnce bool
+	recorderErr        error // how the recorder ended
 
 	signals chan os.Signal
 	// onState runs when the named state is signalled (the panel's view of the run).
