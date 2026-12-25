@@ -527,8 +527,8 @@ also	CLAUDE/Plan/*.py,CLAUDE/Plan/*.bash,CLAUDE/Plan/*.sh	plan-tests	-
 # checker reads (Go sources and goldens, the launcher, pins) do not select the gate, and qa-all
 # runs it whole.
 also	helpers/pingbus/*,helpers/agent_bus*	plan-tests	-
-# The rule suite-git-root-unchecked (CLAUDE/QA.md) reads every Python suite, so a change to one runs it.
-also	tests/*.py	unit-tests:tests.helpers.test_git_top	-
+# The rule suite-git-root-unchecked (CLAUDE/QA.md) reads every Python suite and helper, so a change to one runs it.
+also	tests/*.py,helpers/*.py	unit-tests:tests.helpers.test_git_top	-
 # The checker sweeps (checker-copies-cited-constant, plain-member-bundle; CLAUDE/QA.md) judge
 # every active plan folder's checkers, tests/ and scripts/, so a change to one of those Python or
 # shell files runs the two sweep modules alone, not the whole helper suite: a copy of a product

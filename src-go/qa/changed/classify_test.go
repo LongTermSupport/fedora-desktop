@@ -149,10 +149,10 @@ func TestPythonGetsRuffAndItsMirroredUnitTest(t *testing.T) {
 		"helpers/gnome/lonely.py", "helpers/gnome/__init__.py", "helpers/top.py", "tools/other.py",
 	})
 	// A changed test module is a file the checker sweeps judge, so they run too (issue 406), and so
-	// does the rule that reads every suite (issue #752).
+	// does the rule that reads every suite and helper (issues #752 and #791).
 	wantMods := []string{
-		"tests.helpers.gnome.test_check_panel_contract",
 		"tests.helpers.test_git_top",
+		"tests.helpers.gnome.test_check_panel_contract",
 		"tests.helpers.plan_acceptance.test_cited_constant_copy_rule",
 		"tests.helpers.plan_acceptance.test_plain_member_bundle_rule",
 		"tests.helpers.test_top",
