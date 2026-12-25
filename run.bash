@@ -1346,9 +1346,9 @@ assert_clean_worktree(){
   if [[ -n "$dirty" ]]; then
     error "Working tree at $dir has uncommitted changes"
     printf '%b\n' "${YELLOW}${ARROW} run.bash needs a clean working tree before pulling updates.${NC}" \
-      "${YELLOW}${ARROW} Inspect:${NC}   ${BOLD}cd $dir && git status${NC}" \
-      "${YELLOW}${ARROW} Resolve by committing:${NC}" "     ${BOLD}git add -p && git commit${NC}" \
-      "${YELLOW}${ARROW} Or by temporarily stashing (remember to restore afterwards):${NC}" "     ${BOLD}git stash push -m 'pre-run.bash' && ./run.bash && git stash pop${NC}"
+      "${YELLOW}${ARROW} Inspect:${NC}   ${BOLD}git -C $dir status${NC}" \
+      "${YELLOW}${ARROW} Resolve by committing:${NC}" "     ${BOLD}git -C $dir add -p && git -C $dir commit${NC}" \
+      "${YELLOW}${ARROW} Or by temporarily stashing (remember to restore afterwards):${NC}" "     ${BOLD}git -C $dir stash push -m 'pre-run.bash' && $dir/run.bash && git -C $dir stash pop${NC}"
     exit 1
   fi
 }
@@ -1766,7 +1766,7 @@ create_github_issue(){
   
   # Check if we're in the git repo and have gh CLI
   if ! prefix="$(git -C "$PWD" rev-parse --show-prefix 2>&1)" || [[ -n "$prefix" ]]; then
-    error "$PWD is not the top level of a git checkout (git said: ${prefix}). Cannot create issue."
+    error "$PWD is not the top level of a git checkout: ${prefix}. Cannot create issue."
     return 1
   fi
   
