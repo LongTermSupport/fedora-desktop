@@ -1754,7 +1754,6 @@ fixture_plan_kept_repo_by_directory() {
     # ok: plan-kept-repo-by-directory
     keptThree="$(plan_git_cache three.git)" || return 1
     # git -C "${keptThree}" fetch is what the rule refuses
-    # ruleid: ccy-host-git-unhardened
     echo "not with git -C ${keptThree} fetch" >&2
     # ruleid: ccy-host-git-unhardened
     git --git-dir="${keptThree}" fetch --quiet

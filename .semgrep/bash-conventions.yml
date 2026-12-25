@@ -1371,7 +1371,7 @@ rules:
   # WRONG: mirror="$(plan_git_cache m.git)"    then, on a later line, git -C "${mirror}" fetch
   # RIGHT: git --git-dir="${mirror}" fetch
   - id: plan-kept-repo-by-directory
-    pattern-regex: '(?m)^[ \t]*(?![ \t]*#)[^\n]*?\b([A-Za-z_][A-Za-z0-9_]*)="?\$\(plan_git_cache\b[^\n]*\n(?:[^\n]*\n)*?(?![ \t]*#)[^\n]*(?:\bgit[ \t]+(?:-c[ \t]+[^ \t\n]+[ \t]+)*-C|\b(?:cd|pushd)[ \t]+(?:--[ \t]+)?)[ \t]*"?\$\{?\1\b\}?'
+    pattern-regex: '(?m)^[ \t]*(?![ \t]*#)[^\n]*?\b([A-Za-z_][A-Za-z0-9_]*)="?\$\(plan_git_cache\b[^\n]*\n(?:[^\n]*\n)*?(?![ \t]*#|[ \t]*(?:echo|printf)[ \t]+(?:"(?:[^"\\`$\n]|\\[^\n]|\$(?!\())*"|''[^''\n]*''|[^"''\\`$;|&()<>\n]|\$(?!\()|>&[0-9])*(?:\n|\z))[^\n]*(?:\bgit[ \t]+(?:-c[ \t]+[^ \t\n]+[ \t]+)*-C|\b(?:cd|pushd)[ \t]+(?:--[ \t]+)?)[ \t]*"?\$\{?\1\b\}?'
     message: >
       plan-kept-repo-by-directory: a plan script gives git the repository it keeps between runs as a
       directory (git -C, cd or pushd), so when that is no repository any more git takes the one above it.
