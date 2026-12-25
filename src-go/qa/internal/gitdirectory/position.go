@@ -4,6 +4,7 @@ import (
 	"math"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -34,12 +35,15 @@ var runners = map[string]runner{
 // verbs are the git commands a list is taken to hold: a list that starts with the word git may also
 // be a list of packages.
 var verbs = []string{
-	"add", "am", "apply", "archive", "bisect", "blame", "branch", "cat-file", "check-ignore", "checkout", "cherry-pick",
-	"clean", "commit", "config", "describe", "diff", "diff-index", "diff-tree", "fetch", "for-each-ref", "fsck", "gc",
-	"grep", "hash-object", "log", "ls-files", "ls-remote", "ls-tree", "merge", "merge-base", "mv", "notes", "pull", "push",
-	"read-tree", "rebase", "reflog", "remote", "reset", "restore", "rev-list", "rev-parse", "revert", "rm", "shortlog",
-	"show", "show-ref", "stash", "status", "submodule", "switch", "symbolic-ref", "tag", "update-index", "update-ref",
-	"worktree", "write-tree",
+	"add", "am", "apply", "archive", "bisect", "blame", "branch", "bundle", "cat-file", "check-attr", "check-ignore",
+	"checkout", "checkout-index", "cherry", "cherry-pick", "clean", "clone", "commit", "commit-tree", "config",
+	"count-objects", "describe", "diff", "diff-files", "diff-index", "diff-tree", "fast-export", "fast-import", "fetch",
+	"filter-branch", "for-each-ref", "format-patch", "fsck", "gc", "grep", "hash-object", "init", "lfs", "log",
+	"ls-files", "ls-remote", "ls-tree", "maintenance", "merge", "merge-base", "mv", "name-rev", "notes", "pack-refs",
+	"prune", "pull", "push", "range-diff", "read-tree", "rebase", "reflog", "remote", "repack", "replace", "reset",
+	"restore", "rev-list", "rev-parse", "revert", "rm", "shortlog", "show", "show-branch", "show-ref", "sparse-checkout",
+	"stash", "status", "submodule", "switch", "symbolic-ref", "tag", "update-index", "update-ref", "verify-commit",
+	"verify-tag", "whatchanged", "worktree", "write-tree",
 }
 
 // gitVariables are the names a script gives git's own path.
@@ -107,6 +111,43 @@ func isAssignment(word string) bool {
 	return ok && syntax.ValidName(name)
 }
 
+func isNumber(word string) bool {
+	_, err := strconv.Atoi(word)
+	return err == nil
+}
+
+// given are the variables a call sets for the command behind the words before it, and whether one
+// of those words is a program that keeps the variables set before it from that command.
+func given(call *syntax.CallExpr, before []string) (names []string, dropped bool) {
+	for _, assign := range call.Assigns {
+		if assign.Name != nil {
+			names = append(names, assign.Name.Value)
+		}
+	}
+	for i, word := range before {
+		if drops(word, before[i+1:]) {
+			names, dropped = nil, true
+		}
+		if name, _, ok := strings.Cut(word, "="); ok {
+			names = append(names, name)
+		}
+	}
+	return names, dropped
+}
+
+// drops is whether a program starts its command with an environment of its own: sudo unless told to
+// keep it, su and runuser for a login shell.
+func drops(program string, options []string) bool {
+	if path.Base(program) == "sudo" {
+		return !slices.ContainsFunc(options, func(word string) bool {
+			return word == "-E" || strings.HasPrefix(word, "--preserve-env")
+		})
+	}
+	return asUser(program) && slices.ContainsFunc(options, func(word string) bool {
+		return word == "-" || word == "-l" || word == "--login"
+	})
+}
+
 // handedTo is where a helper is given a git command with a directory to run, or -1.
 func handedTo(words []string) int {
 	if len(words) == 0 || words[0] == "echo" || words[0] == "printf" {
@@ -123,25 +164,26 @@ func isGitWithDirectory(words []string) func(string) bool {
 	}
 }
 
-// shellCommand is the text a call gives a shell as its command: bash -c TEXT, su USER -c TEXT, eval TEXT.
-func shellCommand(words []string) (string, bool) {
+// shellCommand is the text a call gives a shell as its command (bash -c TEXT, su USER -c TEXT, eval
+// TEXT), and the words before it.
+func shellCommand(words []string) (script string, before []string, ok bool) {
 	if len(words) > 1 && words[0] == "eval" {
-		return strings.Join(words[1:], " "), true
+		return strings.Join(words[1:], " "), nil, true
 	}
 	if at := slices.IndexFunc(words, asUser); at >= 0 {
 		if c := slices.Index(words[at:], "-c"); c >= 0 && at+c+1 < len(words) {
-			return words[at+c+1], true
+			return words[at+c+1], words[:at+c], true
 		}
 	}
 	at := commandAt(words)
 	if at >= len(words) || !slices.Contains([]string{"bash", "sh"}, path.Base(words[at])) {
-		return "", false
+		return "", nil, false
 	}
 	command := false
 	for at++; at < len(words); at++ {
 		word := words[at]
 		if !strings.HasPrefix(word, "-") && !strings.HasPrefix(word, "+") {
-			return word, command
+			return word, words[:at], command
 		}
 		if strings.HasPrefix(word, "--") {
 			continue
@@ -151,7 +193,7 @@ func shellCommand(words []string) (string, bool) {
 			at++
 		}
 	}
-	return "", false
+	return "", nil, false
 }
 
 // asUser is whether a program runs a shell as another user, its command after -c.

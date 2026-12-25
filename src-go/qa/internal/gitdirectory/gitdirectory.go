@@ -69,14 +69,14 @@ func Judge(file *syntax.File) []Finding {
 		moves := r.funcs.moves(at)
 		git.here = (git.here || named) && !moves
 		git.leaves = named && moves
-		if git.clean() || exported.cover(at) || r.funcs.cleared(made[git.directory], at) {
+		if git.clean() || !git.dropped && exported.cover(at) || r.funcs.cleared(made[git.directory], at) {
 			return
 		}
 		found = append(found, Finding{Line: int(node.Pos().Line()), Verb: git.verb, Directory: git.directory})
 	})
 	syntax.Walk(file, func(node syntax.Node) bool {
-		if call, ok := node.(*syntax.CallExpr); ok && !exported.cover(call.Pos().Offset()) {
-			for _, inner := range judgeInner(texts(call.Args)) {
+		if call, ok := node.(*syntax.CallExpr); ok {
+			for _, inner := range judgeInner(call, exported.cover(call.Pos().Offset())) {
 				inner.Line = int(call.Pos().Line())
 				found = append(found, inner)
 			}
@@ -87,10 +87,16 @@ func Judge(file *syntax.File) []Finding {
 	return found
 }
 
-// judgeInner judges the text a call gives a shell as its command.
-func judgeInner(words []string) []Finding {
-	script, ok := shellCommand(words)
+// judgeInner judges the text a call gives a shell as its command, unless a variable set for the
+// call, or exported around it, reaches that shell and says which repository is meant.
+func judgeInner(call *syntax.CallExpr, exported bool) []Finding {
+	words := texts(call.Args)
+	script, before, ok := shellCommand(words)
 	if !ok {
+		return nil
+	}
+	names, dropped := given(call, before)
+	if exported && !dropped || slices.ContainsFunc(names, bounds) {
 		return nil
 	}
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
@@ -217,6 +223,7 @@ type command struct {
 	verb      string
 	rest      []string
 	gitDir    bool
+	dropped   bool // run by a program that keeps the variables around it from git
 	wrapped   bool // run through one of the script's wrappers
 	here      bool // in or through a function that means the person's own checkout
 	leaves    bool // in such a function, which changes directory
@@ -247,9 +254,7 @@ func (c command) asksNoRepository() bool {
 	case "config":
 		return slices.ContainsFunc(c.rest, ownConfig)
 	case "ls-remote":
-		return slices.ContainsFunc(c.rest, func(word string) bool {
-			return !strings.HasPrefix(word, "-") && strings.Contains(word, ":")
-		})
+		return strings.Contains(remote(c.rest), ":")
 	case "diff":
 		return slices.Contains(c.rest, "--no-index")
 	case "lfs":
@@ -259,6 +264,20 @@ func (c command) asksNoRepository() bool {
 		slices.ContainsFunc(c.rest, func(word string) bool { return slices.Contains(questions, word) })
 }
 
+// remote is what an ls-remote asks: its first word that is no option and no option's value.
+func remote(words []string) string {
+	for i := 0; i < len(words); i++ {
+		if slices.Contains([]string{"--sort", "--upload-pack", "--exec", "--server-option", "-o"}, words[i]) {
+			i++
+			continue
+		}
+		if !strings.HasPrefix(words[i], "-") {
+			return words[i]
+		}
+	}
+	return ""
+}
+
 func ownConfig(word string) bool {
 	return word == "--global" || word == "--system" || word == "--file" || word == "-f" || strings.HasPrefix(word, "--file=")
 }
@@ -266,11 +285,6 @@ func ownConfig(word string) bool {
 // parse reads a call as a git command, with the words that run it for another program set aside.
 func (r reader) parse(call *syntax.CallExpr) (command, bool) {
 	var c command
-	for _, assign := range call.Assigns {
-		if assign.Name != nil {
-			c.names = append(c.names, assign.Name.Value)
-		}
-	}
 	words := texts(call.Args)
 	at := commandAt(words)
 	if at >= len(words) {
@@ -293,14 +307,11 @@ func (r reader) parse(call *syntax.CallExpr) (command, bool) {
 		}
 		handed = true
 	}
-	for _, word := range words[:at] {
-		if name, _, ok := strings.Cut(word, "="); ok {
-			c.names = append(c.names, name)
-		}
-	}
+	c.names, c.dropped = given(call, words[:at])
 	c.options(words[min(at+1, len(words)):])
 	// A word git with a -C after it, given to another command, is a git command only with a verb.
-	if handed && !slices.Contains(verbs, c.verb) && !strings.HasPrefix(c.verb, "$") {
+	// A number after the -C is the context of a search for the word git.
+	if handed && (isNumber(c.directory) || !slices.Contains(verbs, c.verb) && !strings.HasPrefix(c.verb, "$")) {
 		return c, false
 	}
 	return c, true
