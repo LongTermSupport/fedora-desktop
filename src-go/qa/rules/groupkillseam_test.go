@@ -14,6 +14,7 @@ import (
 // group, and the two session and group calls outside the runner, beside the runner itself and a
 // kill of one process and a liveness probe, which are clean.
 func TestGroupKillSeam(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "groupkillseam")
 	analysistest.Run(t, root, GroupKillSeam, "fix/internal/badgroup", "fix/qa/internal/proc")
 }

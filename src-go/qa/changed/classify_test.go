@@ -700,6 +700,7 @@ func TestAPauseGateEditRunsTheGate(t *testing.T) {
 // is not also picked as a suite. A deleted input owes the gate. Other vars files, other
 // helpers/vmtest modules and the vmtest CLI do not.
 func TestAVmtestManifestInputEditRunsTheGate(t *testing.T) {
+	t.Parallel()
 	inputs := []string{
 		"vars/vm-test-scenarios.yml", "vars/fedora-version.yml",
 		"helpers/vmtest/scenarios.py", "helpers/vmtest/upstream.py", "helpers/vmtest/validate_manifest.py",

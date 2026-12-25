@@ -91,6 +91,7 @@ func readJSON(t *testing.T, path string, into any) {
 }
 
 func TestGoldenReplayMatchesTheBashExceptForNumberedDeviations(t *testing.T) {
+	t.Parallel()
 	var world map[string]string
 	readJSON(t, "testdata/world.json", &world)
 	var corpus struct {
@@ -107,6 +108,8 @@ func TestGoldenReplayMatchesTheBashExceptForNumberedDeviations(t *testing.T) {
 	for _, sc := range corpus.Scenarios {
 		names[sc.Name] = true
 		t.Run(sc.Name, func(t *testing.T) {
+			// Each scenario has its own tree, runner and environment, and only reads the world.
+			t.Parallel()
 			var want goldenRecord
 			readJSON(t, filepath.Join("testdata/golden", sc.Name+".json"), &want)
 			dev, deviates := deviations[sc.Name]

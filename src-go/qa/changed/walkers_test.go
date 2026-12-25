@@ -107,6 +107,7 @@ var treeWalkers = []treeWalker{
 }
 
 func TestEveryFileATreeWalkReadsRunsTheWalkingTest(t *testing.T) {
+	t.Parallel()
 	s := realSession(t)
 	files := publishedUnder(t, s.root, ".")
 	kept := s.plan
@@ -179,6 +180,7 @@ func planFor(t *testing.T, s *session, rel string) {
 // A package that names a file only a walked row matches is not named on that row, so some other
 // row must run it for the file.
 func TestEveryPackageThatNamesAWalkedFileRunsForIt(t *testing.T) {
+	t.Parallel()
 	s := realSession(t)
 	published := map[string]bool{}
 	for _, rel := range publishedUnder(t, s.root, ".") {

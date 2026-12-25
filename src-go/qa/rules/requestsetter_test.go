@@ -12,6 +12,7 @@ import (
 // A setter on the link's run context, one whose failure is returned to the request, a read, a
 // context of its own, the engine itself and a test file are not.
 func TestRequestSetterLogged(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), RequestSetterLogged,
 		"requestsetter/internal/teamchat/member/link", "requestsetter/internal/teamchat/member/engine")
 }

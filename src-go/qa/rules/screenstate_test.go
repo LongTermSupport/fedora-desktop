@@ -12,5 +12,6 @@ import (
 // screen, a tagless switch and a value held in a variable; an exhaustive switch, a string
 // compared as a string and a test file are not judged.
 func TestScreenStateCompared(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), ScreenStateCompared, "fix/internal/screen", "fix/internal/badscreenstate")
 }

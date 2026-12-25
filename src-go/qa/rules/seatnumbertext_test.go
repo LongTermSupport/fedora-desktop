@@ -12,6 +12,7 @@ import (
 // seat, a row showing a handle) and the clean forms beside them (the launch by team, an argv, a
 // seat named for diagnosis, a row in words); a package outside the trees completes the picture.
 func TestSeatNumberText(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), SeatNumberText,
 		"fix/internal/registry/badseattext", "fix/internal/registry/cleanseattext", "fix/internal/outsideseattext",
 		"fix/internal/teamchat/admin/adminseattext", "fix/internal/teamchat/reissue/reissuetext",

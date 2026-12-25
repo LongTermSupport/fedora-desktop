@@ -58,6 +58,7 @@ func ruleReads(t *testing.T, root, ruleFile string) func(string) bool {
 // whole and is not judged; a file scripts/qa-trees.tsv keeps out of every gate is never handed to
 // semgrep at all.
 func TestNoRealFilePlansARuleGateWhoseRuleReadsNoneOfIt(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -366,6 +367,7 @@ func readButJudgedUnread(files []string, scanned map[string]bool, reads func(str
 // shows the comparison can go red. What it judges is which paths semgrep opens: of the tree's files
 // only the names matter, and of the rule files the content, which their own rows route here.
 func TestTheRuleGateReaderAgreesWithRealSemgrep(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)

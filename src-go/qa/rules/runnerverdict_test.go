@@ -22,6 +22,7 @@ import (
 // is handed, a method an interface can reach, one whose result the edge's last call can read),
 // and the forms left out, each with its reason.
 func TestRunnerVerdictInStatus(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "runnerverdict")
 	analysistest.Run(t, root, RunnerVerdictInStatus,
 		"fix/qa/internal/proc", "fix/qa/badverdict", "fix/qa/goodverdict", "fix/qa/cmd/edgelock", "fix/qa/cmd/edgerun", "fix/qa/cmd/edgereach",

@@ -12,6 +12,7 @@ import (
 // variables, memory changed after the write, the log and the failpoints, a test file and
 // another package are not.
 func TestMemoryAheadOfStore(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), MemoryAheadOfStore,
 		"memahead/internal/teamchat/member/engine", "memahead/internal/teamchat/member/other")
 }

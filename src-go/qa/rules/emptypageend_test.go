@@ -12,5 +12,6 @@ import (
 // non-empty test that only keeps the page, an empty test whose body is not a lone break, a
 // condition on the end token alone, and a struct that is not a page, are not.
 func TestEmptyPageEnd(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), EmptyPageEnd, "emptypage")
 }

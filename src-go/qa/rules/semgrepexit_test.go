@@ -22,6 +22,7 @@ import (
 // judge has seen it, or under the run's deadline, and badexit/reached.go a status read through an
 // embedding struct, semgrep named by a constant path, and another package's argv.
 func TestSemgrepExitJudged(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "semgrepexit")
 	analysistest.Run(t, root, SemgrepExitJudged, "fix/qa/internal/semgrepreport", "fix/qa/badexit", "fix/qa/goodexit")
 }
