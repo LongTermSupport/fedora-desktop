@@ -47,8 +47,8 @@ type Env struct {
 	// Eval makes a root path free of symlinks (filepath.EvalSymlinks).
 	Eval rootpath.Eval
 	Now  func() time.Time
-	// Sleep pauses between two looks at origin while a landing is cleaned up.
-	Sleep func(d time.Duration)
+	// Pause waits CleanupPoll between two looks at origin while a landing is cleaned up.
+	Pause func()
 	// Git runs git in the repository root.
 	Git      proc.Runner
 	ReadFile func(path string) ([]byte, error)

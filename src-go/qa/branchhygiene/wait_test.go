@@ -41,7 +41,7 @@ func (w *landingWorld) judge(event, ref string) outcome {
 		Stdout: &out, Stderr: &errOut, Cwd: "/repo",
 		Eval:     func(p string) (string, error) { return p, nil },
 		Now:      func() time.Time { return w.clock },
-		Sleep:    func(d time.Duration) { w.clock = w.clock.Add(d) },
+		Pause:    func() { w.clock = w.clock.Add(CleanupPoll) },
 		Git:      w,
 		ReadFile: func(string) ([]byte, error) { return []byte(goodPolicy), nil },
 		Getenv:   func(k string) string { return vars[k] },

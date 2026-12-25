@@ -15,8 +15,8 @@ import (
 // fail on every landing. The workflow's own time limit must be longer (TestTheJobOutlastsTheWait).
 const CleanupWait = 30 * time.Minute
 
-// cleanupPoll is the pause between two looks at origin.
-const cleanupPoll = time.Minute
+// CleanupPoll is the pause between two looks at origin.
+const CleanupPoll = time.Minute
 
 // isLanding is whether GitHub started this run for a push to the default branch. Anything else, an
 // unknown or missing value included, is judged at once.
@@ -41,7 +41,7 @@ func judge(env Env, root string, pol Policy, errOut *emit.Emitter) ([]Branch, []
 			return branches, findings, nil
 		}
 		errOut.Line("waiting for the clean-up after this landing: " + strings.Join(left, ", "))
-		env.Sleep(cleanupPoll)
+		env.Pause()
 		if err := fetch(env, root); err != nil {
 			return nil, nil, err
 		}

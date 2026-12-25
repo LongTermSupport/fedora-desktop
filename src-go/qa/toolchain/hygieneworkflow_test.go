@@ -2,6 +2,7 @@ package toolchain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,7 @@ func hygieneFindings(data []byte) []string {
 	if len(wf.Jobs) == 0 {
 		out = append(out, "no job")
 	}
+	slices.Sort(out)
 	return out
 }
 
