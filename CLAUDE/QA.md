@@ -2596,9 +2596,13 @@ files=$(git -C "$root" ls-files)
 names both directories and returns 2, cannot judge. With `GIT_DIR` or `GIT_WORK_TREE` set git calls any
 directory the top, so it then asks again without them and refuses when git finds another repository.
 
+**What it reads.** Every bash file under `scripts/` but the suites, the git hooks and the check
+itself, and `run.bash`.
+
 **What it does not see.** A `git -C` with a directory nobody checked, git run through a variable or
-by its path, git in backticks, in a `case` arm after its `)` or written `'git'`, git handed to another
-program than `xargs`, and every script below a subdirectory of `scripts/`. A line that starts by printing is skipped,
+by its path, and git handed to another program than `xargs`. `run.bash` names its checkout as `$dir`,
+whose check no pattern can see: `scripts/test-run-bash-git-ref.bash` holds its clone, fetch, pull and
+checkout to the one function that checks. A line that starts by printing is skipped,
 since its text may name git, unless git stands in a `$(…)` or after a `;`, `&` or `|` outside the
 quotes. A line that starts with `> ` is a quotation in a text the script writes, and is skipped too.
 `--git-dir`, `GIT_DIR=` and `config --file` are clean, since they name what git reads.
@@ -2608,19 +2612,21 @@ the libraries only a hook sources run there too. Workflow steps run at the top o
 checkout.
 
 **It reports, and blocks with issue #791.** A finding is one `REPORT` line, which `qa-changed` and
-`qa-all` also show under a passing check, and it fails nothing. The same holds for the three other rules of the class. The class is not finished: the plan scripts, `run.bash` and Python
-outside `tests/` are read by no rule yet, and the forms under "What it does not see" are not reported.
-Issue #791 fixes the 49 sites known there, widens the rules to them and makes all of them block.
+`qa-all` also show under a passing check, and it fails nothing. The same holds for the other rules of
+the class. Issue #791 fixes every place they report and then makes all of them block.
 
 **The same class elsewhere.** The Go code has `project_qa_git_tree`
 ([GoProjectRules.md](GoProjectRules.md)), the bash suites and hook libraries have
-[qa-suite-own-checkout-git](#qa-suite-own-checkout-git), and the Python suites have
+[qa-suite-own-checkout-git](#qa-suite-own-checkout-git) and
+[qa-suite-cd-then-git](#qa-suite-cd-then-git), the plan scripts have
+[plan-root-from-git](#plan-root-from-git), and the Python suites have
 [suite-git-root-unchecked](#suite-git-root-unchecked).
 
 ### qa-suite-own-checkout-git
 
-**What it is.** A test suite, a gate, a hook script or a library in `scripts/lib/` that asks git about
-`$REPO_ROOT`, the checkout the script lies in: `git -C "$REPO_ROOT"` or `cd "$REPO_ROOT" && git`. In
+**What it is.** A test suite, a gate, a hook script, a library in `scripts/lib/` or a plan script that
+asks git about the checkout it lies in, under the names these scripts give it (`REPO_ROOT`,
+`PLAN_REPO_ROOT`, `repoRoot`, `repo_root`): `git -C "$REPO_ROOT"` or `cd "$REPO_ROOT" && git`. In
 Python inside such a script it is the list `["git", "-C", X, …]`, whatever `X` is called.
 
 **Why it is banned.** The class and the reason are those of
@@ -2640,9 +2646,34 @@ In Python keep the checked root in a variable called `top`, or have the list ask
 
 **It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
 
-**What it does not see.** In a shell command, the checkout under another variable name, and git with no
-`-C` after a `cd` of its own line. Git in a scratch
-repository the suite made is not this class and is not flagged.
+**What it does not see.** In a shell command, the checkout under another variable name. Git in a
+scratch repository the suite made is not this class and is not flagged. `CLAUDE/Plan/mkplan.bash` is
+the hooks daemon's file and is not read.
+
+### qa-suite-cd-then-git
+
+**What it is.** A suite that changes to `$REPO_ROOT` on one line and runs a plain git on a later one,
+with no other `cd` between them: the question of
+[qa-suite-own-checkout-git](#qa-suite-own-checkout-git) on two lines. The finding is at the `cd`.
+
+**How to fix a finding.** As there: take the directory from `checked_top` and give it to git with `-C`.
+
+**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
+
+### plan-root-from-git
+
+**What it is.** A plan script that takes its checkout from `git rev-parse --show-toplevel`.
+
+**Why it is banned.** The class and the reason are those of [qa-gate-bare-git](#qa-gate-bare-git). A
+plan script knows where it lies, so it needs no git to find its checkout.
+
+**How to fix a finding.** Walk up from the script's own path to `ansible.cfg`: the block of rule R1 in
+[PlanScriptStandards.md](PlanScriptStandards.md).
+
+**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
+
+**What it does not see.** A root taken from git in another way than `--show-toplevel` in a
+substitution. `CLAUDE/Plan/mkplan.bash` is the hooks daemon's file and is not read.
 
 ### suite-git-root-unchecked
 

@@ -12,6 +12,8 @@ import (
 var reportingRules = map[string]string{
 	"qa-gate-bare-git":          "#791",
 	"qa-suite-own-checkout-git": "#791",
+	"plan-root-from-git":        "#791",
+	"qa-suite-cd-then-git":      "#791",
 }
 
 // ReportingUntil is the issue that makes a reporting rule block, and "" for a rule that blocks.

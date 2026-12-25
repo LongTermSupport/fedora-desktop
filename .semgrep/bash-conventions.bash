@@ -1505,7 +1505,7 @@ repo_in_the_run_directory() {
     if ! git clone --quiet --bare --filter=tree:0 --no-tags "${url}" "${scratch}"; then
         return 2
     fi
-    # ruleid: plan-git-repo-in-checkout
+    # ruleid: plan-git-repo-in-checkout, qa-suite-own-checkout-git
     plan_gather_leg "worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${wtRoot}/a" "${ref}"
     # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
     out="$(git init --quiet "${PLAN_RUN_DIR}/x" 2>&1)"
@@ -1523,7 +1523,7 @@ repo_under_the_temp_directory() {
     git -c init.defaultBranch=main init -q -- "${PLAN_GIT_TMP}/fake-signing/$1" || return 1
     # ruleid: ccy-host-git-unhardened
     git -C "${PLAN_GIT_TMP}/connect" init -q || return 1
-    # ok: plan-git-repo-in-checkout
+    # ruleid: qa-suite-own-checkout-git
     plan_gather_leg "worktree at ${ref}" git -C "${PLAN_REPO_ROOT}" worktree add --detach "${PLAN_GIT_TMP}/a" "${ref}"
     # ok: plan-git-repo-in-checkout
     lt_attach "${name}" root runuser -u "${LT_AGENT}" -- git init -q "${LT_CHECKOUT}" </dev/null || return 1
@@ -1645,7 +1645,7 @@ second_reader() {
 # --- qa-gate-bare-git ---
 # A line marked for ccy-host-git-unhardened alone below is clean for this rule.
 fixture_qa_gate_bare_git() {
-    # ruleid: qa-gate-bare-git
+    # ruleid: qa-gate-bare-git, plan-root-from-git
     cd "$(git rev-parse --show-toplevel)" || exit 2
     # ruleid: qa-gate-bare-git
     wc -c < <(git ls-files -z)
@@ -1688,6 +1688,14 @@ BANNER
     printf '%s\n' "$paths" | xargs -r git ls-files --
     # ok: qa-gate-bare-git
     echo "one; two" | grep -c 'git log'
+    # ruleid: qa-gate-bare-git
+    head_now=`git rev-parse HEAD`
+    case "$1" in
+        # ruleid: qa-gate-bare-git
+        listed) git ls-files ;;
+    esac
+    # ruleid: qa-gate-bare-git
+    'git' ls-files
 }
 
 # --- qa-suite-own-checkout-git ---
@@ -1706,4 +1714,38 @@ listed = subprocess.run(["git", "-C", str(top), "ls-files"], check=True)
 # ok: qa-suite-own-checkout-git
 asked = ["git", "-C", root, "rev-parse", "--show-toplevel", "--git-common-dir"]
 PY
+}
+
+# --- the plan scripts' names for the checkout (qa-suite-own-checkout-git) ---
+fixture_plan_checkout_names() {
+    # ruleid: qa-suite-own-checkout-git, ccy-host-git-unhardened
+    git -C "${PLAN_REPO_ROOT}" status --porcelain
+    # ruleid: qa-suite-own-checkout-git, ccy-host-git-unhardened
+    git -C "$repo_root" log -1
+}
+
+# --- plan-root-from-git ---
+fixture_plan_root_from_git() {
+    # ruleid: plan-root-from-git, qa-gate-bare-git
+    REPO_ROOT="$(git rev-parse --show-toplevel)"
+    # ruleid: plan-root-from-git, ccy-host-git-unhardened
+    repo_root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
+    # ok: plan-root-from-git
+    # REPO_ROOT="$(git rev-parse --show-toplevel)" is what R1 forbids
+    # ok: plan-root-from-git
+    REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+}
+
+# --- qa-suite-cd-then-git ---
+fixture_suite_cd_then_git() {
+    # ruleid: qa-suite-cd-then-git
+    cd "$REPO_ROOT" || exit 2
+    echo "listing"
+    # ruleid: qa-gate-bare-git, ccy-host-git-unhardened
+    git ls-files >"$work/files"
+    # ok: qa-suite-cd-then-git
+    cd "$REPO_ROOT" || exit 2
+    cd "$work" || exit 2
+    # ruleid: qa-gate-bare-git, ccy-host-git-unhardened
+    git status
 }
