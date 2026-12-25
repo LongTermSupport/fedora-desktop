@@ -343,7 +343,9 @@
       register: vm_test_top
       changed_when: false
       check_mode: false
-      failed_when: vm_test_top.rc != 0 or vm_test_top.stdout != ''
+      failed_when: >-
+        vm_test_top.rc != 0 or vm_test_top.stdout != ''
+        or lookup('ansible.builtin.env', 'GIT_DIR', 'GIT_WORK_TREE', wantlist=True) | join('') != ''
 
     # lab.env is how the deployed CLI learns the branch's Fedora version and the
     # public repo URL the guests clone, without reading the checkout at run time.

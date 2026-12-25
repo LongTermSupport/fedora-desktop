@@ -107,7 +107,11 @@
         - never
         - gyrc
 
+    # The ceiling keeps git in this folder: a broken .git there fails, and a repository around it
+    # is never used.
     - name: Clone gyrc repository
+      environment:
+        GIT_CEILING_DIRECTORIES: "{{ gyrc_dir | dirname }}"
       ansible.builtin.git:
         repo: "{{ gyrc_repo }}"
         dest: "{{ gyrc_dir }}"

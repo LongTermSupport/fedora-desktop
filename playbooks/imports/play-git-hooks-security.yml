@@ -81,7 +81,9 @@
       register: own_top
       changed_when: false
       check_mode: false
-      failed_when: own_top.rc != 0 or own_top.stdout != ''
+      failed_when: >-
+        own_top.rc != 0 or own_top.stdout != ''
+        or lookup('ansible.builtin.env', 'GIT_DIR', 'GIT_WORK_TREE', wantlist=True) | join('') != ''
 
     - name: Configure git to use tracked hooks directory
       community.general.git_config:

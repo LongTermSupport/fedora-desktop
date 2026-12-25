@@ -60,8 +60,10 @@ def path_exists_at(
     `ls-tree` prints nothing for an absent path and exits non-zero only when the
     commit itself cannot be read — so "absent" and "git failed" are told apart here,
     and a failure raises. The retired-plays rule
-    retires a finding on an absent answer, so a dead clone must not produce one.
+    retires a finding on an absent answer, so a dead clone must not produce one, and
+    neither may a checkout around `repo_root`: that raises too.
     """
+    require_top(repo_root, run=run)
     result = run(
         ["git", "-C", repo_root, "ls-tree", "--full-tree", "--name-only", commit, "--", path],
         check=True,

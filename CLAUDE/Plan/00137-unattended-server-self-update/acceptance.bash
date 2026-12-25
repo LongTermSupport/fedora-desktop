@@ -338,7 +338,8 @@ fi
 # --- 6. the clone -------------------------------------------------------------------------------
 check 6 "the deploy clone is readable by this user, and git trusts it"
 head=""
-if head="$(git -C "${CLONE}" rev-parse --short HEAD 2>&1)"; then
+# The ceiling keeps the answer the clone's own; --git-dir would skip the trust this checks.
+if head="$(GIT_CEILING_DIRECTORIES="${CLONE%/*}" git -C "${CLONE}" rev-parse --short HEAD 2>&1)"; then
     ok "git reads the clone at ${head}"
 else
     bad "git cannot read ${CLONE}: ${head}" \

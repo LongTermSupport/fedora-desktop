@@ -361,19 +361,24 @@ llb_fetch_source() {
         if ! mirror="$(plan_git_cache lightning-lts.git)" || ! git init --quiet --bare "${mirror}"; then
             return 1
         fi
-        git -C "${llbSrcGit}" remote add --mirror=fetch origin "${llbLtsUrl}" || return 1
+        git --git-dir="${llbSrcGit}" remote add --mirror=fetch origin "${llbLtsUrl}" || return 1
     fi
-    git -C "${llbSrcGit}" remote set-url origin "${llbLtsUrl}" || return 1
-    if ! git -C "${llbSrcGit}" fetch --quiet --prune origin; then
+    # --git-dir names the mirror itself, in every call: git never looks above it for another one.
+    if ! git --git-dir="${llbSrcGit}" rev-parse --git-dir >/dev/null; then
+        llb_fail "[FAIL] ${llbSrcGit} is not a git repository; move it away and run this again"
+        return 1
+    fi
+    git --git-dir="${llbSrcGit}" remote set-url origin "${llbLtsUrl}" || return 1
+    if ! git --git-dir="${llbSrcGit}" fetch --quiet --prune origin; then
         llb_fail "[FAIL] could not fetch ${llbLtsUrl}. $(llb_lts_access_hint)."
         return 1
     fi
-    if ! git -C "${llbSrcGit}" fetch --quiet "${llbUpstreamUrl}" "+refs/heads/main:refs/upstream/main"; then
+    if ! git --git-dir="${llbSrcGit}" fetch --quiet "${llbUpstreamUrl}" "+refs/heads/main:refs/upstream/main"; then
         llb_fail "[FAIL] could not fetch upstream main from ${llbUpstreamUrl}"
         return 1
     fi
-    llbUpstreamSha="$(git -C "${llbSrcGit}" rev-parse --verify "refs/upstream/main^{commit}")" || return 1
-    if ! llbSha="$(git -C "${llbSrcGit}" rev-parse --verify --quiet "${llbRef}^{commit}")"; then
+    llbUpstreamSha="$(git --git-dir="${llbSrcGit}" rev-parse --verify "refs/upstream/main^{commit}")" || return 1
+    if ! llbSha="$(git --git-dir="${llbSrcGit}" rev-parse --verify --quiet "${llbRef}^{commit}")"; then
         llb_fail "[FAIL] '${llbRef}' is not a branch, tag or commit of ${llbLtsSlug}"
         return 1
     fi
@@ -399,7 +404,7 @@ llb_marker_value() {
 
 llb_verify_floor() {
     local marker="docs/last-resync.txt" text floor floorDate floorEpoch floorCommitEpoch floorAuthorEpoch mainEpoch behind
-    if ! text="$(git -C "${llbSrcGit}" show "${llbSha}:${marker}" 2>&1)"; then
+    if ! text="$(git --git-dir="${llbSrcGit}" show "${llbSha}:${marker}" 2>&1)"; then
         llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) has no readable ${marker}: ${text}" \
             "       Nothing is built: the Lightning seat writes it (upstream sha and date) in the commit that moves lts."
         return 1
@@ -415,22 +420,22 @@ llb_verify_floor() {
         llb_fail "[FAIL] ${marker} at ${llbSha} has no upstream_date=<ISO 8601 commit date with offset> line; nothing is built."
         return 1
     fi
-    if ! git -C "${llbSrcGit}" cat-file -e "${floor}^{commit}" 2>/dev/null; then
+    if ! git --git-dir="${llbSrcGit}" cat-file -e "${floor}^{commit}" 2>/dev/null; then
         llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of the ${llbLtsSlug} mirror; nothing is built."
         return 1
     fi
-    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbSha}"; then
+    if ! git --git-dir="${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbSha}"; then
         llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) does not contain the floor ${floor} (${marker})." \
             "       Nothing is built: the Lightning seat merges upstream main into lts in ${llbLtsSlug}, then this runs again."
         return 1
     fi
-    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbUpstreamSha}"; then
+    if ! git --git-dir="${llbSrcGit}" merge-base --is-ancestor "${floor}" "${llbUpstreamSha}"; then
         llb_fail "[FAIL] the floor ${floor} in ${marker} is not a commit of upstream main ${llbUpstreamSha}; nothing is built."
         return 1
     fi
-    if ! floorCommitEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${floor}")" ||
-        ! floorAuthorEpoch="$(git -C "${llbSrcGit}" log -1 --format=%at "${floor}")" ||
-        ! mainEpoch="$(git -C "${llbSrcGit}" log -1 --format=%ct "${llbUpstreamSha}")"; then
+    if ! floorCommitEpoch="$(git --git-dir="${llbSrcGit}" log -1 --format=%ct "${floor}")" ||
+        ! floorAuthorEpoch="$(git --git-dir="${llbSrcGit}" log -1 --format=%at "${floor}")" ||
+        ! mainEpoch="$(git --git-dir="${llbSrcGit}" log -1 --format=%ct "${llbUpstreamSha}")"; then
         llb_fail "[FAIL] git could not read the commit times of the floor ${floor} and upstream main in the ${llbLtsSlug} mirror; nothing is built."
         return 1
     fi
@@ -443,7 +448,7 @@ llb_verify_floor() {
             "       Nothing is built: the Lightning seat merges upstream main into lts and moves the floor, then this runs again."
         return 1
     fi
-    if ! behind="$(git -C "${llbSrcGit}" rev-list --count "${llbUpstreamSha}" "^${llbSha}")"; then
+    if ! behind="$(git --git-dir="${llbSrcGit}" rev-list --count "${llbUpstreamSha}" "^${llbSha}")"; then
         llb_fail "[FAIL] git could not count the upstream main commits ${llbLtsSlug} lacks; nothing is built."
         return 1
     fi
@@ -457,11 +462,11 @@ llb_verify_commit() {
     if [[ "${llbVariant}" == "lts" ]]; then
         llb_verify_floor || return 1
     fi
-    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbFixSha}" "${llbSha}"; then
+    if ! git --git-dir="${llbSrcGit}" merge-base --is-ancestor "${llbFixSha}" "${llbSha}"; then
         llb_fail "[FAIL] ${llbSha} lacks the #111 fix ${llbFixSha}; it would freeze the same way"
         return 1
     fi
-    subject="$(git -C "${llbSrcGit}" log -1 --format='%cI %s' "${llbSha}")" || return 1
+    subject="$(git --git-dir="${llbSrcGit}" log -1 --format='%cI %s' "${llbSha}")" || return 1
     llb_say "    ${llbSha} contains upstream main and the #111 fix: ${subject}"
 }
 
@@ -473,8 +478,8 @@ llb_write_manifest() {
     local tmp count
     llbManifestDir="${llbWorkDir}/manifest-${llbSha}"
     mkdir -p "${llbManifestDir}"
-    git -C "${llbSrcGit}" show "${llbSha}:${llbCrateListName}" >"${llbManifestDir}/${llbCrateListName}"
-    git -C "${llbSrcGit}" show "${llbSha}:${llbManifestName}" >"${llbManifestDir}/upstream.yaml"
+    git --git-dir="${llbSrcGit}" show "${llbSha}:${llbCrateListName}" >"${llbManifestDir}/${llbCrateListName}"
+    git --git-dir="${llbSrcGit}" show "${llbSha}:${llbManifestName}" >"${llbManifestDir}/upstream.yaml"
     tmp="$(mktemp "${llbManifestDir}/.${llbManifestName}.XXXXXX")"
     awk -v url="${llbSourceUrl}" -v sha="${llbSha}" '
         /^  - name: / { inMod = ($0 == "  - name: lightning"); skipping = 0 }
@@ -515,8 +520,8 @@ llb_check_manifest() {
 llb_check_crates() {
     local upstreamChecker="${llbManifestDir}/check-crates.py"
     local lockFile="${llbManifestDir}/Cargo.lock"
-    git -C "${llbSrcGit}" show "${llbSha}:rust/Cargo.lock" >"${lockFile}"
-    git -C "${llbSrcGit}" show "${llbSha}:packaging-ci/tests/test-cargo-sources-lock.py" >"${upstreamChecker}"
+    git --git-dir="${llbSrcGit}" show "${llbSha}:rust/Cargo.lock" >"${lockFile}"
+    git --git-dir="${llbSrcGit}" show "${llbSha}:packaging-ci/tests/test-cargo-sources-lock.py" >"${upstreamChecker}"
     "${llbChecker}" crates "${upstreamChecker}" "${lockFile}" "${llbManifestDir}/${llbCrateListName}"
 }
 
@@ -1534,8 +1539,8 @@ llb_record_previous() {
     fi
     location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")" || return 1
     prevSha="$("${llbChecker}" lightning-commit "${location}/files/manifest.json")" || return 1
-    if git -C "${llbSrcGit}" cat-file -e "${prevSha}^{commit}"; then
-        prevTag="$(git -C "${llbSrcGit}" tag --points-at "${prevSha}" --list 'installed/*' 'running/*')" || return 1
+    if git --git-dir="${llbSrcGit}" cat-file -e "${prevSha}^{commit}"; then
+        prevTag="$(git --git-dir="${llbSrcGit}" tag --points-at "${prevSha}" --list 'installed/*' 'running/*')" || return 1
     fi
     prevTag="${prevTag%%$'\n'*}"
     llb_ledger_add "${prevSha}" "${prevCommit}" "${prevTag:--}" || return 1
@@ -1547,12 +1552,12 @@ llb_record_previous() {
 # the host.
 llb_tag_installed() {
     local day tags line suffix n=0 message arch host
-    if ! git -C "${llbSrcGit}" fetch --quiet origin; then
+    if ! git --git-dir="${llbSrcGit}" fetch --quiet origin; then
         llb_fail "[FAIL] could not fetch the tags of ${llbLtsUrl}; ${llbSha:0:12} is installed but not tagged, and the next run tags it"
         return 1
     fi
     day="$(date '+%Y%m%d')" || return 1
-    tags="$(git -C "${llbSrcGit}" tag --list "installed/${day}-*")" || return 1
+    tags="$(git --git-dir="${llbSrcGit}" tag --list "installed/${day}-*")" || return 1
     while IFS= read -r line; do
         suffix="${line##*-}"
         if [[ "${suffix}" =~ ^[0-9]+$ ]] && ((10#${suffix} > n)); then
@@ -1567,12 +1572,12 @@ llb_tag_installed() {
 Upstream main included: ${llbUpstreamSha}
 Flatpak repository commit: ${llbRepoCommit} (app/${llbAppId}/${arch}/${llbBranch})
 Host: ${host}"
-    if ! git -C "${llbSrcGit}" tag -s -m "${message}" "${llbTag}" "${llbSha}"; then
+    if ! git --git-dir="${llbSrcGit}" tag -s -m "${message}" "${llbTag}" "${llbSha}"; then
         llb_fail "[FAIL] could not make the signed tag ${llbTag} (git signs with this user's user.signingkey and gpg.format);" \
             "       ${llbSha:0:12} is installed but not tagged, and the next run tags it"
         return 1
     fi
-    if ! git -C "${llbSrcGit}" push --quiet origin "refs/tags/${llbTag}"; then
+    if ! git --git-dir="${llbSrcGit}" push --quiet origin "refs/tags/${llbTag}"; then
         llb_fail "[FAIL] could not push ${llbTag} to ${llbLtsUrl}; ${llbSha:0:12} is installed but not tagged, and the next run tags it"
         return 1
     fi
@@ -1581,7 +1586,7 @@ Host: ${host}"
 
 llb_tag_if_untagged() {
     local tags
-    tags="$(git -C "${llbSrcGit}" tag --points-at "${llbSha}" --list 'installed/*')" || return 1
+    tags="$(git --git-dir="${llbSrcGit}" tag --points-at "${llbSha}" --list 'installed/*')" || return 1
     if [[ -n "${tags}" ]]; then
         llbTag="${tags%%$'\n'*}"
         llb_say "    ${llbSha:0:12} is already tagged ${llbTag}"
