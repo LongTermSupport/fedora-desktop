@@ -43,8 +43,17 @@ nothing, so only the missing path can meet them. The search looked at the first 
 **The next wider rule, not built:** any file that another program can remove between a look and a read. There the true
 answer is not always "gone", so it is another class.
 
+**An error of another kind raised in the handler clears the read.** The sentence for it: the handler has taken the end,
+so the program decides there what the end means and says it, and a failure that follows is its own answer and not a read
+that met an ended process unprepared. The rule never judges whether an answer is a good one, for a `return` as little as
+for a `raise`. Confirmed by reading every handler of that kind in the swept files: one stands around a read of a process,
+in Plan 00201's checker, and it says that the process ended.
+
 What the rule does not see, and what it reports though it is sound, is listed under its section in QA.md. Each entry
-there that the engine can be shown has a case in the fixture, marked as a known miss or a known report.
+there that the engine can be shown has a case in the fixture, marked as a known miss or a known report. Four forms are
+such reports: a tuple of errors held in a constant, a kernel file's name handed in as a value, the reader's own number
+joined by `/`, and one end raised again into an outer `try` that answers. The sweep found none of them in the tree. To
+clear the first two would clear unsound reads that look the same. QA.md says how to write each so that it passes.
 
 ## Proof
 
@@ -55,19 +64,20 @@ Each red run is a commit of its own, and `scripts/qa-walk-open.bash` exits 1 on 
 | `7f10fd788` | the first rule, nothing fixed                                | six findings in three files                |
 | `1367ac7e3` | the wider fixture, the rule as it was after a first review   | 13 cases missed, five sound cases reported |
 | `f9ee2347d` | the fixture widened again, the rule as the second review saw | ten cases missed, ten sound cases reported |
+| `104c18a66` | the fixture widened after the third review, the rule it saw  | 13 cases missed, seven sound ones reported |
 
-The commit after each of the last two holds the rule that passes. In the last, two of the ten sound cases, a `try` with
-an `else` and one with a `finally`, became known reports instead: the pattern that cleared them also hid a read inside
-the `else` or the `finally`, and the fixture showed it. One widening between the first two commits, for a handler that
+The commit after each of the last three holds the rule that passes. Between the last two, a `try` with an `else` and one
+with a `finally` were known reports, because the pattern that cleared them also hid a read inside the `else` or the
+`finally`. The final rule clears the body of the `try` alone, so those two pass and such a read is reported. One widening between the first two commits, for a handler that
 raises the error again and for more names of the root, was committed with its fixture cases together; its red run was
 seen but has no commit of its own. A test in the gate's command package runs the real engine over an unsound read and a
 sound one.
 
-**Green through the entry point,** on `6b6e0409b`: `scripts/qa-walk-open.bash` proves all three rules of the file on the
-fixture. Given the sweep's files below by name, it passes every one but another gate's fixture. The run over the whole
-tree is CI's, on the landing merge. In the checkout where this was written that run gives no verdict: the engine passes
-its time limit on a few files, different ones each time, with the file's oldest rule. Measured on three of them, this
-rule takes under half a second of the time and that one the rest.
+**Green through the entry point,** on `3e06e452a`: `scripts/qa-walk-open.bash` proves all three rules
+of the file on the fixture, and passes two of the fixed files given by name. The run over the whole tree is CI's, on the
+landing merge, and the branch does not land without it. In the checkout where this was written that run gives no verdict:
+the engine passes its time limit on a few files, different ones each time, with the file's oldest rule (issue #771).
+Measured on three of them, this rule takes under half a second of the time and that one the rest.
 
 ## Independent search
 
@@ -83,6 +93,10 @@ Two limits of it. The rule was drafted before the search ended, though the searc
 commit where nothing was fixed. And reading was done on the files the text search named, so it found no place that text
 had not found first.
 
+A second search, by another searcher on the same commit, answers the second limit. It started from the names of a
+process's files and from every place that holds a process number, not from `/proc`. It found the same Python and Go files
+and no other, and one shell read that the first reading had missed.
+
 ## Scope decision
 
 Written with the first rule and corrected after each review; the first review is right that it was not committed before
@@ -91,7 +105,8 @@ answer.
 
 | Part of the class                                         | Detected | Shown by, or where it went                                     |
 | --------------------------------------------------------- | -------- | -------------------------------------------------------------- |
-| a path under `/proc` with a varying part                  | yes      | a fixture case for each way of building it                     |
+| a path under `/proc` with a varying part, or a held root  | yes      | a fixture case for each way of building it that QA.md names    |
+| the same, from `os.walk`, `dir_fd` or a held pattern      | no       | QA.md; owner, referral 1                                       |
 | the same, joined from parts that do not name `/proc`      | no       | a known miss; owner, referral 1                                |
 | the same, under a root passed in                          | by name  | the fixture; a root whose name says nothing: owner, referral 1 |
 | the same, handed back by a function or opened in another  | no       | a known miss; owner, referral 1                                |
@@ -100,6 +115,8 @@ answer.
 | the missing path not taken                                | yes      | the fixture's case with no `try`                               |
 | the ended process not taken                               | yes      | the fixture's cases that name one error                        |
 | the same, opened in the `try` and read after it, or later | no       | known misses; owner, referral 1                                |
+| the same, raised again under an `if` that means the end   | no       | a known miss; owner, referral 1                                |
+| a read by another program or by `shutil`                  | no       | QA.md; owner, referral 1                                       |
 | the same in a program held in a string                    | no       | the three reads the search found; the gap below                |
 | the same in Go, and in shell                              | no       | read by hand, below; owner, referrals 3 and 4                  |
 
@@ -120,15 +137,15 @@ and is required by clause 3.1's upper bound." For what stays narrower, section 4
 
 ## Sweep and count
 
-- **Python:** the rule of `6b6e0409b` was run over every tracked Python file it can match: the 48 that
-  `git grep -l -i -E '/proc|proc_?(root|dir|path|fs)|\bproc\b' -- '*.py'` lists beside this rule's own fixture and
-  `claude-supervise.py`, the eight commands without that ending, and `claude-supervise.py` with this rule alone, because
-  the three rules together pass the engine's time limit on it. The one file with findings, seven, is another gate's
-  fixture, `.semgrep/speech-to-text.py`, whose bad examples read a process's file on purpose. Before the fixes the first rule had six findings; the search added three, and reading its one
-  unsure place added two. Eleven in all.
+- **Python:** the final rule was run, alone, over every tracked Python file it can match: the 50 that
+  `git grep -l -i -E '/proc|proc_?(root|dir|path|fs)|\bproc\b' -- '*.py'` lists, less this rule's own fixture, and the
+  eight commands without that ending. The engine scanned all 57 with no error. The one file with findings, seven, is
+  another gate's fixture, `.semgrep/speech-to-text.py`, whose bad examples read a process's file on purpose. Before the
+  fixes the first rule had six findings; the search added three, and reading its one unsure place added two. Eleven in
+  all.
 - **JavaScript:** one reader, which takes any failure as "not running".
 - **Shell:** read by hand. A failed read there gives one status for both ends. One script of an active plan,
-  `probe-pointer.bash` of Plan 00143, had a read that was not tested; it is fixed. Two scripts of finished plans have five.
+  `probe-pointer.bash` of Plan 00143, had a read that was not tested; it is fixed. Three scripts of finished plans have six.
 - **Go:** read by hand, tests included. The ssh commands, the media helper and the rclone client take any failure of the
   read as "gone" or "not a parent"; the QA lock is above. One moved tree has five places that take only the first end.
 
@@ -136,15 +153,15 @@ and is required by clause 3.1's upper bound." For what stays narrower, section 4
 | -------- | --------- | ----- | --------- |
 | Python   | 11        | 11    | 0         |
 | Go       | 5         | 0     | 5         |
-| Shell    | 6         | 1     | 5         |
+| Shell    | 7         | 1     | 6         |
 
-The five in shell, none of which runs again:
+The six in shell, none of which runs again:
 
 - Plan 00157, `reap-stuck-triage.bash`, lines 118, 119, 121 and 144.
-- Plan 00111, `probe-mass-terminal-death.bash`, line 340.
+- Plan 00111, `probe-mass-terminal-death.bash`, line 340, and `insulation-steps.bash`, line 177.
 
-The five in Go are in code this repository no longer owns. The owner has them by file and line on the team's list, and
-they are not repeated in this public file.
+The five in Go are in code this repository no longer owns. Their files and lines are in the team's private tracker, which
+the coordinator keeps and the owner reads, and are not repeated in this public file.
 
 ## Fixes
 
@@ -172,13 +189,15 @@ so it says that the process ended. No suppression, and no exclusion was added to
    others need a name that says nothing, or the time at which a line runs, to be known.
 2. "Accepting a known [Instance] as unfixed for any reason." Five places in Go, in a tree that has moved to its own
    repository. The gate on moved trees refuses a change there, so they go when the tree is deleted (issue #783). The same
-   bullet, for the five shell reads named above. The project leaves the files of finished plans as they are, and to fix
-   them would be a small edit to each.
+   bullet, for the six shell reads named above. The project's
+   [documentation strategy](../core/DocumentationStrategy.core.md) says of an archived file that "it is never
+   retro-edited", and to fix them would be a small edit to each.
 3. "Deciding that a [Class] will not be defended at all, where a [Rule] for it is achievable." The Go part. An analyzer
    with its fixtures would do it, and could block only once the moved tree is gone. Pending.
-4. The bullet of referral 1 again, for the shell part. Whether a failed read in shell is taken depends on where the
-   command stands (an `if`, an `||`, a substitution inside another command) and on `set -e`, so a rule would report
-   sound reads. Pending.
+4. The same bullet, for the shell part. A text pattern will not do: whether a failed read is taken depends on where the
+   command stands (an `if`, an `||`, a substitution inside another command) and on `set -e`. A rule on the syntax tree
+   can tell, as the probe-exit gate does for another class. By the reading above it would find the six reads of finished
+   plans and nothing else, so it could block only with those fixed or left out, which is referral 2. Pending.
 
 ## Permanence
 
@@ -197,8 +216,8 @@ The test helper now reads once and takes both errors as "ended". Its test gives 
 
 ## Conformance review
 
-[2026-12-25-proc-read-ends-with-process-review.md](2026-12-25-proc-read-ends-with-process-review.md). Neither review so
-far conformed. What resolved each finding of the first:
+[2026-12-25-proc-read-ends-with-process-review.md](2026-12-25-proc-read-ends-with-process-review.md). None of the three
+so far conformed. What resolved each finding of the first:
 
 | Finding | Resolved by                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------- |
@@ -222,5 +241,18 @@ And of the second:
 | 7       | the Go part stated as pending                                                                             |
 | 8       | the shell places and the original one named; the Go places given to the owner directly                    |
 | 9       | the green run and the sweep's file list, above                                                            |
+
+And of the third:
+
+| Finding | Resolved by                                                                                                                             |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, 6    | the wider rule, red at `104c18a66`                                                                                                      |
+| 2       | the sentence under Rule, and the handlers read to confirm it                                                                            |
+| 3       | the reader's own number cleared in every form but `/`; `else`, `finally` and nested `try` cleared; the four reports left are under Rule |
+| 4       | the second search                                                                                                                       |
+| 5       | referrals 3 and 4, with what a shell rule would take and find; the plan checker's reads are referral 1                                  |
+| 7       | the scope table                                                                                                                         |
+| 8       | the tracker named; the rule on archived files quoted under referral 2                                                                   |
+| 9       | issue #771 cited; the whole-tree run is CI's, and the branch waits for it                                                               |
 
 A review of the final commit is pending.

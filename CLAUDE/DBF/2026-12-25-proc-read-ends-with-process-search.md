@@ -41,3 +41,24 @@ no Python inside shell or a playbook, had an unsound read.
 
 What reading alone found: which `except` clauses were too narrow, the readers behind another name, and that one program
 is a string.
+
+## A second search, by what is read and who asks
+
+Made after the third review, on the same commit, by another searcher, because the first search read only the files its
+text search had named. This one did not start from `/proc`. It started from the names of the files a process has, joined
+to anything, and from every place that holds a process number (a signal of 0, `getppid`, `$!`, `pgrep`, a pidfd), and
+followed the number to a read.
+
+- **Python:** 20 places judged. It found the same reads in the same files, the plan checker's two among them, and none
+  in a file the first search had not named.
+- **Go:** 26 places judged. No file that the first reading had not named.
+- **Shell:** six places judged. One the first reading had missed: `insulation-steps.bash` of Plan 00111, line 177.
+- **JavaScript:** two places, both sound.
+
+Every Python and Go file with a finding also holds the text `/proc`, so the first search's way of naming files had lost
+none there. It was unsure of `derive.py`'s opening of the init process's directory; that takes every failure and says
+so.
+
+Limits. One of its searches, for the file names behind a shell variable or a format mark, was refused by the harness and
+not run. Its text searches showed it some lines of the rule files, which it did not open. It did not read most of the
+tests.

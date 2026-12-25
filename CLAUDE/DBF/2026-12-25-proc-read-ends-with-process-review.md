@@ -59,3 +59,29 @@ tests and two Go packages.
 
 **Not verified by the reviewer:** the plan-drift test; that the new tests fail without the fixes; issue #783 and the
 places in the moved tree; the gate over the whole tree.
+
+## Third review, of commit 2cb7430a1
+
+**Verdict: does not conform.** The review is partial: a guard refused the way the reviewer read the specification, which
+it read up to clause 3.3, and one of its checkouts. Its findings, shortened:
+
+1. Work (3.1). A root held in a name is missed in an f-string, `.format` and `%`, and a root passed in is missed with `+`
+   and `.format`, though QA.md says they are followed. No live instance.
+2. Work (3.1, 3.3 Part B). An error of another kind raised in the handler clears a read, and no sentence says why the
+   hazard cannot arise.
+3. Work (3.1, upper bound). The reader's own number is reported in most forms, though the record says it is left out.
+   The known false reports breach the bound too.
+4. Work and record (3.1). The search is not shown complete: the reading covered only what the text search named.
+5. Work (2, 3.2). No shell rule was attempted. The Go rule and the plan checker's two reads wait for the owner.
+6. Work (3.1). `os.listdir(path=...)` and `os.readlink(path=...)` are missed and not listed.
+7. Record (3.1). The scope table's first row is wrong because of finding 1, and it leaves out limits that QA.md names.
+8. Record (3). It does not say where the list of Go places is, and cites no rule for leaving finished plans alone.
+9. Record (3.5). There is no green run over the whole tree, and no issue is cited for the gate's time limit.
+
+Of the second review's nine it found 2 and 7 resolved, 1 open with the owner, and the rest partly.
+
+**Reproduced:** `7f10fd788` red, six findings in three files with the original among them; `2cb7430a1` green on the named
+files; 230 helper and plan-checker tests; the shell lines; the count of files swept.
+
+**Not verified by the reviewer:** red at `1367ac7e3` and `f9ee2347d`; the quotations of section 4 and clause 3.3 Part B;
+the plan-drift test; that the new tests fail without the fixes; the Go places; the whole-tree gate.

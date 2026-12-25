@@ -1770,7 +1770,7 @@ happened. Outside are `/proc/self`, because the reader itself is that process, f
   program or by `shutil`.
 - Python held in a string, in a shell script or in a Python one (`helpers/agent_bus_lxc/derive.py`
   has such a reader, held by its own test).
-- Shell, JavaScript and Go. Known places in shell: five reads in the scripts of two finished plans,
+- Shell, JavaScript and Go. Known places in shell: six reads in the scripts of two finished plans,
   named in the record.
 
 **What it reports though it is sound.**
