@@ -62,3 +62,23 @@ so.
 Its limits. One of its searches, for the file names behind a shell variable or a format mark, was refused by the harness and
 not run. Its text searches showed it some lines of the rule files, which it did not open. It did not read most of the
 tests.
+
+## A third search, by the syntax tree
+
+Made after the fourth review, on the same commit, by a third searcher who was told of the first two techniques and not of
+what they found. It listed every call that opens, reads, lists or resolves a path, whatever the path says, with the
+handlers around it, and judged those whose path can lead under `/proc`.
+
+- **Python:** 1712 calls in 386 of 461 files, programs held in strings among them. The same reads in the same files as
+  before, the plan checker's two included, and no other.
+- **Go:** 526 calls in 256 of 1302 files. The files known before, and one in a vendored module, which is not this
+  repository's code; its owner was told.
+- **Shell:** 759 files and 449 blocks in playbooks, 65 lines that read by a process. No new script. It did not name the
+  read the second search had added. One more line it was unsure of, in ccy's `tmux-session.bash`, is sound: the process
+  read there is the terminal server the script itself runs in, and to stop is right when it cannot be read.
+
+What it could show that the others could not: that no reader in Python stands behind a path that never says `/proc`.
+
+Its limits. In test and plan files only calls with an argument that looked like a process path were judged. 87 shell
+pieces did not parse and were searched as text, and 22 test data files did not load. One script was left unread for its
+name, and nothing was run to reproduce a finding.
