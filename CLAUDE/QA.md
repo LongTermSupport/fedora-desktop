@@ -2679,10 +2679,10 @@ substitution. One file is left out, by its exact path: `CLAUDE/Plan/mkplan.bash`
 
 ### suite-git-root-unchecked
 
-**What it is.** A Python suite or helper that asks git about a directory nobody checked is the top of its own
-checkout. The rule is a unit test, `tests/helpers/test_git_top.py`, and reads every Python file under `tests/` and
-`helpers/`. A git command is a list, a list bound to a name, or a shell string that starts with `git `; its directory
-is given by `-C`, `--git-dir`, `--work-tree` or `cwd=`.
+**What it is.** A Python file that asks git about a directory nobody checked is the top of its own
+checkout. The rule is a unit test, `tests/helpers/test_git_top.py`, and reads every Python file of the
+project. It judges the files under `helpers/` as helpers and all others as suites. A git command is a list, a list bound to a name, or a shell string that starts with `git `; its directory
+is given by `-C`, `--git-dir`, `--work-tree` or `cwd=`, or follows the list in a call of the file's own runner.
 
 In a suite the finding is a directory worked out from the suite's `__file__`, handed on as `repo_root`, or imported
 from another suite, and a command with no directory. In a helper the finding is a module that asks git about a

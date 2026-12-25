@@ -485,7 +485,7 @@ also	CLAUDE/Plan/meta-deploy.list	go	-	internal/metadeploy
 also	playbooks/imports/optional/common/play-rclone.yml,scripts/setup-rclone.bash	go	-	internal/setuprclone
 also	scripts/tool-versions.bash	go	-	internal/toolrange
 also	scripts/shellcheck-disable.allowlist	go	-	qa/bash,qa/toolchain
-also	CLAUDE/Plan/mkplan.bash	go	-	qa/bashlimits,qa/cmd/qa-find-race,qa/ghscopes
+also	CLAUDE/Plan/mkplan.bash	go	-	qa/bashlimits,qa/cmd/qa-find-race,qa/cmd/qa-patterns,qa/ghscopes
 also	CLAUDE/Plan/meta-deploy.bash,files/etc/profile.d/zz_lts-fedora-desktop.bash,files/home/.local/share/vmtest/guest-acceptance-server.bash,files/home/.local/share/vmtest/guest-cleanup.bash,files/home/.local/share/vmtest/guest-prepare-server-host-health-kernel-change.bash,files/home/.local/share/vmtest/vmtest-session-provision.bash,files/home/bashrc-includes/history-search.bash,files/var/local/colours,files/var/local/ps1-prompt,scripts/lib/go-tool.bash,scripts/qa-all.bash,scripts/qa-helper-tests.bash,scripts/qa-vmtest-manifest.bash,scripts/vmtest-request.bash	go	-	qa/bashlimits,qa/cmd/qa-vmtest-manifest,qa/toolchain
 also	CLAUDE/Plan/_planlib.inc.bash	go	-	qa/bashlimits,qa/planscriptlogging
 also	scripts/branch-policy.toml	go	-	qa/branchhygiene,qa/toolchain
@@ -527,8 +527,8 @@ also	CLAUDE/Plan/*.py,CLAUDE/Plan/*.bash,CLAUDE/Plan/*.sh	plan-tests	-
 # checker reads (Go sources and goldens, the launcher, pins) do not select the gate, and qa-all
 # runs it whole.
 also	helpers/pingbus/*,helpers/agent_bus*	plan-tests	-
-# The rule suite-git-root-unchecked (CLAUDE/QA.md) reads every Python suite and helper, so a change to one runs it.
-also	tests/*.py,helpers/*.py	unit-tests:tests.helpers.test_git_top	-
+# The rule suite-git-root-unchecked (CLAUDE/QA.md) reads every Python file, so a change to one runs it.
+also	*.py	unit-tests:tests.helpers.test_git_top	-
 # The checker sweeps (checker-copies-cited-constant, plain-member-bundle; CLAUDE/QA.md) judge
 # every active plan folder's checkers, tests/ and scripts/, so a change to one of those Python or
 # shell files runs the two sweep modules alone, not the whole helper suite: a copy of a product

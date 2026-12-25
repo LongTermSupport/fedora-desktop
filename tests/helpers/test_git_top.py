@@ -219,6 +219,13 @@ class Command(NamedTuple):
                 return word.text
         return None
 
+    def handed_directory(self) -> list[ast.expr]:
+        """The call's `cwd=`, or what follows the list in a call of the module's own runner: `sh([...], top)`."""
+        cwd = self.keyword("cwd")
+        if cwd is not None:
+            return [cwd]
+        return self.call.args[1:2] if self.call and _callee(self.call) not in RUNNERS else []
+
     def keyword(self, name: str) -> ast.expr | None:
         return next((keyword.value for keyword in self.call.keywords if keyword.arg == name), None) if self.call else None
 
@@ -320,8 +327,7 @@ def findings(source: str, rel: str) -> list[str]:
     for command in asked:
         if command.texts & QUESTIONS:
             continue
-        cwd = command.keyword("cwd")
-        given = command.directories() if command.call is None else [cwd] if cwd is not None else []
+        given = command.directories() if command.call is None else command.handed_directory()
         found |= {(command.line, ast.unparse(directory)) for directory in given if roots.has(directory, command.scope)}
         if _without_directory(command):
             found.add((command.line, "no directory"))
@@ -447,6 +453,13 @@ class TestTheRule(unittest.TestCase):
             ('git = ["git", "--no-pager"]\nsubprocess.run([*git, "log"], cwd=ROOT)', "ROOT"),
         ))
 
+    def test_a_directory_given_to_the_modules_own_runner_is_reported(self) -> None:
+        self.reported((
+            ('def sh(args, cwd):\n    pass\nsh(["git", "log"], ROOT)', "ROOT"),
+            ('sh(["git", "log"], str(ROOT))', "str(ROOT)"),
+        ))
+        self.clean(('sh(["git", "log"], checked_top(ROOT))', 'sh(["git", "log"], scratch)'))
+
     def test_a_shell_string_is_reported(self) -> None:
         self.reported((
             ('subprocess.run("git ls-files", shell=True, cwd=ROOT)', "ROOT"),
@@ -546,15 +559,15 @@ class TestTheSweep(unittest.TestCase):
     def test_the_sweep_prints_what_it_finds_in_the_suites_and_the_helpers(self) -> None:
         """It reports and does not fail until issue #791 has fixed the class; then it asserts none."""
         listed = subprocess.run(["git", "-C", checked_top(ROOT), "ls-files", "-z", "--cached", "--others",
-                                 "--exclude-standard", "--", "tests/*.py", "helpers/*.py"],
+                                 "--exclude-standard", "--", "*.py"],
                                 capture_output=True, text=True, check=True).stdout
         paths = sorted({path for path in listed.split("\0") if path and (ROOT / path).is_file()})
-        for tree, judge, fix in (
-            ("tests/", findings, "take the directory from checked_top"),
-            ("helpers/", helper_findings, f"check the directory with --show-prefix and give git {OWN_ENV}()"),
+        helpers = [path for path in paths if path.startswith("helpers/")]
+        for under, judge, fix in (
+            ([path for path in paths if path not in helpers], findings, "take the directory from checked_top"),
+            (helpers, helper_findings, f"check the directory with --show-prefix and give git {OWN_ENV}()"),
         ):
-            under = [path for path in paths if path.startswith(tree)]
-            self.assertGreater(len(under), 10, tree)
+            self.assertGreater(len(under), 10)
             for path in under:
                 for line in judge((ROOT / path).read_text(encoding="utf-8"), path):
                     print(f"REPORT {RULE_ID} (blocks with #791): {line}: {fix}", file=sys.stderr)
