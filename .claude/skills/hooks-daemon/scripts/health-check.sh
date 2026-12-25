@@ -173,6 +173,12 @@ if [ ! -f "$PROJECT_ROOT/.claude/hooks-daemon.yaml" ]; then
 fi
 
 DAEMON_DIR="$PROJECT_ROOT/.claude/hooks-daemon"
+# In the daemon's own repository that directory holds only a link to bin/hooks-daemon: the
+# daemon's scripts and venv are those of the project root (GitHub #1097).
+if [ ! -f "$DAEMON_DIR/scripts/lib/resolve_venv.sh" ] \
+    && [ -f "$PROJECT_ROOT/scripts/lib/resolve_venv.sh" ]; then
+    DAEMON_DIR="$PROJECT_ROOT"
+fi
 
 # Plan 00285: resolve the canonical venv library via DAEMON_DIR, not via
 # this script's own directory. After the self-bootstrap re-exec above, this
@@ -182,6 +188,16 @@ DAEMON_DIR="$PROJECT_ROOT/.claude/hooks-daemon"
 # daemon repo, so its scripts/lib/resolve_venv.sh is always present.
 RESOLVE_LIB="$DAEMON_DIR/scripts/lib/resolve_venv.sh"
 if [ ! -f "$RESOLVE_LIB" ]; then
+    # A linked worktree has the tracked config and not the ignored daemon: the install is
+    # fine, and it is in the main checkout (GitHub #953).
+    if [ -f "$PROJECT_ROOT/.git" ] \
+        && COMMON_DIR="$(git -C "$PROJECT_ROOT" rev-parse --git-common-dir)" \
+        && MAIN_ROOT="$(cd "$PROJECT_ROOT" && cd "$COMMON_DIR/.." && pwd -P)" \
+        && [ -f "$MAIN_ROOT/.claude/hooks-daemon/scripts/lib/resolve_venv.sh" ]; then
+        echo "❌ $PROJECT_ROOT is a linked git worktree and holds no daemon of its own." >&2
+        echo "   The daemon of this project is in the main checkout: run it from $MAIN_ROOT" >&2
+        exit 5
+    fi
     echo "❌ venv resolver missing at $RESOLVE_LIB" >&2
     echo "   Reinstall or upgrade the daemon to restore scripts/lib/." >&2
     exit 5

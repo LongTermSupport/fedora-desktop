@@ -199,6 +199,10 @@ cp .claude/hooks-daemon.yaml.backup .claude/hooks-daemon.yaml
 # version. A checkout alone moves the source but leaves the venv holding the
 # NEW version's dependencies.
 #
+# If the project path holds a tab or a line break, do not go back to v3.83.0 or
+# older: that version's removal of outdated venvs can delete a folder beside the
+# project (issue #1177).
+#
 # Use `git -C` and absolute paths — never `cd` into .claude/hooks-daemon/
 # (the daemon_location_guard handler blocks it, and daemon commands are
 # designed to run from the project root).
