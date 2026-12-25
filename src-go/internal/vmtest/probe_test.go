@@ -59,7 +59,7 @@ func TestE12ProbeFailureAndCleanup(t *testing.T) {
 	})
 	k.wantCode(k.run("ensure-base", "server-fast"), term.ExitFailure)
 	k.wantErr("VMTEST-FRESHNESS-UNREADABLE revision https://r boom\n")
-	k.wantErr("ERROR: upstream freshness signal unavailable — cannot prove what the published media is")
+	k.wantErr("ERROR: upstream freshness signal unavailable — cannot prove what the published media is: python3 exited 1")
 	assertNoProbeFiles(t, k)
 
 	k = newKit(t)

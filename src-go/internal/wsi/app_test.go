@@ -359,13 +359,16 @@ func TestW13AGraceOverTheSettingsRangeIsRefused(t *testing.T) {
 }
 
 func TestW13NoGraceNoRecording(t *testing.T) {
-	for _, res := range []execx.Result{{ExitCode: 1}, {Stdout: []byte("uint32 3\n")}} {
+	for why, res := range map[string]execx.Result{
+		"exited 1":           {ExitCode: 1},
+		`printed "uint32 3"`: {Stdout: []byte("uint32 3\n")},
+	} {
 		k := newKit(t)
 		k.run.On([]string{filepath.Join(k.bin, "_wsi-stop-grace")}, res)
 		if code := k.exec(); code != 1 {
 			t.Fatalf("exit %d", code)
 		}
-		k.wantStderr("[ERROR] Cannot read the stop grace (" + filepath.Join(k.bin, "_wsi-stop-grace") + " failed; re-run play-speech-to-text.yml)")
+		k.wantStderr("[ERROR] Cannot read the stop grace (" + filepath.Join(k.bin, "_wsi-stop-grace") + " " + why + "; re-run play-speech-to-text.yml)")
 		if k.rec.started != 0 {
 			t.Fatal("recorded")
 		}
@@ -413,7 +416,7 @@ func TestW14ResolverAndSettingFailures(t *testing.T) {
 	if code := k.exec(); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("Cannot choose the Whisper model (" + filepath.Join(k.bin, "_wsi-resolve-model") + " failed: _wsi-resolve-model: cannot ask CTranslate2)")
+	k.wantStderr("Cannot choose the Whisper model (" + filepath.Join(k.bin, "_wsi-resolve-model") + " exited 1: _wsi-resolve-model: cannot ask CTranslate2)")
 
 	k = newKit(t)
 	k.run.On([]string{filepath.Join(k.bin, "_wsi-setting")}, execx.Result{ExitCode: 1})

@@ -139,7 +139,8 @@ Python and are run from the directory the binary is in.
   `Disk space low - cannot record`).
 - W13. The stop grace is what `<bin dir>/wsi-stop-grace` prints (a whole number of seconds);
   it failing, or printing anything else, is
-  `Cannot read the stop grace (<path> failed; re-run play-speech-to-text.yml)`, exit 1, before
+  `Cannot read the stop grace (<error, naming the path>; re-run play-speech-to-text.yml)`, or
+  `<path> printed "<text>"` in the brackets, exit 1, before
   the microphone opens. A grace over 30 seconds, the top of the setting's schema range, is
   `The stop grace is <n>s, more than the 30s the setting allows (<path>; re-run play-speech-to-text.yml)`,
   exit 1, the same way (project_duration_overflow).
@@ -150,7 +151,7 @@ Python and are run from the directory the binary is in.
   `<bin dir>/wsi-resolve-model --mode batch --language <lang> <$WHISPER_MODEL or auto>` prints;
   its stderr is a debug line; its exit 3 is the error text after the last
   `wsi-resolve-model: ` in its stderr (exit 1); another failure is
-  `Cannot choose the Whisper model (<path> failed: <stderr>)`, exit 1. The transcriber gets
+  `Cannot choose the Whisper model (<error, naming the path>: <stderr>)`, exit 1. The transcriber gets
   `WHISPER_LANGUAGE` and `WHISPER_MODEL` set to these.
 
 ### Recording

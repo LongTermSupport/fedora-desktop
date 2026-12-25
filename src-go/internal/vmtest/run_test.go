@@ -105,7 +105,7 @@ func TestE46VerdictAndJudge(t *testing.T) {
 	k = runKit(t, "pass")
 	k.fake.On(helperArgv("judge_run"), execx.Result{ExitCode: 2})
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
-	k.wantErr("ERROR: could not judge the run; see " + k.path("runs/"+runID))
+	k.wantErr("ERROR: could not judge the run; see " + k.path("runs/"+runID) + ": python3 exited 2; ")
 	if k.out.Len() != 0 {
 		t.Fatal("an unjudged run printed a verdict")
 	}
@@ -114,6 +114,12 @@ func TestE46VerdictAndJudge(t *testing.T) {
 	k.fake.On(helperArgv("judge_run"), execx.Result{Stdout: []byte("{\"verdict\": 1}\n"), ExitCode: 1})
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
 	k.wantErr("ERROR: could not judge the run; see ")
+	k.wantErr("json: cannot unmarshal number")
+
+	k = runKit(t, "pass")
+	k.fake.On(helperArgv("judge_run"), execx.Result{Stdout: []byte("{}\n")})
+	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
+	k.wantErr(": response.json gives no verdict")
 
 	k = runKit(t, "pass")
 	k.fake.On(append(helperArgv("refresh"), "certify"), execx.Result{Stdout: []byte("VMTEST-BASE-NOT-CERTIFIED server-fast-44 reason=refresh outcome is 'stale'\n")})

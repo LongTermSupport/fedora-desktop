@@ -381,7 +381,7 @@ The tests cite these numbers.
   prints `  [<ts>] unverified  <name>  (no completeness check for this type)`, or
   `(the completeness check failed: <reason>)` when exiftool failed, and goes on.
 - E62. Sorting one file (E20, E21 as root): unsupported type `skip ... (unsupported type, left in place)`, no date `skip ... (no EXIF date, left in place)`, both counted skipped; a failed
-  move (including one refused for a different file of the same name, E21) `fail ... (sort error, left in place)` on stderr, counted as a sort error; an identical file already
+  move (including one refused for a different file of the same name, E21) `ERROR: <reason>`, then `fail ... (sort error, left in place)`, on stderr, counted as a sort error; an identical file already
   there `  [<ts>] dup  <name>  (already in the library — left in place)`, counted skipped; moved
   `  [<ts>] sort  <name>  → <relative dir>/`, counted, then shown when it matches the viewer
   class.

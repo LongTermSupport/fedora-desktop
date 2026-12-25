@@ -238,6 +238,9 @@ func (s *session) sortOne(ctx context.Context, path string) (string, sortOutcome
 		if taken, ok := errors.AsType[*collision](err); ok && taken != nil && taken.identical {
 			return "", sortDuplicate
 		}
+		if !stopping(ctx) {
+			c.err.f("ERROR: %v\n", err)
+		}
 		return "", sortFailed
 	}
 	return filepath.Join(dest, filepath.Base(path)), sortMoved
