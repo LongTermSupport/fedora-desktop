@@ -117,6 +117,7 @@ func TestCompletenessRawAndVideo(t *testing.T) {
 		{name: "strips inside", stripOut: "1000\n100 600\n200 400\n", validOut: "", want: complete},
 		{name: "no strip tags", stripOut: "1000\n", validOut: "Warning: [minor] Odd maker notes\n", want: complete},
 		{name: "strip read fails", stripCode: 1, validOut: "Error: File is truncated\n", want: truncated},
+		{name: "strip read fails, validator finds nothing", stripCode: 1, want: unverifiable, wantWhy: "exiftool exited 1"},
 		{name: "premature end", stripOut: "1000\n", validOut: "Warning: Premature end of file\n", want: truncated},
 		{name: "missing end", stripOut: "1000\n", validOut: "Warning: Missing EOI end of image\n", want: truncated},
 		{name: "validator fails", stripOut: "1000\n", validOut: "Error: cannot open\n", validCode: 2, want: unverifiable, wantWhy: "exiftool exited 2: Error: cannot open"},

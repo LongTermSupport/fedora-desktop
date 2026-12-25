@@ -102,6 +102,9 @@ func exifComplete(ctx context.Context, r execx.Runner, path string) (verdict, er
 	if truncationWords.MatchString(out) {
 		return truncated, nil
 	}
+	if stripErr != nil {
+		return unverifiable, stripErr
+	}
 	return complete, nil
 }
 

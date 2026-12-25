@@ -223,8 +223,14 @@ func (s *session) sortOne(ctx context.Context, path string) (string, sortOutcome
 	if class == "" {
 		return "", sortUnsupported
 	}
-	date := c.exifDate(ctx, path, class)
-	if date == "" {
+	date, dateErr := c.exifDate(ctx, path, class)
+	if dateErr != nil {
+		c.noteDate(filepath.Base(path), dateErr)
+	}
+	switch {
+	case date == "" && dateErr != nil:
+		return "", sortFailed
+	case date == "":
 		return "", sortNoDate
 	}
 	dest := filepath.Join(c.upload, classDir(class), date, typeDir(extOf(path)))

@@ -224,6 +224,11 @@ func TestHotspotSupport(t *testing.T) {
 		{name: "nmcli no", nm: "no\n", wantErr: true, want: "ERROR: WiFi device 'wlp1' does not support AP mode."},
 		{name: "iw has AP", nmCode: 1, iwOn: true, iw: "Wiphy phy0\n\tSupported interface modes:\n\t\t * managed\n\t\t * AP\n", want: "supports AP mode."},
 		{name: "iw lacks AP", nm: "unknown\n", iwOn: true, iw: "\tSupported interface modes:\n\t\t * managed\n\t\t * APX\n", wantErr: true, want: "does not support AP mode"},
+		{
+			name: "nmcli's failure is said when iw answers", nm: "Error: no such property\n", nmCode: 2,
+			iwOn: true, iw: "\tSupported interface modes:\n\t\t * AP\n",
+			want: "WARNING: nmcli could not say whether 'wlp1' supports AP mode, so iw is asked: nmcli exited 2: Error: no such property\n",
+		},
 		{name: "nobody knows", nmCode: 1, want: "Note: could not determine whether 'wlp1' supports AP mode"},
 		{name: "nmcli fails, said", nm: "Error: no such property\n", nmCode: 2, want: "  if the hardware cannot do it, activation below will fail.\n  nmcli exited 2: Error: no such property\n"},
 	}
