@@ -6,7 +6,7 @@
 # Version history lives in docs/run-bash-changelog.md — NOT here. This comment reached 4,791
 # characters on one line before Plan 00074 moved it out: a changelog wearing a comment's
 # clothes, unreadable in an editor and unreviewable in a diff. Add new entries to that file.
-RUN_BASH_VERSION="1.42.1"
+RUN_BASH_VERSION="1.42.2"
 
 # ── Sourced-shell pollution guard (H4) ───────────────────────────────────────
 # The documented install is `(source <(curl ... run.bash))` — sourced INSIDE a
@@ -821,6 +821,9 @@ fd_checkout() {
     mkdir -p "$(dirname "$dir")"
     command git clone "$url" "$dir" >&2 || fatal "clone fedora-desktop" "git clone ${url} ${dir} failed" "see git's error above"
   elif [[ -n "$ref" || $# -gt 0 ]]; then
+    if ! _out="$(command git -C "$dir" rev-parse --show-prefix 2>&1)" || [[ -n "$_out" ]]; then
+      fatal "use ${dir}" "${dir} exists and is not the top of a git checkout of its own" "git said: ${_out}; move the directory away and run again"
+    fi
     assert_clean_worktree "$dir" >&2
     if [[ "$(command git -C "$dir" remote get-url origin)" != "$url" ]]; then
       info "Setting the origin of ${dir} to ${url}" >&2
@@ -951,6 +954,7 @@ main() {
   set -u
   set -o pipefail
   IFS=$'\n\t'
+  unset GIT_DIR GIT_WORK_TREE  # git is asked about the directories named here, never the caller's
 
   # Safety net: always clean up sensitive temp files on exit.
   # HL_SECRET_FILES holds any 0600 secret files a headless run must unlink on ANY
@@ -1337,8 +1341,7 @@ error(){
 # Abort the script if the given repo has uncommitted changes: a pull fails on a dirty tree
 # with an unhelpful error, and a pin would carry the changes onto the declared ref.
 assert_clean_worktree(){
-  local dir="$1"
-  local dirty
+  local dir="$1" dirty
   dirty="$(git -C "$dir" status --porcelain)"
   if [[ -n "$dirty" ]]; then
     error "Working tree at $dir has uncommitted changes"
@@ -1528,10 +1531,7 @@ backup_config(){
 # Selective config import: decode saved config, show top-level YAML keys,
 # let user exclude some, write filtered result to output file.
 selective_config_import(){
-  local raw_b64="$1"
-  local output_file="$2"
-  local temp_config
-  local temp_excluded
+  local raw_b64="$1" output_file="$2" temp_config temp_excluded
   temp_config=$(mktemp)
   temp_excluded=$(mktemp)
   printf '%s' "$raw_b64" | base64 -d > "$temp_config"
@@ -1597,10 +1597,7 @@ config_repo_exists(){
 # Uses GitHub Contents API (create or update). The file holds PII and the vault, so it goes
 # to gh as a request body file (mktemp, mode 600), never as an argument any user can read.
 push_config_to_repo(){
-  local config_file="$1"
-  local repo="$2"
-  local path="$3"
-  local host_label="$4"
+  local config_file="$1" repo="$2" path="$3" host_label="$4"
 
   # The existing file's sha is needed to update it; a 404 means a first create.
   local existing_sha=""
@@ -1762,15 +1759,14 @@ sanitize_error_log(){
 
 # Function to create GitHub issue for failed playbook
 create_github_issue(){
-  local playbook_name="$1"
-  local exit_code="$2"
-  local error_log=""
+  local playbook_name="$1" exit_code="$2" error_log=""
+  local fedora_version branch commit kernel sanitized_log prefix
   
   printf '%b\n' "\n${YELLOW}${BOLD}${BUG} Playbook Failure Detected${NC}" "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
   
   # Check if we're in the git repo and have gh CLI
-  if ! git rev-parse --git-dir > /dev/null 2>&1; then
-    error "Not in a git repository. Cannot create issue."
+  if ! prefix="$(git -C "$PWD" rev-parse --show-prefix 2>&1)" || [[ -n "$prefix" ]]; then
+    error "$PWD is not the top level of a git checkout (git said: ${prefix}). Cannot create issue."
     return 1
   fi
   
@@ -1782,10 +1778,9 @@ create_github_issue(){
   # Get system information
   # Note: hostname is deliberately NOT collected — it is a "Never Commit" item
   # (CLAUDE/SecurityRules.md) and the issue body is posted to a PUBLIC tracker.
-  local fedora_version branch commit kernel
   fedora_version=$(grep "^VERSION_ID=" /etc/os-release | cut -d= -f2)
-  branch=$(git branch --show-current)
-  commit=$(git rev-parse --short HEAD)
+  branch=$(git -C "$PWD" branch --show-current)
+  commit=$(git -C "$PWD" rev-parse --short HEAD)
   kernel=$(uname -r)
   
   # Ask user to paste error output
@@ -1794,7 +1789,6 @@ create_github_issue(){
   
   # Sanitize the error log
   info "Sanitizing error log for sensitive data..."
-  local sanitized_log
   sanitized_log=$(sanitize_error_log "$error_log")
   
   # If Claude Code is available, use it for enhanced sanitization.

@@ -245,7 +245,7 @@ check "and no warning that the issue step failed" "no" "$(said "was not created"
 check "and the plays after it still run" "play-a.yml play-b.yml play-c.yml " "$(plays_run)"
 
 run_case 'A\ny\n' menu FAKE_RC="play-a.yml=4" FAKE_NOT_A_REPO=1
-check "an optional play, the issue step failing: it says why" "yes" "$(said "Not in a git repository")"
+check "an optional play, the issue step failing: it says why" "yes" "$(said "is not the top level of a git checkout")"
 check "and warns the issue was not created" "yes" "$(said "The GitHub issue was not created (status 1)")"
 check "and the plays after it still run" "play-a.yml play-b.yml play-c.yml " "$(plays_run)"
 
@@ -259,7 +259,7 @@ check "and the continue question is asked" "yes" "$(said "continue with optional
 check "and, answered by its default, the run goes on: exit 0" "0 yes" "$rc $(said REACHED-THE-END)"
 
 run_case 'y\n' main-failure FAKE_NOT_A_REPO=1
-check "the main play, the issue step failing: it says why" "yes" "$(said "Not in a git repository")"
+check "the main play, the issue step failing: it says why" "yes" "$(said "is not the top level of a git checkout")"
 check "and warns the issue was not created" "yes" "$(said "The GitHub issue was not created (status 1)")"
 check "and the continue question is still asked (issue #746)" "yes" "$(said "continue with optional playbooks despite")"
 check "and its answer decides: by its default, the run goes on: exit 0" "0 yes" "$rc $(said REACHED-THE-END)"
