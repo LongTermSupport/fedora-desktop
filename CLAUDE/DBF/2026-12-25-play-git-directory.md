@@ -224,6 +224,19 @@ QA.md, so its word on G covers the help line only. D stays open. Its five remark
 is a correct call reported when `sudo` is given `-E` joined to another letter, which shows itself, and four are forms no play or
 installer here holds.
 
+**A read of the whole branch** at `49ef9b44f`, by the member who reads this repository's rule changes, found nothing that must be
+fixed and gave three remarks:
+
+| Remark                                              | Outcome                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 1. a variable with no value counted as a name       | fixed, in shell and in a task's `environment`; so are `env -u`, `env -i` and a later empty value |
+| 2. the runners and the verbs are closed lists       | named as a limit in QA.md                                                                        |
+| 3. `gh-update-git-config` now writes with plain git | intended: it writes to the checkout the person stands in, and the account suite holds it         |
+
+The sixteen new cases that expect a finding (twelve in shell, four in a play) were seen red on the rule as it was. The tree has no
+such place: the stricter rule passes on it. For `GIT_DIR` the finding is about a command that can never work, since git refuses an
+empty one; for the ceiling it is the hazard itself, since git takes an empty one as none.
+
 **The finding that stands.** The second and the third review hold that the rule stays unmerged until the owner has answered for
 `files/`, citing section 4: "leaves the [Rule] unmerged rather than merged in a weakened form". The third review also calls the
 change of the class sentence a suppression. This repository's own instructions say the same: leaving a known instance unfixed, or narrowing a rule, is the

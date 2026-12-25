@@ -44,6 +44,12 @@ func TestPlayGitReportsADirectoryNoTaskChecked(t *testing.T) {
 		"check has a when":  asksFirst + "      when: a\n" + readsLog,
 		"check in a play":   asksFirst + "- hosts: all\n  tasks:\n" + readsLog,
 		"another made":      "    - ansible.builtin.shell: git clone u {{ e }}; git -C {{ d }} log\n",
+		"empty ceiling":     gitClone + "      environment:\n        GIT_CEILING_DIRECTORIES: ''\n",
+		"no value":          gitClone + "      environment:\n        GIT_CEILING_DIRECTORIES:\n",
+		"empty, command":    readsLog + "      environment:\n        GIT_CEILING_DIRECTORIES: ''\n",
+		"emptied in a block": "    - environment:\n        GIT_CEILING_DIRECTORIES: /\n      block:\n" +
+			"        - ansible.builtin.git:\n            repo: https://example.com/x.git\n            dest: /x\n" +
+			"          environment:\n            GIT_CEILING_DIRECTORIES: ''\n",
 	} {
 		if got := playGit(t, tasks); len(got) != 1 || !strings.Contains(got[0], rulePlayGitDirectory) {
 			t.Errorf("%s: %q", name, got)

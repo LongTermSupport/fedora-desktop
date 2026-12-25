@@ -265,9 +265,13 @@ func quoted(words []string) string {
 
 // inEnvironment is whether the task, or a block or play around it, sets name.
 func inEnvironment(t uxTask, name string) bool {
-	for _, holder := range append([]*yaml.Node{t.node}, t.enclosing...) {
-		if env := mappingValue(holder, keyEnvironment); env != nil && env.Kind == yaml.MappingNode && mappingValue(env, name) != nil {
-			return true
+	for _, holder := range append([]*yaml.Node{t.node}, reversed(t.enclosing)...) {
+		env := mappingValue(holder, keyEnvironment)
+		if env == nil || env.Kind != yaml.MappingNode {
+			continue
+		}
+		if value := mappingValue(env, name); value != nil {
+			return value.Value != "" && value.Tag != "!!null"
 		}
 	}
 	return false

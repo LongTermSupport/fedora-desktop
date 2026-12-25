@@ -116,23 +116,99 @@ func isNumber(word string) bool {
 	return err == nil
 }
 
-// given are the variables a call sets for the command behind the words before it, and whether one
-// of those words is a program that keeps the variables set before it from that command.
-func given(call *syntax.CallExpr, before []string) (names []string, dropped bool) {
+// setting is what a call does to the variables of the command behind it.
+type setting struct {
+	names   []string // set, to something
+	taken   []string // taken away, or set to nothing
+	dropped bool     // everything set around the call is kept from the command
+}
+
+func (s *setting) set(name, value string) {
+	if value == "" {
+		s.take(name)
+		return
+	}
+	s.names = append(s.names, name)
+}
+
+func (s *setting) take(name string) {
+	s.names = slices.DeleteFunc(s.names, func(set string) bool { return set == name })
+	s.taken = append(s.taken, name)
+}
+
+func (s *setting) drop() { s.names, s.dropped = nil, true }
+
+// names a repository, or bounds git, by itself or by what is exported where it stands.
+func (s *setting) bounded(exported spans, at uint) bool {
+	return slices.ContainsFunc(s.names, bounds) || !s.dropped && exported.cover(at, s.taken)
+}
+
+// given is the setting a call makes for the command behind the words before it.
+func given(call *syntax.CallExpr, before []string) setting {
+	var s setting
 	for _, assign := range call.Assigns {
 		if assign.Name != nil {
-			names = append(names, assign.Name.Value)
+			s.set(assign.Name.Value, valueOf(assign))
 		}
 	}
 	for i, word := range before {
 		if drops(word, before[i+1:]) {
-			names, dropped = nil, true
+			s.drop()
 		}
-		if name, _, ok := strings.Cut(word, "="); ok {
-			names = append(names, name)
+		if path.Base(word) == "env" {
+			s.env(before[i+1:])
+		}
+		if name, value, ok := strings.Cut(word, "="); ok && isAssignment(word) {
+			s.set(name, value)
 		}
 	}
-	return names, dropped
+	return s
+}
+
+func valueOf(assign *syntax.Assign) string {
+	if assign.Value == nil {
+		return ""
+	}
+	return text(assign.Value)
+}
+
+// env reads env's own options: a clean start (-i), and the variables it takes away (-u NAME).
+func (s *setting) env(options []string) {
+	for i := 0; i < len(options); i++ {
+		word := options[i]
+		name, unset := strings.CutPrefix(word, "--unset")
+		switch {
+		case !strings.HasPrefix(word, "-"):
+			return
+		case word == "-" || word == "--ignore-environment":
+			s.drop()
+			continue
+		case unset:
+			name = strings.TrimPrefix(name, "=")
+		case strings.HasPrefix(word, "--"):
+			if word == "--chdir" {
+				i++
+			}
+			continue
+		default:
+			letters, joined, found := strings.Cut(word[1:], "u")
+			if strings.Contains(letters, "i") {
+				s.drop()
+			}
+			if !found {
+				if word == "-C" {
+					i++
+				}
+				continue
+			}
+			name = joined
+		}
+		if name == "" && i+1 < len(options) {
+			i++
+			name = options[i]
+		}
+		s.take(name)
+	}
 }
 
 // drops is whether a program starts its command with an environment of its own: sudo unless told to
@@ -260,15 +336,26 @@ type span struct {
 
 type spans []span
 
-func (s spans) cover(at uint) bool {
-	return slices.ContainsFunc(s, func(one span) bool { return one.from <= at && at < one.to })
+// cover is whether a variable is exported at a place, one of those taken away there aside.
+func (s spans) cover(at uint, taken []string) bool {
+	return slices.ContainsFunc(s, func(one span) bool {
+		return one.from <= at && at < one.to && !slices.Contains(taken, one.name)
+	})
 }
 
 // exports are the stretches in which GIT_DIR or GIT_CEILING_DIRECTORIES is exported: from the export
-// to the end of the list of commands it stands in. A name the script unsets anywhere has none.
+// to the end of the list of commands it stands in. A name the script unsets or empties anywhere has
+// none.
 func exports(file *syntax.File) spans {
 	var all spans
 	unset := map[string]bool{}
+	empties := func(assigns []*syntax.Assign) {
+		for _, assign := range assigns {
+			if assign.Name != nil && !assign.Naked && valueOf(assign) == "" {
+				unset[assign.Name.Value] = true
+			}
+		}
+	}
 	syntax.Walk(file, func(node syntax.Node) bool {
 		switch node := node.(type) {
 		case *syntax.File:
@@ -287,7 +374,12 @@ func exports(file *syntax.File) spans {
 			all = append(all, exportsIn(node.Do, endOf(node.Do))...)
 		case *syntax.CaseItem:
 			all = append(all, exportsIn(node.Stmts, endOf(node.Stmts))...)
+		case *syntax.DeclClause:
+			empties(node.Args)
 		case *syntax.CallExpr:
+			if len(node.Args) == 0 {
+				empties(node.Assigns)
+			}
 			if words := texts(node.Args); len(words) > 1 && words[0] == "unset" {
 				for _, word := range words[1:] {
 					unset[word] = true
@@ -327,7 +419,7 @@ func exportOf(stmt *syntax.Stmt, end uint) spans {
 	}
 	var all spans
 	for _, arg := range decl.Args {
-		if arg.Name != nil && arg.Value != nil && bounds(arg.Name.Value) {
+		if arg.Name != nil && valueOf(arg) != "" && bounds(arg.Name.Value) {
 			all = append(all, span{name: arg.Name.Value, from: stmt.End().Offset(), to: end})
 		}
 	}

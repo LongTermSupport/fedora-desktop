@@ -102,6 +102,36 @@ func TestJudgeReadsAnExportedVariableUntilItsListEnds(t *testing.T) {
 	}
 }
 
+// An empty ceiling is none, and what takes a variable away from git leaves nothing named.
+func TestAVariableWithNoValueNamesNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		script string
+		want   int
+	}{
+		"ceiling before git":          {`GIT_CEILING_DIRECTORIES= git -C "$dir" log`, 1},
+		"ceiling, quoted":             {`GIT_CEILING_DIRECTORIES="" git -C "$dir" log`, 1},
+		"git dir before git":          {`GIT_DIR='' git log`, 1},
+		"through env":                 {`env GIT_CEILING_DIRECTORIES= git log`, 1},
+		"into a shell":                {`GIT_CEILING_DIRECTORIES= bash -c 'git log'`, 1},
+		"exported":                    {"export GIT_CEILING_DIRECTORIES=\ngit log", 1},
+		"emptied by a later export":   {"export GIT_CEILING_DIRECTORIES=/x\nexport GIT_CEILING_DIRECTORIES=\ngit log", 1},
+		"emptied by an assignment":    {"export GIT_CEILING_DIRECTORIES=/x\nGIT_CEILING_DIRECTORIES=\ngit log", 1},
+		"emptied for one git":         {"export GIT_CEILING_DIRECTORIES=/x\nGIT_CEILING_DIRECTORIES= git log\ngit fetch", 1},
+		"emptied by env":              {`GIT_CEILING_DIRECTORIES=/x env GIT_CEILING_DIRECTORIES= git log`, 1},
+		"taken away by env":           {"export GIT_DIR=/x\nenv -u GIT_DIR git log", 1},
+		"taken away, joined":          {"export GIT_DIR=/x\nenv --unset=GIT_DIR git log", 1},
+		"an empty environment":        {"export GIT_DIR=/x\nenv -i git log", 1},
+		"given after a clean start":   {`env -i GIT_DIR=/x git log`, 0},
+		"another taken away":          {"export GIT_DIR=/x\nenv -u PAGER git log", 0},
+		"another emptied":             {"export GIT_DIR=/x\nGIT_PAGER= git log", 0},
+		"a value known only when run": {`GIT_CEILING_DIRECTORIES="$up" git log`, 0},
+	} {
+		if got := judge(t, c.script); len(got) != c.want {
+			t.Errorf("%s: %d findings, want %d: %v", name, len(got), c.want, got)
+		}
+	}
+}
+
 func TestADirectoryIsClearedOnlyByWhatRanBefore(t *testing.T) {
 	for name, c := range map[string]struct {
 		script string

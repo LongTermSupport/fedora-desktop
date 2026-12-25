@@ -4357,8 +4357,9 @@ command (a variable named `git`, `git_bin` or `git_cmd` counts), behind a progra
 `su -c` or `eval`, and through an array or a function that holds it. It is clean when it:
 
 - names its repository (`--git-dir`, `GIT_DIR`) or bounds the search (`GIT_CEILING_DIRECTORIES`),
-  itself or by an `export` before it in the same list of commands or one around it, unless `sudo` or a
-  login shell between them drops the variable;
+  itself or by an `export` before it in the same list of commands or one around it, unless `sudo`, a
+  login shell or `env` (`-i`, `-u`) between them drops the variable. A variable with no value names
+  nothing, in shell and in a task's `environment` alike, where the innermost value counts;
 - asks no repository (`clone`, `init`, `--version`, `config --global`), or is the check itself;
 - works in a directory made by the same script, or given by `checked_top`, earlier in the same
   function or anywhere outside every function;
@@ -4372,6 +4373,10 @@ wherever the script calls it. Shell the rule cannot read or parse is reported, w
 **Not covered: the scripts under `files/`** that a play copies or templates to a machine, other than
 the shell includes above. They are a class of their own, issue #793, which waits for the owner's
 answer or for Plan 00270. Do not take this rule as covering the whole repository.
+
+**Two closed lists.** The programs that run another command, and the git verbs, are lists in the
+package (`runners` and `verbs`). Git behind a program that is on neither list is not found, unless a
+`-C` and a listed verb follow it. A new wrapper or verb is added to its list with a red test.
 
 Not read either: a command handed to a function as a word (`f git`), which looks the same as a
 package's name, unless a `-C` and a git verb follow it; git behind a variable of any other name; a

@@ -69,14 +69,14 @@ func Judge(file *syntax.File) []Finding {
 		moves := r.funcs.moves(at)
 		git.here = (git.here || named) && !moves
 		git.leaves = named && moves
-		if git.clean() || !git.dropped && exported.cover(at) || r.funcs.cleared(made[git.directory], at) {
+		if git.clean() || git.bounded(exported, at) || r.funcs.cleared(made[git.directory], at) {
 			return
 		}
 		found = append(found, Finding{Line: int(node.Pos().Line()), Verb: git.verb, Directory: git.directory})
 	})
 	syntax.Walk(file, func(node syntax.Node) bool {
 		if call, ok := node.(*syntax.CallExpr); ok {
-			for _, inner := range judgeInner(call, exported.cover(call.Pos().Offset())) {
+			for _, inner := range judgeInner(call, exported) {
 				inner.Line = int(call.Pos().Line())
 				found = append(found, inner)
 			}
@@ -89,14 +89,14 @@ func Judge(file *syntax.File) []Finding {
 
 // judgeInner judges the text a call gives a shell as its command, unless a variable set for the
 // call, or exported around it, reaches that shell and says which repository is meant.
-func judgeInner(call *syntax.CallExpr, exported bool) []Finding {
+func judgeInner(call *syntax.CallExpr, exported spans) []Finding {
 	words := texts(call.Args)
 	script, before, ok := shellCommand(words)
 	if !ok {
 		return nil
 	}
-	names, dropped := given(call, before)
-	if exported && !dropped || slices.ContainsFunc(names, bounds) {
+	set := given(call, before)
+	if set.bounded(exported, call.Pos().Offset()) {
 		return nil
 	}
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
@@ -218,12 +218,11 @@ func (r reader) handsOn(body *syntax.Stmt) bool {
 
 // command is one git call: the variables before it, its directory, its verb and the words after it.
 type command struct {
-	names     []string
+	setting
 	directory string
 	verb      string
 	rest      []string
 	gitDir    bool
-	dropped   bool // run by a program that keeps the variables around it from git
 	wrapped   bool // run through one of the script's wrappers
 	here      bool // in or through a function that means the person's own checkout
 	leaves    bool // in such a function, which changes directory
@@ -307,7 +306,7 @@ func (r reader) parse(call *syntax.CallExpr) (command, bool) {
 		}
 		handed = true
 	}
-	c.names, c.dropped = given(call, words[:at])
+	c.setting = given(call, words[:at])
 	c.options(words[min(at+1, len(words)):])
 	// A word git with a -C after it, given to another command, is a git command only with a verb.
 	// A number after the -C is the context of a search for the word git.
