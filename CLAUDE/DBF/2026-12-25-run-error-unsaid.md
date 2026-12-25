@@ -135,6 +135,9 @@ gate loads every package of both modules.
 | the test for how a command ended           | 2 fixture cases, and 1 finding on the file of `a3276df3a`   | `3a93cc55a` |
 | `project_command_failure_dropped`, widened | its new fixture lines, before `ab7dcef42`                   | `ab7dcef42` |
 
+**One commit has the wrong message.** `f87acf8cb` holds this record, its searches and the program's text, and no rule. Its
+message is a copy of `d8b00aa24`'s, by mistake. The red run is `d8b00aa24` alone.
+
 From `1f64e0dcd` on, the red runs were made in the work tree before the change they are committed with, not as commits of
 their own.
 
