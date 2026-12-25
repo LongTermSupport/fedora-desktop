@@ -317,7 +317,7 @@ assert "the release commit is signed by the owner" \
     git -C "$dir" -c gpg.ssh.allowedSignersFile="$work/signers" verify-commit HEAD
 same "its subject is 'Release 44.0.0'" "$(git -C "$dir" log -1 --format=%s)" "Release 44.0.0"
 assert "CHANGELOG.md has the 44.0.0 entry" grep -q '^## 44.0.0' "$dir/CHANGELOG.md"
-assert "a pull request is opened" grep -q "pr create" "$RELEASE_TEST_GH_LOG"
+assert "a pull request is opened, titled by a conventional header" grep -qF "chore(release): 44.0.0" "$RELEASE_TEST_GH_LOG"
 same "prepare creates no tag" "$(git -C "$dir" tag --list)" ""
 
 echo "== the changelog lists what changed since the last tag"

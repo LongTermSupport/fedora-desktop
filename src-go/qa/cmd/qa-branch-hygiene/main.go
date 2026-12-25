@@ -33,6 +33,7 @@ func run(args []string) int {
 		Cwd:      cwd,
 		Eval:     filepath.EvalSymlinks,
 		Now:      time.Now,
+		Pause:    func() { time.Sleep(branchhygiene.CleanupPoll) },
 		Git:      proc.OS{},
 		ReadFile: os.ReadFile,
 		Getenv:   os.Getenv,

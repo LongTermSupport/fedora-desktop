@@ -164,7 +164,7 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
-          gh pr create --base "$BRANCH" --head "release-$VERSION" --title "Release $VERSION" \
+          gh pr create --base "$BRANCH" --head "release-$VERSION" --title "chore(release): $VERSION" \
             --body "The changelog entry for $VERSION. Merge it with a merge commit: the release workflow then tags the release commit."
 
   tag:

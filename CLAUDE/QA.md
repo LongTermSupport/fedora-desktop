@@ -6102,6 +6102,16 @@ so a branch's CI must not go red because of other branches. The command is
 `src-go/qa/cmd/qa-branch-hygiene` over the rule in `src-go/qa/branchhygiene`; it reads
 `origin`'s branches (so run `git fetch --prune origin` first when running it by hand).
 
+**A landing gets time to clean up.** A merged branch can be deleted only after the push that merges
+it. So a run started by a push to F44 looks at origin once a minute while a merged branch is left,
+for 30 minutes at most, and then judges everything with the same rule as any other run: a branch
+still there fails that landing's own run. The daily run, a run by hand and a run for any other event
+or branch judge at once, and a fetch that fails during the wait is exit 2. A merged branch kept on
+purpose therefore costs every landing the full wait and still ends red; that is the rule working,
+and the answer is to delete the branch, not to shorten the wait. Each landing keeps its own run (no
+concurrency group), and `TestTheJobOutlastsTheWait` (`src-go/qa/toolchain`) holds the job's time
+limit above the wait.
+
 **Why the limit exists.** It is there so that work FINISHES, never so that it disappears. Work
 that is not on a branch being finished is lost. These "workarounds" are forbidden, because each
 one hides work from every check:
