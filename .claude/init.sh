@@ -21,6 +21,8 @@
 #
 
 set -euo pipefail
+# A git hook names its own repository in these, and they win over git -C.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 
 # Flag set by ensure_daemon when ci_enabled: true and daemon can't start
 _HOOKS_DAEMON_CI_ENFORCED=false

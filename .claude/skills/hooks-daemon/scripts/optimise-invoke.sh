@@ -9,6 +9,8 @@
 # hooks-daemon optimise - Analyse hooks daemon config and recommend improvements
 
 set -euo pipefail
+# A git hook names its own repository in these, and they win over git -C.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 
 # Detect config and project root
 PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)

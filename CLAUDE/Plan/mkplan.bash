@@ -68,6 +68,8 @@
 # and `git checkout --ours/--theirs` discards the other side's entries.
 
 set -euo pipefail
+# A git hook names its own repository in these, and they win over git -C.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 
 readonly COUNTER_KEY="hooksdaemon.latestPlanNumber"
 readonly NUMBER_WIDTH=5
@@ -441,6 +443,38 @@ resolve_plan_dir() {
         [[ "$source_path" == /* ]] || source_path="$link_dir/$source_path"
     done
     plan_dir="$(cd -P "$(dirname "$source_path")" && pwd)"
+}
+
+# Print the folder of the project $1 (a plan dir) belongs to when that project is only a
+# subfolder of the repository $2, else nothing. The project is the nearest folder above the
+# plan dir with a .claude, else the one above a plan dir in the default place.
+nested_project_root() {
+    local dir="$1" root="$2"
+    while [[ "$dir" != "$root" && "$dir" != "/" ]]; do
+        if [[ -d "$dir/.claude" ]]; then
+            printf '%s' "$dir"
+            return
+        fi
+        dir="$(dirname "$dir")"
+    done
+    if [[ "$1" == "$root"/*/CLAUDE/Plan ]]; then
+        printf '%s' "${1%/CLAUDE/Plan}"
+    fi
+}
+
+# A project copy without a repository of its own is numbered from the repository git finds
+# above it (GitHub #1148). Stop where that repository ignores the copy: the plan could never be
+# committed there. Name the repository otherwise. An explicit MKPLAN_PLAN_DIR is a choice.
+check_enclosing_repository() {
+    local project ignored=0
+    [[ -z "${MKPLAN_PLAN_DIR:-}" ]] || return 0
+    project="$(nested_project_root "$1" "$2")"
+    [[ -n "$project" ]] || return 0
+    git -C "$2" check-ignore --quiet -- "$project" || ignored=$?
+    if (( ignored == 0 )); then
+        die "$project has no git repository of its own, and the repository around it, $2, ignores it: the plan would take its number from there and could not be committed. Run 'git init' in $project, or set MKPLAN_PLAN_DIR=$1 to go on all the same"
+    fi
+    printf 'mkplan: %s uses the plan counter of the repository %s\n' "$project" "$2" >&2
 }
 
 # --- hybrid storage (Plan 00649) --------------------------------------------
@@ -1167,6 +1201,7 @@ if ! repo_root="$(git -C "$plan_dir" rev-parse --show-toplevel)"; then
 fi
 
 plan_rel="${plan_dir#"$repo_root"/}"
+check_enclosing_repository "$plan_dir" "$repo_root"
 
 # Hybrid storage (Plan 00649): the plans worktree must exist before a number is
 # taken, and its plan numbers (local and origin's) count towards the next one.
