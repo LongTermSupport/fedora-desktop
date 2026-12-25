@@ -720,15 +720,22 @@ func (rc *runCall) contextError(e ast.Expr) bool {
 // asksEnd is whether call gives a context alone to a function of the package judged that asks why
 // it ended, by itself or through another such function.
 func (rc *runCall) asksEnd(call *ast.CallExpr) bool {
+	return rc.asksEndFrom(call, map[*types.Func]bool{})
+}
+
+// asksEndFrom is asksEnd inside one question, which has looked into the functions in seen. A no is
+// kept only for the function the question began with: one found on the way may rest on a function
+// not yet read to its end.
+func (rc *runCall) asksEndFrom(call *ast.CallExpr, seen map[*types.Func]bool) bool {
 	fn := rc.callee(call)
-	if fn == nil || len(call.Args) != 1 {
+	if fn == nil || len(call.Args) != 1 || seen[fn] {
 		return false
 	}
 	if asks, known := rc.runErrorPkg.ends[fn]; known {
 		return asks
 	}
-	// A function that only calls itself asks nothing.
-	rc.runErrorPkg.ends[fn] = false
+	first := len(seen) == 0
+	seen[fn] = true
 	asks := rc.inOwn(call, func(ast.Node) bool { return true }, func(m ast.Node, given types.Object) bool {
 		if rc.asksContext(m, given) {
 			return true
@@ -738,9 +745,11 @@ func (rc *runCall) asksEnd(call *ast.CallExpr) bool {
 			return false
 		}
 		id, isID := ast.Unparen(inner.Args[0]).(*ast.Ident)
-		return isID && rc.pass.TypesInfo.Uses[id] == given && rc.asksEnd(inner)
+		return isID && rc.pass.TypesInfo.Uses[id] == given && rc.asksEndFrom(inner, seen)
 	})
-	rc.runErrorPkg.ends[fn] = asks
+	if asks || first {
+		rc.runErrorPkg.ends[fn] = asks
+	}
 	return asks
 }
 
