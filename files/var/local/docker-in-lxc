@@ -160,7 +160,7 @@ check_git_repo() {
 
     # Verify git remote exists. git's "no such remote" is its 2; any other failure is git's own.
     local said rc=0
-    said=$(git remote get-url origin 2>&1) || rc=$?
+    said=$(git --git-dir=.git remote get-url origin 2>&1) || rc=$?
     [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || fatal "git remote get-url origin exited $rc" "git said: $said"
     [ "$rc" -eq 0 ] || fatal "No git remote 'origin' configured" "" \
         "docker-in-lxc requires a git remote to identify the project." "" "To fix:" "  git remote add origin <url>"
@@ -304,7 +304,7 @@ get_container_name() {
     # operation then targeted that malformed name.
     # git's "no such remote" is its 2; any other failure is git's own and is reported as one.
     local git_remote rc=0
-    git_remote=$(git remote get-url origin 2>&1) || rc=$?
+    git_remote=$(git --git-dir=.git remote get-url origin 2>&1) || rc=$?
     [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || fatal "git remote get-url origin exited $rc" "git said: $git_remote"
     [ "$rc" -eq 0 ] || fatal "Cannot determine the container name: no 'origin' remote here." \
         "git said: $git_remote" "docker-in-lxc names its container after the project's origin remote," \
