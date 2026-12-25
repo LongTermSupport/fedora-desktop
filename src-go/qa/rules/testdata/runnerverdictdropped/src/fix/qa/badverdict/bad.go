@@ -34,6 +34,18 @@ func printedThenRead(ctx context.Context, r proc.Runner) int {
 	return res.Code // want `project_runner_verdict_dropped`
 }
 
+// A helper of this package that reads both verdicts of a result it did not run is no judge the rule
+// knows, so the code read after it is reported.
+func judgedByAHelper(ctx context.Context, r proc.Runner) int {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil || cut(res) {
+		return -1
+	}
+	return res.Code // want `project_runner_verdict_dropped`
+}
+
+func cut(res proc.Result) bool { return res.TimedOut || res.Leftover }
+
 // A read in a loop also reads, on the loop's next turn, what the loop's later run assigned.
 func loopTurn(ctx context.Context, r proc.Runner, n int) int {
 	res, err := r.Run(ctx, proc.Cmd{})
