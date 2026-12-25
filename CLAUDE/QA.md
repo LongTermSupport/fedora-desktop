@@ -1731,34 +1731,55 @@ the rule by renaming a helper or moving the open out of sight.
 
 **What it is.** Python that reads a file under `/proc/<pid>` without taking the process's end as
 an answer. The rule (`.semgrep/walk-open.yml`, taint mode, run by `qa-walk-open.bash` with the
-rule above) follows a path built under `/proc` with a part that is not a literal, however it is
-built, to `open`, `io.open`, `os.open`, `.open()`, `.read_text()`, `.read_bytes()`, a link or a
-listing under the process, or a bare-named function whose name says it opens. A root the file itself
-shows, as text or as a `Path`, is followed by its value under any name. A root that comes in as a
-parameter or an attribute has no value there to follow, so it is known by its name: `proc`,
-`proc_root`, `proc_dir`, `proc_path` or `procfs`.
+rule above) follows a path built under `/proc` with a part that is not a literal to `open`,
+`io.open`, `os.open`, `.open()`, `.read_text()`, `.read_bytes()`, a link or a listing under the
+process, or a bare-named function whose name says it opens. The path may be built by an f-string,
+`%`, `.format()`, `+`, `/`, `.joinpath()`, `Path(...)` or `os.path.join`, or come from `.iterdir()`,
+`.glob()`, `glob.glob` or `os.scandir`. A root the file itself shows, as text or as a `Path`, is
+followed by its value under any name. A root that comes in as a parameter or an attribute has no
+value there to follow, so it is known by its name: `proc`, or `proc` with `root`, `dir`, `path` or
+`fs`, in either case, with or without an underscore between or before.
 
 The read is clear in the body of a `try` whose handlers take both `FileNotFoundError` and
-`ProcessLookupError`, together or one after the other, or `OSError`, or `Exception`; and under
-`contextlib.suppress` of the same. A handler that ends by raising the same error again gives no
-answer and does not count; a `raise` under an `if` is allowed. `/proc/self` and files such as
-`/proc/stat` are outside: the first is the reader itself, the second belongs to no process.
+`ProcessLookupError`, together or one after the other, or `OSError` under any of its names, or
+`Exception`; and under `contextlib.suppress` of the same. Further handlers beside them change
+nothing. A handler that ends by raising the same error again gives no answer and does not count; a
+`raise` under an `if` is allowed, and so is another error raised in its place, which says what
+happened. Outside are `/proc/self`, because the reader itself is that process, files such as
+`/proc/stat`, because they belong to no process, and `os.stat` and its family, which read nothing.
 
 **Why it exists.** A process can end at any moment. Before the open, its directory is gone
 (`FileNotFoundError`); between the open and the read, the file has no process behind it
 (`ProcessLookupError`). Issue #797, found and defended under Defence Before Fix.
 
-**What it does not see.** A root that comes in under a name other than those; a path built in one
-function and opened in another whose name does not say so; a file opened inside the `try` and read
-after it; a read inside a handler of a `try` that names both errors, which semgrep cannot tell from
-the body; the condition of a `raise` under an `if`; a file opened relative to a directory held open
-(`dir_fd=`); Python held in a string, in a shell script or in a Python one
-(`helpers/agent_bus_lxc/derive.py` has such a reader, held by its own test); shell, JavaScript and
-Go.
+**What it does not see.**
 
-**What it reports though it is sound.** A `try` that also has an `else` or a `finally` (put the read
-in a small function of its own); a handler that raises again into an outer `try` that gives the
-answer (let the outer one do it).
+- A root that comes in under a name other than those.
+- A path built in one function and opened in another whose name does not say so, or handed back by a
+  function. The engine follows a value inside one function only.
+- A file opened inside the `try` and read after it, or a read written there in a `lambda` or a `def`
+  and run later.
+- A read inside a handler of a `try` that names both errors, which the engine cannot tell from the
+  body.
+- The condition of a `raise` under an `if`.
+- A path put together with `"/".join`, taken from `os.walk`, or opened relative to a directory held
+  open (`dir_fd=`).
+- A reader handed over as a value (`to_thread(Path.read_text, path)`), and a file read by another
+  program or by `shutil`.
+- Python held in a string, in a shell script or in a Python one (`helpers/agent_bus_lxc/derive.py`
+  has such a reader, held by its own test).
+- Shell, JavaScript and Go. Known places in shell: five reads in the scripts of two finished plans,
+  named in the record.
+
+**What it reports though it is sound.**
+
+- A `try` that also has an `else` or a `finally`. A pattern for one would cover the reads in the
+  `else` and the `finally` too. Put the read in a small function of its own.
+- A handler that names a tuple held in a constant (`except GONE:`). The engine does not follow it.
+  Write both errors out.
+- The two errors taken by two nested `try` statements, or a handler that raises again into an outer
+  `try` that gives the answer. Let one of them take both.
+- A name that stands for a kernel file and is handed in as a value (`f"/proc/{name}"`).
 
 **How to fix a finding.** Read the file once, inside `try`, and let `except (FileNotFoundError, ProcessLookupError)` give the answer "gone". Drop an `exists()` that stood in for it. Where any
 failure to read means the same, `except OSError` covers both.

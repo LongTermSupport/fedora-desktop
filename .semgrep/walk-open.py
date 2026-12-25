@@ -871,9 +871,10 @@ def every_exception(pid, note):
         return None
 
 
+# Reported though both are sound: a pattern that names the else or the finally covers its reads too.
 def any_failure_with_an_else(pid):
     try:
-        # ok: proc-read-ends-with-process
+        # todook: proc-read-ends-with-process
         text = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
         return None
@@ -883,7 +884,7 @@ def any_failure_with_an_else(pid):
 
 def both_kinds_with_a_finally(pid, done):
     try:
-        # ok: proc-read-ends-with-process
+        # todook: proc-read-ends-with-process
         return Path(f"/proc/{pid}/stat").read_text()
     except (FileNotFoundError, ProcessLookupError):
         return None
@@ -951,6 +952,18 @@ def under_a_path_from_a_function(proc_root):
     first = _claude_processes(proc_root)[0]
     # todoruleid: proc-read-ends-with-process
     return (first / "environ").read_bytes()
+
+
+# Not seen: a path put together without naming /proc in one piece.
+def by_joined_parts(pid):
+    # todoruleid: proc-read-ends-with-process
+    return Path("/".join(["", "proc", str(pid), "stat"])).read_text()
+
+
+# Reported though it is sound: the value of a name that is handed in is not known.
+def a_kernel_file(name):
+    # todook: proc-read-ends-with-process
+    return Path(f"/proc/{name}").read_text()
 
 
 # Not seen: a read written in the try and run after it.

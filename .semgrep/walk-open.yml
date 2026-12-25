@@ -266,8 +266,9 @@ rules:
     options:
       symbolic_propagation: true
     pattern-sources:
-      - pattern-regex: '[fF]["'']/proc/\{'
-      - pattern-regex: '[fF]["'']\{(self\.)?_?(?i:proc(_?(root|dir|path|fs))?)\}/\{'
+      # An f-string, raw or not, in any quotes. The reader's own number is not another process.
+      - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])/proc/\{(?!os\.getpid\(\)\})'
+      - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])\{(self\.)?_?(proc(_?(root|dir|path|fs))?)\}/\{'
       - pattern: '"/proc/" + $X'
       - patterns:
           - pattern-either:
@@ -275,25 +276,40 @@ rules:
               - pattern: $F.format(...)
           - metavariable-regex:
               metavariable: $F
-              regex: '["'']/proc/(%[ds]|\{)'
+              regex: '["'']/proc/(%[a-z(]|\{)'
       # A root the file itself shows, followed by its value.
       - patterns:
           - pattern-either:
               - pattern: pathlib.Path("/proc") / $X
+              - pattern: pathlib.Path("/proc").joinpath($X, ...)
               - pattern: os.path.join("/proc", $X, ...)
           - pattern-not: pathlib.Path("/proc") / "..."
+          - pattern-not: pathlib.Path("/proc") / "..." / $Y
+          - pattern-not: pathlib.Path("/proc").joinpath("...", ...)
           - pattern-not: os.path.join("/proc", "...", ...)
       - exact: true
         pattern-either:
           - pattern: pathlib.Path("/proc").iterdir()
           - pattern: pathlib.Path("/proc").glob(...)
+          - pattern: os.scandir("/proc")
+      - patterns:
+          - pattern-either:
+              - pattern: glob.glob($G, ...)
+              - pattern: glob.iglob($G, ...)
+          - metavariable-regex:
+              metavariable: $G
+              regex: '["'']/proc/[\[*?]'
       # A root that comes in as a parameter or an attribute, known only by its name; and /proc/.
       - patterns:
           - pattern-either:
               - pattern: $ROOT / $X
+              - pattern: $ROOT.joinpath($X, ...)
+              - pattern: '"..." % ($ROOT, ...)'
               - pattern: os.path.join($ROOT, $X, ...)
               - pattern: pathlib.Path($ROOT, $X, ...)
           - pattern-not: $ROOT / "..."
+          - pattern-not: $ROOT / "..." / $Y
+          - pattern-not: $ROOT.joinpath("...", ...)
           - pattern-not: os.path.join($ROOT, "...", ...)
           - pattern-not: pathlib.Path($ROOT, "...", ...)
           - metavariable-regex: &proc-root
@@ -304,11 +320,13 @@ rules:
           - pattern-either:
               - pattern: $ROOT.iterdir()
               - pattern: $ROOT.glob(...)
+              - pattern: os.scandir($ROOT)
           - metavariable-regex: *proc-root
     pattern-sinks:
       - patterns:
           - pattern-either: &proc-readers
               - pattern: open($P, ...)
+              - pattern: open(..., file=$P, ...)
               - pattern: io.open($P, ...)
               - pattern: os.open($P, ...)
               - pattern: os.readlink($P, ...)
@@ -325,26 +343,38 @@ rules:
                       metavariable: $READ
                       regex: '^_?(read|load|slurp|open)(_\w*)?$'
           - focus-metavariable: $P
-          - pattern-not-inside: |
-              try:
-                  ...
-              except OSError:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except OSError as $E:
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., OSError, ...):
-                  ...
-          - pattern-not-inside: |
-              try:
-                  ...
-              except (..., OSError, ...) as $E:
-                  ...
+          # Any failure, under every name it has. A pattern with an else or a finally would cover
+          # the reads in them too, so those forms stay reported.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        try:
+                            ...
+                        except $ANY:
+                            ...
+                    - pattern: |
+                        try:
+                            ...
+                        except $ANY as $E:
+                            ...
+                    - pattern: |
+                        try:
+                            ...
+                        except (..., $ANY, ...):
+                            ...
+                    - pattern: |
+                        try:
+                            ...
+                        except (..., $ANY, ...) as $E:
+                            ...
+                    - pattern: |
+                        with contextlib.suppress(..., $ANY, ...):
+                            ...
+                - metavariable-regex:
+                    metavariable: $ANY
+                    regex: '^(OSError|IOError|EnvironmentError|(os|socket|select)\.error|(Base)?Exception)$'
+          # Both ends, in one handler or in two.
           - pattern-not-inside: |
               try:
                   ...
@@ -382,15 +412,44 @@ rules:
           - pattern-not-inside: |
               try:
                   ...
-              except Exception:
+              except FileNotFoundError as $E:
+                  ...
+              except ProcessLookupError:
                   ...
           - pattern-not-inside: |
               try:
                   ...
-              except Exception as $E:
+              except FileNotFoundError:
+                  ...
+              except ProcessLookupError as $F:
                   ...
           - pattern-not-inside: |
-              with contextlib.suppress(..., OSError, ...):
+              try:
+                  ...
+              except FileNotFoundError as $E:
+                  ...
+              except ProcessLookupError as $F:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except ProcessLookupError as $E:
+                  ...
+              except FileNotFoundError:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except ProcessLookupError:
+                  ...
+              except FileNotFoundError as $F:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except ProcessLookupError as $E:
+                  ...
+              except FileNotFoundError as $F:
                   ...
           - pattern-not-inside: |
               with contextlib.suppress(..., FileNotFoundError, ..., ProcessLookupError, ...):
@@ -475,12 +534,35 @@ rules:
                   except Exception as $E:
                       ...
                       raise $E
-          # A raise under an if leaves the other branch to give the answer. $KIND does not match
-          # a tuple with no name after it, so that form is written out.
+              - pattern-inside: |
+                  try:
+                      ...
+                  except OSError as $E:
+                      ...
+                      raise $E from $CAUSE
+              - pattern-inside: |
+                  try:
+                      ...
+                  except (..., OSError, ...) as $E:
+                      ...
+                      raise $E from $CAUSE
+              - pattern-inside: |
+                  try:
+                      ...
+                  except (..., ProcessLookupError, ...) as $E:
+                      ...
+                      raise $E from $CAUSE
+              - pattern-inside: |
+                  try:
+                      ...
+                  except Exception as $E:
+                      ...
+                      raise $E from $CAUSE
+          # A raise under an if of such a handler leaves the other branch to give the answer.
           - pattern-not-inside: |
               try:
                   ...
-              except $KIND:
+              except OSError:
                   ...
                   if $C:
                       ...
@@ -489,7 +571,7 @@ rules:
           - pattern-not-inside: |
               try:
                   ...
-              except $KIND as $E:
+              except OSError as $E:
                   ...
                   if $C:
                       ...
@@ -498,7 +580,52 @@ rules:
           - pattern-not-inside: |
               try:
                   ...
-              except (...):
+              except (..., OSError, ...):
+                  ...
+                  if $C:
+                      ...
+                      raise
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (..., OSError, ...) as $E:
+                  ...
+                  if $C:
+                      ...
+                      raise
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (..., ProcessLookupError, ...):
+                  ...
+                  if $C:
+                      ...
+                      raise
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (..., ProcessLookupError, ...) as $E:
+                  ...
+                  if $C:
+                      ...
+                      raise
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except Exception:
+                  ...
+                  if $C:
+                      ...
+                      raise
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except Exception as $E:
                   ...
                   if $C:
                       ...
