@@ -163,11 +163,17 @@ func TestRealSemgrepAsksAScriptToDropTheCallersGitBeforeItMakesARepository(t *te
 		"scripts/test-message.bash":  strict + "in_git \"$work/repo\" commit -qm init --allow-empty\n",
 		"scripts/test-dropped.bash":  strict + drop + create + "cat > \"$work/x\" <<'X'\nset -euo pipefail\nX\n" + create,
 		"scripts/test-comment.bash":  strict + "# git init -q makes a repository\n",
+		"scripts/test-echo.bash":     strict + "echo \"git clone \\\"it\\\" by hand\" >&2\nprintf '%s\\n' 'git init; then again'\n",
+		"scripts/test-echorun.bash":  strict + "echo \"made\"; " + create,
+		"scripts/test-echosub.bash":  strict + "echo \"$(" + "git clone \"$from\" x)\"\n",
+		"scripts/test-word.bash":     strict + "git --git-dir \"$work/repo\" init -q\n",
+		"CLAUDE/Plan/00001-x/c.bash": strict + "plan_init() {\n    :\n}\n" + create,
 	})
 	for rel, line := range map[string]string{
 		"scripts/test-kept": "3", "scripts/test-late": "3", "scripts/test-clone": "3", "scripts/test-worktree": "3",
 		"scripts/test-named": "3", "scripts/test-quoted": "3", "scripts/test-helper": "3", "scripts/test-function": "6",
-		"CLAUDE/Plan/00001-x/a": "3",
+		"CLAUDE/Plan/00001-x/a": "3", "CLAUDE/Plan/00001-x/c": "6",
+		"scripts/test-echorun": "3", "scripts/test-echosub": "3", "scripts/test-word": "3",
 	} {
 		found := regexp.MustCompile("(?m)^  ✗ " + rel + "\\.bash\n    .*script-repo-in-caller-git:" + line + " ")
 		if !found.MatchString(got.stdout) {
@@ -176,6 +182,7 @@ func TestRealSemgrepAsksAScriptToDropTheCallersGitBeforeItMakesARepository(t *te
 	}
 	for _, rel := range []string{
 		"scripts/test-dropped", "scripts/test-comment", "scripts/test-order", "scripts/test-message", "CLAUDE/Plan/00001-x/b",
+		"scripts/test-echo",
 	} {
 		clean := regexp.MustCompile("(?m)^  ✗ " + rel + "\\.bash\n    .*script-repo-in-caller-git")
 		if clean.MatchString(got.stdout) {
