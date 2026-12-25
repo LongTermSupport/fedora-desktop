@@ -1731,30 +1731,34 @@ the rule by renaming a helper or moving the open out of sight.
 
 **What it is.** Python that reads a file under `/proc/<pid>` without taking the process's end as
 an answer. The rule (`.semgrep/walk-open.yml`, taint mode, run by `qa-walk-open.bash` with the
-rule above) follows a path built under `/proc`, or under a name such as `proc_root`, `proc_dir` or
-`procfs`, with a part that is not a literal, to `open`, `io.open`, `os.open`, `.open()`,
-`.read_text()`, `.read_bytes()`, or a bare-named function whose name says it opens. The read is
-clear in the body of a `try` with one `except` that names both `FileNotFoundError` and
-`ProcessLookupError`, or `OSError`, unless that handler ends in a bare `raise`: a handler that
-raises the same error again gives no answer. A `raise` under an `if` is allowed. `/proc/self` and
-files such as `/proc/stat` are outside: the first is the reader itself, the second belongs to no
-process.
+rule above) follows a path built under `/proc` with a part that is not a literal, however it is
+built, to `open`, `io.open`, `os.open`, `.open()`, `.read_text()`, `.read_bytes()`, a link or a
+listing under the process, or a bare-named function whose name says it opens. A root the file itself
+shows, as text or as a `Path`, is followed by its value under any name. A root that comes in as a
+parameter or an attribute has no value there to follow, so it is known by its name: `proc`,
+`proc_root`, `proc_dir`, `proc_path` or `procfs`.
+
+The read is clear in the body of a `try` whose handlers take both `FileNotFoundError` and
+`ProcessLookupError`, together or one after the other, or `OSError`, or `Exception`; and under
+`contextlib.suppress` of the same. A handler that ends by raising the same error again gives no
+answer and does not count; a `raise` under an `if` is allowed. `/proc/self` and files such as
+`/proc/stat` are outside: the first is the reader itself, the second belongs to no process.
 
 **Why it exists.** A process can end at any moment. Before the open, its directory is gone
 (`FileNotFoundError`); between the open and the read, the file has no process behind it
 (`ProcessLookupError`). Issue #797, found and defended under Defence Before Fix.
 
-**What it does not see.** A path under a root variable whose name does not start with `proc`; a path
-built in one function and opened in another whose name does not say so; a read inside a handler of a
-`try` that names both errors, which semgrep cannot tell from the body; a handler that raises the
-error again by its name (`raise exc`); a file opened relative to a directory held open (`dir_fd=`);
-Python held in a string, in a shell script or in a Python one (`helpers/agent_bus_lxc/derive.py` has
-such a reader, held by its own test); shell, JavaScript and Go.
+**What it does not see.** A root that comes in under a name other than those; a path built in one
+function and opened in another whose name does not say so; a file opened inside the `try` and read
+after it; a read inside a handler of a `try` that names both errors, which semgrep cannot tell from
+the body; the condition of a `raise` under an `if`; a file opened relative to a directory held open
+(`dir_fd=`); Python held in a string, in a shell script or in a Python one
+(`helpers/agent_bus_lxc/derive.py` has such a reader, held by its own test); shell, JavaScript and
+Go.
 
-**What it reports though it is sound.** The two errors caught in two separate `except` clauses (put
-them in one); a `try` that also has an `else` or a `finally` (put the read in a small function of its
-own); a handler that raises again into an outer `try` that gives the answer (let the outer one do
-it).
+**What it reports though it is sound.** A `try` that also has an `else` or a `finally` (put the read
+in a small function of its own); a handler that raises again into an outer `try` that gives the
+answer (let the outer one do it).
 
 **How to fix a finding.** Read the file once, inside `try`, and let `except (FileNotFoundError, ProcessLookupError)` give the answer "gone". Drop an `exists()` that stood in for it. Where any
 failure to read means the same, `except OSError` covers both.

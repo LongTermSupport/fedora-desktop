@@ -257,44 +257,68 @@ rules:
   #        except (FileNotFoundError, ProcessLookupError):
   #            text = None
   #
-  # Taint from a path built under /proc, or under a name such as proc_root or procfs, with a part
-  # that is not a literal, reaching the same readers as above. /proc/self and /proc/stat are outside:
-  # the first is the reader itself, the second no process. except OSError covers both.
+  # Taint from a path built under /proc with a part that is not a literal, reaching the same readers
+  # as above, or a link or listing under a process. /proc/self and /proc/stat are outside: the first
+  # is the reader itself, the second no process. except OSError covers both.
   - id: proc-read-ends-with-process
     languages: [python]
     mode: taint
+    options:
+      symbolic_propagation: true
     pattern-sources:
       - pattern-regex: '[fF]["'']/proc/\{'
+      - pattern-regex: '[fF]["'']\{(self\.)?_?(?i:proc(_?(root|dir|path|fs))?)\}/\{'
       - pattern: '"/proc/" + $X'
       - patterns:
-          - pattern: $F % $X
+          - pattern-either:
+              - pattern: $F % $X
+              - pattern: $F.format(...)
           - metavariable-regex:
               metavariable: $F
-              regex: '["'']/proc/%[ds]'
+              regex: '["'']/proc/(%[ds]|\{)'
+      # A root the file itself shows, followed by its value.
       - patterns:
           - pattern-either:
               - pattern: pathlib.Path("/proc") / $X
               - pattern: os.path.join("/proc", $X, ...)
           - pattern-not: pathlib.Path("/proc") / "..."
           - pattern-not: os.path.join("/proc", "...", ...)
+      - exact: true
+        pattern-either:
+          - pattern: pathlib.Path("/proc").iterdir()
+          - pattern: pathlib.Path("/proc").glob(...)
+      # A root that comes in as a parameter or an attribute, known only by its name; and /proc/.
       - patterns:
           - pattern-either:
               - pattern: $ROOT / $X
               - pattern: os.path.join($ROOT, $X, ...)
+              - pattern: pathlib.Path($ROOT, $X, ...)
           - pattern-not: $ROOT / "..."
           - pattern-not: os.path.join($ROOT, "...", ...)
-          - metavariable-regex:
+          - pattern-not: pathlib.Path($ROOT, "...", ...)
+          - metavariable-regex: &proc-root
               metavariable: $ROOT
-              regex: '(?i)^(self\.)?_?proc(_?(root|dir|path|fs))$'
+              regex: '(?i)^((self\.)?_?proc(_?(root|dir|path|fs))?|(pathlib\.)?(Path\()?["'']/proc/?["'']\)?)$'
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $ROOT.iterdir()
+              - pattern: $ROOT.glob(...)
+          - metavariable-regex: *proc-root
     pattern-sinks:
       - patterns:
           - pattern-either: &proc-readers
               - pattern: open($P, ...)
               - pattern: io.open($P, ...)
               - pattern: os.open($P, ...)
+              - pattern: os.readlink($P, ...)
+              - pattern: os.listdir($P)
+              - pattern: os.scandir($P)
               - pattern: $P.open(...)
               - pattern: $P.read_text(...)
               - pattern: $P.read_bytes(...)
+              - pattern: $P.readlink()
+              - pattern: $P.iterdir()
               - patterns:
                   - pattern: $READ($P, ...)
                   - metavariable-regex:
@@ -341,6 +365,39 @@ rules:
                   ...
               except (..., ProcessLookupError, ..., FileNotFoundError, ...) as $E:
                   ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except FileNotFoundError:
+                  ...
+              except ProcessLookupError:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except ProcessLookupError:
+                  ...
+              except FileNotFoundError:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except Exception:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except Exception as $E:
+                  ...
+          - pattern-not-inside: |
+              with contextlib.suppress(..., OSError, ...):
+                  ...
+          - pattern-not-inside: |
+              with contextlib.suppress(..., FileNotFoundError, ..., ProcessLookupError, ...):
+                  ...
+          - pattern-not-inside: |
+              with contextlib.suppress(..., ProcessLookupError, ..., FileNotFoundError, ...):
+                  ...
       # A handler that ends by raising the same error again took nothing as an answer.
       - patterns:
           - pattern-either: *proc-readers
@@ -382,6 +439,42 @@ rules:
                   except (..., ProcessLookupError, ...) as $E:
                       ...
                       raise
+              - pattern-inside: |
+                  try:
+                      ...
+                  except Exception:
+                      ...
+                      raise
+              - pattern-inside: |
+                  try:
+                      ...
+                  except Exception as $E:
+                      ...
+                      raise
+              - pattern-inside: |
+                  try:
+                      ...
+                  except OSError as $E:
+                      ...
+                      raise $E
+              - pattern-inside: |
+                  try:
+                      ...
+                  except (..., OSError, ...) as $E:
+                      ...
+                      raise $E
+              - pattern-inside: |
+                  try:
+                      ...
+                  except (..., ProcessLookupError, ...) as $E:
+                      ...
+                      raise $E
+              - pattern-inside: |
+                  try:
+                      ...
+                  except Exception as $E:
+                      ...
+                      raise $E
           # A raise under an if leaves the other branch to give the answer. $KIND does not match
           # a tuple with no name after it, so that form is written out.
           - pattern-not-inside: |
