@@ -164,6 +164,9 @@ counted by the searches.
 | One each                      | 4       | `run.bash`, `fedora-install/push.bash`, `src-go/internal/disktriage`, `.semgrep/exit-count.py`                                                                                |
 | **Total**                     | **103** | `git diff --name-only 93d67636e` shows them, among the tests, rules and documents                                                                                             |
 
+The plan folders hold 55 changed files. The two not counted above are Plan 00276's test, `test_build_cycle.py`, and Plan
+00192's routing document, `SPEC-qa-changed.md`.
+
 **Correction.** Part one counted 49 places and an earlier text of this record 68. Neither list was complete, and the
 second was never written down here. The table above replaces both. The earlier text also said that Plan 00276's mirror was
 fixed. It was not: one line of it was, and the calls that change the mirror were not. The first review found that. The
