@@ -209,6 +209,55 @@ func HeldKind(id string) error {
 	return nil
 }
 
+// JoinedNegated leaves one kind out in the condition; every other error is said as absence.
+func JoinedNegated(id string) error {
+	if _, err := lookup(id); err != nil && !errors.Is(err, ErrBusy) { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// JoinedFlag joins the test with one that asks nothing about the error.
+func JoinedFlag(id string, needed bool) error {
+	if _, err := lookup(id); needed && err != nil { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// JoinedOr says one absence for an empty answer and for every error.
+func JoinedOr(id string) error {
+	if got, err := lookup(id); err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldAnother tells the first call's errors apart; the second call's are all said as absence.
+func ToldAnother(id string) error {
+	_, err := lookup(id)
+	if err != nil && !errors.Is(err, ErrBusy) {
+		return err
+	}
+	got, err := lookup(id + "2")
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldAndKept says the other errors and goes on, so they still reach the claim.
+func ToldAndKept(id string, say func(error)) error {
+	got, err := lookup(id)
+	if err != nil && !errors.Is(err, ErrBusy) {
+		say(err)
+	}
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
 // NegatedBody claims absence for every error that is not the busy one.
 func NegatedBody(id string) error {
 	if _, err := lookup(id); err != nil { // want `error is read as absence`

@@ -15,8 +15,8 @@ import (
 // ErrorFoldedToAbsence flags a failure branch that says "not there" for every error.
 var ErrorFoldedToAbsence = &analysis.Analyzer{
 	Name: "project_error_folded_to_absence",
-	Doc: `project_error_folded_to_absence flags, outside test files, an if whose condition is a bare
-err != nil and whose body says a thing is absent (a string constant or format with words such as
+	Doc: `project_error_folded_to_absence flags, outside test files, an if whose condition is
+err != nil, alone or joined with other tests, and whose body says a thing is absent (a string constant or format with words such as
 "not there", "is missing", "does not exist", "no longer exists", "not found", "no such", "gone",
 "has no", "no transcript", or an error value named for absence such as ErrNoTranscript or
 ErrCheckoutGone) while the body never examines err: no errors.Is, errors.As, os.IsNotExist,
@@ -29,9 +29,11 @@ file could not be read; the answer is malformed) has one failure branch, and a b
 RepairLauncher could take the other launcher's). The caller that folds the errors into one is where
 the distinction is lost, whatever the callee returned.
 
-The failure branch is the body of err != nil, or the else block of err == nil.
+The failure branch is the body of err != nil, or the else block of err == nil alone. A condition
+that also asks, with &&, for one kind of the error (errors.Is(err, X)) is not flagged; one that
+leaves a kind out (!errors.Is(err, X)) is.
 
-Not caught: a branch whose message holds no absence word (a silent return false or nil); a message
+Not caught: a test for nil held in a variable; a branch whose message holds no absence word (a silent return false or nil); a message
 built by a function from the error; a claim made after the if; a switch on the error; an err
 examined to pick one type while the rest still folds. Not reported: os/exec.LookPath called with a
 constant name that holds no "/": its only errors are ErrNotFound and ErrDot, and both mean the
@@ -63,12 +65,13 @@ func runErrorFoldedToAbsence(pass *analysis.Pass) {
 			continue
 		}
 		assigns := errAssigns(pass, f)
+		before := earlierStmts(f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			ifs, ok := n.(*ast.IfStmt)
 			if !ok {
 				return true
 			}
-			errVar, failed := failureBranch(pass, ifs)
+			errVar, failed := failureBranch(pass, ifs, before[ifs])
 			if errVar == nil || fromBareLookPath(pass, assigns[errVar], ifs.Cond.Pos()) {
 				return true
 			}
@@ -84,10 +87,79 @@ func runErrorFoldedToAbsence(pass *analysis.Pass) {
 	}
 }
 
-// failureBranch is the error variable of an if whose condition is exactly err != nil or
-// err == nil, and the branch that runs when it failed: the body for !=, the else block for ==.
-func failureBranch(pass *analysis.Pass, ifs *ast.IfStmt) (types.Object, *ast.BlockStmt) {
+// failureBranch is the error variable an if tests, and the branch that runs when it failed: the
+// body for err != nil, alone or joined with other tests, and the else block for err == nil alone.
+// A test joined by && that asks for one kind of the error (errors.Is(err, X), not its negation)
+// tells the kinds apart, so that if has no failure branch; nor has a joined test that comes after
+// one of the earlier statements left with every other kind (toldBefore).
+func failureBranch(pass *analysis.Pass, ifs *ast.IfStmt, earlier []ast.Stmt) (types.Object, *ast.BlockStmt) {
+	if errVar, failed := nilTestBranch(pass, ifs, ifs.Cond); errVar != nil {
+		return errVar, failed
+	}
 	bin, ok := ast.Unparen(ifs.Cond).(*ast.BinaryExpr)
+	if !ok || (bin.Op != token.LAND && bin.Op != token.LOR) {
+		return nil, nil
+	}
+	terms := splitBinary(bin, bin.Op)
+	for _, term := range terms {
+		errVar, failed := nilTestBranch(pass, ifs, term)
+		if errVar == nil || failed != ifs.Body {
+			continue
+		}
+		isErr := errMatcher(pass, errVar)
+		if bin.Op == token.LAND && slices.ContainsFunc(terms, func(t ast.Expr) bool { return !negatedTest(t) && containsExamine(t, isErr) }) {
+			return nil, nil
+		}
+		if toldBefore(pass, earlier, errVar) {
+			return nil, nil
+		}
+		return errVar, failed
+	}
+	return nil, nil
+}
+
+// earlierStmts maps each if of f to the statements before it in its block or case.
+func earlierStmts(f *ast.File) map[*ast.IfStmt][]ast.Stmt {
+	out := map[*ast.IfStmt][]ast.Stmt{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		var list []ast.Stmt
+		switch b := n.(type) {
+		case *ast.BlockStmt:
+			list = b.List
+		case *ast.CaseClause:
+			list = b.Body
+		case *ast.CommClause:
+			list = b.Body
+		}
+		for i, s := range list {
+			if ifs, ok := s.(*ast.IfStmt); ok {
+				out[ifs] = list[:i]
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// toldBefore is whether, since errVar was last assigned, an if with a negated test of its kind
+// (err != nil && !errors.Is(err, X)) left the block: the error that is left is X.
+func toldBefore(pass *analysis.Pass, earlier []ast.Stmt, errVar types.Object) bool {
+	isErr := errMatcher(pass, errVar)
+	for _, s := range slices.Backward(earlier) {
+		if ifs, ok := s.(*ast.IfStmt); ok && negatedTest(ifs.Cond) && containsExamine(ifs.Cond, isErr) && leaves(ifs.Body) {
+			return true
+		}
+		if assignsErrVar(pass, s, errVar) {
+			return false
+		}
+	}
+	return false
+}
+
+// nilTestBranch is the error variable of a test that is exactly err != nil or err == nil, and the
+// branch of ifs that runs when it failed.
+func nilTestBranch(pass *analysis.Pass, ifs *ast.IfStmt, test ast.Expr) (types.Object, *ast.BlockStmt) {
+	bin, ok := ast.Unparen(test).(*ast.BinaryExpr)
 	if !ok || (bin.Op != token.NEQ && bin.Op != token.EQL) {
 		return nil, nil
 	}
@@ -290,13 +362,14 @@ func (f *folder) ifExamines(ifs *ast.IfStmt) bool {
 	return f.examining(ifs.Init) || f.examining(ifs.Cond)
 }
 
-// negatedTest is whether cond is a negation (!x) or an inequality (x != y).
+// negatedTest is whether cond is a negation (!x) or an inequality (x != y), or such tests alone
+// joined by && (err != nil && !errors.Is(err, X)).
 func negatedTest(cond ast.Expr) bool {
 	switch c := ast.Unparen(cond).(type) {
 	case *ast.UnaryExpr:
 		return c.Op == token.NOT
 	case *ast.BinaryExpr:
-		return c.Op == token.NEQ
+		return c.Op == token.NEQ || c.Op == token.LAND && !slices.ContainsFunc(splitBinary(c, token.LAND), func(t ast.Expr) bool { return !negatedTest(t) })
 	}
 	return false
 }

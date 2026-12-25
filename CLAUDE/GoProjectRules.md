@@ -5361,8 +5361,9 @@ for "the conversation has no transcript on this host", so an unreadable transcri
 `RepairLauncher` take the other launcher's. The callee had returned the distinct error; the caller
 folded it back into one.
 
-**What it flags**, in non-test files: an `if` whose condition is exactly `err != nil` (its body is
-judged) or `err == nil` (its `else` block is judged) and whose failure branch says a thing is absent,
+**What it flags**, in non-test files: an `if` whose condition is `err != nil`, alone or joined with
+other tests by `&&` or `||` (its body is judged), or exactly `err == nil` (its `else` block is
+judged), and whose failure branch says a thing is absent,
 by a string constant (a literal, or a named constant: `msgNoSession`)
 with words such as "not there", "is missing", "does not exist", "no longer exists", "not found",
 "no such", "gone", "has no", "no transcript", "not installed", or by an error value named for
@@ -5375,11 +5376,15 @@ errors mean the program cannot be run from `PATH`, so "not installed" is the who
 (`execx`'s `IsNotInstalled` is the precedent). A name that is a variable or a field, or holds a `/`,
 is a path that can fail to be looked at, and is judged like any other call. A usage or help page
 is not excluded: a branch that prints one for every error is flagged until it examines the error
-(`branchdelete` and `deployeddrift` now print the usage page only for a usage error).
+(`branchdelete` and `deployeddrift` now print the usage page only for a usage error). A joined
+condition is not flagged when it asks, with `&&`, for one kind of the error
+(`err != nil && errors.Is(err, X)`), or when an earlier `if` in the same block has already left
+with every other kind (`if err != nil && !errors.Is(err, X) { return err }`).
+
 **Known limits** (a toolchain gap: a syntactic rule cannot express them): a branch whose message
 holds no absence word (a silent `return false` or `nil`); a message built by a function from the
-error; a claim made after the `if`; a condition that is not exactly the test for nil (held in a
-variable, or joined with another by `&&` or `||`; kept as `testdata/foldabsence/.../beyondfold`);
+error; a claim made after the `if`; a test for nil held in a variable (kept as
+`testdata/foldabsence/.../beyondfold`);
 an error examined to pick one type while the rest still folds
 (`keeper`'s `reread`, which sends the other errors on as `missing`).
 
