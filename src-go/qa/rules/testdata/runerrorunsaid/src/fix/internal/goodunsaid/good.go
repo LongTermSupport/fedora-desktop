@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"strings"
 
 	"fix/execx"
 )
@@ -226,6 +228,175 @@ func (e env) recordedAsFailed(ctx context.Context, t *tally) string {
 		t.failed("a", err)
 	}
 	return string(res.Stdout)
+}
+
+type stream struct{ w io.Writer }
+
+func (s stream) line(text string) {
+	if _, err := io.WriteString(s.w, text+"\n"); err != nil {
+		return
+	}
+}
+
+// note says text through another writer, with more words first.
+func (s stream) note(text string) {
+	more := "note: " + text
+	s.line(more)
+}
+
+// saidTwoDeep says the error through a writer that uses a writer.
+func (e env) saidTwoDeep(ctx context.Context, s stream) string {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if err != nil {
+		s.note(err.Error())
+	}
+	return string(res.Stdout)
+}
+
+func reasonOf(err error) string {
+	if errors.Is(err, os.ErrNotExist) {
+		return "a is not there"
+	}
+	return "a did not work: " + err.Error()
+}
+
+// helperReason returns what a function that carries the error made of it.
+func (e env) helperReason(ctx context.Context) (string, string) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if err != nil {
+		reason := reasonOf(err)
+		return "", reason
+	}
+	return string(res.Stdout), ""
+}
+
+type outcome struct {
+	out string
+	err error
+}
+
+func outcomeOf(res execx.Result, err error) outcome { return outcome{string(res.Stdout), err} }
+
+// helperOutcome hands back a record that holds the error.
+func (e env) helperOutcome(ctx context.Context) outcome {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	o := outcomeOf(res, err)
+	return o
+}
+
+// sayUnlessNo says every error but the command's own no.
+func sayUnlessNo(err error) {
+	if !execx.ExitedNonZero(err) {
+		warnf("a could not say: %v", err)
+	}
+}
+
+func (e env) kindInWriter(ctx context.Context) string {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if err != nil {
+		sayUnlessNo(err)
+	}
+	return string(res.Stdout)
+}
+
+// writtenThenReturned gives back the text the error was written into.
+func (e env) writtenThenReturned(ctx context.Context) string {
+	var b strings.Builder
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if err != nil {
+		fmt.Fprintf(&b, "a did not work: %v", err)
+	}
+	b.Write(res.Stdout)
+	return b.String()
+}
+
+// writtenForCaller writes the error into the text its caller is building.
+func (e env) writtenForCaller(ctx context.Context, b *strings.Builder) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if err != nil {
+		fmt.Fprintf(b, "a did not work: %v", err)
+	}
+	b.Write(res.Stdout)
+}
+
+func (e env) stopAsked(err error) bool {
+	code := 0
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
+		code = exit.Code
+	}
+	return e.r == nil || code == 130
+}
+
+// kindBesideAnother asks the error's kind through a helper that asks something else too.
+func (e env) kindBesideAnother(ctx context.Context) error {
+	_, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if e.stopAsked(err) {
+		return context.Canceled
+	}
+	return err
+}
+
+type ending struct {
+	late bool
+	code int
+}
+
+// endingOf names each way a bounded run ends: the bound by its context, the rest by the error.
+func endingOf(bounded context.Context, err error) (ending, error) {
+	switch {
+	case err == nil:
+		return ending{}, nil
+	case errors.Is(bounded.Err(), context.DeadlineExceeded):
+		return ending{late: true}, nil
+	}
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
+		return ending{code: exit.Code}, nil
+	}
+	return ending{}, err
+}
+
+func (e env) endingNamed(ctx context.Context) (ending, error) {
+	_, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	return endingOf(ctx, err)
+}
+
+func (e ending) ok() bool { return !e.late && e.code == 0 }
+
+func status(e ending) int {
+	switch e.late {
+	case true:
+		return 124
+	}
+	return e.code
+}
+
+// endingAsked asks the record a helper made of the error, and says every end but success.
+func (e env) endingAsked(ctx context.Context) error {
+	_, runErr := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	end, err := endingOf(ctx, runErr)
+	if err != nil {
+		return err
+	}
+	if !end.ok() {
+		warnf("a ended with %v", end)
+	}
+	return nil
+}
+
+type codeError struct{ code int }
+
+func (e *codeError) Error() string { return fmt.Sprintf("exit %d", e.code) }
+
+func (e env) endingPassedOn(ctx context.Context) error {
+	_, runErr := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	end, err := endingOf(ctx, runErr)
+	if err != nil {
+		return err
+	}
+	if !end.ok() {
+		return &codeError{code: status(end)}
+	}
+	return nil
 }
 
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }

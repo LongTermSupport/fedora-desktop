@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"fix/execx"
 )
@@ -194,6 +195,154 @@ func (e env) reasonsDropped(ctx context.Context) (string, bool) {
 	reasons = append(reasons, "b: "+err.Error())
 	warnf("neither worked: %v", reasons)
 	return "", false
+}
+
+func isFine(_ error) bool { return true }
+
+// kindByNameOnly trusts a function that is named as a kind test and asks nothing.
+func (e env) kindByNameOnly(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		if isFine(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return string(res.Stdout), nil
+}
+
+// warn is named as a writer, and shows nothing in a normal run.
+func (l quietLog) warn(text string) { l.debug(text) }
+
+func (e env) warnsQuietly(ctx context.Context, l quietLog) string {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		l.warn("a did not work: " + err.Error())
+	}
+	return string(res.Stdout)
+}
+
+// parameterNamedF gives the error to a function nobody can look into here.
+func (e env) parameterNamedF(ctx context.Context, f func(error)) string {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		f(err)
+	}
+	return string(res.Stdout)
+}
+
+func mentions(err error) string {
+	if err != nil {
+		return "a did not work"
+	}
+	return ""
+}
+
+// helperDrops keeps what a function that only asks whether there is an error made of it.
+func (e env) helperDrops(ctx context.Context) (string, string) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	return string(res.Stdout), mentions(err)
+}
+
+func reasonOf(err error) string { return "a did not work: " + err.Error() }
+
+// helperResultDropped keeps a reason that holds the error, and shows it to nobody.
+func (e env) helperResultDropped(ctx context.Context) (string, int) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	size := 0
+	if err != nil {
+		reason := reasonOf(err)
+		size = len(reason)
+	}
+	return string(res.Stdout), size
+}
+
+// onlyWhether answers with whether there was an error, and not with the error.
+func (e env) onlyWhether(ctx context.Context) bool {
+	_, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	return err == nil
+}
+
+// writtenAside writes the error into a text that goes nowhere.
+func (e env) writtenAside(ctx context.Context) string {
+	var aside strings.Builder
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		fmt.Fprintf(&aside, "a did not work: %v", err)
+	}
+	return string(res.Stdout)
+}
+
+func addTo(b *strings.Builder, err error) { fmt.Fprintf(b, "a did not work: %v", err) }
+
+// addedAside has a helper write the error into a text that goes nowhere.
+func (e env) addedAside(ctx context.Context) string {
+	var aside strings.Builder
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		addTo(&aside, err)
+	}
+	return string(res.Stdout)
+}
+
+func endedQuietly(ctx context.Context, err error) string {
+	if ctx.Err() != nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// contextHides has a helper that gives nothing back when the context ended.
+func (e env) contextHides(ctx context.Context) (string, string) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		return "", endedQuietly(ctx, err)
+	}
+	return string(res.Stdout), ""
+}
+
+func detail(out string, err error) string {
+	if out != "" {
+		return out
+	}
+	return err.Error()
+}
+
+// outputInstead says the command's words where it has some, and the error only where it has none.
+func (e env) outputInstead(ctx context.Context) string {
+	text, err := execx.Combined(ctx, e.r, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		warnf("a did not work: %s", detail(text, err))
+	}
+	return text
+}
+
+type ending struct{ err error }
+
+func endingOf(err error) ending { return ending{err} }
+
+func (e ending) ok() bool { return e.err == nil }
+
+func (ending) fine() bool { return true }
+
+// recordHalfAsked asks the record, and answers as if every end were a success.
+func (e env) recordHalfAsked(ctx context.Context) (string, bool) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	end := endingOf(err)
+	if end.ok() {
+		return string(res.Stdout), true
+	}
+	return "", true
+}
+
+// recordAskedNothing trusts a method that does not look at the record.
+func (e env) recordAskedNothing(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	end := endingOf(err)
+	if end.fine() {
+		return string(res.Stdout), nil
+	}
+	return "", end.err
 }
 
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }

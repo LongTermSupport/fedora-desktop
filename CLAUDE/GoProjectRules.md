@@ -6333,23 +6333,34 @@ graph. The error is no longer unsaid once the path has
 
 - returned it, bare, wrapped, or as a named result;
 - tested its kind and taken the branch where the test holds. The other branch goes on unsaid, so
-  naming one kind and letting the rest fall through to the answer is a finding. A test is `errors.Is`,
-  `errors.As`, `errors.AsType`, `execx.ExitedNonZero`, or a function of the package that makes one of
-  the first three on the error it is given;
-- given it to a writer of `runErrorSayers`, the calls that speak in a normal run. A log line shown only
-  with a debug flag is not one. An unlisted writer is a finding, so a new one is added there with a
-  test that was red without it;
-- tested the error itself, stated a failure without the error's text (`runErrorFailers`), and ended in
-  a failure: an error, a non-zero exit, `false`. A failure stated and then a success is a finding.
+  naming one kind and letting the rest fall through to the answer is a finding. A test is one of
+  `errors`, `os` or `execx` (`errors.Is`, `As`, `AsType`; `os.IsNotExist` and its kin;
+  `ExitedNonZero`, `IsNotInstalled`), or a function of the package that makes one of them on the error
+  it is given. A record made from the error is asked the same way, by a field or by a method that
+  reads it;
+- said it in a normal run: through `fmt`, `log`, a file, the kit's `Printer`, or a function of the
+  package that does so with it on every path. One that writes only under a debug flag does not, and
+  neither does a text buffer that goes nowhere;
+- tested the error itself, stated a failure without the error's text (a writer named in
+  `runErrorFailers`, whose body says what it is given), and ended in a failure: an error, a non-zero
+  exit, `false`. A failure stated and then a success is a finding.
+
+**No name is trusted.** The standard library's and the kit's functions are known by package and name.
+A function of the package judged is followed with the error it is given, as the run's own function is:
+what it returns holds the error only when every path gives the error back, says it or names its kind.
+A function that shows a command's words where it has some, and the error only where it has none, does
+not. A call that cannot be looked into, such as one through a parameter, says nothing.
 
 Whether the output is read makes no difference: a check that did not run is no pass. A context that
-ended counts as a failure stated on its own branch only. A copy, a text or a list of errors holds the
-error only on a path that put it there. The same run again is a retry, judged on its own; another
-command's error written over an unsaid one is a finding.
+ended counts as a failure stated on its own branch only. A copy, a text, a record or a list of errors
+holds the error only on a path that put it there. Whether there was an error, given back alone, is not
+the error. The same run again is a retry, judged on its own; another command's error written over an
+unsaid one is a finding.
 
-**Where it stops.** An error stored outside a local variable, sent on a channel, or kept as what a
-function of the package made of it: that code answers for it from there. A caller of a function that
-hands the runner's error on is not judged. Against its neighbours: `project_error_folded_to_absence`
+**Where it stops.** An error stored outside a local variable, sent on a channel, or written into a
+text the caller gave: that code answers for it from there. A caller of a function that hands the
+runner's error on is not judged. Against its neighbours: `project_command_failure_dropped` judges a
+run whose error is discarded outright, `project_error_folded_to_absence`
 judges an error turned into "not there", and `project_runner_verdict_dropped` the order in which the
 qa runner's verdicts and its status are read. The next wider rule, any call's error, is not built:
 `errcheck` already holds a dropped one, and most calls are not commands.
@@ -6358,8 +6369,8 @@ qa runner's verdicts and its status are read. The next wider rule, any call's er
 asked after a first, the first may be left quietly only when it is absent; any other failure of it is
 said first.
 
-- Red, fixture: `testdata/runerrorunsaid`, 16 findings in `badunsaid`; clean: `goodunsaid`, 17 functions.
-- Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`.
+- Red, fixture: `testdata/runerrorunsaid`, 28 findings in `badunsaid`; clean: `goodunsaid`, 27 functions.
+- Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`, with the first camera fixes in.
 
 ### project_exit_folded_to_absence
 
