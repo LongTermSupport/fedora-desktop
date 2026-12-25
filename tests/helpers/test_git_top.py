@@ -59,8 +59,16 @@ QUESTIONS = frozenset({"--show-toplevel", "--show-prefix"})
 NEEDS_NO_REPOSITORY = frozenset({"init", "clone", "--version"})
 DIRECTORY_OPTIONS = ("-C", "--git-dir", "--work-tree")
 
+#: Where the Python is that only ever reads this checkout: tests, rule fixtures and plan tools.
+SUITE_TREES = ("tests/", ".semgrep/", "CLAUDE/")
+
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 _ROOT_NAME = re.compile(r"REPO|ROOT")
+
+
+def is_suite(path: str) -> bool:
+    """Whether a file is judged as a suite; every other file is judged as a helper."""
+    return path.startswith(SUITE_TREES) or "/tests/" in path or path.rsplit("/", 1)[-1].startswith("test_")
 
 
 class Word(NamedTuple):
@@ -510,6 +518,12 @@ class TestTheRuleForHelpers(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(self.judge(source), [self.UNCHECKED.format(directory)])
 
+    def test_a_root_handed_in_is_reported_where_nobody_checks_it(self) -> None:
+        """The session-start handler's form of issue #791."""
+        source = ('def _hooks_path(root):\n    return subprocess.run(["git", "config", "--get", "core.hooksPath"],\n'
+                  '                          cwd=root, check=False, capture_output=True, text=True)')
+        self.assertEqual(sorted(self.judge(source)), [self.ENVIRONMENT, self.UNCHECKED.format("root")])
+
     def test_a_command_in_the_callers_environment_is_reported(self) -> None:
         for body in (
             'run(["git", "-C", repo_root, "log"])',
@@ -556,12 +570,20 @@ class TestTheRuleForHelpers(unittest.TestCase):
 
 
 class TestTheSweep(unittest.TestCase):
+    def test_tests_fixtures_and_plan_tools_are_suites_and_all_else_is_a_helper(self) -> None:
+        for path in ("tests/helpers/x.py", ".semgrep/x.py", "CLAUDE/Plan/00001-x/capture.py",
+                     ".claude/hooks/handlers/session_start/tests/conftest.py", "scripts/test_x.py"):
+            self.assertTrue(is_suite(path), path)
+        for path in ("helpers/x/y.py", ".claude/hooks/handlers/session_start/x.py", "callback_plugins/x.py",
+                     "files/usr/local/bin/x.py", "scripts/x.py"):
+            self.assertFalse(is_suite(path), path)
+
     def test_no_python_file_asks_git_about_a_directory_nobody_checked(self) -> None:
         listed = subprocess.run(["git", "-C", checked_top(ROOT), "ls-files", "-z", "--cached", "--others",
                                  "--exclude-standard", "--", "*.py"],
                                 capture_output=True, text=True, check=True).stdout
         paths = sorted({path for path in listed.split("\0") if path and (ROOT / path).is_file()})
-        helpers = [path for path in paths if path.startswith("helpers/")]
+        helpers = [path for path in paths if not is_suite(path)]
         for under, judge, fix in (
             ([path for path in paths if path not in helpers], findings, "take the directory from checked_top"),
             (helpers, helper_findings, f"check the directory with --show-prefix and give git {OWN_ENV}()"),

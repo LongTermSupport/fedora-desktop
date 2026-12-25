@@ -2671,7 +2671,7 @@ substitution. One file is left out, by its exact path: `CLAUDE/Plan/mkplan.bash`
 
 **What it is.** A Python file that asks git about a directory nobody checked is the top of its own
 checkout. The rule is a unit test, `tests/helpers/test_git_top.py`, and reads every Python file of the
-project. It judges the files under `helpers/` as helpers and all others as suites. A git command is a list, a list bound to a name, or a shell string that starts
+project. It judges tests, rule fixtures and the tools under `CLAUDE/` as suites, and all others as helpers. A git command is a list, a list bound to a name, or a shell string that starts
 with `git `; its directory is given by `-C`, `--git-dir`, `--work-tree` or `cwd=`, or follows the list in a call
 of the file's own runner.
 
