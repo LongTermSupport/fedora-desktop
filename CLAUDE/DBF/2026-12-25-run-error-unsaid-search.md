@@ -84,3 +84,41 @@ command and gives its error as the last result.
 - Over the tree before the third search's fixes: it named none of the four places that search found.
 
 **What it cannot see:** a wrapper in another package, and one whose last result is not an error.
+
+It is a form of the rule, so it does not count as one of the independent techniques of clause 3.1.
+
+## Fifth search
+
+**Technique:** backwards from the end of each command: what does it print or exit with, and which run decided that? Two
+readers, since the first ran out of room after 25 of 38 commands; the second took the nine the first had not traced.
+
+**Read:** the commands of `src-go/cmd` that are this repository's. Four were traced only in part by the first reader; of
+these the second finished `ftp-camera` (but its teardown and network), `meta-deploy` and `tool-versions`.
+
+| Place                                                                                                                             | The searcher's word |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `open/launch.go:126-141`                                                                                                          | in the class        |
+| `wsi/record.go:116-119`                                                                                                           | in the class        |
+| `vmtest/probe.go:54`, `vmtest/guest.go:346`, `vmtest/copycheck.go:57`                                                             | in the class        |
+| `disktriage/worktrees.go:126`, `rclonerc/rclonerc.go:136-143`                                                                     | unsure              |
+| `setuprclone/app.go:452`, `toolrange/pins.go` (`read`)                                                                            | unsure              |
+| `vmtest/guest.go:130`, `vmtest/run.go:453`                                                                                        | unsure              |
+| `ftpcamera/upload.go:241`, `ftpcamera/server.go:91`, `ftpcamera/remote.go:125`                                                    | unsure              |
+| `vmtest`'s other runs, `ftpcamera/prune.go`, `open/choose.go`, `consumer/app.go`, `nvidiastatus/app.go`, `reclaim/actions.go:312` | outside             |
+
+## Sixth search
+
+**Technique:** from the branch. Every branch taken because an error is set was listed by plain text, package by
+package and then the commands, and the reader asked of each whether the error is in what the branch returns, prints or stores. Neither the
+runner nor the outcome was the starting point.
+
+**Read:** 1,965 branches listed; the 151 whose body never names the error were shown and judged. A branch that names it was
+not read one by one. Six ranges of `vmtest` went unread by the searcher after a refused command, and were read
+afterwards by the author: a list file, a date, the installer's log and a size, which are no runs, and two that return the
+error.
+
+| Place                                                                    | The searcher's word                      |
+| ------------------------------------------------------------------------ | ---------------------------------------- |
+| any                                                                      | none in the class                        |
+| `wsi/prepare.go:304,348`, `ftpcamera/upload.go:237`, `vmtest/run.go:447` | a true failure that leaves out its cause |
+| `rclonerc/rclonerc.go:123`, `nord/connect.go:128`, `convert/app.go:221`  | unsure, of the same kind                 |
