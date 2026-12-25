@@ -12,8 +12,8 @@
 #
 # The fixtures are outside this repository on purpose. A fixture under `untracked/` is still inside
 # THIS git checkout, so `git -C <fixture> ls-files` would answer about this repository and the
-# tree git cannot answer for would not exist. They borrow this repository's `scripts/` directory
-# for the excluded-trees table only.
+# tree git cannot answer for would not exist. Each has its own copy of this repository's
+# excluded-trees table, because the gate reads the table of the tree it judges.
 #
 # Exit codes: 0 = every case passed; 1 = at least one case failed.
 
@@ -63,12 +63,19 @@ check_exit() {
     printf '  PASS  %s -> exit %s\n' "$label" "$actual"
 }
 
+# trees_table <dir> — the tree's own excluded-trees table.
+trees_table() {
+    mkdir -p "$1/scripts"
+    cp "$REPO_ROOT/scripts/qa-trees.tsv" "$1/scripts/qa-trees.tsv"
+}
+
 # fixture <dir> — the files every check READS, in a tree where nothing is wrong: one gate, its row
 # in the QA document, one imported playbook named in both catalogue documents, one topic file in
 # the index. The tree is a git repository with everything staged.
 fixture() {
     local dir="$1"
-    mkdir -p "$dir/docs" "$dir/CLAUDE" "$dir/playbooks" "$dir/scripts"
+    mkdir -p "$dir/docs" "$dir/CLAUDE" "$dir/playbooks"
+    trees_table "$dir"
     printf 'CLAUDE/QA.md\n' > "$dir/CLAUDE.md"
     printf '# QA\n\n| Script | What |\n| --- | --- |\n| %s | x |\n' "\`x.bash\`" > "$dir/CLAUDE/QA.md"
     printf 'gate\tx\tscripts/x.bash\tx failed\tcount\n' > "$dir/scripts/qa-gates.tsv"
@@ -96,17 +103,18 @@ check_exit "a tree with nothing wrong" 0 "$GATE_RC" "✓ docs:"
 # which would turn every link into a finding: a confident verdict from a check that did not run.
 no_git="$FIXTURE_ROOT/no-git"
 mkdir -p "$no_git/docs"
+trees_table "$no_git"
 printf '# Doc\n\n[x](./missing.md)\n' > "$no_git/docs/README.md"
 run_gate "$no_git"
 # The needle must be unique to the branch under test, not merely present in it.
-check_exit "a tree git cannot answer for" 2 "$GATE_RC" "discovery of markdown failed"
+check_exit "a tree git cannot answer for" 2 "$GATE_RC" "not a git repository"
 
 # --- exit 2: zero in-scope documents -----------------------------------------------------------
 #
 # A gate that scanned NOTHING must never report a pass. This is also what keeps the root argument
 # safe: a mistyped root finds no documents and is refused, rather than quietly passing.
 empty="$FIXTURE_ROOT/empty"
-mkdir -p "$empty"
+trees_table "$empty"
 git init -q "$empty"
 run_gate "$empty"
 check_exit "a tree with no in-scope documents" 2 "$GATE_RC" "0 in-scope"
