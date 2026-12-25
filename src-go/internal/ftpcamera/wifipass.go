@@ -144,5 +144,9 @@ func (c *cli) hotspotPassword(ctx context.Context, conn string) (string, error) 
 		return "", c.failErr("could not read the Wi-Fi password of hotspot '%s': %v %s%s",
 			conn, err, strings.TrimSpace(string(res.Stderr)), asUser)
 	}
+	if userErr != nil {
+		c.err.f("WARNING: the Wi-Fi password of hotspot '%s' was read as root, because reading it as the user failed: %v\n",
+			conn, userErr)
+	}
 	return strings.TrimSpace(string(res.Stdout)), nil
 }

@@ -141,16 +141,16 @@ func (r *running) consumerProvision(ctx context.Context) (runEnd, error) {
 			return runEnd{}, err
 		}
 		if h.refused != "" {
-			r.note(fmt.Sprintf("\nERROR: %s asked %q, which a consumer install must never ask here; the harness ended it\n", which, h.refused))
+			r.note(fmt.Sprintf("\nERROR: %s asked %q, which a consumer install must never ask here; the harness ended it (%s)\n", which, h.refused, h.ssh))
 			return runEnd{verdict: runEndedByHarness}, nil
 		}
 		if h.unanswerable != "" {
-			r.note(fmt.Sprintf("\nERROR: %s asked a question the harness could not answer: %s; the harness ended it\n", which, h.unanswerable))
+			r.note(fmt.Sprintf("\nERROR: %s asked a question the harness could not answer: %s; the harness ended it (%s)\n", which, h.unanswerable, h.ssh))
 			return runEnd{verdict: runEndedByHarness}, nil
 		}
 		if h.unanswered != "" {
-			r.note(fmt.Sprintf("\nERROR: %s stopped at a question the harness has no answer for, and printed nothing for %ds; the harness ended it. Its last lines: %q\n",
-				which, int(promptIdle.Seconds()), h.unanswered))
+			r.note(fmt.Sprintf("\nERROR: %s stopped at a question the harness has no answer for, and printed nothing for %ds; the harness ended it (%s). Its last lines: %q\n",
+				which, int(promptIdle.Seconds()), h.ssh, h.unanswered))
 			return runEnd{verdict: runEndedByHarness}, nil
 		}
 		if !rc.ok() {

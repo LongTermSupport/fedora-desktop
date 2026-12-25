@@ -76,6 +76,13 @@ type recordingState struct {
 	grace     <-chan time.Time
 	pending   bool
 	preparing bool
+	stopped   bool // this run told the recorder to stop
+}
+
+// stop tells the recorder to stop, so its end is this run's doing.
+func (s *recordingState) stop() {
+	s.stopped = true
+	s.rec.Stop()
 }
 
 // record is W15-W18: the recorder runs until a stop, the grace or the limit ends it. Every
@@ -106,6 +113,9 @@ func (r *run) record(ctx context.Context) error {
 	for ended := false; !ended; {
 		ended = r.recordStep(ctx, s)
 	}
+	if err := rec.Err(); err != nil && !s.stopped {
+		r.log.say("[WSI] The recorder ended by itself: " + err.Error())
+	}
 	r.log.debug(fmt.Sprintf("Recorder exited: %v", errText(rec.Err())))
 	return nil
 }
@@ -121,11 +131,11 @@ func (r *run) recordStep(ctx context.Context, s *recordingState) bool {
 	case <-s.grace:
 		s.grace = nil
 		r.log.debug("Stop grace over - stopping the recorder")
-		s.rec.Stop()
+		s.stop()
 	case <-s.limit:
 		s.limit = nil
 		r.log.debug(fmt.Sprintf("%d-second limit reached, auto-stopping recording", maxRecordingSeconds))
-		s.rec.Stop()
+		s.stop()
 	case <-s.rec.Done():
 		if s.preparing {
 			r.log.debug("The recorder stopped while preparing: RECORDING is not sent")
@@ -156,7 +166,7 @@ func (r *run) prepared(ctx context.Context, s *recordingState) {
 func (r *run) stopRequested(ctx context.Context, s *recordingState, sig os.Signal) {
 	if sig != syscall.SIGTERM || s.pending || r.grace == 0 {
 		r.log.debug("Stop requested - sending SIGINT to the recorder")
-		s.rec.Stop()
+		s.stop()
 		return
 	}
 	s.pending = true

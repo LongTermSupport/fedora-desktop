@@ -148,7 +148,7 @@ func TestP5AClaudeFailureSaysWhyAndSavesNothing(t *testing.T) {
 	if code := k.exec("--style", "natural"); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("_wsi-postprocess: Claude post-processing failed: claude failed (exit 1): Not logged in\n")
+	k.wantStderr("_wsi-postprocess: Claude post-processing failed: claude failed (exit 1): Not logged in (exit 1)\n")
 	k.noResult()
 
 	k = newKit(t)

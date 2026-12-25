@@ -54,7 +54,7 @@ func (r *running) provenCopy(ctx context.Context, local string) (string, error) 
 	}
 	fields := strings.Fields(out.String())
 	if !rc.ok() || len(fields) == 0 || !sha256RE.MatchString(fields[0]) {
-		return "", failf("the guest could not read %s at commit %s, so the copy about to run cannot be proven to be that commit's (stage: harness): re-run %s on the host", name, r.commit[:12], playName)
+		return "", failf("the guest could not read %s at commit %s, so the copy about to run cannot be proven to be that commit's (stage: harness): its read %s and printed %q; re-run %s on the host", name, r.commit[:12], rc, strings.TrimSpace(out.String()), playName)
 	}
 	if fields[0] != host {
 		return "", failf("%s differs from the commit under test (stage: harness): host %s, commit %s; re-run %s on the host", name, host, fields[0], playName)

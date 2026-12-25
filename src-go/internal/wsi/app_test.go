@@ -39,13 +39,22 @@ func TestW3AnArgumentErrorIsReportedToThePanelWithTheTokenAndExits2(t *testing.T
 	}
 }
 
+func TestW4AServerWhoseAnswerCurlCouldNotFinishIsSaid(t *testing.T) {
+	k := newKit(t)
+	k.run.On([]string{"curl", "-s"}, execx.Result{Stdout: []byte("200"), ExitCode: 18})
+	if code := k.exec("-n"); code != 0 {
+		t.Fatalf("exit %d: %s", code, k.errb.String())
+	}
+	k.wantStderr("[WSI] The whisper.cpp server answered HTTP 200, but its check failed: curl exited 18")
+}
+
 func TestW4AServerThatDoesNotAnswerIsExit1BeforeAnythingElse(t *testing.T) {
 	k := newKit(t)
 	k.run.On([]string{"curl", "-s"}, execx.Result{Stdout: []byte("000"), ExitCode: 7})
 	if code := k.exec("-n"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("[ERROR] Can't connect to whisper.cpp server at 127.0.0.1:58080 (HTTP: 000)")
+	k.wantStderr("[ERROR] Can't connect to whisper.cpp server at 127.0.0.1:58080 (HTTP: 000); curl exited 7")
 	if k.rec.started != 0 {
 		t.Fatal("the microphone was opened")
 	}
@@ -54,7 +63,7 @@ func TestW4AServerThatDoesNotAnswerIsExit1BeforeAnythingElse(t *testing.T) {
 	if code := k.exec("host:1"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("(HTTP: connection failed)")
+	k.wantStderr("(HTTP: connection failed); curl exited 6")
 }
 
 func TestW21AServerTranscribesWithCurlAndNeedsNoModel(t *testing.T) {
@@ -350,13 +359,16 @@ func TestW13AGraceOverTheSettingsRangeIsRefused(t *testing.T) {
 }
 
 func TestW13NoGraceNoRecording(t *testing.T) {
-	for _, res := range []execx.Result{{ExitCode: 1}, {Stdout: []byte("uint32 3\n")}} {
+	for why, res := range map[string]execx.Result{
+		"exited 1":           {ExitCode: 1},
+		`printed "uint32 3"`: {Stdout: []byte("uint32 3\n")},
+	} {
 		k := newKit(t)
 		k.run.On([]string{filepath.Join(k.bin, "_wsi-stop-grace")}, res)
 		if code := k.exec(); code != 1 {
 			t.Fatalf("exit %d", code)
 		}
-		k.wantStderr("[ERROR] Cannot read the stop grace (" + filepath.Join(k.bin, "_wsi-stop-grace") + " failed; re-run play-speech-to-text.yml)")
+		k.wantStderr("[ERROR] Cannot read the stop grace (" + filepath.Join(k.bin, "_wsi-stop-grace") + " " + why + "; re-run play-speech-to-text.yml)")
 		if k.rec.started != 0 {
 			t.Fatal("recorded")
 		}
@@ -404,7 +416,7 @@ func TestW14ResolverAndSettingFailures(t *testing.T) {
 	if code := k.exec(); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("Cannot choose the Whisper model (" + filepath.Join(k.bin, "_wsi-resolve-model") + " failed: _wsi-resolve-model: cannot ask CTranslate2)")
+	k.wantStderr("Cannot choose the Whisper model (" + filepath.Join(k.bin, "_wsi-resolve-model") + " exited 1: _wsi-resolve-model: cannot ask CTranslate2)")
 
 	k = newKit(t)
 	k.run.On([]string{filepath.Join(k.bin, "_wsi-setting")}, execx.Result{ExitCode: 1})
@@ -490,16 +502,28 @@ func TestW23ClaudeReplacesTheTextOrLeavesTheRawTextOnTheClipboard(t *testing.T) 
 	if code := k.exec("--claude-process", "-d"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	k.wantStderr("[ERROR] Claude: the API said no retry later")
+	k.wantStderr("[ERROR] Claude: the API said no retry later (exit 2)")
 	if k.copied["wl-copy"] != "Hello world" {
 		t.Fatalf("clipboard %q", k.copied)
 	}
 	n := k.notes()
-	if n[len(n)-1] != "'Claude post-processing failed: the API said no retry later . Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.'|'dialog-error'|0" {
+	if n[len(n)-1] != "'Claude post-processing failed: the API said no retry later (exit 2). Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.'|'dialog-error'|0" {
 		t.Fatalf("notes %q", n)
 	}
 	if !k.called("_wsi-claude-process --model sonnet --style corporate --debug Hello world") {
 		t.Fatalf("calls %q", k.calls())
+	}
+
+	// A raw transcript that could not be copied is not claimed to be on the clipboard.
+	k = newKit(t)
+	k.desktop()
+	k.run.On([]string{"_wsi-claude-process"}, execx.Result{ExitCode: 1, Stderr: []byte("_wsi-claude-process: Not logged in\n")})
+	k.run.On([]string{"wl-copy"}, execx.Result{ExitCode: 1, Stderr: []byte("no seat")})
+	if code := k.exec("--claude-process"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if n := k.notes(); len(n) == 0 || n[len(n)-1] != "'Claude post-processing failed: Not logged in (exit 1). Nothing was pasted. The raw transcript could not be copied either: wl-copy exited 1: no seat'|'dialog-error'|0" {
+		t.Fatalf("with no clipboard, notes %q", n)
 	}
 
 	// The panel passes --no-notify unless Show Notifications is on (its default is off): the
@@ -510,9 +534,16 @@ func TestW23ClaudeReplacesTheTextOrLeavesTheRawTextOnTheClipboard(t *testing.T) 
 	if code := k.exec("--claude-process", "--no-notify"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	if n := k.notes(); len(n) != 1 || n[0] != "'Claude post-processing failed: Not logged in . Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.'|'dialog-error'|0" {
+	if n := k.notes(); len(n) != 1 || n[0] != "'Claude post-processing failed: Not logged in (exit 1). Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.'|'dialog-error'|0" {
 		t.Fatalf("with --no-notify, notes %q", n)
 	}
+
+	k = newKit(t)
+	k.run.On([]string{"_wsi-claude-process"}, execx.Result{})
+	if code := k.exec("--claude-process"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	k.wantStderr("[ERROR] Claude: exit 0, no output")
 
 	k = newKit(t)
 	k.missing = []string{"_wsi-claude-process"}

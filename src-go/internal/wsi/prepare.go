@@ -58,9 +58,12 @@ func (r *run) probeServer(ctx context.Context) error {
 		if code == "" {
 			code = "connection failed"
 		}
-		return r.fail(ctx, "Can't connect to whisper.cpp server at "+r.o.server+" (HTTP: "+code+")")
+		return r.fail(ctx, "Can't connect to whisper.cpp server at "+r.o.server+" (HTTP: "+code+")"+errSuffix(err))
 	}
-	r.log.debug("Using whisper.cpp server: " + r.o.server + " (HTTP " + code + ")" + errSuffix(err))
+	if err != nil {
+		r.log.say("[WSI] The whisper.cpp server answered HTTP " + code + ", but its check failed: " + err.Error())
+	}
+	r.log.debug("Using whisper.cpp server: " + r.o.server + " (HTTP " + code + ")")
 	return nil
 }
 
@@ -298,8 +301,15 @@ func (r *run) readGrace(ctx context.Context) error {
 	if err == nil && wholeSeconds.MatchString(out) {
 		r.grace, err = strconv.Atoi(out)
 	}
-	if err != nil || !wholeSeconds.MatchString(out) {
-		return r.fail(ctx, "Cannot read the stop grace ("+path+" failed; re-run play-speech-to-text.yml)")
+	why := ""
+	switch {
+	case err != nil:
+		why = err.Error()
+	case !wholeSeconds.MatchString(out):
+		why = fmt.Sprintf("%s printed %q", path, out)
+	}
+	if why != "" {
+		return r.fail(ctx, "Cannot read the stop grace ("+why+"; re-run play-speech-to-text.yml)")
 	}
 	if r.grace > maxStopGrace {
 		return r.fail(ctx, fmt.Sprintf("The stop grace is %ds, more than the %ds the setting allows (%s; re-run play-speech-to-text.yml)", r.grace, maxStopGrace, path))
@@ -330,7 +340,7 @@ func (r *run) chooseModel(ctx context.Context) error {
 		wanted = "auto"
 	}
 	var said bytes.Buffer
-	model, path, err := r.sibling(ctx, "_wsi-resolve-model", &said, "--mode", "batch", "--language", r.language, wanted)
+	model, _, err := r.sibling(ctx, "_wsi-resolve-model", &said, "--mode", "batch", "--language", r.language, wanted)
 	reason := strings.TrimRight(said.String(), "\n")
 	if reason != "" {
 		r.log.debug(reason)
@@ -343,7 +353,11 @@ func (r *run) chooseModel(ctx context.Context) error {
 		}
 		return r.fail(ctx, reason)
 	case err != nil:
-		return r.fail(ctx, "Cannot choose the Whisper model ("+path+" failed: "+reason+")")
+		why := err.Error()
+		if !strings.Contains(why, reason) {
+			why += ": " + reason
+		}
+		return r.fail(ctx, "Cannot choose the Whisper model ("+why+")")
 	}
 	r.model = model
 	r.log.debug("Whisper model: " + model)

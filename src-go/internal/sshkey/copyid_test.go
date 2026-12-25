@@ -1,8 +1,10 @@
 package sshkey
 
 import (
+	"context"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
@@ -83,11 +85,41 @@ func TestE20ACheckThatCannotLogInStops(t *testing.T) {
 	w.checkSays(255, "debug1: Reading configuration data /etc/ssh/ssh_config\nHost key verification failed.\n")
 	wantCode(t, w.run(CopyID, "--auth-key", login, "-i", install, "host.example.com"), term.ExitFailure)
 	w.stderrHas("ssh-copy-id-with-key: could not log in to host.example.com with ~/.ssh/id_new alone to see whether " +
-		"it is already installed: Host key verification failed. Pass -f to install it without the check. Nothing was run.")
+		"it is already installed: Host key verification failed (ssh exited 255). Pass -f to install it without the check. Nothing was run.")
 	if strings.Contains(w.stderr.String(), "debug1") {
 		t.Errorf("ssh's debug lines are shown:\n%s", w.stderr.String())
 	}
 	w.noExec()
+}
+
+// cutShort runs the check's login as one a signal ended after it had written stderr.
+type cutShort struct {
+	*execx.Fake
+
+	stderr string
+}
+
+func (c cutShort) Run(ctx context.Context, cmd execx.Cmd) (execx.Result, error) {
+	if cmd.Args[0] != "-v" {
+		return c.Fake.Run(ctx, cmd)
+	}
+	return execx.Result{Stderr: []byte(c.stderr)}, &execx.ExitError{Name: "ssh", Code: -1, Signal: syscall.SIGTERM, Stderr: c.stderr}
+}
+
+func TestE20ACheckCutShortIsNoAnswer(t *testing.T) {
+	for name, tc := range map[string]struct{ stderr, why string }{
+		"after the host accepted": {"debug1: Server accepts key: ~/.ssh/id_new ED25519 SHA256:x explicit\n", "ssh killed by SIGTERM."},
+		"after a refusal":         {permissionDenied, "admin@host.example.com: Permission denied (publickey) (ssh killed by SIGTERM)."},
+		"after nothing":           {"", "ssh killed by SIGTERM."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, login, install := copyIDWorld(t)
+			w.runner = cutShort{Fake: w.fake, stderr: tc.stderr}
+			wantCode(t, w.run(CopyID, "--auth-key", login, "-i", install, "host.example.com"), term.ExitFailure)
+			w.stderrHas("alone to see whether it is already installed: " + tc.why + " Pass -f")
+			w.noExec()
+		})
+	}
 }
 
 func TestE20TheConfigurationsKeyMakesTheCheckImpossible(t *testing.T) {

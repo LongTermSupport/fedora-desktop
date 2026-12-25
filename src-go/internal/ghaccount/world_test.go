@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
@@ -42,23 +44,25 @@ type world struct {
 	stderr     bytes.Buffer
 	helper     string
 
-	accounts     map[string]*ghAccount
-	order        []string
-	active       string
-	loginAs      string              // the account a browser login authorises
-	keys         map[string][]string // login -> registered public key lines
-	sshAs        map[string]string   // key path -> the login GitHub greets it as
-	vaultOut     string
-	ghVersion    string
-	statusCalls  int // gh auth status runs so far
-	statusFailAt int // the one gh auth status run (1-based) that fails; 0 for none
-	loginFails   bool
-	refreshFail  bool
-	switchFails  bool
-	keysFail     bool
-	addFails     bool
-	vaultFails   bool
-	statusFails  bool
+	accounts map[string]*ghAccount
+	order    []string
+	active   string
+	loginAs  string              // the account a browser login authorises
+	keys     map[string][]string // login -> registered public key lines
+	sshAs    map[string]string   // key path -> the login GitHub greets it as
+	// sshKilledAfter is what ssh prints before a signal ends it; "" for an ssh that ends by itself.
+	sshKilledAfter string
+	vaultOut       string
+	ghVersion      string
+	statusCalls    int // gh auth status runs so far
+	statusFailAt   int // the one gh auth status run (1-based) that fails; 0 for none
+	loginFails     bool
+	refreshFail    bool
+	switchFails    bool
+	keysFail       bool
+	addFails       bool
+	vaultFails     bool
+	statusFails    bool
 }
 
 func newWorld(t *testing.T) *world {
@@ -244,6 +248,12 @@ func (w *world) scriptTools() {
 		return execx.Result{}, nil
 	})
 	f.OnFunc([]string{"ssh"}, func(c execx.Cmd) (execx.Result, error) {
+		if w.sshKilledAfter != "" {
+			if _, err := io.WriteString(c.Stderr, w.sshKilledAfter); err != nil {
+				return execx.Result{}, err
+			}
+			return execx.Result{}, &execx.ExitError{Name: "ssh", Code: -1, Signal: syscall.SIGKILL}
+		}
 		if login := w.sshAs[argAfter(c, "-i")]; login != "" {
 			return execx.Result{Stderr: []byte("Hi " + login + "! You've successfully authenticated, but GitHub does not provide shell access.\n"), ExitCode: 1}, nil
 		}

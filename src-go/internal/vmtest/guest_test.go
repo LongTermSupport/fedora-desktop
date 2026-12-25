@@ -132,7 +132,7 @@ func TestE26ConsoleUnlock(t *testing.T) {
 	})
 	g := testGuest(k)
 	f, err := g.unlock(context.Background(), "/run/dir", "/base/luks-passphrase")
-	if err == nil || f != nil || err.Error() != "the guest did not reach userspace (stage: boot): reason=no prompt in 600s" {
+	if err == nil || f != nil || err.Error() != "the guest did not reach userspace (stage: boot): python3 exited 1: reason=no prompt in 600s" {
 		t.Fatalf("got %v", err)
 	}
 	k.wantErr("VMTEST-CONSOLE stalled at=luks reason=no prompt in 600s\n")

@@ -166,8 +166,6 @@ func (a *advice) Error() string { return a.text }
 
 func (a *advice) Unwrap() error { return a.cause }
 
-func advise(format string, args ...any) error { return &advice{text: fmt.Sprintf(format, args...)} }
-
 // App is one ftp-camera invocation.
 type App struct {
 	Env Env

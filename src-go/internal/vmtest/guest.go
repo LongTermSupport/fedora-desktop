@@ -343,7 +343,11 @@ func (g *guest) unlock(ctx context.Context, dir, passphraseFile string) (*follow
 		if ctx.Err() != nil {
 			return nil, ctxErr(ctx, err)
 		}
-		return nil, failf("the guest did not reach userspace (stage: boot): %s", reason)
+		why := err.Error()
+		if reason != "" {
+			why += ": " + reason
+		}
+		return nil, failf("the guest did not reach userspace (stage: boot): %s", why)
 	}
 	return g.c.follow(ctx, dir), nil
 }

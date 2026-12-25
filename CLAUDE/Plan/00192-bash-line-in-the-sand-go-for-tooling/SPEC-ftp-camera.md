@@ -130,11 +130,13 @@ The tests cite these numbers.
 - E18. It considers the regular files directly in the upload directory whose extension
   (case-insensitive) is jpg, jpeg, arw, mp4 or mov, in name order. Anything else, and anything
   in a subdirectory, is not touched.
-- E19. A truncated file prints `  partial  <name>  (truncated at <bytes> bytes — left in place)` on stderr and is left where it is. A file that cannot be verified is sorted. A file whose completeness check failed prints `  note: <name> could not be checked for completeness: <reason>` on stderr and is sorted as unverifiable.
+- E19. A truncated file prints `  partial  <name>  (truncated at <bytes> bytes — left in place)` on stderr, then `; <reason>` when a check of it failed, and is left where it is. A file that cannot be verified is sorted. A file whose completeness check failed prints `  note: <name> could not be checked for completeness: <reason>` on stderr and is sorted as unverifiable.
 - E20. The capture date is the first non-blank line of
   `exiftool -s3 -d %Y/%m/%d -DateTimeOriginal -CreateDate <file>` for a photo (jpg, jpeg, arw),
-  or `... -CreateDate -MediaCreateDate <file>` for a video (mp4, mov); exiftool's exit status is
-  not read. No date: `  skip  <name>  (no EXIF date)` (stdout), counted as skipped.
+  or `... -CreateDate -MediaCreateDate <file>` for a video (mp4, mov). An exiftool that fails is
+  said (`  note: the EXIF date of <name> was not read properly: <reason>`, stderr), and a date it
+  printed is still used. No date: `  skip  <name>  (no EXIF date)` (stdout), or
+  `(EXIF date not read)` when exiftool failed, counted as skipped.
 - E21. A dated file is moved, as root, with `mkdir -p <upload>/<photos|videos>/<date>/<TYPE>`
   and `mv <file> <that dir>/`, where TYPE is the extension upper-cased and ARW is RAW; it prints
   `  move  <name>  → <photos|videos>/<date>/<TYPE>/`. A failed mkdir or mv ends the pass with
@@ -188,8 +190,9 @@ The tests cite these numbers.
 - E29. After the remote prerequisites (E23) and an existing upload directory, prints the source
   and destination, then runs `rclone copy <upload> <remote> --progress --transfers 4 --checkers 8 --update` on the terminal. Its failure is `ERROR: rclone copy failed: ...`, exit 1. Success
   prints `Push complete.`, the retained-copy lines, and, when the mount resolves (E24), the
-  `rclone-cache-warm <mount path>` hint; no mount, or a findmnt that ran and failed, is no hint
-  and no word, and a findmnt that could not run is `WARNING: no mount hint: <E24's error>`.
+  `rclone-cache-warm <mount path>` hint; no mount is no hint
+  and no word, and a findmnt that failed, for the list or for a mount's source, is
+  `WARNING: no mount hint: <E24's error>`.
   Exit 0.
 
 ### --copy-preflight
@@ -265,13 +268,14 @@ The tests cite these numbers.
   whose `ipv4.method` is `shared` (a connection whose method cannot be read prints
   `WARNING: could not read ipv4.method for '<name>': <reason>` and is passed over); its device
   (`GENERAL.DEVICES`), the device's first IPv4 address (`ip -4 addr show dev <dev>`) and its
-  SSID. Any of the first three missing: no hotspot. The active list or the address read failing
-  is no hotspot too, said as
-  `WARNING: could not list the active connections, so no hotspot is used: <reason>` or
-  `WARNING: could not read the address of '<dev>', so no hotspot is used: <reason>`. A field
-  nmcli ran and refused (a wired shared connection has no SSID) is empty, silently; a field
-  nmcli could not run to read is `WARNING: could not read <field> of '<name>': <reason>`, and
-  empty.
+  SSID. Any of the first three missing: no hotspot. The active list, the device or the address
+  read failing is no hotspot too, said as
+  `WARNING: could not list the active connections, so no hotspot is used: <reason>`,
+  `WARNING: could not read the device of '<name>', so no hotspot is used: <reason>` or
+  `WARNING: could not read the address of '<dev>', so no hotspot is used: <reason>`. An SSID
+  nmcli ran and refused (a wired shared connection has none) is empty, silently; one nmcli
+  could not run to read is `WARNING: could not read 802-11-wireless.ssid of '<name>': <reason>`,
+  and empty.
 - E46. WiFi context: when `iw` is on PATH and a WiFi device exists, `iw dev <dev> link` gives the
   frequency (MHz, whole) and signal (dBm); below 3000 MHz is 2.4 GHz, below 5926 is 5, else 6.
   Nothing here is an error: a probe that ran and failed is unknown; one that could not run
@@ -313,8 +317,7 @@ The tests cite these numbers.
   `[verb]`, anything else `[ftp ]`; each as `  <tag> <line>`.
 - E53. The monitor: the upload tree is watched, the log is not the source of uploads (vsftpd
   opens its log by name for each connection, so a follower of it can lose lines). One
-  `inotifywait -m -r -q -e create,modify,close_write,moved_to --format %T|%e|%w%f --timefmt %s
-  --exclude ^<upload>/(photos|videos)($|/) <upload>` feeds every mode; the library under
+  `inotifywait -m -r -q -e create,modify,close_write,moved_to --format %T|%e|%w%f --timefmt %s --exclude ^<upload>/(photos|videos)($|/) <upload>` feeds every mode; the library under
   `photos` and `videos` is not watched and its events are ignored. A file is an upload once it
   is closed and has been untouched for `UPLOAD_STABLE_SECS` (E6); a create or modify, a resend
   included, restarts the wait. The transfer rate is measured from the first create or modify
@@ -373,12 +376,12 @@ The tests cite these numbers.
   least `LINK_RATE_MIN_BYTES` bytes and a rate below `LINK_SLOW_KBS`, the advisory for
   `transfer ran at <rate> KB/s (below <limit> KB/s)`.
 - E60. A file that is no longer there (the camera's retry already moved it) is a quiet no-op.
-- E61. A truncated file prints `  [<ts>] partial  <name>  (truncated at <bytes> bytes — NOT sorted; camera will retry)` on stderr, counts as truncated, and raises the advisory for
+- E61. A truncated file prints `  [<ts>] partial  <name>  (truncated at <bytes> bytes — NOT sorted; camera will retry)` on stderr, then `; <reason>` when a check of it failed, counts as truncated, and raises the advisory for
   `<name> arrived truncated — the data connection dropped mid-transfer`. An unverifiable file
   prints `  [<ts>] unverified  <name>  (no completeness check for this type)`, or
   `(the completeness check failed: <reason>)` when exiftool failed, and goes on.
 - E62. Sorting one file (E20, E21 as root): unsupported type `skip ... (unsupported type, left in place)`, no date `skip ... (no EXIF date, left in place)`, both counted skipped; a failed
-  move (including one refused for a different file of the same name, E21) `fail ... (sort error, left in place)` on stderr, counted as a sort error; an identical file already
+  move (including one refused for a different file of the same name, E21) `ERROR: <reason>`, then `fail ... (sort error, left in place)`, on stderr, counted as a sort error; an identical file already
   there `  [<ts>] dup  <name>  (already in the library — left in place)`, counted skipped; moved
   `  [<ts>] sort  <name>  → <relative dir>/`, counted, then shown when it matches the viewer
   class.

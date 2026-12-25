@@ -51,6 +51,11 @@ func (r *run) show(text string) {
 	}
 }
 
+// reason is a failed command's error under the line that announces it, indented as show does.
+func (r *run) reason(err error) {
+	r.say("    " + strings.ReplaceAll(err.Error(), "\n", "\n    "))
+}
+
 // heading draws a screen's heading (E10, E14; InteractiveScripts.md rule 15).
 func (r *run) heading(h ui.Heading) {
 	width := headingWidth

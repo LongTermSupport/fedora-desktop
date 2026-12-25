@@ -445,14 +445,35 @@ func (r *running) runJudge(ctx context.Context, v verdict, probeRev, response, b
 		return "", ctxErr(ctx, runErr)
 	}
 	code, exited := helperExited(runErr)
-	body, rerr := os.ReadFile(response)
+	given, verr := verdictIn(response)
+	if exited && code != 2 && cerr == nil && verr == nil {
+		return given, nil
+	}
+	var why []string
+	for _, err := range []error{runErr, cerr, verr} {
+		if err != nil {
+			why = append(why, err.Error())
+		}
+	}
+	return "", failf("could not judge the run; see %s: %s", r.dir, strings.Join(why, "; "))
+}
+
+// verdictIn is the verdict the response file gives; a file without one is an error.
+func verdictIn(response string) (string, error) {
+	body, err := os.ReadFile(response)
+	if err != nil {
+		return "", err
+	}
 	var doc struct {
-		Verdict *string `json:"verdict"`
+		Verdict string `json:"verdict"`
 	}
-	if !exited || code == 2 || cerr != nil || rerr != nil || json.Unmarshal(body, &doc) != nil || doc.Verdict == nil || *doc.Verdict == "" {
-		return "", failf("could not judge the run; see %s", r.dir)
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return "", fmt.Errorf("read %s: %w", filepath.Base(response), err)
 	}
-	return *doc.Verdict, nil
+	if doc.Verdict == "" {
+		return "", fmt.Errorf("%s gives no verdict", filepath.Base(response))
+	}
+	return doc.Verdict, nil
 }
 
 // teardown runs on every exit path of a run (E47).
