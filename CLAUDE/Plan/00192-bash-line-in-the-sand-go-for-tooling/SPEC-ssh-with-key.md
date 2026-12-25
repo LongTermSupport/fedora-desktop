@@ -167,8 +167,8 @@ program itself prints.
   not unlock it to sign), is
   `<tool>: <FILE.pub> is already installed on <destination> (the host accepts the key); nothing to do.`,
   exit 0, nothing more run; `Permission denied` runs `ssh-copy-id -f <E10 options> <passed>`;
-  anything else (an unknown host key, no route) is
-  `<tool>: could not log in to <destination> with <private> alone to see whether it is already installed: <ssh's words without its debug lines> Pass -f to install it without the check. Nothing was run.`,
+  anything else (an unknown host key, no route, an ssh that was stopped, whatever it wrote) is
+  `<tool>: could not log in to <destination> with <private> alone to see whether it is already installed: <ssh's words without its debug lines> (<how ssh ended>) Pass -f to install it without the check. Nothing was run.`,
   exit 1. A passed `-f` skips the check (and is not doubled); a dry run (`-n`) is checked too.
 
 ## 4. Kept as it was

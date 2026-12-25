@@ -41,6 +41,8 @@ type world struct {
 	parents map[int]int
 	// probeExtra are the identity files probeSays gave.
 	probeExtra []string
+	// runner, when set, runs the commands instead of fake.
+	runner execx.Runner
 }
 
 func newWorld(t *testing.T) *world {
@@ -129,8 +131,12 @@ func (w *world) insideAgent() {
 }
 
 func (w *world) environment() Env {
+	runner := w.runner
+	if runner == nil {
+		runner = w.fake
+	}
 	return Env{
-		Runner: w.fake, Execer: w.fake, Foregrounder: w.fore,
+		Runner: runner, Execer: w.fake, Foregrounder: w.fore,
 		Stdout: &w.stdout, Stderr: &w.stderr,
 		Getenv: func(k string) string { return w.env[k] },
 		Getpid: func() int { return testPid },

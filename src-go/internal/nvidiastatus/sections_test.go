@@ -6,6 +6,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
@@ -76,6 +77,60 @@ func TestSecureBootStates(t *testing.T) {
 	w.sb = reply{fail: errStart}
 	_, out = w.report(t)
 	wantLines(t, out, "Could not determine (mokutil did not run: "+errStart.Error()+")", "Output: (none)")
+}
+
+// E7, E8: what a mokutil that was stopped had printed settles neither state.
+func TestStoppedMokutilSettlesNothing(t *testing.T) {
+	for _, words := range [][2]string{
+		{"SecureBoot enabled\n", akmodsKey + " is already enrolled\n"},
+		{"SecureBoot disabled\n", akmodsKey + " is not enrolled\n"},
+	} {
+		f := facts{keyFile: true}
+		f.secureBoot(func(c execx.Cmd) outcome {
+			o := outcome{name: c.Name, out: words[0], problem: "mokutil killed by SIGKILL"}
+			if c.Args[0] == "--test-key" {
+				o.out = words[1]
+			}
+			return o
+		})
+		if f.sb != sbUnknown || f.mok != mokUncertain {
+			t.Errorf("after %q: secure boot %v, key %v; want both unknown", words, f.sb, f.mok)
+		}
+	}
+}
+
+// E14, E16, E20: what a command that failed had printed is no fact about the GPU.
+func TestFailedProbeLeavesNoFact(t *testing.T) {
+	printed := map[string]string{
+		"nvidia-smi": "NVIDIA GeForce RTX 3050 Laptop GPU, 580.95.05, 4094 MiB\n",
+		"glxinfo":    hybridGLX,
+		"vulkaninfo": hybridVulkan,
+	}
+	for _, failed := range []outcome{{problem: "killed by SIGKILL"}, {code: 1}} {
+		f := facts{pkgs: []pkg{{name: "libva-nvidia-driver", state: no}}}
+		f.gpu(func(c execx.Cmd) outcome {
+			o := failed
+			o.name, o.out = c.Name, printed[c.Name]
+			return o
+		}, func(name string) bool { return printed[name] != "" })
+		if len(f.gpus) != 0 || len(f.devices) != 0 || f.vendor+f.renderer+f.glVersion != "" {
+			t.Errorf("after %+v: GPUs %q, Vulkan devices %v, OpenGL %q %q %q; want none",
+				failed, f.gpus, f.devices, f.vendor, f.renderer, f.glVersion)
+		}
+	}
+}
+
+// E23, E24: the lines a stopped journalctl gave are shown, and never as the whole journal.
+func TestStoppedJournalIsNotTheWhole(t *testing.T) {
+	for line, shown := range map[string]int{"kernel: NVRM: Xid 79\n": 1, "": 0} {
+		var f facts
+		f.kernelJournal(func(c execx.Cmd) outcome {
+			return outcome{name: c.Name, out: line, problem: "journalctl killed by SIGKILL"}
+		})
+		if len(f.journalLines) != shown || f.journalWhole {
+			t.Errorf("after %q: lines %q, whole %v; want %d lines and not whole", line, f.journalLines, f.journalWhole, shown)
+		}
+	}
 }
 
 // E8, E9, E13, B6: the MOK key's states, and the verdicts each leads to.

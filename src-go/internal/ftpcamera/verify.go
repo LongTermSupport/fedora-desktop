@@ -36,7 +36,7 @@ var truncationWords = regexp.MustCompile(`(?i)truncat|premature|unexpected end|m
 
 // completeness checks one file (E13-E16). onPath says whether a program is installed. The
 // error is why a file that could not be read is truncated, or why a check that should have
-// judged it failed (unverifiable).
+// judged it failed (the file unverifiable, or found truncated by the other check).
 func completeness(ctx context.Context, r execx.Runner, onPath func(string) (bool, error), path string) (verdict, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -89,7 +89,15 @@ func closeQuietly(f *os.File) {
 	}
 }
 
-// exifComplete is E15 and E16; the error is why exiftool could not judge an unverifiable file.
+// checkFailure is "; <why>" for a truncated file's line, or nothing when no check failed.
+func checkFailure(why error) string {
+	if why == nil {
+		return ""
+	}
+	return "; " + why.Error()
+}
+
+// exifComplete is E15 and E16; the error is why an exiftool run that should have judged failed.
 func exifComplete(ctx context.Context, r execx.Runner, path string) (verdict, error) {
 	res, stripErr := r.Run(ctx, execx.Cmd{Name: exiftoolBin, Args: []string{exifShort, "-a", "-FileSize#", "-StripOffsets", "-StripByteCounts", path}})
 	if stripErr == nil && stripsPastEnd(string(res.Stdout)) {
@@ -100,7 +108,10 @@ func exifComplete(ctx context.Context, r execx.Runner, path string) (verdict, er
 		return unverifiable, errors.Join(stripErr, err)
 	}
 	if truncationWords.MatchString(out) {
-		return truncated, nil
+		return truncated, stripErr
+	}
+	if stripErr != nil {
+		return unverifiable, stripErr
 	}
 	return complete, nil
 }

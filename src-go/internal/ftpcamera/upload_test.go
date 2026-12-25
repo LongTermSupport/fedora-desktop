@@ -144,6 +144,7 @@ func TestAsyncSortError(t *testing.T) {
 	k.watchUploads(ups("A.JPG")...)
 	ctx := interruptAt(k)
 	k.wantCode(k.runCtx(ctx, "--async"), term.ExitOK)
+	k.wantErr("ERROR: mv ")
 	k.wantErr("  [09:30:00] fail  A.JPG  (sort error, left in place)\n")
 	k.wantOut("Sort errors: 1\n")
 }

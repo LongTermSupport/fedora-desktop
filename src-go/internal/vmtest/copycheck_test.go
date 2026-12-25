@@ -194,7 +194,7 @@ func TestE76GuestCurlFailureIsNoProof(t *testing.T) {
 	}
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
 	k.wantErr("could not read guest-acceptance-server.bash")
-	k.wantErr("(stage: harness)")
+	k.wantErr("(stage: harness): its read exited 22 and printed ")
 	if k.count("bash /tmp/guest-acceptance.bash") != 0 {
 		t.Fatal("an unproven checker ran")
 	}

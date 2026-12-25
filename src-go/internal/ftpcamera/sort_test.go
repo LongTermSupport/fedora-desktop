@@ -68,6 +68,18 @@ func TestSortPass(t *testing.T) {
 	}
 }
 
+// E15, E19, E61: a file found truncated after a check of it failed is said with that failure.
+func TestTruncatedSaysTheCheckThatFailed(t *testing.T) {
+	k := newKit(t)
+	k.path("exiftool")
+	k.realRoot()
+	k.fake.On([]string{"exiftool", "-s3", "-a", "-FileSize#"}, execx.Result{ExitCode: 1})
+	k.fake.On([]string{"exiftool", "-validate"}, execx.Result{Stdout: []byte("Error: File is truncated\n")})
+	k.put("DSC1.ARW", []byte("raw"), testStart)
+	k.wantCode(k.run("--sort"), term.ExitOK)
+	k.wantErr("  partial  DSC1.ARW  (truncated at 3 bytes — left in place); exiftool exited 1\n")
+}
+
 func TestSortPassPrerequisites(t *testing.T) {
 	k := newKit(t)
 	k.wantCode(k.run("--sort"), term.ExitFailure)
@@ -181,17 +193,46 @@ func TestSortPassSudoRefused(t *testing.T) {
 	k.wantErr("sudo was not given your password")
 }
 
-func TestExifDateIgnoresExiftoolsStatusButNotItsAbsence(t *testing.T) {
+// E20: a date exiftool printed is the date however it ended, and how it ended is given with it;
+// a file with no date tag is no date and no failure.
+func TestExifDateGivesTheDateAndHowExiftoolEnded(t *testing.T) {
 	k := newKit(t)
 	c := newCLI(k.app().Env)
 	k.fake.On([]string{"exiftool"}, execx.Result{Stdout: []byte("  \n2026/05/06\n"), ExitCode: 1})
-	if got := c.exifDate(t.Context(), "/x/a.arw", "photo"); got != "2026/05/06" {
-		t.Errorf("got %q", got)
+	if got, err := c.exifDate(t.Context(), "/x/a.arw", "photo"); got != "2026/05/06" || !execx.ExitedNonZero(err) {
+		t.Errorf("got %q, %v", got, err)
+	}
+	k.fake.On([]string{"exiftool"}, execx.Result{})
+	if got, err := c.exifDate(t.Context(), "/x/a.arw", "photo"); got != "" || err != nil {
+		t.Errorf("no tag: got %q, %v", got, err)
 	}
 	k.fake.OnError([]string{"exiftool"}, &execx.NotInstalledError{Name: "exiftool"})
-	if got := c.exifDate(t.Context(), "/x/a.arw", "photo"); got != "" {
-		t.Errorf("got %q", got)
+	if got, err := c.exifDate(t.Context(), "/x/a.arw", "photo"); got != "" || !execx.IsNotInstalled(err) {
+		t.Errorf("not installed: got %q, %v", got, err)
 	}
+}
+
+// E20: a date that could not be read is said with its cause, never as "no EXIF date".
+func TestSortPassDateNotRead(t *testing.T) {
+	k := newKit(t)
+	k.path("exiftool")
+	k.realRoot()
+	k.fake.On([]string{"exiftool", "-s3", "-d"}, execx.Result{Stderr: []byte("Error: cannot read\n"), ExitCode: 1})
+	k.put("A.JPG", jpegBytes(), testStart)
+	k.wantCode(k.run("--sort"), term.ExitOK)
+	k.wantErr("  note: the EXIF date of A.JPG was not read properly: exiftool exited 1: Error: cannot read\n")
+	k.wantOut("  skip  A.JPG  (EXIF date not read)\n")
+}
+
+// E62: in async mode a date that could not be read is a sort error.
+func TestAsyncDateNotRead(t *testing.T) {
+	k := serverKit(t)
+	k.fake.On([]string{"exiftool", "-s3", "-d"}, execx.Result{Stderr: []byte("Error: cannot read\n"), ExitCode: 1})
+	k.put("DSC00001.JPG", jpegBytes(), testStart)
+	k.watchUploads(ups("DSC00001.JPG")...)
+	k.wantCode(k.runCtx(interruptAt(k), "--async"), term.ExitOK)
+	k.wantErr("  note: the EXIF date of DSC00001.JPG was not read properly: exiftool exited 1: Error: cannot read\n",
+		"  [09:30:00] fail  DSC00001.JPG  (sort error, left in place)\n")
 }
 
 // E21: the duplicate check streams both files in chunks, whatever sizes the reads return, so

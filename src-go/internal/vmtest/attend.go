@@ -42,6 +42,8 @@ type halt struct {
 	unanswered string
 	// unanswerable is why a prompt's answer could not be made from what the run printed.
 	unanswerable string
+	// ssh is how the ended run's ssh then ended.
+	ssh string
 }
 
 func (h halt) ended() bool { return h.refused != "" || h.unanswered != "" || h.unanswerable != "" }
@@ -257,12 +259,16 @@ func (g *guest) attended(ctx context.Context, remote string, w io.Writer, prompt
 	endWatch()
 	<-watched
 	if closeErr := errors.Join(keysIn.Close(), keysOut.Close()); closeErr != nil {
-		return runEnd{}, halt{}, failf("cannot close the terminal's input: %v", closeErr)
+		return runEnd{}, halt{}, failf("cannot close the terminal's input: %v", errors.Join(closeErr, runErr))
 	}
 	a.mu.Lock()
 	h := a.halt
 	a.mu.Unlock()
 	if h.ended() {
+		h.ssh = "ssh exited 0"
+		if runErr != nil {
+			h.ssh = runErr.Error()
+		}
 		return runEnd{verdict: runEndedByHarness}, h, nil
 	}
 	rc, err := statusOf(ctx, bounded, runErr)

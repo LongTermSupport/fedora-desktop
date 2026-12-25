@@ -638,8 +638,25 @@ func TestSSHVerdicts(t *testing.T) {
 	if code := w.run("--setup-all"); code != term.ExitOK {
 		t.Fatalf("inconclusive: exit %d", code)
 	}
-	w.mustContain("stderr", "⚠ SSH test inconclusive for work")
+	w.mustContain("stderr", "⚠ SSH test inconclusive for work — the key may need time to propagate (ssh exited 255: ssh: connect to host github.com port 22: Connection timed out)\n")
 	w.mustContain("stderr", "ssh -F /dev/null -o IdentityAgent=none -i ~/.ssh/github_work -T git@github.com")
+}
+
+// E20: what an ssh ended by a signal printed is no verdict on the key.
+func TestSSHKilledIsInconclusive(t *testing.T) {
+	for _, login := range []string{"alice", "bob"} {
+		w := newWorld(t)
+		w.config("work:alice")
+		w.ready("work", "alice")
+		w.sshKilledAfter = "Hi " + login + "! You've successfully authenticated"
+		if code := w.run("--setup-all"); code != term.ExitOK {
+			t.Errorf("%s: exit %d", login, code)
+		}
+		w.mustContain("stderr", "⚠ SSH test inconclusive for work — ssh was stopped before it ended (ssh killed by SIGKILL: Hi "+login+"!")
+		if strings.Contains(w.stderr.String(), "SSH verified") || strings.Contains(w.stderr.String(), "authenticates as") {
+			t.Errorf("%s: a verdict from a killed ssh:\n%s", login, w.stderr.String())
+		}
+	}
 }
 
 // E14.
@@ -874,6 +891,7 @@ func TestARestoreThatFailsFailsTheRun(t *testing.T) {
 	if code := w.run("--setup-all"); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
+	w.mustContain("stderr", "the account active when this started: gh exited 1: keyring locked")
 	w.mustContain("stderr", "Run: gh auth switch --hostname github.com --user alice")
 }
 

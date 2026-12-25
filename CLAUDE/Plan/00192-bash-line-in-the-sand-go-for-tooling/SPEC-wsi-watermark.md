@@ -74,7 +74,8 @@ Python and are run from the directory the binary is in.
 - W4. A server address is probed before anything else runs:
   `curl -s -o /dev/null -w %{http_code} <addr>`; a code that does not start with `2`, or none,
   is `Can't connect to whisper.cpp server at <addr> (HTTP: <code or "connection failed">)`
-  (W9), exit 1.
+  (W9), then `; <how curl ended>` when curl failed, exit 1. A `2` code from a curl that failed goes
+  on, and says `[WSI] The whisper.cpp server answered HTTP <code>, but its check failed: <reason>`.
 
 ### One recorder at a time
 
@@ -138,7 +139,8 @@ Python and are run from the directory the binary is in.
   `Disk space low - cannot record`).
 - W13. The stop grace is what `<bin dir>/wsi-stop-grace` prints (a whole number of seconds);
   it failing, or printing anything else, is
-  `Cannot read the stop grace (<path> failed; re-run play-speech-to-text.yml)`, exit 1, before
+  `Cannot read the stop grace (<error, naming the path>; re-run play-speech-to-text.yml)`, or
+  `<path> printed "<text>"` in the brackets, exit 1, before
   the microphone opens. A grace over 30 seconds, the top of the setting's schema range, is
   `The stop grace is <n>s, more than the 30s the setting allows (<path>; re-run play-speech-to-text.yml)`,
   exit 1, the same way (project_duration_overflow).
@@ -149,7 +151,7 @@ Python and are run from the directory the binary is in.
   `<bin dir>/wsi-resolve-model --mode batch --language <lang> <$WHISPER_MODEL or auto>` prints;
   its stderr is a debug line; its exit 3 is the error text after the last
   `wsi-resolve-model: ` in its stderr (exit 1); another failure is
-  `Cannot choose the Whisper model (<path> failed: <stderr>)`, exit 1. The transcriber gets
+  `Cannot choose the Whisper model (<error, naming the path>: <stderr>)`, exit 1. The transcriber gets
   `WHISPER_LANGUAGE` and `WHISPER_MODEL` set to these.
 
 ### Recording
@@ -157,7 +159,8 @@ Python and are run from the directory the binary is in.
 - W15. The `PREPARING` state (`Preparing to record...`); `pw-record --rate 44100 --channels 2 --latency 50ms /dev/shm/wfile-$USER.wav` starts (its output shown with `-d`, discarded
   otherwise); this process's PID is written to the PID file (a failure is W9, the recorder
   stopped, exit 1). After 0.3 s the `RECORDING` state (`Recording... (Insert to stop)`), unless
-  a stop is already pending or the recorder has already ended (a debug line says which).
+  a stop is already pending or the recorder has already ended (a debug line says which). A recorder
+  that fails without being told to stop is said: `[WSI] The recorder ended by itself: <reason>`.
 - W15a. Before the recorder starts, the three audio files of W6 are removed: no recorder is live
   (W5), so one present is what a run killed by the panel's Escape left, and it must never be
   read in place of this recording. A removal that fails (other than the file being absent) is
@@ -203,7 +206,9 @@ Python and are run from the directory the binary is in.
   the text. Otherwise the reason is its stderr, newlines as spaces, less a leading
   `wsi-claude-process: ` (empty: `exit <n>, no output`): `Claude: <reason>` (W9), the raw text
   copied to the CLIPBOARD (W27), a notification that stays (`dialog-error`, 0 ms)
-  `Claude post-processing failed: <reason>. Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.`, exit 1.
+  `Claude post-processing failed: <reason>. Nothing was pasted. The raw transcript is on the clipboard: Ctrl+V.`
+  (a copy that failed: `The raw transcript could not be copied either: <reason>` in place of the
+  last sentence), exit 1.
 - W24. `--wrap-marker` without `--claude-process`: the text becomes `speech-to-text:"<text>"`.
 - W25. The text plus a newline is saved to `~/.cache/speech-to-text/last-transcription.txt`
   (directory created); a failure is a problem (W9) and the dictation goes on.

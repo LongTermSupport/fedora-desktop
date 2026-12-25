@@ -150,7 +150,7 @@ func (s *session) screen(v verdict, why error, path, name, ts string) bool {
 	switch v {
 	case truncated:
 		e := c.err
-		e.f("  [%s%s%s] %spartial%s  %s  (truncated at %s bytes — NOT sorted; camera will retry)\n", e.c, ts, e.n, e.r, e.n, name, sizeText(path))
+		e.f("  [%s%s%s] %spartial%s  %s  (truncated at %s bytes — NOT sorted; camera will retry)%s\n", e.c, ts, e.n, e.r, e.n, name, sizeText(path), checkFailure(why))
 		s.tally.add(&s.tally.truncated)
 		c.warnWeakLink(name + " arrived truncated — the data connection dropped mid-transfer")
 		return false
@@ -223,14 +223,23 @@ func (s *session) sortOne(ctx context.Context, path string) (string, sortOutcome
 	if class == "" {
 		return "", sortUnsupported
 	}
-	date := c.exifDate(ctx, path, class)
-	if date == "" {
+	date, dateErr := c.exifDate(ctx, path, class)
+	if dateErr != nil {
+		c.noteDate(filepath.Base(path), dateErr)
+	}
+	switch {
+	case date == "" && dateErr != nil:
+		return "", sortFailed
+	case date == "":
 		return "", sortNoDate
 	}
 	dest := filepath.Join(c.upload, classDir(class), date, typeDir(extOf(path)))
 	if err := c.moveAsRoot(ctx, path, dest); err != nil {
 		if taken, ok := errors.AsType[*collision](err); ok && taken != nil && taken.identical {
 			return "", sortDuplicate
+		}
+		if !stopping(ctx) {
+			c.err.f("ERROR: %v\n", err)
 		}
 		return "", sortFailed
 	}

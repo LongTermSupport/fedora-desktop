@@ -48,7 +48,7 @@ to apply to. It had no test suite.
 - E5. The report goes to stdout (it is the payload). Colour only when stdout is a terminal and
   `NO_COLOR` is unset; otherwise plain text with the same marks (`✅`, `❌`, `⚠`, `ℹ`).
 - E6. Every command runs under a fixed bound of 30 seconds. One that does not answer in time
-  (`nvidia-smi` hangs on a wedged GPU) is reported as `<program> did not answer within 30s` in
+  (`nvidia-smi` hangs on a wedged GPU) is reported as `<program> did not answer within 30s (<how it ended>)` in
   its section, and the run goes on. A child killed at the deadline reaches the probe as an exit
   by SIGTERM, not as the context's error, so the deadline is read from the context first
   (`TestTimeoutIsNamedNotTheKill`, the production 30s in a `testing/synctest` bubble). The bound
@@ -60,7 +60,8 @@ to apply to. It had no test suite.
 ### 1. Secure Boot and MOK
 
 - E7. `mokutil --sb-state`, stdout and stderr together: a line `SecureBoot enabled` is Enabled
-  (✅); `SecureBoot disabled` is Disabled (⚠); anything else, a failure or mokutil missing, is
+  (✅); `SecureBoot disabled` is Disabled (⚠); anything else, mokutil missing, or a mokutil that
+  was stopped or did not answer in time, whatever it printed (E8 too), is
   `Could not determine` (⚠) with the exit status and the output (or `(none)`), and the line
   `This is NOT the same as 'disabled' — the state is unknown`.
 - E8. When `/etc/pki/akmods/certs/public_key.der` exists: `mokutil --test-key <that path>`

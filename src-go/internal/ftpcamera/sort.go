@@ -47,26 +47,27 @@ func extOf(path string) string { return strings.TrimPrefix(filepath.Ext(path), "
 // classOf is a file's media class, "" for anything else.
 func classOf(path string) string { return mediaClass[strings.ToLower(extOf(path))] }
 
-// exifDate is the capture date as YYYY/MM/DD, or "" (E20). exiftool exits non-zero when none of
-// the tags exist, so its status is not the answer; only a run that could not happen is "".
-func (c *cli) exifDate(ctx context.Context, path, class string) string {
+// exifDate is the capture date as YYYY/MM/DD, "" when the file has none (E20), and how the run
+// ended when it failed. exiftool exits 0 for a file with none of the tags; a date it printed
+// before failing is still the file's.
+func (c *cli) exifDate(ctx context.Context, path, class string) (string, error) {
 	tags := []string{"-CreateDate", "-MediaCreateDate"}
 	if class == classPhoto {
 		tags = []string{"-DateTimeOriginal", "-CreateDate"}
 	}
 	args := append(append([]string{exifShort, "-d", "%Y/%m/%d"}, tags...), path)
 	res, err := c.env.Runner.Run(ctx, execx.Cmd{Name: exiftoolBin, Args: args})
-	if err != nil {
-		if exitErr, ok := errors.AsType[*execx.ExitError](err); !ok || exitErr == nil {
-			return ""
-		}
-	}
 	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
 		if strings.TrimSpace(line) != "" {
-			return line
+			return line, err
 		}
 	}
-	return ""
+	return "", err
+}
+
+// noteDate says how exiftool failed on name's date, whether or not it printed one first.
+func (c *cli) noteDate(name string, err error) {
+	c.err.f("  note: the EXIF date of %s was not read properly: %v\n", name, err)
 }
 
 // sizeText is a file's size in bytes, or "?" when it is gone, or "? (reason)" when it cannot be
@@ -291,7 +292,7 @@ func (c *cli) sortListed(ctx context.Context, path string, tally *sortTally) err
 	name := filepath.Base(path)
 	v, why := completeness(ctx, c.env.Runner, c.onPath, path)
 	if v == truncated {
-		c.err.f("  %spartial%s  %s  (truncated at %s bytes — left in place)\n", c.err.r, c.err.n, name, sizeText(path))
+		c.err.f("  %spartial%s  %s  (truncated at %s bytes — left in place)%s\n", c.err.r, c.err.n, name, sizeText(path), checkFailure(why))
 		tally.truncated++
 		return nil
 	}
@@ -299,9 +300,14 @@ func (c *cli) sortListed(ctx context.Context, path string, tally *sortTally) err
 		c.err.f("  note: %s could not be checked for completeness: %v\n", name, why)
 	}
 	class := classOf(path)
-	date := c.exifDate(ctx, path, class)
+	date, dateErr := c.exifDate(ctx, path, class)
+	reason := "no EXIF date"
+	if dateErr != nil {
+		c.noteDate(name, dateErr)
+		reason = "EXIF date not read"
+	}
 	if date == "" {
-		c.out.f("  %sskip%s  %s  (no EXIF date)\n", c.out.y, c.out.n, name)
+		c.out.f("  %sskip%s  %s  (%s)\n", c.out.y, c.out.n, name, reason)
 		tally.skipped++
 		return nil
 	}

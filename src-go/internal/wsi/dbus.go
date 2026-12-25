@@ -83,12 +83,8 @@ func (p *panel) emit(ctx context.Context, name, value string) {
 		"emit", optSession, optObjectPath, signalPath,
 		"--signal", signalIface + "." + name, value, gvString(p.token),
 	}}
-	if out, err := execx.Combined(ctx, p.runner, cmd); err != nil {
-		reason := strings.TrimSpace(out)
-		if reason == "" {
-			reason = err.Error()
-		}
-		p.log.say("[WSI] D-Bus signal " + name + " " + value + " not sent: " + reason)
+	if _, err := p.runner.Run(ctx, cmd); err != nil {
+		p.log.say("[WSI] D-Bus signal " + name + " " + value + " not sent: " + err.Error())
 	}
 }
 
@@ -112,7 +108,7 @@ func (p *panel) notify(ctx context.Context, message, icon string, ms int) {
 	}}
 	res, err := p.runner.Run(ctx, cmd)
 	if err != nil {
-		p.log.debug("Desktop notification was not accepted (gdbus call failed: " + err.Error() + ")")
+		p.log.say("[WSI] Desktop notification was not accepted: " + err.Error())
 		return
 	}
 	if m := notifyReply.FindStringSubmatch(string(res.Stdout)); m != nil {

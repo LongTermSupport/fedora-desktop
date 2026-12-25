@@ -124,7 +124,7 @@ func TestConsumerProvisionMenuLacksAPick(t *testing.T) {
 	if k.count("ssh -tt") != 1 {
 		t.Fatal("the re-run ran after an unanswerable menu")
 	}
-	want := "\nERROR: attended run 1 of 2 asked a question the harness could not answer: the optional-app menu offers no Rust Dev (play-rust-dev.yml); it offers Hd Audio, Qobuz, Speech To Text, Displaylink (hardware); the harness ended it\n"
+	want := "\nERROR: attended run 1 of 2 asked a question the harness could not answer: the optional-app menu offers no Rust Dev (play-rust-dev.yml); it offers Hd Audio, Qobuz, Speech To Text, Displaylink (hardware); the harness ended it (ssh exited 255)\n"
 	if !strings.Contains(transcriptOf(t, r), want) {
 		t.Fatalf("transcript %q", transcriptOf(t, r))
 	}
@@ -152,7 +152,7 @@ func TestConsumerProvisionRefusedPrompt(t *testing.T) {
 	if k.count("ssh -tt") != 1 {
 		t.Fatal("the re-run ran after a refused prompt")
 	}
-	want := "ERROR: attended run 1 of 2 asked \"[sudo] password for \", which a consumer install must never ask here; the harness ended it\n"
+	want := "ERROR: attended run 1 of 2 asked \"[sudo] password for \", which a consumer install must never ask here; the harness ended it (ssh exited 255)\n"
 	if !strings.Contains(transcriptOf(t, r), want) {
 		t.Fatalf("transcript %q", transcriptOf(t, r))
 	}
@@ -170,7 +170,7 @@ func TestConsumerProvisionUnansweredQuestion(t *testing.T) {
 	if k.count("ssh -tt") != 1 {
 		t.Fatal("the re-run ran after an unanswered question")
 	}
-	want := "ERROR: attended run 1 of 2 stopped at a question the harness has no answer for, and printed nothing for 60s; the harness ended it. Its last lines: \"Enter Prompt Colour. Must be one of:\\n  red / redBold\\n:\"\n"
+	want := "ERROR: attended run 1 of 2 stopped at a question the harness has no answer for, and printed nothing for 60s; the harness ended it (ssh exited 255). Its last lines: \"Enter Prompt Colour. Must be one of:\\n  red / redBold\\n:\"\n"
 	if !strings.Contains(transcriptOf(t, r), want) {
 		t.Fatalf("transcript %q", transcriptOf(t, r))
 	}
