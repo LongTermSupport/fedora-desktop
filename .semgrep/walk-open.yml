@@ -268,16 +268,23 @@ rules:
     pattern-sources:
       # An f-string, raw or not, in any quotes. The reader's own number is not another process.
       - patterns:
-          - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])/proc/\{(?!os\.getpid\(\))'
+          - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])/proc/\{(?!(str\()?(os\.)?getpid\(\))'
           - pattern-not-inside: f"/proc/{os.getpid()}..."
+      # A thread of the reader ends as a process does.
+      - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])/proc/(self|\{os\.getpid\(\)\})/task/\{'
       - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])\{(self\.)?_?(proc(_?(root|dir|path|fs))?)\}/\{'
       # A root the file itself shows, followed by its value.
       - patterns:
           - pattern-either:
               - pattern: '"/proc/" + $X'
               - pattern: '"/proc" + $X'
-              - pattern: '"...".format("/proc", ...)'
-              - pattern: '"..." % ("/proc", ...)'
+              - patterns:
+                  - pattern-either:
+                      - pattern: $F.format("/proc", ...)
+                      - pattern: $F % ("/proc", ...)
+                  - metavariable-regex: &root-then-part
+                      metavariable: $F
+                      regex: '^["''](\{[^{}]*\}/\{|%s/%)'
               - pattern: f'{"/proc"}/{$X}...'
               - pattern: pathlib.Path("/proc") / $X
               - pattern: pathlib.Path("/proc").joinpath($X, ...)
@@ -314,9 +321,12 @@ rules:
               - pattern: $ROOT / $X
               - pattern: $ROOT.joinpath($X, ...)
               - pattern: $ROOT + $X
-              - pattern: $ROOT + "..." + $X
-              - pattern: '"...".format($ROOT, ...)'
-              - pattern: '"..." % ($ROOT, ...)'
+              - pattern: $ROOT + "/" + $X
+              - patterns:
+                  - pattern-either:
+                      - pattern: $F.format($ROOT, ...)
+                      - pattern: $F % ($ROOT, ...)
+                  - metavariable-regex: *root-then-part
               - pattern: os.path.join($ROOT, $X, ...)
               - pattern: pathlib.Path($ROOT, $X, ...)
           - pattern-not: $ROOT / "..."
@@ -336,6 +346,15 @@ rules:
               - pattern: $ROOT.glob(...)
               - pattern: os.scandir($ROOT)
           - metavariable-regex: *proc-root
+    pattern-sanitizers:
+      # The reader's own number, joined to a root.
+      - pattern-either:
+          - pattern: $A / str(os.getpid())
+          - pattern: $A / str(os.getpid()) / $B
+          - pattern: $A.joinpath(str(os.getpid()), ...)
+          - pattern: os.path.join($A, str(os.getpid()), ...)
+          - pattern: pathlib.Path($A, str(os.getpid()), ...)
+          - pattern: f"/proc/{str(os.getpid())}/$REST"
     pattern-sinks:
       # Two sinks, one for each end, since a read must take both. Only the body of a try is
       # cleared: a read in its handler, its else or its finally has no answer there.
@@ -432,13 +451,67 @@ rules:
                                   - pattern-not: |
                                       ...
                                       raise
-                              - &raise-under-an-if
-                                pattern: |
-                                  ...
-                                  if $C:
+                              - &answers-on-one-side
+                                pattern-either:
+                                  - patterns:
+                                      - pattern: |
+                                          ...
+                                          if $C:
+                                              ...
+                                              raise
+                                          ...
+                                      - pattern-not: |
+                                          ...
+                                          if $C:
+                                              ...
+                                              raise
+                                          ...
+                                          raise
+                                      - pattern-not: |
+                                          ...
+                                          if $C:
+                                              ...
+                                              raise
+                                          ...
+                                          raise $E
+                                      - pattern-not: |
+                                          ...
+                                          if $C:
+                                              ...
+                                              raise
+                                          ...
+                                          raise $E from $CAUSE
+                                  - pattern: |
                                       ...
-                                      raise
-                                  ...
+                                      if $C:
+                                          ...
+                                      else:
+                                          ...
+                                          raise
+                                  - pattern: |
+                                      ...
+                                      if $C:
+                                          ...
+                                          return
+                                      ...
+                                  - pattern: |
+                                      ...
+                                      if $C:
+                                          ...
+                                          return $GIVEN
+                                      ...
+                                  - pattern: |
+                                      ...
+                                      if $C:
+                                          ...
+                                          continue
+                                      ...
+                                  - pattern: |
+                                      ...
+                                      if $C:
+                                          ...
+                                          break
+                                      ...
                     - patterns:
                         - pattern-either: &a-try-with-a-name
                             - pattern: |
@@ -510,7 +583,7 @@ rules:
                                   - pattern-not: |
                                       ...
                                       raise $E from $CAUSE
-                              - *raise-under-an-if
+                              - *answers-on-one-side
                     - pattern: |
                         with contextlib.suppress(..., $ANY, ...):
                             $...BODY
@@ -543,12 +616,7 @@ rules:
                               - pattern: |
                                   ...
                                   raise
-                              - pattern-not: |
-                                  ...
-                                  if $C:
-                                      ...
-                                      raise
-                                  ...
+                              - pattern-not: *answers-on-one-side
                     - patterns:
                         - pattern-either: *a-try-with-a-name
                         - metavariable-pattern:
@@ -564,12 +632,7 @@ rules:
                                   - pattern: |
                                       ...
                                       raise $E from $CAUSE
-                              - pattern-not: |
-                                  ...
-                                  if $C:
-                                      ...
-                                      raise
-                                  ...
+                              - pattern-not: *answers-on-one-side
                 - metavariable-regex:
                     metavariable: $ANY
                     regex: '^(FileNotFoundError|ProcessLookupError)$'

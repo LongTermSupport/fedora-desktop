@@ -1743,10 +1743,11 @@ value there to follow, so it is known by its name: `proc`, or `proc` with `root`
 The read is clear in the body of a `try` whose handlers take both `FileNotFoundError` and
 `ProcessLookupError`, together or one after the other, or `OSError` under any of its names, or
 `Exception`; and under `contextlib.suppress` of the same. Further handlers beside them change
-nothing. A handler that ends by raising the same error again gives no answer and does not count; a
-`raise` under an `if` is allowed, and so is another error raised in its place, which says what
-happened. Outside are `/proc/self`, because the reader itself is that process, files such as
-`/proc/stat`, because they belong to no process, and `os.stat` and its family, which read nothing.
+nothing. A handler that ends by raising the same error again gives no answer and does not count,
+unless an `if` in it answers on one side and raises on the other. Another error raised in its place
+counts as an answer. Outside are `/proc/self` and the reader's own number, because the reader itself
+is that process, though not its threads; files such as `/proc/stat`, because they belong to no
+process; and `os.stat` and its family, which read nothing.
 
 **Why it exists.** A process can end at any moment. Before the open, its directory is gone
 (`FileNotFoundError`); between the open and the read, the file has no process behind it
@@ -1757,13 +1758,15 @@ happened. Outside are `/proc/self`, because the reader itself is that process, f
 - A root that comes in under a name other than those.
 - A path built in one function and opened in another whose name does not say so, or handed back by a
   function. The engine follows a value inside one function only.
-- A file opened inside the `try` and read after it, or a read written there in a `lambda` or a `def`
-  and run later.
+- A file opened inside the `try` and read after it, or a read written there in a `lambda`, a `def` or
+  a generator and run later.
+- Another error raised in the handler where the program should have gone on without the process.
+- A thread of the reader, unless an f-string names it (`f"/proc/self/task/{tid}/stat"`).
 - That a handler is too wide. The fixture has no case for a bare `except` or for a `suppress` of
   `Exception`: ruff refuses the first (E722, which CI runs), and only the hook that sees a file being
   written refuses the second, so a file that was not written through it can hold one.
 - A walk by `glob.glob` whose pattern is held in a name.
-- The condition of a `raise` under an `if`.
+- The condition of an `if` that raises on one side.
 - A path put together with `"/".join`, taken from `os.walk`, or opened relative to a directory held
   open (`dir_fd=`).
 - A reader handed over as a value (`to_thread(Path.read_text, path)`), and a file read by another
@@ -1775,11 +1778,13 @@ happened. Outside are `/proc/self`, because the reader itself is that process, f
 
 **What it reports though it is sound.**
 
-- The reader's own number joined by `/` (`Path("/proc") / str(os.getpid())`). Write `/proc/self`.
+- The reader's own number held in an attribute (`self.pid = os.getpid()`). Write `/proc/self`.
 - A handler that names a tuple held in a constant (`except GONE:`). The engine does not follow it.
   Write both errors out.
 - A handler for one of the two errors that raises it again into an outer `try` that gives the
   answer. Let the outer one take it.
+- An inner `try` that gives the answer, inside an outer one that raises one of the two errors again
+  for another file. Move the other read out of the outer `try`.
 - A name that stands for a kernel file and is handed in as a value (`f"/proc/{name}"`).
 
 **How to fix a finding.** Read the file once, inside `try`, and let `except (FileNotFoundError, ProcessLookupError)` give the answer "gone". Drop an `exists()` that stood in for it. Where any
