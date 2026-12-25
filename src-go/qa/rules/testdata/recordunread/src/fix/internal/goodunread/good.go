@@ -4,6 +4,8 @@ package goodunread
 import (
 	"errors"
 	"fmt"
+
+	"fix/internal/elsewhere"
 )
 
 type answer struct {
@@ -189,6 +191,11 @@ type held struct {
 }
 
 func askedByPointer(h *held) (string, error) { return h.out, h.err }
+
+// linesElsewhere reads a printer whose type another package declares.
+func linesElsewhere(p *elsewhere.Printer) int { return p.Lines }
+
+func askedElsewhere(h *elsewhere.Held) (string, error) { return h.Out, h.Err }
 
 // failed is an error itself: the caller holds the failure, not a record of it.
 type failed struct {

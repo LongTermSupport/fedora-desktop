@@ -516,4 +516,33 @@ func (e env) exitedAsked(ctx context.Context) (string, error) {
 	return string(res.Stdout), err
 }
 
+// causeOf is why ctx ended, nil while it has not.
+func causeOf(ctx context.Context) error {
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
+	return nil
+}
+
+// stopOf asks through causeOf.
+func stopOf(ctx context.Context) error {
+	if cause := causeOf(ctx); cause != nil {
+		return cause
+	}
+	return nil
+}
+
+// foregroundStopped ends in the stop, which a helper of a helper asks for, or says the error.
+func foregroundStopped(ctx context.Context, f execx.Foregrounder) error {
+	exit, err := f.Foreground(execx.Cmd{Name: "a"})
+	if stop := stopOf(ctx); stop != nil {
+		return stop
+	}
+	if err != nil {
+		return err
+	}
+	warnf("exit %d", exit.Code)
+	return nil
+}
+
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }

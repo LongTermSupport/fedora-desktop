@@ -37,6 +37,17 @@ func ExitedNonZero(err error) bool {
 	return errors.As(err, &exit) && exit.Signal == 0
 }
 
+// Exit is how a foreground command ended.
+type Exit struct {
+	Code   int
+	Signal int
+}
+
+// Foregrounder runs a command in the terminal's foreground.
+type Foregrounder interface {
+	Foreground(c Cmd) (Exit, error)
+}
+
 // Combined runs c and gives its two outputs as one text.
 func Combined(ctx context.Context, r Runner, c Cmd) (string, error) {
 	res, err := r.Run(ctx, c)

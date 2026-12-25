@@ -499,4 +499,10 @@ func (e env) anyEndGiven(ctx context.Context) (string, error) {
 	return string(res.Stdout), nil
 }
 
+// foreground answers for a command that never started as for one that failed.
+func foreground(f execx.Foregrounder) bool {
+	exit, err := f.Foreground(execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	return err == nil && exit.Code == 0
+}
+
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }

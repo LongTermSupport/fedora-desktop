@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"fix/internal/elsewhere"
 )
 
 // answer keeps an error in a text field, known as a failure because probe puts an error there.
@@ -194,6 +196,11 @@ func fromPointerField(s *shelf) string {
 
 func fromPointer(h *held) string {
 	return h.out // want `project_record_failure_unread`
+}
+
+// fromElsewhere reads an answer whose type another package declares.
+func fromElsewhere(h *elsewhere.Held) string {
+	return h.Out // want `project_record_failure_unread`
 }
 
 // built is filled by a method on a copy, which the value it is called on never sees.
