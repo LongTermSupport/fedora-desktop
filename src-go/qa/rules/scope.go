@@ -135,4 +135,5 @@ var ruleScopes = map[string]ruleScope{
 	"project_runner_verdict_in_status":  scopeGeneric,
 	"project_runner_verdict_dropped":    scopeGeneric,
 	"project_run_error_unsaid":          scopeGeneric,
+	"project_record_failure_unread":     scopeGeneric,
 }

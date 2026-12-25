@@ -151,6 +151,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                             | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
 | `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                            | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
 | `project_run_error_unsaid`          | a run of the kit's `execx` runner whose error is neither returned, handled by its kind, nor said where a path of the function ends, so the function's answer is taken for the command's own                                                                                                                                 | issue #762, and 18 findings in `src-go`                                                                                                                                                                                                                                      |
+| `project_record_failure_unread`     | a record a call gave whose value a function reads without asking the field that holds its failure                                                                                                                                                                                                                           | issue #762, and 4 findings in `src-go`                                                                                                                                                                                                                                       |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -6364,8 +6365,9 @@ the error. The same run again is a retry, judged on its own; another command's e
 unsaid one is a finding.
 
 **Where it stops.** An error stored outside a local variable, sent on a channel, or written into a
-text the caller gave: that code answers for it from there. A caller of a function that hands the
-runner's error on is not judged. Against its neighbours: `project_command_failure_dropped` judges a
+text the caller gave: that code answers for it from there. A caller that is handed a record holding
+the failure is judged by `project_record_failure_unread`; one that is handed the error itself is not
+judged here. Against its neighbours: `project_command_failure_dropped` judges a
 run whose error is discarded outright, `project_error_folded_to_absence`
 judges an error turned into "not there", and `project_runner_verdict_dropped` the order in which the
 qa runner's verdicts and its status are read. The next wider rule, any call's error, is not built:
@@ -6378,6 +6380,34 @@ said first.
 - Red, fixture: `testdata/runerrorunsaid`, 32 findings in `badunsaid`; clean: `goodunsaid`, 31 functions.
 - Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`, with the first camera fixes in; with the
   rest fixed, 0 in both.
+
+### project_record_failure_unread
+
+**What it is about.** A function that runs something may give back one record: what was printed, and
+beside it why the run failed. A caller that reads the first and not the second takes a value for an
+answer that was never given.
+
+**Why it exists.** Issue #762. `project_run_error_unsaid` stops where an error is put in a record,
+and the callers of that record were judged by nothing.
+
+**What it flags**, outside test files: a call that gives a record, put in a variable or a field, of
+which the function reads a value and never the failure; and a value read straight off the call. A
+record's failure is a field of type `error`, or a field of the package's own type that the package
+puts an error in, as itself or in a text. No field name is trusted. The function has asked when it
+reads that field, calls a method of the record that reads it, or hands the whole record on. A type
+that is an error itself is the failure, not a record of one, and is not judged.
+
+**Not caught:** a record taken from a list, a map, a channel, or a call with several results; a text
+field of another package's type; a method of another package's type, which is taken to ask; a
+failure asked for and then ignored. The next wider rule, which follows a record through those, is not
+built: it needs the type's own say of which field is its failure.
+
+**How to fix a violation.** Ask for the failure before the value, or read the value through a method
+that gives it only when there is no failure.
+
+- Red, fixture: `testdata/recordunread`, 8 findings in `badunread`; clean: `goodunread`.
+- Red, real tree: 4 findings in `src-go`, 0 in `src-go/qa`; 6 with the two that were fixed before the
+  rule was written.
 
 ### project_exit_folded_to_absence
 
