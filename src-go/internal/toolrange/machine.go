@@ -206,10 +206,10 @@ func (m *Machine) Probe(ctx context.Context, tool string, e Entry) error {
 		return errors.Join(wrong...)
 	}
 	if tool == "ccy" {
-		_, err := m.version(ctx, "/var/local/claude-yolo/claude-yolo")
+		_, err := m.version(ctx, execx.Cmd{Name: "/var/local/claude-yolo/claude-yolo", Args: []string{"--version"}})
 		return err
 	}
-	out, err := m.version(ctx, "/usr/local/bin/teamchat")
+	out, err := m.version(ctx, execx.Cmd{Name: "/usr/local/bin/teamchat", Args: []string{"--version"}})
 	if err != nil {
 		return err
 	}
@@ -219,12 +219,12 @@ func (m *Machine) Probe(ctx context.Context, tool string, e Entry) error {
 	return nil
 }
 
-// version runs an installed program's --version. One that is here and does not start is never the
+// version runs cmd, an installed program's --version. One that is here and does not start is never the
 // absent tool Probe's caller asks about, so the kind of that error is not passed on.
-func (m *Machine) version(ctx context.Context, program string) (string, error) {
-	res, err := m.Runner.Run(ctx, execx.Cmd{Name: program, Args: []string{"--version"}})
+func (m *Machine) version(ctx context.Context, cmd execx.Cmd) (string, error) {
+	res, err := m.Runner.Run(ctx, cmd)
 	if fsx.Absent(err) || execx.IsNotInstalled(err) {
-		return "", fmt.Errorf("%w: %s is here and does not start: %s", ErrProbe, program, err.Error())
+		return "", fmt.Errorf("%w: %s is here and does not start: %s", ErrProbe, cmd.Name, err.Error())
 	}
 	return string(res.Stdout), err
 }
