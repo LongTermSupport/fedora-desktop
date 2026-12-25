@@ -7,7 +7,7 @@ evidence and are not tools: each fits the tree of its commit only.
 
 Made `bb57a6cb7`, by the sub-agent.
 
-~~~~python
+```python
 """One-off: replace the rule half of test_git_top.py. Run from the worktree root."""
 import pathlib
 
@@ -16,13 +16,13 @@ text = path.read_text(encoding="utf-8")
 keep = text.index("class TestCheckedTop(")
 new = pathlib.Path("untracked/notes-791/x-rule-new.txt").read_text(encoding="utf-8")
 path.write_text(new + "\n\n" + text[keep:], encoding="utf-8")
-~~~~
+```
 
 ## agent-x-fast.py
 
 Made `bb57a6cb7`, by the sub-agent.
 
-~~~~python
+```python
 import pathlib
 
 p = pathlib.Path("tests/helpers/test_git_top.py")
@@ -51,13 +51,13 @@ swap("""    constants = {node.value for""", """    if not asked:
         return []
     constants = {node.value for""")
 p.write_text(s, encoding="utf-8")
-~~~~
+```
 
 ## agent-x-cycletest.py
 
 Made `31df1c8ab`, by the sub-agent.
 
-~~~~python
+```python
 import pathlib
 
 p = pathlib.Path("tests/helpers/self_update/test_cycle.py")
@@ -82,13 +82,13 @@ class TestTheRealHostsRemoteCheck(unittest.TestCase):
                     self.assertIn("not the top of one", _real_host(pair.copy).check_remote(self.URL + "x") or "")
 '''
 p.write_text(s.replace(tail, new + tail), encoding="utf-8")
-~~~~
+```
 
 ## x-mkplan-only.py
 
 Made `071ff5985`.
 
-~~~~python
+```python
 """Name the one excluded file in both rules' messages and QA.md, with a real-engine test.
 
 Usage: x-mkplan-only.py <worktree>
@@ -151,13 +151,13 @@ func TestRealSemgrepLeavesOutOnlyTheDaemonsPlanHelper(t *testing.T) {
 	}
 }
 ''')
-~~~~
+```
 
 ## x-runbash.py
 
 Made `26374f30f`.
 
-~~~~python
+```python
 """Shape D of issue 791, run.bash. Usage: x-runbash.py <worktree> red|green."""
 
 import pathlib
@@ -254,13 +254,13 @@ def green():
 
 
 {"red": red, "green": green}[step]()
-~~~~
+```
 
 ## x-b85.py
 
 Made `e3f0180c4`.
 
-~~~~python
+```python
 """Record the helpers' route to test_git_top as deviation B85. Usage: x-b85.py <worktree>."""
 
 import json
@@ -314,13 +314,13 @@ if text.count(old) != 1 or text.count(note) != 1:
 text = text.replace(old, new).replace(note, "\t// does the rule that reads every suite and helper (issues #752 and #791).\n")
 path.write_text(text)
 print(len(names), "scenarios")
-~~~~
+```
 
 ## x-shapeA.py
 
 Made `3711f75ba` and `1afb66c3c`.
 
-~~~~python
+```python
 """Shape A of issue 791: plan scripts walk up to ansible.cfg. Usage: x-shapeA.py <worktree>."""
 
 import pathlib
@@ -431,13 +431,13 @@ if any(line.strip() == "else" and line.startswith("    else") for line in lines[
     raise SystemExit("00100 triage: the if has an else branch")
 lines[start : end + 1] = walk("repo_root", indent="    ").rstrip("\n").split("\n") + body
 path.write_text("\n".join(lines))
-~~~~
+```
 
 ## x-shapeA-env.py
 
 Made `3711f75ba` and `1afb66c3c`.
 
-~~~~python
+```python
 import pathlib
 p = pathlib.Path("/workspace/untracked/kept-fd4-notes/x-shapeA.py")
 t = p.read_text()
@@ -448,13 +448,13 @@ new = """'checkout="${M6_CHECKOUT:?}"\\n'),
 """
 assert t.count(old) == 1
 p.write_text(t.replace(old, new))
-~~~~
+```
 
 ## x-shapeB.py
 
 Made `3711f75ba` and `1afb66c3c`.
 
-~~~~python
+```python
 """Shape B of issue 791: plan scripts ask git only about a checked top. Usage: x-shapeB.py <worktree>.
 
 Run it after x-shapeA.py: two files are in both.
@@ -608,13 +608,13 @@ edit(
     ),
     asks(N, 2),
 )
-~~~~
+```
 
 ## x-shapeB2.py
 
 Made `3711f75ba` and `1afb66c3c`.
 
-~~~~python
+```python
 """Shape B of issue 791, the two places on no list of findings. Usage: x-shapeB2.py <worktree>.
 
 Run it after x-shapeB.py: measure-qa-changed.bash has its checked `top` from there.
@@ -664,13 +664,13 @@ edit(
     plans / "00262-split-tool-repos/measure-qa-changed.bash",
     ('"${one}" --remove "${wtRoot}/before"', '"${one}" --remove "${top}" "${wtRoot}/before"', 2),
 )
-~~~~
+```
 
 ## x-shapeC.py
 
 Made `3711f75ba` and `1afb66c3c`.
 
-~~~~python
+```python
 """Shape C of issue 791: plan Python tools ask git about a checked top. Usage: x-shapeC.py <worktree>."""
 
 import pathlib
@@ -729,13 +729,13 @@ edit(
      '    source = subprocess.run(["git", "-C", top, "show", f"{rev}:{rel}"],\n'
      "                            capture_output=True, text=True, check=True).stdout\n", 1),
 )
-~~~~
+```
 
 ## x-shape-shellcheck.py
 
 Made `3711f75ba` and `1afb66c3c`.
 
-~~~~python
+```python
 """New shellcheck findings in the edited copy. Usage: x-shape-shellcheck.py <main checkout> <edited copy>."""
 
 import collections
@@ -770,13 +770,13 @@ for name in names:
         new += 1
         print(f"SC{code} {name}:{line} {message}"[:260])
 print(f"{len(names)} files, {new} new")
-~~~~
+```
 
 ## x-points2.py
 
 Made `25f92fe79` and `fa7df98bd`.
 
-~~~~python
+```python
 """The remaining places of issue 791. Usage: x-points2.py <worktree> red|green."""
 
 import pathlib
@@ -908,13 +908,13 @@ def green():
 
 
 {"red": red, "green": green}[step]()
-~~~~
+```
 
 ## x-gowiden.py
 
 Made `4ed4ed50d` and `639edbbb7`.
 
-~~~~python
+```python
 """Widen project_qa_git_tree to the reading forms of git's writing commands. Usage: x-gowiden.py <worktree> red|green."""
 
 import pathlib
@@ -1005,13 +1005,13 @@ def green():
 
 
 {"red": red, "green": green}[step]()
-~~~~
+```
 
 ## x-pywiden.py
 
 Made `3edda5061`.
 
-~~~~python
+```python
 """suite-git-root-unchecked reads the rest of the project's Python. Usage: x-pywiden.py <worktree>."""
 
 import pathlib
@@ -1080,13 +1080,13 @@ edit(
         "            self.assertGreater(len(under), 10)\n",
     ),
 )
-~~~~
+```
 
 ## x-pywiden2.py
 
 Made `3edda5061`.
 
-~~~~python
+```python
 """What goes with x-pywiden.py: fixtures, routing, spec, QA.md. Usage: x-pywiden2.py <worktree>."""
 
 import pathlib
@@ -1140,13 +1140,13 @@ edit(
         1,
     ),
 )
-~~~~
+```
 
 ## x-pywiden3.py
 
 Made `3edda5061`.
 
-~~~~python
+```python
 """The routing data that goes with the wider Python and plan-helper reading. Usage: x-pywiden3.py <worktree>."""
 
 import json
@@ -1193,13 +1193,13 @@ for scenario in ("file-untracked-skip-py", "git-modified-untracked-deleted"):
     changed = json.loads(path.read_text())[scenario]
     if changed["bugs"] != [*bugs, "B85"] or changed["reason"] != reason + added:
         raise SystemExit(f"{scenario}: not as meant")
-~~~~
+```
 
 ## x-flip.py
 
 Made `81a46c555`, after the diff of the reporting mode was reversed with `git apply -R`.
 
-~~~~python
+```python
 """The five checkout-root rules block; the reporting mode goes. Run after `git apply -R reporting.diff`.
 
 Usage: x-flip.py <worktree>
@@ -1330,13 +1330,13 @@ edit(
         1,
     ),
 )
-~~~~
+```
 
 ## x-prodjudge.py
 
 Made `5df04651e`.
 
-~~~~python
+```python
 """Says in the rule's catalogue text which Python files are judged as helpers."""
 
 import pathlib
@@ -1351,13 +1351,13 @@ if text.count(OLD) != 1:
     sys.exit(f"{page}: the sentence is there {text.count(OLD)} times, wanted once")
 page.write_text(text.replace(OLD, NEW), encoding="utf-8")
 print("CLAUDE/QA.md: 1 sentence")
-~~~~
+```
 
 ## x-guardprobe.py
 
 Made no commit: it asks the guards about each changed file.
 
-~~~~python
+```python
 """Ask the edit guards about each file a program changed on a copy, before the real run.
 
 Usage: x-guardprobe.py <worktree> <changed copy> <empty folder for the payloads> [<copy of the old state>]
@@ -1420,13 +1420,13 @@ with concurrent.futures.ThreadPoolExecutor(3) as pool:
             unjudged += 1
             print("UNJUDGED", rel, "exit", done.returncode, "\n", text[:600])
 print(f"{len(items)} files probed, {refused} refused, {unjudged} not judged")
-~~~~
+```
 
 ## x-unsetgit.py
 
 Made the 18 suites' line in `e44cb0cab`.
 
-~~~~python
+```python
 """Put `unset GIT_DIR GIT_WORK_TREE` after the strict-mode line of each suite the rule names.
 
 Usage: x-unsetgit.py <tree> <gate output>. The gate output holds, per file, a line with the path and
@@ -1452,13 +1452,13 @@ for name, number in found:
     lines.insert(at, "unset GIT_DIR GIT_WORK_TREE\n")
     path.write_text("".join(lines), encoding="utf-8")
     print(f"{name}:{at + 1}")
-~~~~
+```
 
 ## x-qadoc.py
 
 Made the `CLAUDE/QA.md` part of `4e99380f7`.
 
-~~~~python
+````python
 """Add the catalogue sections of the two new rules to CLAUDE/QA.md under the tree named first."""
 import pathlib
 import sys
@@ -1530,13 +1530,13 @@ swap("""(`BASH_FUNC_*`), `BASH_ENV` and `ENV`. It also replaces""",
      """(`BASH_FUNC_*`), `BASH_ENV` and `ENV`, and `GIT_DIR` and `GIT_WORK_TREE`. It also replaces""")
 
 path.write_text(text)
-~~~~
+````
 
 ## x-search4.py
 
 Made the public form of the fourth search.
 
-~~~~python
+```python
 """Make the public form of the fourth search: the places and commands, without how each one goes wrong.
 
 Usage: x-search4.py <the searcher's file> <the file to write>
@@ -1602,13 +1602,13 @@ cut("checked by the definition. Most suites seen", "### The repository is whiche
 
 """)
 target.write_text(text)
-~~~~
+```
 
 ## x-review2.py
 
 Made `cf856952d`, but for one sign of the pattern, which was changed with the editor.
 
-~~~~python
+```python
 """Widen the rules script-repo-in-caller-git, plan-kept-repo-by-directory and suite-git-root-unchecked, and their tests."""
 
 import pathlib
@@ -1721,13 +1721,13 @@ edit("tests/helpers/test_git_top.py", [
     def test_a_directory_given_to_the_modules_own_runner_is_reported(self) -> None:
 """),
 ])
-~~~~
+```
 
 ## x-record2.py
 
 Made the record's and the catalogue's changes after the second review.
 
-~~~~python
+```python
 """Bring the DBF record of #791, part two, to the state after its second review, and the catalogue with it."""
 
 import pathlib
@@ -1824,7 +1824,63 @@ edit("CLAUDE/QA.md", [
     ("from another suite, and a command with no directory. In a helper",
      "from another suite, and a command with no directory or with `.`. In a helper"),
 ])
-~~~~
+```
+
+## x-review3.py
+
+Made the changes to the two patterns after the third review, in two runs.
+
+```python
+"""Third review of issue 791: a line that only prints a message is no command.
+
+Usage: x-review3.py <checkout> kept|made
+"""
+
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+path = root / ".semgrep/bash-conventions.yml"
+text = path.read_text(encoding="utf-8")
+
+# A whole line of echo or printf words with no command substitution, no backtick and no separator
+# outside its quotes; >&2 may end it. Doubled quotes: the pattern stands in a single-quoted scalar.
+MESSAGE = (
+    r"""[ \t]*(?:echo|printf)[ \t]+(?:"(?:[^"\\`$\n]|\\[^\n]|\$(?!\())*"|''[^''\n]*''"""
+    r"""|[^"''\\`$;|&()<>\n]|\$(?!\()|>&[0-9])*(?:\n|\z)"""
+)
+
+
+def swap(old, new):
+    global text
+    if text.count(old) != 1:
+        sys.exit(f"expected once, found {text.count(old)}: {old[:60]}")
+    text = text.replace(old, new)
+
+
+if sys.argv[2] == "kept":
+    swap(
+        r"""plan_git_cache\b[^\n]*\n(?:[^\n]*\n)*?(?![ \t]*#)[^\n]*(?:\bgit""",
+        r"""plan_git_cache\b[^\n]*\n(?:[^\n]*\n)*?(?![ \t]*#|""" + MESSAGE + r""")[^\n]*(?:\bgit""",
+    )
+else:
+    swap(
+        r"""GIT_WORK_TREE GIT_DIR)|plan_init)\b)[^\n]*\n)*?\K(?![ \t]*#|(?:unset""",
+        r"""GIT_WORK_TREE GIT_DIR)|plan_init(?![ \t]*\())\b)[^\n]*\n)*?\K(?![ \t]*#|"""
+        + MESSAGE
+        + r"""|(?:unset""",
+    )
+    swap(
+        r"""GIT_WORK_TREE GIT_DIR)|plan_init)\b)[^\n]*\b(?:git|""",
+        r"""GIT_WORK_TREE GIT_DIR)|plan_init(?![ \t]*\())\b)[^\n]*\b(?:git|""",
+    )
+    swap(r"""(?:(?:-[cC][ \t]+(?:""", r"""(?:(?:(?:-[cC]|--(?:git-dir|work-tree|namespace))[ \t]+(?:""")
+
+path.write_text(text, encoding="utf-8")
+```
+
+After the third review the record and the catalogue were changed by one more program, x-review3doc.py, which replaces
+whole sentences by the ones now there and adds the table of the third round. The commit's own diff shows each of them.
 
 ## Files one guard could not judge in full
 

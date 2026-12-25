@@ -62,7 +62,9 @@ referred below.
   judges a package, not each question it asks.
 - **Bash:** a `git -C` with an unchecked directory under a name the rules do not know; git through a variable or by
   its path; a kept repository whose path does not come from `plan_git_cache`, or that is used under a second name or in
-  another file than the one that names it. A message that quotes such a command is taken for one.
+  another file than the one that names it; `git -C .`; an option from a variable or an array; a command
+  continued on the next line. The line that drops the caller's variables counts wherever it starts at the
+  first column, in a here-document too. A message over several lines that quotes a command is taken for one.
 - **Python:** a command built by a call or by joining lists; a shell string that starts with another command; `**`
   arguments. For a helper the rule asks whether the module checks, not whether each function does.
 
@@ -163,20 +165,21 @@ claim that a rule reads the files nobody searched was wrong too, and is dropped.
 
 ## Proof
 
-| What                                        | Red                                                    | Green       |
-| ------------------------------------------- | ------------------------------------------------------ | ----------- |
-| The shell rules, widened                    | `a10d2540a`: 71 report lines                           | `81a46c555` |
-| The two rules on kept and made repositories | `5cc3bd321`: 22 files                                  | `52e8c3b9d` |
-| The Python rule, helpers                    | `bb57a6cb7`: 19 lines in 7 files                       | `bd3492f65` |
-| The Python rule, every other file           | 11 lines in six files, on the tree of `071ff5985`      | `3edda5061` |
-| The rules after the second review           | `cf856952d`: nine scripts, two lines in a rule fixture | `51ba70013` |
-| The Python rule, hook handlers              | `5df04651e`: three lines in two handlers, one test     | `23c55fd2e` |
-| The Go rule's asking forms                  | `4ed4ed50d`: five fixture lines not reported           | `639edbbb7` |
-| The helpers' behaviour                      | `31df1c8ab`, `4c53a685b`: seven suites                 | `bd3492f65` |
-| `run.bash`'s behaviour                      | `607130767`: 3 and 2 checks failed                     | `26374f30f` |
-| `disk-triage`, `docker-in-lxc`              | `25f92fe79`                                            | `fa7df98bd` |
-| Plan 00276's mirror                         | `5cc3bd321`, `test_build_cycle.py`                     | `52e8c3b9d` |
-| The ledger's lookup, the account command    | `c9e2d9608`: 3 tests and 4 checks failed               | `52e8c3b9d` |
+| What                                        | Red                                                     | Green       |
+| ------------------------------------------- | ------------------------------------------------------- | ----------- |
+| The shell rules, widened                    | `a10d2540a`: 71 report lines                            | `81a46c555` |
+| The two rules on kept and made repositories | `5cc3bd321`: 22 files                                   | `52e8c3b9d` |
+| The Python rule, helpers                    | `bb57a6cb7`: 19 lines in 7 files                        | `bd3492f65` |
+| The Python rule, every other file           | 11 lines in six files, on the tree of `071ff5985`       | `3edda5061` |
+| The rules after the second review           | `cf856952d`: nine scripts, two lines in a rule fixture  | `51ba70013` |
+| The rules after the third review            | `2318776b1`, `706a19afc`: one fixture line, three cases | `f338f2dc1` |
+| The Python rule, hook handlers              | `5df04651e`: three lines in two handlers, one test      | `23c55fd2e` |
+| The Go rule's asking forms                  | `4ed4ed50d`: five fixture lines not reported            | `639edbbb7` |
+| The helpers' behaviour                      | `31df1c8ab`, `4c53a685b`: seven suites                  | `bd3492f65` |
+| `run.bash`'s behaviour                      | `607130767`: 3 and 2 checks failed                      | `26374f30f` |
+| `disk-triage`, `docker-in-lxc`              | `25f92fe79`                                             | `fa7df98bd` |
+| Plan 00276's mirror                         | `5cc3bd321`, `test_build_cycle.py`                      | `52e8c3b9d` |
+| The ledger's lookup, the account command    | `c9e2d9608`: 3 tests and 4 checks failed                | `52e8c3b9d` |
 
 **Red shown without a commit of its own:**
 
@@ -185,8 +188,15 @@ claim that a rule reads the files nobody searched was wrong too, and is dropped.
   with the change.
 - `gates.Isolation`'s test was seen to fail before the change it is committed with.
 
-The four plays that use Ansible's git module, the VM guests' checks and the two plan probes have no test of this. They were
-changed by hand and read.
+**Changed with no test of the behaviour:**
+
+- the four plays that use Ansible's git module, and the checkout check in `play-git-hooks-security` and
+  `play-vm-test-lab`;
+- the VM guests' checks, `fedora-install/push.bash` and the two plan probes;
+- the plan scripts, but for Plan 00276's mirror and the plan library: a rule holds their form, and no test
+  runs them. That includes the eight of `51ba70013`.
+
+These changes were read, and `ansible-lint` in CI judges the plays.
 
 ## Fixes
 
@@ -243,9 +253,11 @@ to build without [False positives] rather than that the [Hazard] is absent from 
 - *Tried:* line patterns, which cannot tell a checked directory from an unchecked one.
 - *Next:* a check over parsed shell and one over the plays, as #792 sets out.
 
-**2. The Go rule judges a package, and the Python and plan rules a file, not each function or each clone (#792).** The same
-bullet. Five places were missed that way (rows 19, 31, 34 and 35, and `disk-triage`) and are fixed. A rule by function would flag the many functions whose caller has
-checked.
+**2. The Go rule judges a package and the Python rule a file, not each function; the plan rules know a directory by its
+variable's name (#792).** The same bullet. Five places were missed so: rows 19 and 31 and `disk-triage` in a file or
+package that checks elsewhere, rows 34 and 35 because the clone's variable had another name. All are fixed. A rule by
+function would flag the many functions whose caller has checked, and one for every name each command whose directory
+was checked before.
 
 **3. `CLAUDE/Plan/mkplan.bash` is left out of two rules.** Section 4: "Accepting a known [Instance] as unfixed for any
 reason." Count: one file. Its fix is hooks-daemon #1148, and the exclusion goes when that lands.
@@ -287,7 +299,7 @@ the Python rule's own tests, in its old form.
 | 9. Missing headings and quotes    | record       | this text                                             |
 | 10. The rule's own description    | work         | `4e99380f7`                                           |
 
-**Second round**, on the text and tree this branch had before its last two commits: *does not conform (spec 1.1.0)*, seven
+**Second round**, on the text and tree this branch had before `cf856952d`: *does not conform (spec 1.1.0)*, seven
 findings. The report is in
 [2026-12-25-gate-root-not-toplevel-part-2-review-2.md](2026-12-25-gate-root-not-toplevel-part-2-review-2.md).
 
@@ -295,8 +307,19 @@ findings. The report is in
 | --------------------------------------------------------- | ------------ | -------------------------------------------------------- |
 | 1. No rule reads plan scripts for the caller's variables  | work, record | `cf856952d`: the rule reads them; eight fixed            |
 | 2. The linked worktrees in `disk-triage`                  | record       | placed as missed, and referral 2 names the Go rule       |
-| 3. Forms the rule on made repositories misses or misreads | work         | `cf856952d`, with a case for each                        |
+| 3. Forms the rule on made repositories misses or misreads | work         | `cf856952d`; the printed message in `f338f2dc1`          |
 | 4. The rule on kept repositories                          | work, record | `pushd` in `cf856952d`; the other limits under Rule      |
 | 5. The directory `.`                                      | work, record | `cf856952d`; the fixture and its count are in the tables |
 | 6. "Each repaired tool"                                   | record       | Defect and class                                         |
 | 7. Two false sentences                                    | record       | the tables under Rule and Sweep and count                |
+
+**Third round**, on `fbb6ac5e0`: *does not conform (spec 1.1.0)*, five findings, one of them medium in the work. The
+report is in [2026-12-25-gate-root-not-toplevel-part-2-review-3.md](2026-12-25-gate-root-not-toplevel-part-2-review-3.md).
+
+| Finding                                             | About        | Resolved by                                                      |
+| --------------------------------------------------- | ------------ | ---------------------------------------------------------------- |
+| 1. Printed messages taken for commands              | work, record | cases red in `2318776b1`, fixed in `706a19afc` and `f338f2dc1`   |
+| 2. Changes with no test, not all named              | record       | the list under Proof                                             |
+| 3. Why rows 34 and 35 were missed                   | record       | referral 2                                                       |
+| 4. Forms and marks of the rule on made repositories | work, record | `f338f2dc1` for two; the others under Rule and in `CLAUDE/QA.md` |
+| 5. Which commits the second round read              | record       | the sentence above its table                                     |

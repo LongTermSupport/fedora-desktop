@@ -2707,7 +2707,8 @@ git --git-dir="$mirror" fetch origin
 ```
 
 **What it does not see.** A kept repository whose path does not come from `plan_git_cache`, one used
-under another name, and one used in another file than the one that names it.
+under another name, and one used in another file than the one that names it. A line that only prints a
+message is left alone.
 
 ### script-repo-in-caller-git
 
@@ -2732,8 +2733,11 @@ unset GIT_DIR GIT_WORK_TREE
 that makes a repository carries the line itself.
 
 **What it does not see.** A repository made through a wrapper with another name than `in_git` or
-`git_in`, and a fixture repository made by a Python or Go test. It takes a message
-that names such a command for the command; the line does no harm there.
+`git_in`, options that come from a variable or an array, a command continued on the next line, and a
+fixture repository made by a Python or Go test. It takes the line that drops the variables for one even
+inside a here-document or a function whose body starts at the first column. A line that only prints a
+message is left alone; a message over several lines, or in a here-document, is read as a command, and the
+line does no harm there.
 
 ### suite-git-root-unchecked
 
