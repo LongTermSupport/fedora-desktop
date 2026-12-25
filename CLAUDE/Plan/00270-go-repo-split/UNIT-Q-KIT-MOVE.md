@@ -1,0 +1,57 @@
+# Unit Q: the QA module's runner and helpers move to the kit
+
+The kit version is `v0.15.0`. The order of the commits, each built and tested before the next:
+
+1. The version, and this record.
+2. The project rules that name `qa/internal/proc` accept the kit's package beside it, each with a red
+   fixture first. `project_runner_verdict_dropped` learns the kit's `CutShort` in the same step, on
+   its own commit.
+3. `qa/internal/proc` becomes the kit's types under the old name; its own code and tests go.
+4. The import paths are rewritten by a program, so that this commit holds nothing else.
+5. `cmdmain` and `cmdmaintest`, then `discovery`, then the old names go.
+
+## Tests that do not move
+
+The three scenarios of `qa/internal/proc/tree_test.go` (a whole process tree is ended) are not moved:
+the kit runs the same three in its `execx/tree_test.go`. The copy here is deleted. The scenarios of
+`proc_test.go` have their twins in the kit's `qakit/proc`.
+
+## The callers of Leftover
+
+The kit also reports `Leftover` when the command itself exited non-zero. Nineteen files here look at
+`Leftover` before the exit status. Each gets one fixture, in the commit that changes the runner: the
+fake runner returns a non-zero `Code` with `Leftover` true, and the test asserts what the caller
+returns.
+
+What the caller decides may change, so these come first:
+
+- `cmd/qa-lock`
+- `helpertests`
+- `plantests`
+- `hookhandlers`
+- `godeps`
+- `internal/semgrepreport` (its self-test)
+- `vmtestmanifest` (its validator)
+
+Two read an exit status that is an answer and not a failure. For each, the commit says whether it
+keeps the old meaning or takes the error:
+
+- `privatenames` (its public repositories)
+- `branchhygiene`
+
+Only the text of an error may change:
+
+- `bashlimits`
+- `branchdelete`
+- `discovery` (its list)
+- `hiddenbindings`
+- `internal/gittree`
+- `nestedscratch`
+- `privatenames` (its main part)
+- `toolchain`
+- `untrackedaudit`
+
+`internal/cmdmaintest` is the nineteenth: it is replaced by the kit's own.
+
+A test that goes red over a non-zero exit with a child left behind is the expected difference, not a
+fault of the move.

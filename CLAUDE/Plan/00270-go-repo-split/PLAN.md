@@ -446,6 +446,8 @@ Task detail, status notes and the repository-boundary decision are in
     (v0.1.75). `bashlimits` is exported from go-qa-ci.
     - Order: issue #718 first, then one branch after ccy's own move, which is the worked example:
       the kit's version, `proc`, `cmdmain` with `cmdmaintest`, `discovery`, and the copies go.
+      The steps, the tests that do not move and the callers to test:
+      [UNIT-Q-KIT-MOVE.md](UNIT-Q-KIT-MOVE.md).
     - `proc`: the kit's `Leftover` also counts a child still in the command's group that holds no
       pipe, so a gate whose tool leaves one behind now fails. Issue #718 judges those readers.
     - Three project rules name the path `qa/internal/proc` (`runnerverdict.go`, `groupkillseam.go`
