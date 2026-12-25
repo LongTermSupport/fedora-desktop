@@ -56,5 +56,13 @@ Only the text of an error may change:
 
 `internal/cmdmaintest` is the nineteenth: it is replaced by the kit's own.
 
+The kit's own `qakit/proc` tests pass when run from this module with `-race`, the ones for a command
+in a group or session of its own and for a grandchild in a third group included.
+
+The rule `project_runner_verdict_dropped` now judges the order of the reads as well: a status read
+before both verdicts are known is a finding, in a wrapper too. It found 11 places here. `qa/all` read
+a gate's status before `Leftover` in two of them, each fixed with a test that failed first; the other
+nine changed order and wording only.
+
 A test that goes red over a non-zero exit with a child left behind is the expected difference, not a
 fault of the move.

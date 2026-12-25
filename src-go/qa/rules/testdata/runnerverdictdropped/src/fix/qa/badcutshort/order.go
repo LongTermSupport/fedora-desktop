@@ -107,6 +107,62 @@ func bothNeeded(ctx context.Context, r proc.Runner) bool {
 	return res.Code == 0 // want `project_runner_verdict_dropped`
 }
 
+// Both verdicts are read and noted, and the run is handed on without them.
+func onlyNoted(ctx context.Context, r proc.Runner, note func(string)) (proc.Result, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return res, err
+	}
+	if res.TimedOut || res.Leftover {
+		note("cut short")
+	}
+	return res, nil
+}
+
+// So its caller cannot take the status as judged.
+func trustsTheNote(ctx context.Context, r proc.Runner, note func(string)) bool {
+	res, err := onlyNoted(ctx, r, note)
+	if err != nil {
+		return false
+	}
+	return res.Code == 0 // want `project_runner_verdict_dropped`
+}
+
+// A cut-short run is handed on beside an error that may be nil.
+func perhapsAnError(ctx context.Context, r proc.Runner) (proc.Result, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return res, err
+	}
+	if res.TimedOut || res.Leftover {
+		return res, save()
+	}
+	return res, nil
+}
+
+func save() error { return nil }
+
+// So its caller cannot take the status as judged.
+func trustsPerhaps(ctx context.Context, r proc.Runner) bool {
+	res, err := perhapsAnError(ctx, r)
+	if err != nil {
+		return false
+	}
+	return res.Code == 0 // want `project_runner_verdict_dropped`
+}
+
+// Both verdicts are known where the status is read, and both are true.
+func whereBothAreTrue(ctx context.Context, r proc.Runner) int {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return -1
+	}
+	if res.TimedOut && res.Leftover {
+		return res.Code // want `project_runner_verdict_dropped`
+	}
+	return 0
+}
+
 // The status is read where the run is known to be cut short.
 func onTheWrongSide(ctx context.Context, r proc.Runner) int {
 	res, err := r.Run(ctx, proc.Cmd{})

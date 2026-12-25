@@ -766,7 +766,10 @@ func gitWith(dir, stdin string, env []string, args ...string) (string, error) {
 	if res.TimedOut {
 		return "", fmt.Errorf("git %s did not answer within %s", args[0], bound)
 	}
-	if res.Code != 0 || res.Leftover {
+	if res.Leftover {
+		return "", fmt.Errorf("git %s left a process holding its output open", args[0])
+	}
+	if res.Code != 0 {
 		return "", errors.New("git " + strings.Join(args, " ") + " exited " + strconv.Itoa(res.Code) + ": " + strings.TrimSpace(res.Stderr))
 	}
 	return res.Stdout, nil

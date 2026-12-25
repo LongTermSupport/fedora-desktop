@@ -11,13 +11,22 @@ import (
 // cutShortMethod is the kit Result's one answer for both runner verdicts: an error, or nil.
 const cutShortMethod = "CutShort"
 
-// cutShortAsk is one call of CutShort: the Result it asks, by its base key, and where.
+// The verdict fields of a Result, each half of what CutShort answers for.
+const (
+	timedOutField = "TimedOut"
+	leftoverField = "Leftover"
+)
+
+// cutShortAsk is one question put to a Result, by its base key, and where: CutShort, which answers
+// for both runner verdicts, or one of the verdict fields.
 type cutShortAsk struct {
-	base string
-	at   token.Pos
+	base  string
+	at    token.Pos
+	about string
 }
 
-// cutShortSpan is a part of a function that is reached only after ask answered nil.
+// cutShortSpan is a part of a function that is reached only after ask found no cut-short run:
+// CutShort answered nil, or the verdict field was false.
 type cutShortSpan struct {
 	ask      cutShortAsk
 	from, to token.Pos
@@ -33,7 +42,7 @@ type cutShortFinder struct {
 	spans []cutShortSpan
 }
 
-// cutShortSpans is every span of body reached only after a CutShort answered nil. A function with a
+// cutShortSpans is every span of body reached only after a question found no cut-short run. A function with a
 // goto has none: a jump could pass the question.
 func cutShortSpans(pass *analysis.Pass, body *ast.BlockStmt) []cutShortSpan {
 	if hasBranch(body, token.GOTO) {
@@ -159,9 +168,25 @@ func (f *cutShortFinder) shortCircuit(e *ast.BinaryExpr, binds cutShortBinds) {
 	}
 }
 
-// nilWhen is the questions that answered nil whenever cond is value.
+// verdictAsk is the question a verdict field read as a condition asks.
+func verdictAsk(pass *analysis.Pass, sel *ast.SelectorExpr) []cutShortAsk {
+	if sel.Sel.Name != timedOutField && sel.Sel.Name != leftoverField {
+		return nil
+	}
+	base, keyed, ok := fieldOperand(pass, sel)
+	if !ok || !keyed {
+		return nil
+	}
+	return []cutShortAsk{{base: base, at: sel.X.Pos(), about: sel.Sel.Name}}
+}
+
+// nilWhen is the questions that found no cut-short run whenever cond is value.
 func (f *cutShortFinder) nilWhen(cond ast.Expr, value bool, binds cutShortBinds) []cutShortAsk {
 	switch e := ast.Unparen(cond).(type) {
+	case *ast.SelectorExpr:
+		if !value {
+			return verdictAsk(f.pass, e)
+		}
 	case *ast.UnaryExpr:
 		if e.Op == token.NOT {
 			return f.nilWhen(e.X, !value, binds)
@@ -242,7 +267,7 @@ func askedCutShort(pass *analysis.Pass, expr ast.Expr) (cutShortAsk, bool) {
 		return cutShortAsk{}, false
 	}
 	base, keyed := resultKey(pass, sel.X)
-	return cutShortAsk{base: base, at: sel.X.Pos()}, keyed
+	return cutShortAsk{base: base, at: sel.X.Pos(), about: cutShortMethod}, keyed
 }
 
 // leavesList is whether control never runs off the end of stmts into what follows the statement
@@ -268,14 +293,15 @@ func leavesList(stmts []ast.Stmt, inSwitch bool) bool {
 }
 
 // notCutShort is whether a read of base at pos, of the value key names, is reached only after
-// CutShort answered nil for that same value.
+// CutShort answered nil for that same value, or both of its verdict fields were false.
 func (r *resultUses) notCutShort(base, key string, pos token.Pos) bool {
+	said := map[string]bool{}
 	for _, s := range r.spans {
 		if s.ask.base == base && s.from <= pos && pos < s.to && r.sameValue(s.ask, key, pos) {
-			return true
+			said[s.ask.about] = true
 		}
 	}
-	return false
+	return said[cutShortMethod] || (said[timedOutField] && said[leftoverField])
 }
 
 // sameValue is whether ask, on every way to the read at pos, asked about the value key names: no
@@ -305,7 +331,8 @@ func (r *resultUses) sameValue(ask cutShortAsk, key string, pos token.Pos) bool 
 func inSpan(span [2]token.Pos, pos token.Pos) bool { return span[0] <= pos && pos < span[1] }
 
 // handsOnAsked is whether fd gives its caller a Result only with its answer: after CutShort
-// answered nil, with that answer beside it, or with an error that is not nil.
+// answered nil or both verdicts were false, with that answer beside it, or with an error that is
+// not nil.
 func handsOnAsked(pass *analysis.Pass, uses *resultUses, fd *ast.FuncDecl) bool {
 	asked, silent := false, false
 	var stack []ast.Node
@@ -374,10 +401,32 @@ func answerBeside(pass *analysis.Pass, uses *resultUses, ret *ast.ReturnStmt, ba
 	return false
 }
 
-// returnsAnError is whether ret's last result is an error that is not nil: the variable the if
-// statement around it, holding only ret, has just found not nil.
+// madeError is whether expr is an error that cannot be nil: fmt.Errorf, errors.New, the address of
+// a literal, or an error variable declared by a package.
+func madeError(pass *analysis.Pass, expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.CallExpr:
+		fn := calledFunc(pass, e)
+		return fn != nil && (fn.FullName() == "fmt.Errorf" || fn.FullName() == "errors.New")
+	case *ast.UnaryExpr:
+		_, isLit := e.X.(*ast.CompositeLit)
+		return e.Op == token.AND && isLit
+	case *ast.Ident:
+		v, ok := pass.TypesInfo.ObjectOf(e).(*types.Var)
+		return ok && v.Pkg() != nil && v.Parent() == v.Pkg().Scope() && types.Identical(v.Type(), types.Universe.Lookup("error").Type())
+	}
+	return false
+}
+
+// returnsAnError is whether ret's last result is an error that is not nil: one made there, a
+// package's own error variable, or the variable the if statement around it, holding only ret, has
+// just found not nil.
 func returnsAnError(pass *analysis.Pass, ret *ast.ReturnStmt, stack []ast.Node) bool {
-	id, ok := ast.Unparen(ret.Results[len(ret.Results)-1]).(*ast.Ident)
+	last := ast.Unparen(ret.Results[len(ret.Results)-1])
+	if madeError(pass, last) {
+		return true
+	}
+	id, ok := last.(*ast.Ident)
 	if !ok || len(stack) < 2 {
 		return false
 	}

@@ -6237,13 +6237,16 @@ run cut short was judged as govulncheck's own answer. An independent search
 `src-go/qa`; four of them read `TimedOut` but not `Leftover`.
 
 **What it flags**, outside test files: a read of `Code` of a `proc.Result` (a variable, a field
-path such as `s.last`, or a call's result) in a function that does not read both `TimedOut` and
-`Leftover` of the same Result and did not get it from a function that judges its run. Returning
+path such as `s.last`, or a call's result) that can be reached before both `TimedOut` and
+`Leftover` of the same Result were found false, unless the Result came from a function that judges
+its run. A verdict counts only where it decides: read and thrown away, printed, asked on another
+branch, or asked after the `Code` read, it does not. Returning
 the Result whole moves only the caller's reads to the caller; a `Code` read before the return
 is still this function's. A Result passed to a call or stored still counts as this function's
 to judge: nothing says the callee judged it. A field promoted from an embedded Result (`s.Code`
 of `struct{ proc.Result }`) is a read of the embedded field. A function judges its run when it
-returns a Result whose two verdicts it read; that is exported as a fact, so a caller in another
+hands the Result on only after both verdicts were false, or with an error; that is exported as a
+fact, so a caller in another
 package of a judging wrapper such as `runTool` is not flagged. Each assignment gives a Result a
 new value, so one variable reused for two runs is judged run by run. A `Code` read off any other
 expression (a call such as `run(ctx, r).Code`, an index, a type assertion, a receive) is always
@@ -6251,19 +6254,25 @@ flagged: its verdicts cannot be followed there. A read inside a loop body is als
 each later assignment in that body, whose value it sees on the loop's next turn; a `for`
 statement's post clause counts as coming at the end of the body, where it runs. **Not
 caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762); runs
-assigned on two branches of an `if` or `switch`, judged by source order only; and a verdict
-read that decides nothing (`_ = res.TimedOut`). **Flagged though hazard-free**: a copy of a
-judged Result into another variable.
+assigned on two branches of an `if` or `switch`, judged by source order only; a Result held in a
+field and replaced through its holder or by a call; a Result, or the variable holding `CutShort`'s
+answer, changed through a pointer or a closure; and a Result handed on inside a struct beside a
+return that did not ask. The 19 files that look at `Leftover` (listed in Plan 00270's
+`UNIT-Q-KIT-MOVE.md`) hold none of these last three: each keeps the run in a local variable that
+only an assignment in the same function changes, takes no pointer to it, and returns it as a Result
+or not at all. **Flagged though
+hazard-free**: a copy of a judged Result into another variable, and verdicts judged by a helper
+that is given the two fields.
 
 **The kit's runner.** `qakit/proc` of `lts-agentic-go-kit` has the same `Result`, judged the same
 way (`kitTwins` in `table.go` names it, for this rule and every other that names the runner). Its
-`CutShort()` answers for both verdicts with an error or nil. It counts only where it decides: a
+`CutShort()` answers for both verdicts with an error or nil, and is judged as the two fields are: a
 `Code` read is judged when every way to it passes a `CutShort` of the same run that answered nil,
 as after `if err := res.CutShort(); err != nil { return err }`, in an `else`, a later `case`, or
 the rest of the condition. An answer thrown away or printed, one about another run, one asked
-after the `Code` read, or one joined with a second condition does not count. This is stricter than
-for the two fields, where any read counts. A function that hands a Result on only after such a
-check, or beside its answer (`return res, res.CutShort()`), judges its run.
+after the `Code` read, or one joined with a second condition does not count. A function that hands
+a Result on only after such a check, or beside its answer (`return res, res.CutShort()`), judges its
+run.
 
 **How to fix a violation.** Treat `res.TimedOut` and `res.Leftover` as a failure of the command
 before reading `res.Code` (with the kit's runner, return `res.CutShort()`), or run the command
@@ -6290,6 +6299,14 @@ through the package's own judging wrapper and read the code it hands back.
   in an inner loop, a case that falls through, a `goto`, the `else` of a joined condition, and two
   functions that hand a run on without its answer. Each was shown able to fail instead: with the one
   check it stands for taken out of the rule, that fixture is red.
+- Red, fixture for the order of the reads: `fix/qa/badcutshort/order.go`, 11 findings, and
+  `readAndThrownAway` in `fix/qa/badverdict`. The rule first counted a verdict read wherever it was,
+  so all 12 were clean; `readAndThrownAway` was even listed among the clean fixtures, a false clean
+  now kept as a red one. Eight and that one were committed red on their own; the other three (a
+  wrapper that only notes the verdicts, one that returns an error that may be nil, and a status read
+  where both verdicts are true) were seen red under the rule as it was before.
+- Red, real tree, for the order: 11 findings in `src-go/qa`. Two, in `qa/all`, were faults, each with
+  a test that failed first; the other nine were order and wording.
 - The kit's path in the other rules: `TestRunnerRulesKnowTheKitsRunner` covers
   `project_runner_verdict_in_status`, `project_semgrep_exit_judged` and `project_qa_git_tree`, each
   red without the kit's row. The four that use the shared owner list (`project_seam_exec`,

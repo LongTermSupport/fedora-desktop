@@ -16,10 +16,11 @@ const runnerVerdictMessage = "a run's exit status read without both runner verdi
 var RunnerVerdictDropped = &analysis.Analyzer{
 	Name: "project_runner_verdict_dropped",
 	Doc: `project_runner_verdict_dropped flags, outside test files, a read of the Code of a qa runner
-Result (qa/internal/proc, or the kit's qakit/proc) in a function that does not also read both of
-that Result's runner verdicts, TimedOut and Leftover, or ask the kit's CutShort first. Returning
-the Result whole moves only the caller's reads to the caller: a Code read in this function, before the return, is still this function's own. A Result
-passed to a call or stored does not count either: nothing says the callee judged it.
+Result (qa/internal/proc, or the kit's qakit/proc) that can be reached before both of that
+Result's runner verdicts, TimedOut and Leftover, were found false, or the kit's CutShort answered
+nil. Returning the Result whole moves only the caller's reads to the caller: a Code read in this
+function, before the return, is still this function's own. A Result passed to a call or stored
+does not count either: nothing says the callee judged it.
 
 The runner keeps two verdicts beside the child's exit status: TimedOut, that the deadline passed
 and the command's process group was killed, and Leftover, that the command ended but a process it
@@ -41,17 +42,20 @@ A read inside a loop body is also a read of each later assignment in that body, 
 sees on the loop's next turn; a for statement's post clause counts as coming at the end of the
 body, where it runs.
 
-The kit's CutShort answers for both verdicts, and counts only where it decides: a Code read is
-judged when it is reached only after CutShort answered nil for that run, as after
-"if err := res.CutShort(); err != nil { return err }". An answer thrown away, printed, taken from
-another run or asked too late is reported. A function that returns the Result only with its answer
-(after such a check, or "return res, res.CutShort()") has judged it for its callers.
+A verdict counts only where it decides: a Code read is judged when it is reached only after both
+fields were false, or CutShort (which answers for both) was nil, for that run, as after
+"if res.TimedOut || res.Leftover { return errCut }". A verdict read and thrown away, printed, taken
+from another run, or asked after the Code read is reported. A function that returns the Result only
+with its answer (after such a check, with an error, or "return res, res.CutShort()") has judged it
+for its callers.
 
 Not caught: the kit's execx, which reports a leftover as exec.ErrWaitDelay beside its result
 (a sibling class, issue #762); runs assigned on two branches of an if or switch, judged by
-source order, so a verdict read on one branch counts for the run assigned on the last; and a
-verdict read that decides nothing (_ = res.TimedOut), since a read counts wherever it is. A copy
-of a judged Result into another variable is reported, though the copy carries its verdicts.
+source order, so a verdict read on one branch counts for the run assigned on the last; a Result
+held in a field and replaced through its holder or by a call; a Result or an answer variable
+changed through a pointer or a closure; and a Result handed on inside a struct. A copy of a judged
+Result into another variable is reported, though the copy carries its verdicts, and so is a
+verdict asked through a helper that is given the fields.
 
 How to fix: before reading res.Code, treat res.TimedOut and res.Leftover as a failure of the
 command, an error naming which (the kit's res.CutShort() is that error), never a status; or hand
@@ -61,17 +65,15 @@ the Result whole to the function that judges it.`,
 	FactTypes:  []analysis.Fact{new(judgesRunFact)},
 }
 
-// resultUse is what one function does with one Result: where it first reads Code, whether it
-// reads each verdict, returns it whole, or got it from a function that judged it.
+// resultUse is what one function does with one Result: where it first reads Code before the run is
+// known not to be cut short, and whether it got the Result from a function that judged it.
 type resultUse struct {
-	code               ast.Node
-	leftover, timedOut bool
-	returned           bool
-	judged             bool
+	code   ast.Node
+	judged bool
 }
 
-// judgesRunFact marks a function that returns a Result it read both runner verdicts of, so a
-// Result its callers get from it is judged already.
+// judgesRunFact marks a function that returns a Result only once both runner verdicts are known,
+// so a Result its callers get from it is judged already.
 type judgesRunFact struct{}
 
 func (*judgesRunFact) AFact() {}
@@ -95,19 +97,13 @@ func runRunnerVerdictDropped(pass *analysis.Pass) {
 	}
 }
 
-// exportJudgesRun marks fd when it returns a Result whose two verdicts it reads, or hands one on
-// only with CutShort's answer.
+// exportJudgesRun marks fd when it hands a Result on only with the answer of its two verdicts.
 func exportJudgesRun(pass *analysis.Pass, fd *ast.FuncDecl) {
 	fn, ok := pass.TypesInfo.Defs[fd.Name].(*types.Func)
 	if !ok {
 		return
 	}
-	uses := collectResultUses(pass, fd.Body)
-	judges := handsOnAsked(pass, uses, fd)
-	for _, u := range uses.byKey {
-		judges = judges || (u.returned && u.leftover && u.timedOut)
-	}
-	if judges {
+	if handsOnAsked(pass, collectResultUses(pass, fd.Body), fd) {
 		pass.ExportObjectFact(fn, &judgesRunFact{})
 	}
 }
@@ -138,7 +134,7 @@ type resultUses struct {
 	// moved places each for statement's post clause at the end of its loop's body, where it
 	// runs, though it comes before the body in the source.
 	moved map[token.Pos]token.Pos
-	// spans are the parts of the function reached only after a CutShort answered nil.
+	// spans are the parts of the function reached only after a verdict found no cut-short run.
 	spans []cutShortSpan
 }
 
@@ -149,16 +145,6 @@ func (r *resultUses) assignedAt(pos token.Pos) token.Pos {
 		return at
 	}
 	return pos
-}
-
-// key names the Result expr denotes at its place in the function: its base key and the latest
-// assignment to it that starts before expr. A call or any other expression has no key.
-func (r *resultUses) key(pass *analysis.Pass, expr ast.Expr) (string, bool) {
-	base, keyed := resultKey(pass, expr)
-	if !keyed {
-		return "", false
-	}
-	return r.keyAt(base, expr.Pos()), true
 }
 
 // keyAt is the key of base's value at pos: the latest assignment to it that starts before pos.
@@ -298,7 +284,7 @@ func (r *resultUses) of(key string) *resultUse {
 	return u
 }
 
-// judgeRunnerVerdicts reports each Result in body whose Code is read without both verdicts.
+// judgeRunnerVerdicts reports each Result in body whose Code is read before both verdicts.
 func judgeRunnerVerdicts(pass *analysis.Pass, body *ast.BlockStmt) {
 	uses := collectResultUses(pass, body)
 	for _, n := range uses.unkeyedCodes {
@@ -308,7 +294,7 @@ func judgeRunnerVerdicts(pass *analysis.Pass, body *ast.BlockStmt) {
 	reported := map[ast.Node]bool{}
 	for _, key := range uses.order {
 		u := uses.byKey[key]
-		if u.code != nil && !reported[u.code] && !u.judged && (!u.leftover || !u.timedOut) {
+		if u.code != nil && !reported[u.code] && !u.judged {
 			reported[u.code] = true
 			pass.Reportf(u.code.Pos(), runnerVerdictMessage)
 		}
@@ -326,11 +312,8 @@ func collectResultUses(pass *analysis.Pass, body *ast.BlockStmt) *resultUses {
 	}
 	recordAssignments(pass, uses, body)
 	ast.Inspect(body, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.ReturnStmt:
-			markReturned(pass, uses, n)
-		case *ast.AssignStmt:
-			markJudged(pass, uses, n)
+		if as, ok := n.(*ast.AssignStmt); ok {
+			markJudged(pass, uses, as)
 		}
 		return true
 	})
@@ -341,21 +324,6 @@ func collectResultUses(pass *analysis.Pass, body *ast.BlockStmt) *resultUses {
 		return true
 	})
 	return uses
-}
-
-// markReturned records each Result ret returns whole: handed on to the caller, which is judged
-// where it reads it, and the mark of a function that judges its run. A Result passed to a call
-// or stored is not handed on: nothing says the callee judged it, and a Code read here is this
-// function's own.
-func markReturned(pass *analysis.Pass, uses *resultUses, ret *ast.ReturnStmt) {
-	for _, r := range ret.Results {
-		if !isProcResult(pass.TypesInfo.TypeOf(r)) {
-			continue
-		}
-		if key, keyed := uses.key(pass, r); keyed {
-			uses.of(key).returned = true
-		}
-	}
 }
 
 // markJudged records each Result as assigns from a call to a function that judges its run.
@@ -382,38 +350,24 @@ func markJudged(pass *analysis.Pass, uses *resultUses, as *ast.AssignStmt) {
 	}
 }
 
-// markField records a read of a Result's Code or verdict; a Code read off an expression with no
-// key (a call) is kept apart, since its verdicts cannot be read.
+// markField records a read of a Result's Code before both verdicts are known; one off an expression
+// with no key (a call) is kept apart, since its verdicts cannot be read.
 func markField(pass *analysis.Pass, uses *resultUses, sel *ast.SelectorExpr) {
 	base, keyed, ok := fieldOperand(pass, sel)
-	if !ok {
+	if !ok || sel.Sel.Name != "Code" {
 		return
 	}
 	if !keyed {
-		if sel.Sel.Name == "Code" {
-			uses.unkeyedCodes = append(uses.unkeyedCodes, sel)
-		}
+		uses.unkeyedCodes = append(uses.unkeyedCodes, sel)
 		return
 	}
 	for _, key := range uses.keysAt(base, sel.X.Pos()) {
-		if sel.Sel.Name == "Code" && uses.notCutShort(base, key, sel.X.Pos()) {
+		if uses.notCutShort(base, key, sel.X.Pos()) {
 			continue
 		}
-		markRead(uses.of(key), sel)
-	}
-}
-
-// markRead records sel, a read of Code or of a verdict, on the Result u.
-func markRead(u *resultUse, sel *ast.SelectorExpr) {
-	switch sel.Sel.Name {
-	case "Code":
-		if u.code == nil {
+		if u := uses.of(key); u.code == nil {
 			u.code = sel
 		}
-	case "Leftover":
-		u.leftover = true
-	case "TimedOut":
-		u.timedOut = true
 	}
 }
 

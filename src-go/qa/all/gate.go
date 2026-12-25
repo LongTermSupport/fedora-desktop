@@ -54,8 +54,8 @@ func (s *session) isolation() (gates.Isolation, error) {
 	return iso, nil
 }
 
-// leftoverReason is what a gate that exited cleanly but left a process holding its output open
-// is reported as.
+// leftoverReason is what a gate that left a process holding its output open is reported as,
+// whatever its exit status.
 const leftoverReason = "left a process running that held its output open"
 
 // bad is a command that was meant to pass and did not: the reason for its stage line and the
@@ -72,10 +72,10 @@ func (s *session) failure(g gates.Gate, res proc.Result, err error) *bad {
 		return &bad{g.Text + " (" + err.Error() + ")", err.Error()}
 	case res.TimedOut:
 		return &bad{g.Text + " (timed out after " + s.timeout.String() + ")", res.Stdout + res.Stderr}
-	case res.Code != 0:
-		return &bad{g.Text, res.Stdout + res.Stderr}
 	case res.Leftover:
 		return &bad{g.Text + " (" + leftoverReason + ")", res.Stdout + res.Stderr}
+	case res.Code != 0:
+		return &bad{g.Text, res.Stdout + res.Stderr}
 	}
 	return nil
 }
@@ -200,19 +200,19 @@ func (s *session) runStage(ctx context.Context, g gates.Gate) (ExitCode, bool) {
 	if ctx.Err() != nil {
 		return ExitOK, false
 	}
-	clean := err == nil && !res.TimedOut && res.Code == 0 && !res.Leftover
+	clean := err == nil && !res.TimedOut && !res.Leftover && res.Code == 0
 	switch {
 	case err != nil:
 		s.stageFailed(g.Name, "could not start: "+err.Error())
 	case res.TimedOut:
 		s.stageFailed(g.Name, "timed out after "+s.timeout.String())
+	case res.Leftover:
+		s.stageFailed(g.Name, leftoverReason)
 	case res.Code == int(ExitCannotRun):
 		s.errf("%s\n", g.Text)
 		return ExitCannotRun, true
 	case res.Code != 0:
 		s.noteStageFailed(g.Name)
-	case res.Leftover:
-		s.stageFailed(g.Name, leftoverReason)
 	}
 	s.collectReport(g.Name, path, clean)
 	return ExitOK, false

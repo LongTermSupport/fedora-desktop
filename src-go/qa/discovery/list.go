@@ -88,11 +88,12 @@ func (f finder) gitList(ctx context.Context, flags ...string) ([]string, error) 
 	args := append([]string{"ls-files", "-z"}, flags...)
 	res, err := f.runner.Run(ctx, f.tree.Cmd(args...))
 	switch {
-	case err == nil && res.TimedOut:
+	case err != nil:
+	case res.TimedOut:
 		err = fmt.Errorf("git did not finish within %s", gitTimeout)
-	case err == nil && res.Leftover:
+	case res.Leftover:
 		err = errors.New("git left a process holding its output open")
-	case err == nil && res.Code != 0:
+	case res.Code != 0:
 		err = fmt.Errorf("git exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))
 	}
 	if err != nil {

@@ -166,25 +166,20 @@ func start(args []string, env Env, usage string, body func(string, Env, *emit.Em
 	}(), ExitCannotRun)
 }
 
-// goRun runs one go command with the fixed environment. A command that could not start, or a
-// run the runner cut short, is an error: the gate could not judge.
-func goRun(env Env, dir string, argv ...string) (proc.Result, error) {
-	res, err := env.Runner.Run(context.Background(), proc.Cmd{Argv: argv, Dir: dir, Env: goEnv, Merge: true})
-	if err == nil {
-		err = cutShort(res.TimedOut, res.Leftover, argv)
+// goRun runs one go command with the given environment (goEnv, or onToolchain's). A command that
+// could not start, or a run the runner cut short, is an error: the gate could not judge.
+func goRun(env Env, dir string, environ []string, argv ...string) (proc.Result, error) {
+	res, err := env.Runner.Run(context.Background(), proc.Cmd{Argv: argv, Dir: dir, Env: environ, Merge: true})
+	if err != nil {
+		return res, err
 	}
-	return res, err
-}
-
-// cutShort is the error for a run the runner cut short, or nil.
-func cutShort(timedOut, leftover bool, argv []string) error {
-	switch {
-	case timedOut:
-		return fmt.Errorf("%s did not finish within its bound", strings.Join(argv, " "))
-	case leftover:
-		return fmt.Errorf("%s left a process holding its output open", strings.Join(argv, " "))
+	if res.TimedOut {
+		return res, fmt.Errorf("%s did not finish within its bound", strings.Join(argv, " "))
 	}
-	return nil
+	if res.Leftover {
+		return res, fmt.Errorf("%s left a process holding its output open", strings.Join(argv, " "))
+	}
+	return res, nil
 }
 
 // deps is qa-go-deps (G1-G11).
@@ -257,7 +252,7 @@ func syncFindings(root string, env Env, v *verdict) (int, error) {
 		{[]string{"go", "mod", "verify"}, "go mod verify failed: a module in the cache has changed since it was downloaded (go.sum is checked by tidy and vendor)"},
 		{[]string{"go", "mod", "tidy", "-diff"}, "go.mod or go.sum is not tidy (fix: cd src-go && go mod tidy && go mod vendor)"},
 	} {
-		res, runErr := goRun(env, srcGo, step.argv...)
+		res, runErr := goRun(env, srcGo, goEnv, step.argv...)
 		if runErr != nil {
 			return 0, runErr
 		}
@@ -280,7 +275,7 @@ func syncFindings(root string, env Env, v *verdict) (int, error) {
 // any package it builds from, directly or through another, is in the kept-out module (GD1).
 func keepoutFindings(root string, env Env, v *verdict) error {
 	for _, r := range v.keepouts {
-		res, err := goRun(env, filepath.Join(root, srcGoDir), "go", "list", "-deps", "-f", "{{with .Module}}{{.Path}}{{end}}", r.pkg)
+		res, err := goRun(env, filepath.Join(root, srcGoDir), goEnv, "go", "list", "-deps", "-f", "{{with .Module}}{{.Path}}{{end}}", r.pkg)
 		if err != nil {
 			return err
 		}
@@ -298,7 +293,7 @@ func keepoutFindings(root string, env Env, v *verdict) error {
 // vendorFindings has go mod vendor write the tree go.mod and go.sum describe into written, adds
 // a finding for each file src-go/vendor has different, and returns the number of files written.
 func vendorFindings(root string, env Env, written string, v *verdict) (int, error) {
-	res, err := goRun(env, filepath.Join(root, srcGoDir), "go", "mod", "vendor", "-o", written)
+	res, err := goRun(env, filepath.Join(root, srcGoDir), goEnv, "go", "mod", "vendor", "-o", written)
 	if err != nil {
 		return 0, err
 	}
@@ -343,13 +338,7 @@ func vuln(root string, env Env, out, errOut *emit.Emitter) ExitCode {
 		return ExitCannotRun
 	}
 	srcGo := filepath.Join(root, srcGoDir)
-	res, err := env.Runner.Run(context.Background(), proc.Cmd{
-		Argv: []string{"go", "tool", "govulncheck", "-C", srcGo, "./..."},
-		Dir:  filepath.Join(root, qaModuleDir), Env: onToolchain(toolchain), Merge: true,
-	})
-	if err == nil {
-		err = cutShort(res.TimedOut, res.Leftover, []string{"go", "tool", "govulncheck"})
-	}
+	res, err := goRun(env, filepath.Join(root, qaModuleDir), onToolchain(toolchain), "go", "tool", "govulncheck", "-C", srcGo, "./...")
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
