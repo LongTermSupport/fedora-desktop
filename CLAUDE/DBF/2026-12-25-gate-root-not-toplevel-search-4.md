@@ -131,9 +131,9 @@ hooks answer for the repository git started them in.
 
 - **Plan-folder scripts:** every line in a `*.bash` or `*.py` file that calls git was listed; the code around it was
   read where the repository is not the project's own checkout. Whole scripts were not read.
-- **Refused in the first pass:** one command that listed CLAUDE/Plan/\*.bash with `ls` (rule R-PLAN-NUMBER-DISCOVERY),
-  and the write of this file to a folder outside this worktree (rule R-SUBAGENT-CROSS-WORKTREE-WRITE). Neither was
-  retried; the coordinator then named another way to read, and this path. No refusal in the second pass.
+- **Refused in the first pass:** one command that listed CLAUDE/Plan/\*.bash, and the write of this file to a folder
+  outside this worktree. A guard refused each; not retried. The coordinator then named another way to read, and this
+  path. No refusal in the second pass.
 - **Kept out as told:** CLAUDE/DBF/, .semgrep/, src-go/qa/rules/, tests/helpers/test_git_top.py, the named headings.
 - **environment/:** not opened.
 - **Partly read:** test suites were judged from how they make their repositories, not line by line. Three

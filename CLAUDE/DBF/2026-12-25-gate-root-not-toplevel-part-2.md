@@ -135,6 +135,10 @@ is required by clause 3.1's upper bound."
 **One file left out of two rules:** `CLAUDE/Plan/mkplan.bash`, which the hooks daemon replaces on every upgrade. A test
 with the real engine shows that a neighbour, and a file of the same name in another folder, are still refused.
 
+**What `qa-gate-bare-git` leaves out:** `scripts/git-hooks/`, whose hooks git itself starts at the top of the repository
+they judge; `scripts/lib/checked-top.bash`, which is the check; and the test suites, which
+`script-repo-in-caller-git` reads. The rule gives the first two reasons beside each line.
+
 ## Sweep and count
 
 **Scope:** all first-party Go, bash and Python, and the tasks in playbooks. The rules counted what they read. The rest was
