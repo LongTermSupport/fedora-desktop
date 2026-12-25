@@ -896,6 +896,7 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 	reportPlayUX(scratchAlwaysChanged(sources), f)
 	reportPlayUX(imageBuildArgVolatile(sources), f)
 	reportPlayUX(snapshotDroppedNames(fsys, sources), f)
+	reportPlayUX(playGitDirectories(fsys, sources), f)
 	return nil
 }
 

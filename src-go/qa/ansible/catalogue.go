@@ -71,6 +71,7 @@ var checkCatalogue = []check{
 	{ruleScratchChanged, "a task that only makes, fills or removes a scratch directory and reports changed"},
 	{ruleBuildArgVolatile, "an image build given a build argument or label new on every commit or run"},
 	{ruleSnapshotDropped, "a shell include function that leans on a name Claude Code's shell snapshot drops"},
+	{rulePlayGitDirectory, "git run by a play, or in shell a play writes, in a directory nothing showed to be the top of its own checkout"},
 	{ruleSudoers, "a sudoers rule whose target its user can modify or steer, or a NOPASSWD rule no host variable can turn off"},
 	{ruleProbeFailurePermits, "a task that stops, removes or resets live state, run when a probe failed as one side of an or"},
 	{ruleProbeExitAnswer, "a probe run with failed_when: false or ignore_errors whose exit another task reads two ways, success one answer and any failure the other"},

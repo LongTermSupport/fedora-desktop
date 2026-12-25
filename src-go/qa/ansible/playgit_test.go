@@ -1,0 +1,68 @@
+package ansible
+
+import (
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func playGit(t *testing.T, tasks string) []string {
+	t.Helper()
+	return playGitDirectories(fstest.MapFS{}, []yamlSource{{rel: "p.yml", data: []byte("- hosts: localhost\n  tasks:\n" + tasks)}})
+}
+
+const (
+	asksTop   = "    - ansible.builtin.command:\n        argv: [git, -C, '{{ d }}', rev-parse, --show-prefix]\n      register: top\n"
+	asksFirst = asksTop + "      failed_when: top.rc != 0 or top.stdout != ''\n"
+	readsLog  = "    - ansible.builtin.command:\n        argv: [git, -C, '{{ d }}', log]\n"
+	hooksPath = "    - ansible.builtin.command:\n        cmd: git config core.hooksPath\n      args:\n        chdir: '{{ d }}'\n"
+	gitClone  = "    - ansible.builtin.git:\n        repo: https://example.com/x.git\n        dest: /x\n"
+	script    = "    - ansible.builtin.copy:\n        dest: /usr/local/bin/x\n        content: |\n"
+	include   = "    - ansible.builtin.copy:\n        dest: /etc/profile.d/x.sh\n        content: |\n"
+)
+
+func TestPlayGitReportsADirectoryNoTaskChecked(t *testing.T) {
+	for name, tasks := range map[string]string{
+		"git module":        gitClone,
+		"argv":              readsLog,
+		"chdir":             hooksPath,
+		"shell":             "    - ansible.builtin.shell: |\n        cd {{ d }}\n        git fetch\n",
+		"git_config":        "    - community.general.git_config:\n        name: a.b\n        scope: local\n        repo: '{{ d }}'\n",
+		"another directory": asksFirst + strings.ReplaceAll(readsLog, "{{ d }}", "{{ e }}"),
+		"asked too late":    readsLog + asksFirst,
+		"answer unused":     asksTop + readsLog,
+		"written script":    script + "          #!/usr/bin/env bash\n          git -C \"$1\" log\n",
+		"unreadable script": script + "          #!/bin/sh\n          if (\n",
+		"include":           include + "          f() { git -C \"$1\" log; }\n",
+	} {
+		if got := playGit(t, tasks); len(got) != 1 || !strings.Contains(got[0], rulePlayGitDirectory) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func TestPlayGitLeavesACheckedDirectoryAlone(t *testing.T) {
+	for name, tasks := range map[string]string{
+		"ceiling":       gitClone + "      environment:\n        GIT_CEILING_DIRECTORIES: /\n",
+		"argv":          asksFirst + readsLog,
+		"chdir":         asksFirst + hooksPath,
+		"git_config":    asksFirst + "    - community.general.git_config:\n        name: a.b\n        repo: '{{ d }}'\n",
+		"global config": "    - community.general.git_config:\n        name: a.b\n        scope: global\n",
+		"clone":         "    - ansible.builtin.command:\n        argv: [git, clone, 'https://example.com/x.git', /x]\n",
+		"package":       "    - ansible.builtin.dnf:\n        name: git\n",
+		"script":        script + "          #!/bin/bash\n          git clone \"$1\" \"$2\"\n          git -C \"$2\" log\n",
+		"no script":     script + "          git log\n",
+		"include":       include + "          git_here() { command git log \"$@\"; }\n",
+	} {
+		if got := playGit(t, tasks); len(got) != 0 {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func TestPlayGitNamesTheLineInTheWrittenShell(t *testing.T) {
+	got := playGit(t, include+"          true\n          f() { git -C \"$1\" log; }\n")
+	if len(got) != 1 || !strings.HasPrefix(got[0], "p.yml:7: ") {
+		t.Errorf("%q", got)
+	}
+}
