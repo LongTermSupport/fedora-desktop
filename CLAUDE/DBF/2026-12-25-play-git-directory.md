@@ -218,7 +218,13 @@ afterwards, by content hash: all 4242 files are the same.
 | F. saturation not shown for the installer       | said under "Independent search"                                                 |
 | G. the rule's text reads wider than the rule is | QA.md's first sentence, its table row and the help line say what is left out    |
 
-**The finding that stands.** Two reviewers hold that the rule stays unmerged until the owner has answered for `files/`, citing
-section 4: "leaves the [Rule] unmerged rather than merged in a weakened form". The third calls the change of the class sentence a
-suppression. This repository's own instructions say the same: leaving a known instance unfixed, or narrowing a rule, is the
+**The fourth**, [of `5d8b7be45`](2026-12-25-play-git-directory-review-4.md), looked at what the third had led to. It reproduced
+the three runs, found A, B, C, E and F resolved, and found nothing new that must be fixed. It could not read the rule's section of
+QA.md, so its word on G covers the help line only. D stays open. Its five remarks on the code are kept there and not acted on: one
+is a correct call reported when `sudo` is given `-E` joined to another letter, which shows itself, and four are forms no play or
+installer here holds.
+
+**The finding that stands.** The second and the third review hold that the rule stays unmerged until the owner has answered for
+`files/`, citing section 4: "leaves the [Rule] unmerged rather than merged in a weakened form". The third review also calls the
+change of the class sentence a suppression. This repository's own instructions say the same: leaving a known instance unfixed, or narrowing a rule, is the
 owner's decision. The merge waits for that answer.
