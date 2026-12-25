@@ -48,6 +48,8 @@ need_checkout() {
         printf '[ERROR] probe %s needs a checkout directory, got "%s"\n' "${probe}" "${checkout}" >&2
         return 1
     fi
+    # shellcheck source-path=SCRIPTDIR source=../../../../scripts/lib/checked-top.bash
+    checkout="$(source "$(dirname "${BASH_SOURCE[0]}")/../../../../scripts/lib/checked-top.bash" && cd -- "${checkout}" && checked_top "plan 00183")" || return 1
 }
 
 probe_prompt() {

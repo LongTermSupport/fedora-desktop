@@ -102,7 +102,15 @@ if [ ! -f /run/.containerenv ] && [ ! -f /.dockerenv ]; then
         exit 1
     fi
 
-    repo_root="$(git -C "$PLAN_DIR" rev-parse --show-toplevel)"
+    repo_root="$PLAN_DIR"
+    while [[ "$repo_root" != "/" && ! -e "$repo_root/ansible.cfg" ]]; do
+        if [[ -e "$repo_root/.git" ]]; then
+            printf '[FATAL] no ansible.cfg between this script and the repo root %s\n' "$repo_root" >&2
+            exit 1
+        fi
+        repo_root="$(dirname "$repo_root")"
+    done
+    [[ -e "$repo_root/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above this script\n' >&2; exit 1; }
     project="$(basename "$repo_root")"
     script_in_container="/workspace/${PLAN_DIR#"$repo_root"/}/$(basename "${BASH_SOURCE[0]}")"
 
@@ -143,7 +151,15 @@ mkdir -p "$REPORTS_DIR"
 LOG="$REPORTS_DIR/browser-engine-acceptance.log"
 exec > >(tee "$LOG") 2>&1
 
-REPO_ROOT="$(git -C "$PLAN_DIR" rev-parse --show-toplevel)"
+REPO_ROOT="$PLAN_DIR"
+while [[ "$REPO_ROOT" != "/" && ! -e "$REPO_ROOT/ansible.cfg" ]]; do
+    if [[ -e "$REPO_ROOT/.git" ]]; then
+        printf '[FATAL] no ansible.cfg between this script and the repo root %s\n' "$REPO_ROOT" >&2
+        exit 1
+    fi
+    REPO_ROOT="$(dirname "$REPO_ROOT")"
+done
+[[ -e "$REPO_ROOT/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above this script\n' >&2; exit 1; }
 DOCKERFILE="$REPO_ROOT/files/var/local/claude-yolo/Dockerfile"
 LAUNCHER="$REPO_ROOT/files/var/local/claude-yolo/claude-yolo"
 
