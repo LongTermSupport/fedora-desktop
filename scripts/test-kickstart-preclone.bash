@@ -55,6 +55,7 @@ step=${step//https:\/\/github.com\/LongTermSupport\/fedora-desktop.git/$work/ori
 printf '%s\n' "${step//\/home\//\$CASE_HOME/}" > "$work/step.bash"
 check "ks.cfg holds the pre-clone step" "$(count_in "$work/step.bash" -e 'git clone -b')" 1
 check "the step names no real home" "$(count_in "$work/step.bash" -e '/home/')" 0
+check "the step names no repository on the network" "$(count_in "$work/step.bash" -e 'github\.com')" 0
 
 # preclone runs the step for the user "tester" of $CASE_HOME and prints cloned or refused last.
 preclone() {
