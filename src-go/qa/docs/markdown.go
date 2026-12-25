@@ -33,7 +33,15 @@ type tableRow struct {
 type document struct {
 	links    []link
 	headings map[string]bool
+	// sections are the headings that are only an identifier, in document order.
+	sections []section
 	rows     []tableRow
+}
+
+// section is a heading that is only an identifier: its line and the name.
+type section struct {
+	line int
+	name string
 }
 
 // parser is the one Markdown parser; it holds no state between documents.
@@ -52,8 +60,12 @@ func parseDocument(src []byte) document {
 				out.links = append(out.links, link{line: lineOf(lines, firstOffset(v)), target: string(v.Destination)})
 			}
 		case *ast.Heading:
-			if slug := slugOf(plainText(v, src)); slug != "" {
+			heading := plainText(v, src)
+			if slug := slugOf(heading); slug != "" {
 				out.headings[uniqueSlug(out.headings, slug)] = true
+			}
+			if identifier.MatchString(heading) {
+				out.sections = append(out.sections, section{line: lineOf(lines, firstOffset(v)), name: heading})
 			}
 		case *extast.TableRow:
 			if row, ok := rowOf(v, src, lines); ok {

@@ -7,11 +7,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
@@ -191,6 +193,20 @@ func TestTheProbeOfTeamchat(t *testing.T) {
 		r.fake.On([]string{teamchatFront, "--version"}, execx.Result{Stdout: []byte(says)})
 		if err := r.m.Probe(context.Background(), "teamchat", e); (err == nil) != ok {
 			t.Errorf("%q: %v", says, err)
+		}
+	}
+}
+
+// A program that is here and does not start is a broken install. Its own error can be the one a
+// missing file gives (its interpreter is gone), and the host is not without the tool for that.
+func TestAProgramThatDoesNotStartIsNotAnAbsentTool(t *testing.T) {
+	for tool, front := range map[string]string{"ccy": ccyFront, "teamchat": teamchatFront} {
+		r := newRig(t)
+		e := map[string]func() toolrange.Entry{"ccy": r.putCcy, "teamchat": r.putTeamchat}[tool]()
+		r.fake.OnError([]string{front, "--version"}, &fs.PathError{Op: "fork/exec", Path: front, Err: syscall.ENOENT})
+		err := r.m.Probe(context.Background(), tool, e)
+		if !errors.Is(err, toolrange.ErrProbe) || errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %v", tool, err)
 		}
 	}
 }

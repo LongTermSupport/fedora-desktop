@@ -86,6 +86,7 @@ func world() (*fakeGit, Disk) {
 	for name, body := range map[string]string{
 		"r/clean/a.go":                       "x",
 		"r/clean/.git":                       "gitdir: elsewhere",
+		"r/dirty/a.go":                       "x",
 		"r/keepsake/a.go":                    "x",
 		"r/keepsake/HANDOVER.md":             "a draft nobody committed",
 		"r/built/a.go":                       "x",
@@ -254,6 +255,18 @@ func TestAWorktreeWhoseDirectoryIsGoneIsKeptAndTheRestStillJudged(t *testing.T) 
 	}
 }
 
+// That a directory is gone is asked of the disk, before git is asked anything about it: git's own
+// failure there can have another cause, and an answer from git would not bring the directory back.
+func TestAGoneDirectoryIsReadFromTheDiskNotFromGitsFailure(t *testing.T) {
+	g, disk := world()
+	g.trees = append(g.trees, gitx.Worktree{Path: "/r/gone", Branch: "done6"})
+	g.merged = append(g.merged, "done6")
+	w, ok := judged(t, g, disk)["/r/gone"]
+	if !ok || w.Reclaim != "" || !strings.Contains(w.Refusal, "its directory is gone") {
+		t.Fatalf("gone worktree: %+v", w)
+	}
+}
+
 // A locked worktree is named locked before git is asked about its directory: git worktree prune
 // skips a locked one, so advice to prune it would do nothing.
 func TestALockedWorktreeWhoseDirectoryIsGoneIsNamedLockedWithNoPruneAdvice(t *testing.T) {
@@ -350,10 +363,15 @@ func TestATargetDirectoryWithoutTheCacheTagIsNotProvenRegenerable(t *testing.T) 
 
 func TestAWorktreeDirectoryThatCannotBeReadIsAnErrorNotASafeWorktree(t *testing.T) {
 	g, disk := world()
-	g.trees = append(g.trees, gitx.Worktree{Path: "/r/gone", Branch: "done"})
-	got, err := Worktrees(context.Background(), g, disk, "/r", "origin/HEAD")
-	if err == nil {
-		t.Fatalf("a worktree whose directory is missing was judged: %+v", got)
+	denied := func(dir string) (fs.FS, error) {
+		if dir == "/r/clean" {
+			return statFails{err: fs.ErrPermission}, nil
+		}
+		return disk(dir)
+	}
+	got, err := Worktrees(context.Background(), g, denied, "/r", "origin/HEAD")
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("a worktree whose directory cannot be read was judged: %+v, %v", got, err)
 	}
 }
 

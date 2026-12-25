@@ -195,6 +195,199 @@ func TypeSwitchDefault(id string) error {
 	return nil
 }
 
+// HeldKind asks one kind before the branch and holds the answer in a variable; every other error
+// is still said as absence.
+func HeldKind(id string) error {
+	_, err := lookup(id)
+	busy := errors.Is(err, ErrBusy)
+	if err != nil { // want `error is read as absence`
+		if busy {
+			return err
+		}
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// JoinedNegated leaves one kind out in the condition; every other error is said as absence.
+func JoinedNegated(id string) error {
+	if _, err := lookup(id); err != nil && !errors.Is(err, ErrBusy) { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// JoinedFlag joins the test with one that asks nothing about the error.
+func JoinedFlag(id string, needed bool) error {
+	if _, err := lookup(id); needed && err != nil { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// JoinedOr says one absence for an empty answer and for every error.
+func JoinedOr(id string) error {
+	if got, err := lookup(id); err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldAnother tells the first call's errors apart; the second call's are all said as absence.
+func ToldAnother(id string) error {
+	_, err := lookup(id)
+	if err != nil && !errors.Is(err, ErrBusy) {
+		return err
+	}
+	got, err := lookup(id + "2")
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldAndKept says the other errors and goes on, so they still reach the claim.
+func ToldAndKept(id string, say func(error)) error {
+	got, err := lookup(id)
+	if err != nil && !errors.Is(err, ErrBusy) {
+		say(err)
+	}
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldThenNested tells the first error apart, then may take another call's error in a nested block.
+func ToldThenNested(id string, again bool) error {
+	got, err := lookup(id)
+	if err != nil && !errors.Is(err, ErrBusy) {
+		return err
+	}
+	if again {
+		_, err = lookup(id + "2")
+	}
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldThenClosure tells the first error apart, then a closure made before it sets another.
+func ToldThenClosure(id string) error {
+	got, err := lookup(id)
+	again := func() { _, err = lookup(id + "2") }
+	if err != nil && !errors.Is(err, ErrBusy) {
+		return err
+	}
+	again()
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldThenPointer tells the first error apart, then a call sets another through its address.
+func ToldThenPointer(id string, fill func(*error)) error {
+	got, err := lookup(id)
+	if err != nil && !errors.Is(err, ErrBusy) {
+		return err
+	}
+	fill(&err)
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldOnOnePath leaves with the other errors on one path only.
+func ToldOnOnePath(id string, strict bool) error {
+	got, err := lookup(id)
+	if err != nil && !errors.Is(err, ErrBusy) {
+		if strict {
+			return err
+		}
+	}
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldInSwitch leaves an inner switch, not the block the claim is in.
+func ToldInSwitch(id string, mode int) error {
+	got, err := lookup(id)
+	if err != nil && !errors.Is(err, ErrBusy) {
+		switch mode {
+		case 1:
+			break
+		}
+	}
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ToldWhenStrict leaves with the other errors only when another test holds too.
+func ToldWhenStrict(id string, strict bool) error {
+	got, err := lookup(id)
+	if strict && !errors.Is(err, ErrBusy) {
+		return err
+	}
+	if err != nil || got == "" { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// JoinedKindOrFlag asks for one kind or something else, so every error can reach the claim.
+func JoinedKindOrFlag(id string, loose bool) error {
+	if _, err := lookup(id); err != nil && (errors.Is(err, ErrBusy) || loose) { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// JoinedNested has the test inside a group of its own.
+func JoinedNested(id string, needed bool) error {
+	if got, err := lookup(id); needed && (err != nil || got == "") { // want `error is read as absence`
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// JoinedEqual makes the claim in the else of a joined test for no error.
+func JoinedEqual(id string) error {
+	if got, err := lookup(id); err == nil && got != "" { // want `error is read as absence`
+		return nil
+	} else {
+		return fmt.Errorf("record %s is not there", id)
+	}
+}
+
+// NestedStrict tells the kinds apart inside the branch only when another test holds too.
+func NestedStrict(id string, strict bool) error {
+	if _, err := lookup(id); err != nil { // want `error is read as absence`
+		if strict && !errors.Is(err, ErrBusy) {
+			return err
+		}
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// NestedKept says the other errors inside the branch and goes on to the claim.
+func NestedKept(id string, say func(error)) error {
+	if _, err := lookup(id); err != nil { // want `error is read as absence`
+		if !errors.Is(err, ErrBusy) {
+			say(err)
+		}
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
 // NegatedBody claims absence for every error that is not the busy one.
 func NegatedBody(id string) error {
 	if _, err := lookup(id); err != nil { // want `error is read as absence`

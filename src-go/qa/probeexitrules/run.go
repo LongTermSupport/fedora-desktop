@@ -90,8 +90,8 @@ files/opt/claude-yolo/ but its optional/agent-bus/) are not judged: the ccy repo
   -h, --help      this text
 
 Exit codes: 0 clean, 1 a finding or a rule that failed its fixture, 2 bad usage or the run could
-not complete (semgrep missing or broken, a file that does not parse, a file handed to semgrep
-not scanned).
+not complete (semgrep could not run, a file that does not parse, a file handed to semgrep not
+scanned).
 `
 
 // options is the parsed command line.

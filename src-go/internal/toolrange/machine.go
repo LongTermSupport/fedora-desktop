@@ -206,17 +206,27 @@ func (m *Machine) Probe(ctx context.Context, tool string, e Entry) error {
 		return errors.Join(wrong...)
 	}
 	if tool == "ccy" {
-		_, err := m.Runner.Run(ctx, execx.Cmd{Name: "/var/local/claude-yolo/claude-yolo", Args: []string{"--version"}})
+		_, err := m.version(ctx, execx.Cmd{Name: "/var/local/claude-yolo/claude-yolo", Args: []string{"--version"}})
 		return err
 	}
-	res, err := m.Runner.Run(ctx, execx.Cmd{Name: "/usr/local/bin/teamchat", Args: []string{"--version"}})
+	out, err := m.version(ctx, execx.Cmd{Name: "/usr/local/bin/teamchat", Args: []string{"--version"}})
 	if err != nil {
 		return err
 	}
-	if said := strings.Fields(string(res.Stdout)); len(said) == 0 || said[0] != "v"+e.Version.String() {
-		return fmt.Errorf("%w: teamchat --version says %q", ErrProbe, strings.TrimSpace(string(res.Stdout)))
+	if said := strings.Fields(out); len(said) == 0 || said[0] != "v"+e.Version.String() {
+		return fmt.Errorf("%w: teamchat --version says %q", ErrProbe, strings.TrimSpace(out))
 	}
 	return nil
+}
+
+// version runs cmd, an installed program's --version. One that is here and does not start is never the
+// absent tool Probe's caller asks about, so the kind of that error is not passed on.
+func (m *Machine) version(ctx context.Context, cmd execx.Cmd) (string, error) {
+	res, err := m.Runner.Run(ctx, cmd)
+	if fsx.Absent(err) || execx.IsNotInstalled(err) {
+		return "", fmt.Errorf("%w: %s is here and does not start: %s", ErrProbe, cmd.Name, err.Error())
+	}
+	return string(res.Stdout), err
 }
 
 func (m *Machine) isAsset(path, asset string, e Entry) error {
