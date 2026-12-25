@@ -20,6 +20,8 @@
 # PLAN_SCRIPT_DIR. Uses _deploy-steps.inc.bash's run_installer, install_team and remove_team.
 # Sets TEAM_PRESENT, MEMBERS_PRESENT, the REF_* and member globals below.
 
+unset GIT_DIR GIT_WORK_TREE
+
 readonly UNIT_PREFIX="agent-bus-acceptance"
 #: Where systemd keeps a DynamicUser's StateDirectory; /var/lib/<name> is a symlink into it.
 readonly PRIVATE_STATE_ROOT="/var/lib/private"
@@ -118,12 +120,15 @@ evidence() {
 # behind the branch on GitHub, so it resolves there (§6) without anything being pushed now.
 resolve_reference() {
     local current remote merge url sha planPath
-    if ! current="$(git -C "${PLAN_REPO_ROOT}" symbolic-ref --quiet --short HEAD)"; then
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00161")" || return 1
+    if ! current="$(git -C "${top}" symbolic-ref --quiet --short HEAD)"; then
         printf '[FAIL] the checkout is on no branch: check out the branch it deploys from\n' >&2
         return 1
     fi
-    if ! remote="$(git -C "${PLAN_REPO_ROOT}" config --get "branch.${current}.remote")" \
-        || ! merge="$(git -C "${PLAN_REPO_ROOT}" config --get "branch.${current}.merge")"; then
+    if ! remote="$(git -C "${top}" config --get "branch.${current}.remote")" \
+        || ! merge="$(git -C "${top}" config --get "branch.${current}.merge")"; then
         printf '[FAIL] branch %s tracks no upstream: the pings need a commit GitHub holds\n' "${current}" >&2
         return 1
     fi
@@ -134,14 +139,14 @@ resolve_reference() {
         return 1
     fi
     REF_BRANCH="${merge#refs/heads/}"
-    url="$(git -C "${PLAN_REPO_ROOT}" remote get-url "${remote}")" || return 1
+    url="$(git -C "${top}" remote get-url "${remote}")" || return 1
     REF_REPO="$("${CHECK[@]}" github-repo "${url}")" || return 1
-    if ! sha="$(git -C "${PLAN_REPO_ROOT}" rev-parse --verify --quiet "refs/remotes/${remote}/${REF_BRANCH}^{commit}")"; then
+    if ! sha="$(git -C "${top}" rev-parse --verify --quiet "refs/remotes/${remote}/${REF_BRANCH}^{commit}")"; then
         printf '[FAIL] no remote-tracking ref %s/%s: fetch it\n' "${remote}" "${REF_BRANCH}" >&2
         return 1
     fi
     planPath="${PLAN_SCRIPT_DIR#"${PLAN_REPO_ROOT}"/}"
-    if ! git -C "${PLAN_REPO_ROOT}" cat-file -e "${sha}:${planPath}/DESIGN.md"; then
+    if ! git -C "${top}" cat-file -e "${sha}:${planPath}/DESIGN.md"; then
         printf '[FAIL] %s/DESIGN.md is not in %s/%s at %s: fetch it\n' "${planPath}" "${remote}" "${REF_BRANCH}" "${sha}" >&2
         return 1
     fi
@@ -537,7 +542,10 @@ d64_refused() {
 # branch nor its last fetch matters. 2 when GitHub did not answer.
 d64_branches() {
     local scratch="${PLAN_GIT_TMP:?}/d64-branches.git" refs="${PLAN_RUN_DIR}/d64-branches.txt" url sha name status
-    url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00161")" || return 1
+    url="$(git -C "${top}" remote get-url origin)" || return 1
     if ! git clone --quiet --bare --filter=tree:0 --no-tags "${url}" "${PLAN_GIT_TMP}/d64-branches.git"; then
         printf '[UNKNOWN] git clone of %s did not complete: its branches are not known\n' "${REF_REPO}" >&2
         return 2

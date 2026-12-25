@@ -297,9 +297,12 @@ The greps report which shape is present. A grep that MATCHED NOTHING ran perfect
 and found that shape absent — that is a finding, not a failure.
 
 NOTE
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../../scripts/lib/checked-top.bash
+    top="$(source "${repoRoot}/scripts/lib/checked-top.bash" && cd -- "${repoRoot}" && checked_top "plan 00124")" || { note_unanswered "which commit this checkout is at"; return 1; }
     printf -- '- checkout: %s\n' "${repoRoot}"
-    probe 'HEAD' git -C "${repoRoot}" log --oneline -1
-    probe 'branch and tracking' git -C "${repoRoot}" status --short --branch
+    probe 'HEAD' git -C "${top}" log --oneline -1
+    probe 'branch and tracking' git -C "${top}" status --short --branch
 
     if [[ ! -r "${play}" ]]; then
         printf -- '- play-browsers.yml is NOT READABLE at %s, so what this checkout\n' "${play}"

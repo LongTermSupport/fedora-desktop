@@ -11,6 +11,8 @@
 # UNITS holds "<path in fedora-desktop> <path in the new repository>" pairs, a tree or a file
 # each. A Go unit's source is under src-go/; its import path is SRC_MODULE/<path under src-go>.
 
+unset GIT_DIR GIT_WORK_TREE
+
 # src_git runs git on this checkout, clone_git on the clone (GIT_DIR rather than git -C: the
 # secret_file_guard cannot place a -C on a variable, hooks-daemon issue 474).
 # In a linked worktree the .git entry is a file naming the git directory, so it is read when it

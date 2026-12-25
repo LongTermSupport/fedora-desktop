@@ -1280,16 +1280,21 @@ rules:
   # a substitution, or has the word git outside quotes after a ; & or | outside quotes (in a
   # subshell, behind if, an assignment or xargs too).
   - id: qa-gate-bare-git
-    pattern-regex: '(?m)^(?![ \t]*#)(?!>[ \t])(?![ \t]*(?:echo|printf|print_\w+|die)[ \t](?![^\n]*\$\([ \t]*git[ \t])(?!(?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*[;&|](?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*?\bgit[ \t]))[^\n]*?(?:^|[;&|(!{]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t]|\bxargs(?:[ \t]+-[^ \t\n]+)*[ \t])[ \t]*(?:(?!GIT_DIR=)[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|[^ \t\n]*)[ \t]+)*git[ \t]+(?!-C[ \t])(?!--git-dir[= ])(?!config[ \t]+--file[ \t])[^\n]*$'
+    pattern-regex: '(?m)^(?![ \t]*#)(?!>[ \t])(?![ \t]*(?:echo|printf|print_\w+|die)[ \t](?![^\n]*\$\([ \t]*git[ \t])(?!(?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*[;&|](?:[^"''\n]|"[^"\n]*"|''[^''\n]*'')*?\bgit[ \t]))[^\n]*?(?:^|[;&|(!{)`]|\$\(|\b(?:if|then|do|else|elif|while|until|time|exec)[ \t]|\bxargs(?:[ \t]+-[^ \t\n]+)*[ \t])[ \t]*(?:(?!GIT_DIR=)[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|[^ \t\n]*)[ \t]+)*["'']?git["'']?[ \t]+(?!-C[ \t])(?!--git-dir[= ])(?!config[ \t]+--file[ \t])[^\n]*$'
     message: >
       qa-gate-bare-git: git answers for the work tree it finds from the current directory, which
       may be another checkout around the one to judge. Take the root from checked_top
       (scripts/lib/checked-top.bash) and run git -C "$root". See CLAUDE/QA.md "qa-gate-bare-git".
     paths:
       include:
-        - 'scripts/*.bash'
+        - 'scripts/**/*.bash'
+        - '/run.bash'
       exclude:
         - 'scripts/test-*.bash'
+        # git starts a hook at the top of the repository it judges.
+        - 'scripts/git-hooks/**'
+        # The check itself: it asks before anything is checked.
+        - 'scripts/lib/checked-top.bash'
     languages: [generic]
     severity: ERROR
     metadata:
@@ -1308,18 +1313,123 @@ rules:
   #
   # Not seen: a shell command that has the directory under another name.
   - id: qa-suite-own-checkout-git
-    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*(?:\bcd[ \t]+"?\$\{?REPO_ROOT\}?"?[ \t]*&&[ \t]*git[ \t]|\bgit[ \t]+-C[ \t]+"?\$\{?REPO_ROOT\}?"?[ \t]|["'']git["''],[ \t]*["'']-C["''],(?![ \t]*(?:str\()?(?:top|checked_top)\b)(?![^\n]*--show-toplevel))[^\n]*$'
+    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*(?:\bcd[ \t]+"?\$\{?(?:PLAN_REPO_ROOT|REPO_ROOT|repoRoot|repo_root)\}?"?[ \t]*&&[ \t]*git[ \t]|\bgit[ \t]+-C[ \t]+"?\$\{?(?:PLAN_REPO_ROOT|REPO_ROOT|repoRoot|repo_root)\}?"?[ \t]|["'']git["''],[ \t]*["'']-C["''],(?![ \t]*(?:str\()?(?:top|checked_top)\b)(?![^\n]*--show-toplevel))[^\n]*$'
     message: >
       qa-suite-own-checkout-git: git asked about the script's own checkout, which nobody checked is
       its work tree's top level; in a copy inside another checkout git lists the other one's files.
-      Take the directory from checked_top (scripts/lib/checked-top.bash). See CLAUDE/QA.md
-      "qa-suite-own-checkout-git".
+      Take the directory from checked_top (scripts/lib/checked-top.bash). One file is not read, CLAUDE/Plan/mkplan.bash: the hooks
+      daemon writes it and owns its fix. See CLAUDE/QA.md "qa-suite-own-checkout-git".
     paths:
       include:
         - 'scripts/qa-*.bash'
         - 'scripts/test-*.bash'
         - 'scripts/git-hooks/**'
         - 'scripts/lib/**'
+        - 'CLAUDE/Plan/**/*.bash'
+        - 'CLAUDE/Plan/**/*.sh'
+      exclude:
+        # Written by the hooks daemon, which owns its fix (hooks-daemon #1148).
+        - '/CLAUDE/Plan/mkplan.bash'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
+
+  # Rule: a plan script finds its checkout by walking up from its own path to the marker, never by
+  # asking git (Defence Before Fix; CLAUDE/QA.md "plan-root-from-git"; issue #791; R1 of
+  # CLAUDE/PlanScriptStandards.md).
+  #
+  # WRONG: REPO_ROOT="$(git rev-parse --show-toplevel)"
+  # RIGHT: the loop of R1, which stops at ansible.cfg
+  - id: plan-root-from-git
+    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*\$\([^\n]*\bgit\b[^\n]*\brev-parse\b[^\n]*--show-toplevel[^\n]*$'
+    message: >
+      plan-root-from-git: a plan script takes its checkout from git, which answers for the work tree
+      it finds, not the one the script lies in. Walk up from the script to ansible.cfg (R1 of
+      CLAUDE/PlanScriptStandards.md). One file is not read, CLAUDE/Plan/mkplan.bash: the hooks
+      daemon writes it and owns its fix. See CLAUDE/QA.md "plan-root-from-git".
+    paths:
+      include:
+        - 'CLAUDE/Plan/**/*.bash'
+        - 'CLAUDE/Plan/**/*.sh'
+      exclude:
+        # Written by the hooks daemon, which owns its fix (hooks-daemon #1148).
+        - '/CLAUDE/Plan/mkplan.bash'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
+
+  # Rule: a plan script names the repository it keeps between runs with --git-dir, which never walks
+  # up (Defence Before Fix; CLAUDE/QA.md "plan-kept-repo-by-directory"; issue #791). That the
+  # directory exists does not say it is still a repository.
+  #
+  # WRONG: mirror="$(plan_git_cache m.git)"    then, on a later line, git -C "${mirror}" fetch
+  # RIGHT: git --git-dir="${mirror}" fetch
+  - id: plan-kept-repo-by-directory
+    pattern-regex: '(?m)^[ \t]*(?![ \t]*#)[^\n]*?\b([A-Za-z_][A-Za-z0-9_]*)="?\$\(plan_git_cache\b[^\n]*\n(?:[^\n]*\n)*?(?![ \t]*#|[ \t]*(?:echo|printf)[ \t]+(?:"(?:[^"\\`$\n]|\\[^\n]|\$(?!\())*"|''[^''\n]*''|[^"''\\`$;|&()<>\n]|\$(?!\()|>&[0-9])*(?:\n|\z))[^\n]*(?:\bgit[ \t]+(?:-c[ \t]+[^ \t\n]+[ \t]+)*-C|\b(?:cd|pushd)[ \t]+(?:--[ \t]+)?)[ \t]*"?\$\{?\1\b\}?'
+    message: >
+      plan-kept-repo-by-directory: a plan script gives git the repository it keeps between runs as a
+      directory (git -C, cd or pushd), so when that is no repository any more git takes the one above it.
+      Name it with git --git-dir="${repo}". See CLAUDE/QA.md "plan-kept-repo-by-directory".
+    paths:
+      include:
+        - 'CLAUDE/Plan/**/*.bash'
+        - 'CLAUDE/Plan/**/*.sh'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
+
+  # Rule: a script that makes a repository of its own first drops the caller's GIT_DIR and
+  # GIT_WORK_TREE, which git puts before -C and before the current directory (Defence Before Fix;
+  # CLAUDE/QA.md "script-repo-in-caller-git"; issue #791). One finding a file, at the first repository
+  # made; the clean cases are in src-go/qa/cmd/qa-patterns/real_test.go, since a fixture is one file.
+  # The drop is a line of its own at the first column, so it is not one inside a function; in a plan
+  # script plan_init is one, because it drops both.
+  #
+  # WRONG: set -euo pipefail                                    git init -q "$work/repo"
+  # RIGHT: set -euo pipefail   unset GIT_DIR GIT_WORK_TREE      git init -q "$work/repo"
+  - id: script-repo-in-caller-git
+    pattern-regex: '\A(?:(?!(?:unset (?:-v )?(?:GIT_DIR GIT_WORK_TREE|GIT_WORK_TREE GIT_DIR)|plan_init(?![ \t]*\())\b)[^\n]*\n)*?\K(?![ \t]*#|[ \t]*(?:echo|printf)[ \t]+(?:"(?:[^"\\`$\n]|\\[^\n]|\$(?!\())*"|''[^''\n]*''|[^"''\\`$;|&()<>\n]|\$(?!\()|>&[0-9])*(?:\n|\z)|(?:unset (?:-v )?(?:GIT_DIR GIT_WORK_TREE|GIT_WORK_TREE GIT_DIR)|plan_init(?![ \t]*\())\b)[^\n]*\b(?:git|(?:in_git|git_in)(?:[ \t]+(?:[^ \t\n"'';|&()#]|"[^"\n]*"|''[^''\n]*'')+)?)[ \t]+(?:(?:(?:-[cC]|--(?:git-dir|work-tree|namespace))[ \t]+(?:[^ \t\n"'';|&()#]|"[^"\n]*"|''[^''\n]*'')+|-(?:[^ \t\n"'';|&()#]|"[^"\n]*"|''[^''\n]*'')+)[ \t]+)*(?:init|clone|worktree[ \t]+add)(?=[ \t\n;&)]|\z)'
+    message: >
+      script-repo-in-caller-git: this script makes a git repository of its own while GIT_DIR or
+      GIT_WORK_TREE of its caller may still be set, and git would then act on the caller's repository.
+      Put `unset GIT_DIR GIT_WORK_TREE` before the first one, after checked_top where the script asks
+      it; in a plan script plan_init does it. See CLAUDE/QA.md "script-repo-in-caller-git".
+    paths:
+      include:
+        - 'scripts/**/*.bash'
+        - 'CLAUDE/Plan/**/*.bash'
+        - 'CLAUDE/Plan/**/*.sh'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
+
+  # Rule: a suite that changes to its own checkout and then runs a plain git asks the same unchecked
+  # question on two lines (Defence Before Fix; CLAUDE/QA.md "qa-suite-cd-then-git"; issue #791). A
+  # second cd in between moves it elsewhere, and is clean.
+  #
+  # WRONG: cd "$REPO_ROOT"         then, on a later line, git ls-files
+  # RIGHT: top=$(cd "$REPO_ROOT" && checked_top test-x) || exit 2      git -C "$top" ls-files
+  - id: qa-suite-cd-then-git
+    pattern-regex: '(?m)^[ \t]*cd[ \t]+(?:--[ \t]+)?"?\$\{?REPO_ROOT\}?"?[ \t]*(?:\|\|[^\n]*)?\n(?:(?![ \t]*cd[ \t])[^\n]*\n)*?(?![ \t]*#)[^\n]*(?:^|[;&|(!{`]|\$\()[ \t]*git[ \t]+(?:ls-files|ls-tree|status|log|show|diff|grep|rev-parse|cat-file|merge-base)\b'
+    message: >
+      qa-suite-cd-then-git: after a cd to the script's own checkout, git is asked about a directory
+      nobody checked is its work tree's top level. Take it from checked_top
+      (scripts/lib/checked-top.bash). See CLAUDE/QA.md "qa-suite-cd-then-git".
+    paths:
+      include:
+        - 'scripts/test-*.bash'
     languages: [generic]
     severity: ERROR
     metadata:

@@ -173,16 +173,20 @@ def run_fzf(world, state, args):
 def build_trees(root, rev):
     """Two trees laid out the way the tools find their library: bypass (guard off) and shipped."""
     trees = {}
+    sys.path.insert(0, str(REPO))
+    from tests.helpers.git_top import checked_top
+
+    top = checked_top(REPO)
     for label in ("bypass", "shipped"):
         tree = root / label
         (tree / "bin").mkdir(parents=True)
         (tree / "lib/freeze").mkdir(parents=True)
         for tool, path in TOOLS.items():
-            blob = subprocess.run(["git", "-C", str(REPO), "show", f"{rev}:{path}"],
+            blob = subprocess.run(["git", "-C", top, "show", f"{rev}:{path}"],
                                   check=True, capture_output=True).stdout
             (tree / "bin" / tool).write_bytes(blob)
             (tree / "bin" / tool).chmod(0o755)
-        lib = subprocess.run(["git", "-C", str(REPO), "show", f"{rev}:{LIB}"],
+        lib = subprocess.run(["git", "-C", top, "show", f"{rev}:{LIB}"],
                              check=True, capture_output=True).stdout
         if label == "bypass":
             lib += b"\nassert_on_host() { :; }\n"

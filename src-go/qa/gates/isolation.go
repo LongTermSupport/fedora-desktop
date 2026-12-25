@@ -39,6 +39,7 @@ var osBinDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
 //
 //   - the locale is SuiteLocale, whatever LANG and LC_* the machine has;
 //   - no exported bash function (Fedora exports `which`), BASH_ENV or ENV reaches a suite;
+//   - neither GIT_DIR nor GIT_WORK_TREE reaches a suite, so its git asks about the directory it names;
 //   - a PATH directory holding a command this repository ships (ShippedCommands) is replaced by
 //     a stand-in holding everything else in it, so a suite finds the checkout's copy it put on
 //     PATH itself, or nothing: never one a play installed on this machine;
@@ -79,7 +80,7 @@ func (i Isolation) Apply(c proc.Cmd) proc.Cmd {
 	c.Env = slices.Concat(i.env, c.Env)
 	c.Drop = func(key string) bool {
 		switch key {
-		case "LANG", "LANGUAGE", "BASH_ENV", "ENV":
+		case "LANG", "LANGUAGE", "BASH_ENV", "ENV", "GIT_DIR", "GIT_WORK_TREE":
 			return true
 		case "PATH":
 			return i.dropPath

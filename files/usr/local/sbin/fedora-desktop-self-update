@@ -116,7 +116,8 @@ if ! SSH_KEYGEN="$(command -v ssh-keygen)"; then
     echo "fedora-desktop-self-update: ssh-keygen is not installed, so no signature can be checked" >&2
     exit 70
 fi
-GIT=(git -C "${CLONE}" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.ext.allow=never
+# Only the clone's own .git answers: no repository around it, and none the environment names.
+GIT=(env -u GIT_DIR -u GIT_WORK_TREE "GIT_CEILING_DIRECTORIES=${CLONE%/*}" git -C "${CLONE}" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.ext.allow=never
     -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false
     -c "gpg.ssh.program=${SSH_KEYGEN}" -c "gpg.ssh.allowedSignersFile=${ALLOWED_SIGNERS}")
 UNTRUSTED="re-run the self-update play: it moves the clone to the commit its channel deploys (the newest signed release tag, or on the branch channel the newest commit one of your listed keys signed)"

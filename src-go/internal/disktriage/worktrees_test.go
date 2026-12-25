@@ -17,7 +17,8 @@ import (
 
 // fakeGit answers the questions the worktree habit asks, from tables.
 type fakeGit struct {
-	top      string // the top level git names; "" is the directory asked about
+	top      string            // the top level git names; "" is the directory asked about
+	tops     map[string]string // the top level git names for one directory, before top
 	trees    []gitx.Worktree
 	merged   []string
 	dirty    map[string]bool
@@ -29,7 +30,7 @@ type fakeGit struct {
 }
 
 func (f *fakeGit) TopLevel(_ context.Context, dir string) (string, error) {
-	return cmp.Or(f.top, dir), nil
+	return cmp.Or(f.tops[dir], f.top, dir), nil
 }
 
 func (f *fakeGit) Worktrees(context.Context, string) ([]gitx.Worktree, error) { return f.trees, nil }
@@ -373,5 +374,21 @@ func TestWorktreesRefusesADirectoryThatIsNotTheTopLevel(t *testing.T) {
 	var notTop *hostgit.NotTopError
 	if !errors.As(err, &notTop) || got != nil {
 		t.Fatalf("got %v, err %v", got, err)
+	}
+}
+
+// A worktree directory that lost its own .git is answered for by the checkout around it: that
+// checkout's clean state says nothing about the files here, so the worktree is kept.
+func TestAWorktreeAnsweredForByAnotherCheckoutIsKept(t *testing.T) {
+	outer, inner := t.TempDir(), t.TempDir()
+	g := &fakeGit{
+		tops:   map[string]string{inner: outer},
+		trees:  []gitx.Worktree{{Path: "/r", Branch: "F44"}, {Path: inner, Branch: "done"}},
+		merged: []string{"done"},
+	}
+	empty := func(string) (fs.FS, error) { return fstest.MapFS{}, nil }
+	w := judged(t, g, empty)[inner]
+	if w.Reclaim != "" || !strings.Contains(w.Refusal, "not the top level of its work tree") || !strings.Contains(w.Refusal, outer) {
+		t.Fatalf("worktree judged by the checkout around it: %+v", w)
 	}
 }

@@ -163,7 +163,8 @@ cat >"$BIN/tee" <<'EOF'
 printf 'tee %s\n' "$*" >>"$TEST_LOG"
 cat >>"$TEST_LOG"
 EOF
-# git: answers only `git remote get-url origin`, with TEST_REMOTE. TEST_GIT_RC fails it with that
+# git: answers only `git --git-dir=.git remote get-url origin`, so never for a repository around this
+# one, with TEST_REMOTE. TEST_GIT_RC fails it with that
 # status and TEST_GIT_MSG, from its TEST_GIT_FAIL_FROM'th call on (default the first). git's
 # own "no such remote" is 2 with "error: No such remote 'origin'"; its fatal errors are 128.
 cat >"$BIN/git" <<'EOF'
@@ -172,7 +173,7 @@ set -euo pipefail
 n=$(($(cat "$TEST_GIT_COUNT") + 1))
 printf '%s\n' "$n" >"$TEST_GIT_COUNT"
 printf 'git %s\n' "$*" >>"$TEST_LOG"
-if [ "$*" != "remote get-url origin" ]; then
+if [ "$*" != "--git-dir=.git remote get-url origin" ]; then
     printf 'git fake: unexpected arguments: %s\n' "$*" >&2
     exit 99
 fi

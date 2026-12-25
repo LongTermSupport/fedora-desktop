@@ -290,7 +290,8 @@ plan_init() {
         _plan_err "no ansible.cfg between ${PLAN_SCRIPT_DIR} and its repository boundary — this script is not inside a fedora-desktop checkout, or the checkout is incomplete. The walk stops at the repo boundary ON PURPOSE: this repo is often nested inside another one that ALSO has an ansible.cfg, and resolving to that parent would appear to work." || return 1
     fi
     export PLAN_SCRIPT_DIR PLAN_REPO_ROOT
-    return 0
+    # git puts these before any directory a script gives it, so the caller's never reach one.
+    unset GIT_DIR GIT_WORK_TREE
 }
 
 # plan_mode <deploy|gather> — declare the run's nature up front. deploy means fail-fast

@@ -571,8 +571,11 @@
     # Cloned once and never updated here: moving it is the cycle's job, through the
     # signature gate. `update: false` leaves an existing clone exactly as it is, so a
     # re-run of this play cannot move root's code past the gate. `recursive: false`: a
-    # submodule's commits are not signed by a pinned key, so none is ever fetched.
+    # submodule's commits are not signed by a pinned key, so none is ever fetched. The ceiling
+    # keeps git in this folder: a broken .git there fails, and a repository around it is never used.
     - name: Clone the Deploy Checkout
+      environment:
+        GIT_CEILING_DIRECTORIES: "{{ self_update_clone | dirname }}"
       ansible.builtin.git:
         repo: "{{ self_update_remote_url }}"
         dest: "{{ self_update_clone }}"

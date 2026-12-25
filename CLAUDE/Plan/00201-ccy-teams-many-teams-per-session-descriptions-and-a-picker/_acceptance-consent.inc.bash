@@ -25,6 +25,8 @@
 # CONSENT, REPORT) and the M7 legs' (M7_TEAMS, M7_POLL_S, TEAMS_PRESENT, m7_ev, m7_poll,
 # evidence).
 
+unset GIT_DIR GIT_WORK_TREE
+
 readonly CONSENT_HELD_SUFFIX=".held-by-plan00201-consent-check"
 readonly CONSENT_NONE_SUFFIX=".absent-before-plan00201-consent-check"
 readonly CONSENT_SCRATCH_REPO="consent201-scratch"
@@ -138,7 +140,10 @@ consent_leftovers() {
 
 consent_make_checkout() {
     local url org
-    url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00201 consent")" || return 1
+    url="$(git -C "${top}" remote get-url origin)" || return 1
     org="$("${CHECK[@]}" github-owner "${url}")" || return 1
     SCRATCH="${PLAN_GIT_TMP:?}/consent"
     mkdir -- "${SCRATCH}" || return 1

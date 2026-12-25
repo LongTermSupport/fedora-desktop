@@ -5727,10 +5727,6 @@ reach it, and QA does not run in one.
 
 ### project_qa_git_tree
 
-**It reports, and blocks with issue #791.** It is in `Reporting`, not in `All`
-(`src-go/qa/rules/table.go`): `scripts/qa-go-qa.bash` runs it after the blocking rules, prints a
-`REPORT` line per finding and does not fail on one, because the class still has known instances outside Go.
-
 **What it is about.** A QA gate asks git about the root it was given: what git would publish,
 HEAD, a base, the common directory, the hooks path. git answers for the work tree it finds from
 that directory, which is the root's own only when the root is that work tree's top level. A root
@@ -5759,10 +5755,10 @@ from a variable that is not a constant; git run under another name (a path, a sh
 
 **In a test file of either module** it flags a question given word by word to the real runner,
 `proc.OS` or `execx.OS`: a suite that lists this repository's files is a gate. A command that makes or
-changes a repository (`gitWrites`) is clean. In the main module a function that also asks
+changes a repository (`gitWrites`) is clean, unless one of its words makes it a question (`gitReads`:
+`config --get`, `tag --list`, `branch --show-current`, `remote get-url`). In the main module a function that also asks
 `--show-toplevel` is clean. **Not caught**: git behind a helper that takes the words, or in a command
-held in a variable; a top level asked for and not compared; the reading forms of `gitWrites`, such as
-`config --get`, `tag --list`, `branch --show-current` and `remote get-url` (issue #791).
+held in a variable; a top level asked for and not compared.
 
 **In the main module** it judges every package. They ask git through the kit's `gitx`, so each call of a
 method of its `Git`, or of an interface `Git` satisfies, that takes a directory is flagged when the

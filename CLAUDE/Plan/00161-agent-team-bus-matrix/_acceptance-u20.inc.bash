@@ -388,8 +388,11 @@ u20_record_checkout() {
     else
         printf 'absent\n' >"${dir}/pingbus.list" || return 1
     fi
-    git -C "${PLAN_REPO_ROOT}" status --porcelain=v1 >"${dir}/git-status" || return 1
-    git -C "${PLAN_REPO_ROOT}" rev-parse HEAD >"${dir}/head" || return 1
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00161 u20")" || return 1
+    git -C "${top}" status --porcelain=v1 >"${dir}/git-status" || return 1
+    git -C "${top}" rev-parse HEAD >"${dir}/head" || return 1
 }
 
 # u20_expect_unchanged <before-dir> <after-dir> <file...> — each recorded file the same.
@@ -694,13 +697,16 @@ u20_hand_over_coordinator() {
 u20_check_seats_created() {
     local seat dir host path
     u20_record_checkout "$(u20_ev after-launch)" || return 1
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00161 u20")" || return 1
     u20_expect_unchanged "$(u20_ev before)" "$(u20_ev after-launch)" ccy.env.local.sha256 || return 1
     host="$("${U20[@]}" expected-host "${PLAN_REPO_ROOT}")" || return 1
     for seat in "${U20_SEATS[@]}"; do
         dir="$(u20_seat_dir "${seat}")"
         "${U20[@]}" seat-permissions "${dir}" || return 1
         for path in "${dir}" "${dir}/member.json" "${dir}/token"; do
-            if ! git -C "${PLAN_REPO_ROOT}" check-ignore -q -- "${path}"; then
+            if ! git -C "${top}" check-ignore -q -- "${path}"; then
                 printf '[FAIL] %s is not git-ignored\n' "${path}" >&2
                 return 1
             fi

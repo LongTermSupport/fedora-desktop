@@ -30,6 +30,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -304,9 +305,9 @@ def run_one(scen_, table, legacy):
         }
 
 
-def legacy_files(rev):
+def legacy_files(rev, top):
     """The bash as it was at the revision, with the one removed gate cut out."""
-    files = {rel: sh(["git", "show", f"{rev}:{rel}"], REPO) + "\n" for rel in LEGACY}
+    files = {rel: sh(["git", "show", f"{rev}:{rel}"], top) + "\n" for rel in LEGACY}
     text = cut_helper_counts_reader(files["scripts/qa-all.bash"])
     if REPORT_ASSIGN not in text:
         raise SystemExit("the legacy script no longer assigns its report path as expected")
@@ -321,8 +322,12 @@ def main():
     parser.add_argument("--out", default=str(TESTDATA))
     opts = parser.parse_args()
     out = Path(opts.out)
-    rev = sh(["git", "rev-parse", opts.rev], REPO)
-    legacy = legacy_files(rev)
+    sys.path.insert(0, str(REPO))
+    from tests.helpers.git_top import checked_top
+
+    top = checked_top(REPO)
+    rev = sh(["git", "rev-parse", opts.rev], top)
+    legacy = legacy_files(rev, top)
     table = load_table()
     scenarios = build_scenarios(table)
     (out / "golden").mkdir(parents=True, exist_ok=True)

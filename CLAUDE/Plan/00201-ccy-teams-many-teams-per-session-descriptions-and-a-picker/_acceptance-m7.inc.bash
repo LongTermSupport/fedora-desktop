@@ -373,7 +373,10 @@ print(value if isinstance(value, str) else "")
 # free now) and the host_vars file declaring exactly them.
 m7_write_teams() {
     local url org ports
-    url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00201 m7")" || return 1
+    url="$(git -C "${top}" remote get-url origin)" || return 1
     org="$("${CHECK[@]}" github-owner "${url}")" || return 1
     mapfile -t ports < <("${CHECK[@]}" bus-ports 2 "${OWNER_HOST_VARS}")
     if [[ "${#ports[@]}" -ne 2 ]]; then

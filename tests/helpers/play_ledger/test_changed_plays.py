@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 from helpers.play_ledger import changed_plays, group_vars, ledger, store
 from helpers.self_update import affected_plays
 from helpers.self_update.affected_plays import Inputs
+from tests.helpers.git_pair import GitPair
 
 COMMIT_A = "a" * 40
 COMMIT_B = "b" * 40
@@ -366,6 +367,16 @@ class TestMainOrderAt(unittest.TestCase):
             first = _git(root, "rev-parse", "HEAD").strip()
             with mock.patch.dict(os.environ, _isolated_git_env(), clear=True):
                 self.assertEqual(changed_plays.main_order_at(root, first), [])
+
+    def test_it_reads_its_own_root_and_refuses_a_directory_in_another_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            pair = GitPair(scratch, {changed_plays.MAIN_PLAYBOOK: "- import_playbook: imports/play-one.yml\n"})
+            for variables in pair.environments():
+                with self.subTest(variables=sorted(variables)), pair.named(variables):
+                    self.assertEqual(changed_plays.main_order_at(pair.own, pair.commits[pair.own][0]),
+                                     ["playbooks/imports/play-one.yml"])
+                    with self.assertRaisesRegex(ValueError, "not the top of one"):
+                        changed_plays.main_order_at(pair.copy, pair.commits[pair.copy][0])
 
 
 def _append_run(base: str, play: str, *, outcome: str, finished: str,
@@ -1072,6 +1083,15 @@ class TestRealGit(unittest.TestCase):
             _write(root, "b.txt", "uncommitted\n")
             with mock.patch.dict(os.environ, _isolated_git_env(), clear=True):
                 self.assertEqual(sorted(changed_plays.changed_since(root, first)), ["a.txt", "b.txt"])
+
+    def test_changed_since_reads_its_own_root_and_refuses_a_directory_in_another_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            pair = GitPair(scratch)
+            for variables in pair.environments():
+                with self.subTest(variables=sorted(variables)), pair.named(variables):
+                    self.assertEqual(changed_plays.changed_since(pair.own, pair.commits[pair.own][0]), ["own.txt"])
+                    with self.assertRaisesRegex(ValueError, "not the top of one"):
+                        changed_plays.changed_since(pair.copy, pair.commits[pair.copy][0])
 
     def test_main_runs_the_play_whose_deployed_file_changed(self) -> None:
         """The success criterion end to end: the real mapper, the real ledger, the real git."""

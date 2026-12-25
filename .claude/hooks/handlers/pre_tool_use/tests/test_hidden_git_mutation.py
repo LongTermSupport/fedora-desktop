@@ -189,6 +189,19 @@ class TestEverySpellingOfRunningAScript:
         _git(repo, "add", "rescue.bash")
         assert handler.matches(_bash("bash rescue.bash", repo)) is True
 
+    def test_the_scripts_own_repository_is_asked_whatever_git_dir_names(self, handler, repo, tmp_path, monkeypatch):
+        """The answer comes from the checkout the script lies in."""
+        other = tmp_path / "other"
+        other.mkdir()
+        _git(other, "init", "-q")
+        _write(other / "rescue.bash", RESCUE_FIXTURE)
+        _git(other, "add", "rescue.bash")
+        _git(other, "commit", "-q", "-m", "tool")
+        _write(repo / "rescue.bash", RESCUE_FIXTURE)
+        monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+        assert handler.matches(_bash("bash rescue.bash", repo)) is True
+        assert handler.matches(_bash("bash rescue.bash", other)) is False
+
     @pytest.mark.parametrize(
         "command",
         [

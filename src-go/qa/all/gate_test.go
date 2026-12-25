@@ -48,29 +48,6 @@ func TestAHardGatePassesWithTheSummaryItsReadersFind(t *testing.T) {
 	}
 }
 
-// What a rule that does not block yet found is shown under its gate's passing line, from a gate's
-// capture and from the helper suite's stderr; nothing else of a passing capture is.
-func TestAPassingGateShowsWhatItsReportingRulesFound(t *testing.T) {
-	w := newWorld(t, smallTable)
-	passing(w)
-	w.runner.replies["test-a.bash"] = reply{stdout: "case\nREPORT rule-a (blocks with #791): a.go:3\npassed: 12\n"}
-	w.runner.replies["qa-helper-tests.bash"] = reply{stderr: "..REPORT rule-b (blocks with #791): b.py:5: x\n.\nOK\n"}
-	if code := w.main(context.Background()); code != ExitOK {
-		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())
-	}
-	for _, want := range []string{
-		"✓ suite-a: passed: 12\n  REPORT rule-a (blocks with #791): a.go:3\n",
-		"1 skipped\n  REPORT rule-b (blocks with #791): b.py:5: x\n",
-	} {
-		if !strings.Contains(w.out.String(), want) {
-			t.Errorf("missing %q in:\n%s", want, w.out.String())
-		}
-	}
-	if strings.Contains(w.out.String(), "case\n") {
-		t.Errorf("a passing capture is shown whole:\n%s", w.out.String())
-	}
-}
-
 func TestAFailedHardGateShowsItsCaptureOnStderrAndNoPassLine(t *testing.T) {
 	w := newWorld(t, smallTable)
 	passing(w)

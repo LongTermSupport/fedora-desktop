@@ -25,6 +25,8 @@
 # CCY_LAUNCHER, CHECK, GB_CHECK, REPORT, HOST_VARS_FILE, OWNER_HOST_VARS, INSTALLER) and the
 # plan library's PLAN_RUN_DIR, PLAN_REPO_ROOT and PLAN_SCRIPT_DIR.
 
+unset GIT_DIR GIT_WORK_TREE
+
 readonly GB_TEAMS=("${TEAM_A}" "${TEAM_B}")
 #: The tmux session names, which the launcher makes the container's ccy-session label, and the
 #: description every team of the run starts with (how a leftover is known as ours). A caller
@@ -300,7 +302,10 @@ gb_signing_off() {
 # supervisor.
 gb_make_checkout() {
     local url file
-    url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00194")" || return 1
+    url="$(git -C "${top}" remote get-url origin)" || return 1
     GB_CHECKOUT_MADE=1
     GB_CHECKOUT="${PLAN_GIT_TMP:?}/checkout/accept194"
     mkdir -p -- "${GB_CHECKOUT}/.claude/ccy" || return 1

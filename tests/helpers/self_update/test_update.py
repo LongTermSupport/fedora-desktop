@@ -294,6 +294,29 @@ class TestTheGate(UpdateCase):
         self.assertTrue(os.path.isabs(pinned["gpg.ssh.program"]))
         self.assertEqual(pinned["gpg.ssh.allowedSignersFile"], os.path.abspath(self.fx.allowed))
 
+    def test_a_repository_named_in_the_environment_is_left_alone(self) -> None:
+        new = self.fx.commit("a.txt", "a\n", "owner change", sign="owner")
+        self.fx.push()
+        other = os.path.join(self.fx.root, "another-clone")
+        self.fx.git(self.fx.root, "clone", "-q", self.fx.origin, other)
+        self.fx.git(other, "checkout", "-q", "-B", BRANCH, f"{new}~1")
+        before = self.fx.git(other, "rev-parse", "HEAD")
+        with mock.patch.dict(self.fx.env, {"GIT_DIR": os.path.join(other, ".git"), "GIT_WORK_TREE": other}):
+            code, _, err = self.fx.run()
+        self.assertEqual(code, update.EXIT_OK, err)
+        self.assertEqual(self.fx.deployed(), new)
+        self.assertEqual(self.fx.git(other, "rev-parse", "HEAD"), before)
+
+    def test_a_directory_inside_another_checkout_is_refused_and_nothing_moves(self) -> None:
+        before = self.fx.deployed()
+        self.fx.commit("a.txt", "a\n", "owner change", sign="owner")
+        self.fx.push()
+        inner = os.path.join(self.fx.deploy, "vars")
+        code, out, err = self.fx.run(checkout=inner)
+        self.assertEqual((code, out), (update.EXIT_GIT_FAILED, ""))
+        self.assertIn("not the top of one", err)
+        self.assertEqual(self.fx.deployed(), before)
+
     def test_only_a_quiet_one_from_merge_base_is_not_an_ancestor(self) -> None:
         """`merge-base --is-ancestor` says "no" with a quiet 1; a 1 that carries git's
         words is git failing, and is refused rather than read as "not an ancestor"."""

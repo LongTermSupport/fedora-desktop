@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -137,6 +138,75 @@ func TestRealSemgrepScansTestsDirectoriesAndLargeScripts(t *testing.T) {
 	for _, file := range []string{"scripts/tests/bad.bash", "scripts/vendor/bad.bash", "scripts/big.bash"} {
 		if !strings.Contains(got.stdout, "  ✗ "+file+"\n") {
 			t.Fatalf("%s was not scanned:\n%s", file, got.stdout)
+		}
+	}
+}
+
+// script-repo-in-caller-git: a script that makes a repository drops GIT_DIR and GIT_WORK_TREE
+// first, and so does a plan script, where plan_init drops them. A strict-mode line in a script it
+// writes later does not ask for a second one.
+func TestRealSemgrepAsksAScriptToDropTheCallersGitBeforeItMakesARepository(t *testing.T) {
+	const drop, create = "unset GIT_DIR GIT_WORK_TREE\n", "git -c user.name=t init -q \"$work/repo\"\n"
+	const strict = "#!/usr/bin/bash\nset -uo pipefail\n"
+	got := realRun(t, map[string]string{
+		"scripts/test-kept.bash":     strict + create,
+		"scripts/test-late.bash":     strict + create + drop,
+		"scripts/test-clone.bash":    strict + "git clone -q \"$work/repo\" \"$work/copy\"\n",
+		"scripts/test-worktree.bash": strict + "git -C \"$top\" worktree add -q \"$work/tree\"\n",
+		"scripts/test-named.bash":    strict + "git --git-dir=\"$work/repo\" init -q\n",
+		"scripts/test-quoted.bash":   strict + "git -c user.name=\"a b\" -c 'x.y=1 2' init\n",
+		"scripts/test-helper.bash":   strict + "in_git \"$work/repo\" init -q\n",
+		"scripts/test-function.bash": strict + "f() {\n    " + drop + "}\n" + create,
+		"CLAUDE/Plan/00001-x/a.bash": strict + create,
+		"CLAUDE/Plan/00001-x/b.bash": strict + "plan_init \"${BASH_SOURCE[0]}\"\n" + create,
+		"scripts/test-order.bash":    strict + "unset GIT_WORK_TREE GIT_DIR\n" + create,
+		"scripts/test-message.bash":  strict + "in_git \"$work/repo\" commit -qm init --allow-empty\n",
+		"scripts/test-dropped.bash":  strict + drop + create + "cat > \"$work/x\" <<'X'\nset -euo pipefail\nX\n" + create,
+		"scripts/test-comment.bash":  strict + "# git init -q makes a repository\n",
+		"scripts/test-echo.bash":     strict + "echo \"git clone \\\"it\\\" by hand\" >&2\nprintf '%s\\n' 'git init; then again'\n",
+		"scripts/test-echorun.bash":  strict + "echo \"made\"; " + create,
+		"scripts/test-echosub.bash":  strict + "echo \"$(" + "git clone \"$from\" x)\"\n",
+		"scripts/test-word.bash":     strict + "git --git-dir \"$work/repo\" init -q\n",
+		"CLAUDE/Plan/00001-x/c.bash": strict + "plan_init() {\n    :\n}\n" + create,
+	})
+	for rel, line := range map[string]string{
+		"scripts/test-kept": "3", "scripts/test-late": "3", "scripts/test-clone": "3", "scripts/test-worktree": "3",
+		"scripts/test-named": "3", "scripts/test-quoted": "3", "scripts/test-helper": "3", "scripts/test-function": "6",
+		"CLAUDE/Plan/00001-x/a": "3", "CLAUDE/Plan/00001-x/c": "6",
+		"scripts/test-echorun": "3", "scripts/test-echosub": "3", "scripts/test-word": "3",
+	} {
+		found := regexp.MustCompile("(?m)^  ✗ " + rel + "\\.bash\n    .*script-repo-in-caller-git:" + line + " ")
+		if !found.MatchString(got.stdout) {
+			t.Errorf("%s was not refused at line %s:\n%s", rel, line, got.stdout)
+		}
+	}
+	for _, rel := range []string{
+		"scripts/test-dropped", "scripts/test-comment", "scripts/test-order", "scripts/test-message", "CLAUDE/Plan/00001-x/b",
+		"scripts/test-echo",
+	} {
+		clean := regexp.MustCompile("(?m)^  ✗ " + rel + "\\.bash\n    .*script-repo-in-caller-git")
+		if clean.MatchString(got.stdout) {
+			t.Errorf("%s was refused:\n%s", rel, got.stdout)
+		}
+	}
+}
+
+// Of the plan scripts only the daemon's own CLAUDE/Plan/mkplan.bash is left out of the two checkout
+// rules: a neighbour, and a file of the same name in another folder, are read.
+func TestRealSemgrepLeavesOutOnlyTheDaemonsPlanHelper(t *testing.T) {
+	script := "#!/usr/bin/bash\nREPO_ROOT=\"$(git rev-parse --show-toplevel)\"\ngit -C \"$REPO_ROOT\" ls-files\n"
+	got := realRun(t, map[string]string{
+		"CLAUDE/Plan/mkplan.bash":         script,
+		"CLAUDE/Plan/mkplan-2.bash":       script,
+		"CLAUDE/Plan/00001-x/mkplan.bash": script,
+	})
+	if strings.Contains(got.stdout, "✗ CLAUDE/Plan/mkplan.bash\n") {
+		t.Errorf("the daemon's file was read:\n%s", got.stdout)
+	}
+	for _, rel := range []string{"CLAUDE/Plan/mkplan-2.bash", "CLAUDE/Plan/00001-x/mkplan.bash"} {
+		found := regexp.MustCompile("(?m)^  ✗ " + regexp.QuoteMeta(rel) + "\n    .*plan-root-from-git:2 .*qa-suite-own-checkout-git:3 ")
+		if got.code != patterns.ExitFailed || !found.MatchString(got.stdout) {
+			t.Errorf("exit %d, %s was not refused by both rules:\n%s", got.code, rel, got.stdout)
 		}
 	}
 }

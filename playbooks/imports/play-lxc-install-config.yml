@@ -308,7 +308,11 @@
       become: true
       become_user: "{{ user_login }}"
       block:
+        # The ceiling keeps git in this folder: a broken .git there fails, and a repository
+        # around it is never used.
         - name: Clone lxc-bash (public, HTTPS — no GitHub auth)
+          environment:
+            GIT_CEILING_DIRECTORIES: "/home/{{ user_login }}/Projects"
           ansible.builtin.git:
             repo: https://github.com/LongTermSupport/lxc-bash.git
             dest: "/home/{{ user_login }}/Projects/lxc-bash"

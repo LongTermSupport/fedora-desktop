@@ -30,6 +30,8 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ -z "$1" ] || [ -z "${2-x}" ]; then
 fi
 hook="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/git-hooks/pre-commit"
 root=$(checked_top qa-ccy-version-bump) || exit 2
+# git puts these before -C, and the scratch clone below is another repository.
+unset GIT_DIR GIT_WORK_TREE
 base=$(in_git rev-parse -q --verify "$1^{commit}")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT

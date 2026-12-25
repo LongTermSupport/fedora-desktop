@@ -48,6 +48,8 @@ need_checkout() {
         printf '[ERROR] probe %s needs a checkout directory, got "%s"\n' "${probe}" "${checkout}" >&2
         return 1
     fi
+    # shellcheck source-path=SCRIPTDIR source=../../../../scripts/lib/checked-top.bash
+    checkout="$(source "$(dirname "${BASH_SOURCE[0]}")/../../../../scripts/lib/checked-top.bash" && cd -- "${checkout}" && checked_top "plan 00183")" || return 1
 }
 
 probe_prompt() {
@@ -55,10 +57,10 @@ probe_prompt() {
         printf '[ERROR] %s/gitprompt.sh is missing; play-git-configure-and-tools.yml clones it\n' "${PROMPT_DIR}" >&2
         return 1
     fi
-    run "installed bash-git-prompt commit" git -C "${PROMPT_DIR}" log -1 --format='%H %ci %s'
-    run "installed bash-git-prompt: a shallow clone?" git -C "${PROMPT_DIR}" rev-parse --is-shallow-repository
+    run "installed bash-git-prompt commit" git --git-dir="${PROMPT_DIR}/.git" log -1 --format='%H %ci %s'
+    run "installed bash-git-prompt: a shallow clone?" git --git-dir="${PROMPT_DIR}/.git" rev-parse --is-shallow-repository
     run "the last background fetch's words (git-prompt-fetch)" cat "${HOME}/.cache/git-prompt-fetch.log"
-    run "local changes to the installed copy (empty = none)" git -C "${PROMPT_DIR}" status --porcelain
+    run "local changes to the installed copy (empty = none)" git --git-dir="${PROMPT_DIR}/.git" --work-tree="${PROMPT_DIR}" status --porcelain
     run "its fetch code (FETCH_HEAD path, timer, fetch command)" grep -nE 'FETCH_HEAD|FETCH_TIMEOUT|FETCH_REMOTE_STATUS|git fetch|git-common-dir|olderThanMinutes \(' "${PROMPT_DIR}/gitprompt.sh"
     run "GIT_PROMPT_ settings in ~/.bashrc" grep -n 'GIT_PROMPT_\|bash-git-prompt' "${HOME}/.bashrc"
     run "GIT_PROMPT_ settings in other start-up files" grep -rn 'GIT_PROMPT_' "${HOME}/.bash_profile" "${HOME}/.profile" "${HOME}/.bashrc-includes" "${HOME}/.git-prompt-colors.sh" /etc/bashrc /etc/profile.d

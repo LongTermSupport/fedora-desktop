@@ -177,9 +177,12 @@ syntax_check_deployed() {
 }
 
 checkout_history() {
-  git -C "${PLAN_REPO_ROOT}" log --oneline -1
+  local top
+  # shellcheck source-path=SCRIPTDIR source=../../../../scripts/lib/checked-top.bash
+  top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00157")" || return 1
+  git -C "${top}" log --oneline -1
   echo "--- last changes to the launcher and its libraries:"
-  git -C "${PLAN_REPO_ROOT}" log --format='%h %ad %s' --date=iso -10 -- \
+  git -C "${top}" log --format='%h %ad %s' --date=iso -10 -- \
     files/var/local/claude-code/ files/var/local/claude-yolo/lib/ playbooks/imports/play-claude-yolo.yml
 }
 

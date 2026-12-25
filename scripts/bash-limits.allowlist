@@ -60,7 +60,7 @@ files/var/local/claude-yolo/lib/token-management.bash	1001	27	1075	-
 files/var/local/colours	65	16	65	-
 files/var/local/docker-in-lxc	591	20	500	-
 files/var/local/ps1-prompt	76	6	78	-
-run.bash	2749	66	2701	assoc,data
+run.bash	2743	66	2701	assoc,data
 scripts/check-displaylink-status.sh	211	1	231	-
 scripts/check-pinned-versions.bash	132	3	126	data
 scripts/collect-diagnostics.bash	352	9	365	-

@@ -1655,8 +1655,8 @@
                   case "$account" in
                       {% for alias, username in github_accounts.items() %}
                       {{ alias }})
-                          git init
-                          git remote add origin "git@github.com-{{ alias }}:${repo}.git"
+                          git init || return 1
+                          git --git-dir=.git remote add origin "git@github.com-{{ alias }}:${repo}.git" || return 1
                           echo "Repository initialized with {{ alias }} account"
                           echo "Remote: git@github.com-{{ alias }}:${repo}.git"
                           ;;

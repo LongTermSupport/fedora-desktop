@@ -42,7 +42,17 @@ case "${1:-}" in
 esac
 
 PLAN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(git -C "$PLAN_DIR" rev-parse --show-toplevel)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+while [[ "$REPO_ROOT" != "/" && ! -e "$REPO_ROOT/ansible.cfg" ]]; do
+    if [[ -e "$REPO_ROOT/.git" ]]; then
+        printf '[FATAL] no ansible.cfg between this script and the repo root %s\n' "$REPO_ROOT" >&2
+        exit 1
+    fi
+    REPO_ROOT="$(dirname "$REPO_ROOT")"
+done
+[[ -e "$REPO_ROOT/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above this script\n' >&2; exit 1; }
+# shellcheck source-path=SCRIPTDIR source=../../../../scripts/lib/checked-top.bash
+top="$(source "${REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${REPO_ROOT}" && checked_top "plan 00083")" || exit 1
 REPORTS_DIR="$PLAN_DIR/logs"
 mkdir -p "$REPORTS_DIR"
 LOG="$REPORTS_DIR/backlog-triage.log"
@@ -136,7 +146,7 @@ p2_population() {
         case "$first" in
             "#!"*bash* | "#!"*sh | "#!"*python*) printf '%s\n' "$REPO_ROOT/$rel" ;;
         esac
-    done < <(git -C "$REPO_ROOT" ls-files)
+    done < <(git -C "$top" ls-files)
 }
 
 scan_signal() {
@@ -192,7 +202,7 @@ comment_size_backlog() {
             count_blocks=$((count_blocks + 1))
             echo "  BLOCK >40 contiguous comment lines  ${f#"$REPO_ROOT"/}"
         fi
-    done < <(git -C "$REPO_ROOT" ls-files -z \
+    done < <(git -C "$top" ls-files -z \
         -- '*.bash' '*.py' '*.sh' '*.js' 'files/home/.local/bin/*' 'files/var/local/*' \
         | tr '\0' '\n' | while IFS= read -r rel; do
             [ -f "$REPO_ROOT/$rel" ] && printf '%s\n' "$REPO_ROOT/$rel"
@@ -232,7 +242,7 @@ sensitive_content_sources() {
     if [ -f "$wordlist" ]; then
         # NEVER print the contents. A count and the path is the whole payload.
         echo "present: ${wordlist#"$REPO_ROOT"/} — $(grep -cve '^[[:space:]]*$' "$wordlist") non-empty line(s)"
-        if git -C "$REPO_ROOT" check-ignore -q "$wordlist"; then
+        if git -C "$top" check-ignore -q "$wordlist"; then
             echo "gitignored: yes"
         else
             echo "gitignored: NO — THIS IS A LEAK RISK"
@@ -269,7 +279,7 @@ report_pattern() {
     local label="$1" pattern="$2"
     shift 2
     local hits n
-    if hits="$(git -C "$REPO_ROOT" grep -InE "$pattern" -- "$@")"; then :; else hits=""; fi
+    if hits="$(git -C "$top" grep -InE "$pattern" -- "$@")"; then :; else hits=""; fi
     n="$(printf '%s\n' "$hits" | count_nonempty)"
     echo "-- $label: $n match(es)"
     if [ "$n" -gt 0 ]; then
@@ -301,7 +311,7 @@ candidate_patterns() {
     # sensitive_content scans EVERY Write/Edit path, so this probe now does too:
     # no pathspec exclusions, and the count is the searched set.
     local searched_count
-    searched_count="$(git -C "$REPO_ROOT" ls-files | count_nonempty)"
+    searched_count="$(git -C "$top" ls-files | count_nonempty)"
     echo "COVERAGE: $searched_count tracked file(s) SEARCHED — no path excluded,"
     echo "          matching the handler, which has no exclude_paths either."
     echo
@@ -311,7 +321,7 @@ candidate_patterns() {
 
     echo "-- non-example email addresses"
     local emails filtered n_em
-    if emails="$(git -C "$REPO_ROOT" grep -IhoE "$any_email")"; then :; else emails=""; fi
+    if emails="$(git -C "$top" grep -IhoE "$any_email")"; then :; else emails=""; fi
     if filtered="$(printf '%s\n' "$emails" | grep -vE '@example\.(com|org|net)')"; then :; else filtered=""; fi
     n_em="$(printf '%s\n' "$filtered" | count_nonempty)"
     echo "   $n_em non-example address(es) across the searched set"
@@ -367,7 +377,7 @@ row_detail_coverage() {
                     # so a word present only in an untracked log read as "the plan
                     # still carries it", and the check vouched for content survival
                     # using a file that is not in the repository at all.
-                    if git -C "$REPO_ROOT" grep -qiF -- "$word" -- "CLAUDE/Plan/$target"; then :; else printf '%s ' "$word"; fi
+                    if git -C "$top" grep -qiF -- "$word" -- "CLAUDE/Plan/$target"; then :; else printf '%s ' "$word"; fi
                 done
         )"
         if [ -z "$missing" ]; then

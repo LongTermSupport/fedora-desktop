@@ -129,7 +129,7 @@ printf 'VMTEST-CHECK-PLANNED %d\n' "${PLANNED}"
 
 # ── 1. the repo is at the pinned commit ───────────────────────────────────────────────
 head=""
-if head="$(git -C "${REPO}" rev-parse HEAD 2>&1)"; then
+if head="$(git --git-dir="${REPO}/.git" rev-parse HEAD 2>&1)"; then
     if [[ "${head}" == "${VMTEST_COMMIT:-}" ]]; then
         check pass repo-cloned-at-pinned-commit "${head:0:12}"
     else
@@ -144,7 +144,7 @@ fi
 # The empty-identity path clones over HTTPS. With an identity configured the remote must be
 # git@github.com, or this scenario proved nothing about SSH auth.
 origin=""
-if origin="$(git -C "${REPO}" remote get-url origin 2>&1)"; then
+if origin="$(git --git-dir="${REPO}/.git" remote get-url origin 2>&1)"; then
     if [[ "${origin}" == git@github.com:* ]]; then
         check pass git-remote-is-ssh
     else

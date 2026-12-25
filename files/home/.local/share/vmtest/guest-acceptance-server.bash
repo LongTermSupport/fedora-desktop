@@ -64,7 +64,7 @@ printf 'VMTEST-CHECK-PLANNED %d\n' "${PLANNED}"
 
 # ── 1. the repo is at the pinned commit ───────────────────────────────────────────────
 head=""
-if head="$(git -C "${REPO}" rev-parse HEAD 2>&1)"; then
+if head="$(git --git-dir="${REPO}/.git" rev-parse HEAD 2>&1)"; then
     if [[ "${head}" == "${VMTEST_COMMIT:-}" ]]; then
         check pass repo-cloned-at-pinned-commit "${head:0:12}"
     else

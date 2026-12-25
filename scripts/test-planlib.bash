@@ -18,6 +18,7 @@
 # Style note 2: the banned-idiom needles are ASSEMBLED FROM FRAGMENTS. Written literally,
 # this file would contain the very error-hiding patterns it exists to forbid.
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly HERE
@@ -201,6 +202,12 @@ assert_eq "plan_init exports PLAN_SCRIPT_DIR (the plan folder, not the cwd)" \
 run_capture bash -c "cd / && source '${LIB}' && plan_init '${FAKE_SCRIPT}' && printf '%s' \"\${PLAN_REPO_ROOT}\""
 assert_eq "plan_init resolves the same root when invoked from an unrelated cwd" \
     "${TMPROOT}/f/repo" "${OUT}"
+
+# git puts GIT_DIR and GIT_WORK_TREE before any directory a script gives it, so a caller's never last
+# past plan_init.
+run_capture env GIT_DIR=/elsewhere/.git GIT_WORK_TREE=/elsewhere \
+    bash -c "source '${LIB}' && plan_init '${FAKE_SCRIPT}' && printf '[%s]' \"\${GIT_DIR-}\${GIT_WORK_TREE-}\""
+assert_eq "plan_init drops the caller's GIT_DIR and GIT_WORK_TREE" "[]" "${OUT}"
 
 run_capture plan_init "${TMPROOT}/e/nothing/here/x.bash"
 assert_eq "plan_init fails when the marker walk finds nothing" "1" "${RC}"

@@ -20,7 +20,7 @@ import hashlib
 import os
 import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import NamedTuple
 
 #: How many dirty paths a record names. Past it the list is cut and flagged as cut, and a
@@ -35,10 +35,22 @@ _COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 Runner = Callable[..., subprocess.CompletedProcess]
 
 
-def own_repository_env() -> dict[str, str]:
-    """The environment without GIT_DIR and GIT_WORK_TREE. With either set git answers for the repository
-    it names and calls any directory the top, whatever `-C` says (issue #752)."""
-    return {name: value for name, value in os.environ.items() if name not in ("GIT_DIR", "GIT_WORK_TREE")}
+def own_repository_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """`env`, by default the process's own, without GIT_DIR and GIT_WORK_TREE. With either set git answers
+    for the repository it names and calls any directory the top, whatever `-C` says (issue #752)."""
+    return {name: value for name, value in (os.environ if env is None else env).items()
+            if name not in ("GIT_DIR", "GIT_WORK_TREE")}
+
+
+def require_top(repo_root: str, *, run: Runner = subprocess.run, env: Mapping[str, str] | None = None,
+                timeout: float | None = None) -> None:
+    """Raise ValueError unless `repo_root` is the top of a git checkout of its own."""
+    asked = run(["git", "-C", repo_root, "rev-parse", "--show-prefix"], check=False, capture_output=True,
+                text=True, timeout=timeout, env=own_repository_env(env))
+    if asked.returncode != 0:
+        raise ValueError(f"git rev-parse in {repo_root!r} failed: {asked.stderr.strip()}")
+    if asked.stdout.strip():
+        raise ValueError(f"{repo_root!r} is inside a git checkout, not the top of one")
 
 
 def _git(repo_root: str, arguments: list[str], run: Runner) -> str:
