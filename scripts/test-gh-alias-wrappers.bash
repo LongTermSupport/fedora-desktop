@@ -238,6 +238,13 @@ touch "$STUB_DIR/no-folder"
 OUT="$(run_fn clone-lts owner/repo)"
 check "a remote that cannot be set is a failure" "no" "$([ "${OUT##*rc=}" = 0 ] && echo yes || echo no)"
 
+for address in "" "ssh://example.com/owner/repo" "https://github.com/owner/repo/"; do
+    start primary
+    OUT="$(run_fn clone-lts "$address")"
+    check "an address with no repository in it is refused: '$address'" "rc=1" "$(printf '%s\n' "$OUT" | awk 'END {print}')"
+    check "  and nothing is cloned" "" "$(cat "$STUB_DIR/calls.log")"
+done
+
 echo "== gh-token-lts"
 start primary
 OUT="$(run_fn gh-token-lts)"
