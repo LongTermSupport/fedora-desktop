@@ -14,7 +14,7 @@ var GroupKillSeam = &analysis.Analyzer{
 	Name: "project_group_kill_seam",
 	Doc: `project_group_kill_seam forbids process-group and session control outside the runner.
 
-Flagged outside qa/internal/proc and internal/execx: a call of syscall.Kill (or unix.Kill) whose
+Flagged outside qakit/proc and internal/execx: a call of syscall.Kill (or unix.Kill) whose
 pid is negated, which signals a whole process group; SysProcAttr's Setpgid, Setsid, Pgid, Setctty
 and Foreground fields, set in a literal or by assignment; and calls of syscall.Setpgid,
 syscall.Setsid and their unix twins.
@@ -23,14 +23,14 @@ A timeout that kills one group reaches only that group. A command the first comm
 group or session of its own is not in it, and a SIGKILLed command cannot pass the kill on, so it
 outlives the timeout: qa-changed's 30-minute timeout left go-qa running because qa-lock started it
 through the same runner, in a group of its own (issue 610). The runner's one reaper
-(qa/internal/proc) therefore ends the whole tree, found through /proc, and every group or session
+(qakit/proc) therefore ends the whole tree, found through /proc, and every group or session
 is made there; a second place that makes or kills groups is a second way to leave a command
 behind.
 
 Not caught: a negative pid built in a variable (the call's argument is judged, not its value),
 and a process started outside the runner (project_seam_exec's business).
 
-How to fix: run the command through the runner; add the capability to qa/internal/proc if it
+How to fix: run the command through the runner; add the capability to qakit/proc if it
 is missing.`,
 	Run:        perPass(runGroupKillSeam),
 	ResultType: noResultType,
@@ -70,7 +70,7 @@ func checkGroupKill(pass *analysis.Pass, call *ast.CallExpr) {
 		return
 	}
 	if neg, ok := ast.Unparen(call.Args[0]).(*ast.UnaryExpr); ok && neg.Op.String() == "-" {
-		pass.Reportf(call.Pos(), "%s.Kill of a process group outside %s: a command in a group or session of its own outlives it; run the command through the runner, which ends the whole tree", fn.Pkg().Name(), "qa/internal/proc")
+		pass.Reportf(call.Pos(), "%s.Kill of a process group outside %s: a command in a group or session of its own outlives it; run the command through the runner, which ends the whole tree", fn.Pkg().Name(), "qakit/proc")
 	}
 }
 
@@ -79,11 +79,11 @@ func checkGroupUse(pass *analysis.Pass, id *ast.Ident) {
 	switch obj := pass.TypesInfo.Uses[id].(type) {
 	case *types.Var:
 		if obj.IsField() && obj.Pkg() != nil && obj.Pkg().Path() == syscallPkg && slices.Contains(groupFields, obj.Name()) {
-			pass.Reportf(id.Pos(), "SysProcAttr.%s outside qa/internal/proc: the runner makes every group and ends the whole tree on a timeout; run the command through it", obj.Name())
+			pass.Reportf(id.Pos(), "SysProcAttr.%s outside qakit/proc: the runner makes every group and ends the whole tree on a timeout; run the command through it", obj.Name())
 		}
 	case *types.Func:
 		if obj.Pkg() != nil && slices.Contains(groupFuncs[obj.Pkg().Path()], obj.Name()) && receiverNamed(obj) == nil {
-			pass.Reportf(id.Pos(), "%s.%s outside qa/internal/proc: the runner makes every group and ends the whole tree on a timeout; run the command through it", obj.Pkg().Name(), obj.Name())
+			pass.Reportf(id.Pos(), "%s.%s outside qakit/proc: the runner makes every group and ends the whole tree on a timeout; run the command through it", obj.Pkg().Name(), obj.Name())
 		}
 	}
 }

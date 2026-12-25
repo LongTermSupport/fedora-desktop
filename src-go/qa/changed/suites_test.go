@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // fakeGates is a gate table: a suite run twice under two names, a gate, a per-file gate, a

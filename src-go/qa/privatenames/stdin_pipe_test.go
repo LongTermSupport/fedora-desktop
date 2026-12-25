@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 

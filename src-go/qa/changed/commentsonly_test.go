@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // treesFile is the trees table as a changed file, relative to the root.
@@ -182,7 +182,7 @@ func TestACommentOnlyTreesTableChangeRunsTheDriftTestsAndKeepsTheGatesNarrow(t *
 		t.Fatalf("exit %d, stderr %q\n%s", code, w.errOut.String(), w.out.String())
 	}
 	goScript := filepath.Join(w.scripts, goGateScript)
-	if got := argvOf(w.runner.calls, goScript); !slices.Contains(got, "--changed") || !slices.Contains(got, "internal/checkoutguards,qa/bashlimits,qa/discovery,qa/ghscopes,qa/pushgate") {
+	if got := argvOf(w.runner.calls, goScript); !slices.Contains(got, "--changed") || !slices.Contains(got, "internal/checkoutguards,qa/bashlimits,qa/ghscopes,qa/internal/repofiles,qa/pushgate") {
 		t.Errorf("the go check ran as %v, want diff mode with the drift packages", got)
 	}
 	for _, id := range []string{"python", "js", "patterns", "docs"} {

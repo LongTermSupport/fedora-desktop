@@ -20,7 +20,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // RuleID is the identifier every refusal carries; CLAUDE/QA.md documents it.
@@ -52,7 +52,9 @@ func Find(ctx context.Context, r proc.Runner, dir, head string, bases []string) 
 	switch {
 	case err != nil:
 		return nil, err
-	case res.Code != 0 || res.TimedOut || res.Leftover:
+	case res.TimedOut || res.Leftover:
+		return nil, fmt.Errorf("git rev-list: %w", res.CutShort())
+	case res.Code != 0:
 		return nil, fmt.Errorf("git rev-list: exit %d: %s", res.Code, strings.TrimSpace(res.Stderr))
 	}
 	return parse(res.Stdout), nil

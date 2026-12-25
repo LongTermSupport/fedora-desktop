@@ -13,13 +13,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
@@ -42,12 +41,6 @@ const (
 	guestDir     = "files/home/.local/share/vmtest/"
 )
 
-// The options that take a value.
-const (
-	flagRoot    = "--root"
-	flagScripts = "--scripts"
-)
-
 // defaultTimeout bounds the validator run when Env.Timeout is zero.
 const defaultTimeout = time.Minute
 
@@ -56,7 +49,7 @@ type Env struct {
 	Stdout, Stderr io.Writer
 	// Cwd is the default root when neither --root nor --scripts is given.
 	Cwd string
-	// Runner starts python3 (the validator) and, through qa/discovery, git.
+	// Runner starts python3 (the validator) and, through internal/repofiles, git.
 	Runner proc.Runner
 	// Timeout bounds the validator run; zero is defaultTimeout.
 	Timeout time.Duration
@@ -112,10 +105,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
 	}
-	g := &gate{env: env, root: root, scripts: filepath.Join(root, "scripts")}
-	if opts.scripts != "" {
-		g.scripts = opts.scripts
-	}
+	g := &gate{env: env, root: root}
 	rep, err := g.judge()
 	switch {
 	case err != nil:
@@ -137,9 +127,8 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 
 // gate is one run.
 type gate struct {
-	env     Env
-	root    string
-	scripts string
+	env  Env
+	root string
 }
 
 // scrub is text with the checkout path taken out: no checkout path may reach the output.

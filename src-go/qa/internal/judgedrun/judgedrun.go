@@ -10,7 +10,7 @@ package judgedrun
 import (
 	"context"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // CutShortError is a run the runner cut short. Its message is the verdict alone; the caller

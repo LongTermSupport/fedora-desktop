@@ -10,7 +10,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/hookspath"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func TestRunDispatchesThroughTheCommand(t *testing.T) {

@@ -148,8 +148,8 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_semgrep_check_id`          | semgrep's raw `check_id` read anywhere but `semgrepreport.Result.Rule`, so a finding's rule is named by the dotted directory of the `--config` path as well (a checkout path, different on every machine and invocation)                                                                                                    | `qa-changed`'s semgrep check printed `home.runner.work.fedora-desktop.fedora-desktop..semgrep.<rule>` in CI (issue #646), and six more readers in `src-go/qa`                                                                                                                |
 | `project_runner_verdict_in_status`  | a process runner's own verdict about a run (a leftover process, a timeout, a kill, a start failure, the harness ending it) written into the child's exit status, or a status a kill leaves at -1 compared by order, so a caller reading the status with the tool's own meaning takes the runner's failure for a non-failure | issue #713: `qa-changed`'s runCmd turned a leftover semgrep run into Code 1, semgrep's "findings", and a clean report passed                                                                                                                                                 |
 | `project_semgrep_exit_judged`       | a function that runs semgrep in JSON mode and judges the run's exit status itself, so an abnormal exit is reported by its status and stderr while the cause, which semgrep wrote into the report's `errors`, is dropped                                                                                                     | `qa-changed`'s argv-leak gate (`ghscopes`) printed only `semgrep failed (exit 2)` (issue #706), and the `patterns`, `readywait`, `sttrules` and `changed` semgrep runs                                                                                                       |
-| `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                           | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
-| `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                          | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
+| `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                             | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
+| `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                            | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -158,8 +158,7 @@ not catch is listed under it, so the catalogue claims no more than the code does
 
 ### project_seam_exec
 
-Outside `internal/execx` (and `qa/internal/proc`, the nested `src-go/qa` module's own seam, which
-the rules also judge), any reference (a call, a function value, an argument, an assignment)
+Outside `internal/execx` (and the kit's `qakit/proc`, the nested `src-go/qa` module's seam), any reference (a call, a function value, an argument, an assignment)
 to `exec.Command`, `exec.CommandContext`, `syscall.Exec`, `syscall.ForkExec`,
 `syscall.StartProcess` or `os.StartProcess`; any use of the `os/exec.Cmd` type (composite
 literal, `new(exec.Cmd)`, a parameter); and the `Run`, `Start`, `Output` and `CombinedOutput`
@@ -1062,7 +1061,7 @@ recorded every curl failure as status 000 with no cause, showed "could not reach
 all five tokens, and cached it for 15 minutes, while the network was fine.
 
 **What it flags**, outside the `_test.go` files and the seam packages themselves: a call of a
-function or method of `internal/execx` or `qa/internal/proc` that takes a `Cmd` (and, through
+function or method of `internal/execx` or `qakit/proc` that takes a `Cmd` (and, through
 facts, any function that returns such a call's error, so a wrapper is judged as the seam is)
 whose error is only tested before the variable is next assigned. Carrying is any other use:
 returning it, passing it to a call (`fmt.Errorf`, `errors.Join`, `errors.As`, a logger,
@@ -5690,7 +5689,7 @@ graphical session or with an agent's variable in it) and `CleanEnv: true`.
 **What it is about.** A timeout that kills one process group reaches only that group. A command
 the first command started in a group or session of its own is not in it, and a command ended
 by SIGKILL cannot pass the kill on, so what it started outlives the timeout. Process-group and
-session control therefore belongs to the one runner, `qa/internal/proc`, whose reaper ends the
+session control therefore belongs to the one runner, the kit's `qakit/proc`, whose reaper ends the
 whole tree: the process group, and every descendant found through `/proc`, whatever group or
 session it is in, held still with SIGSTOP until no new one turns up, then killed, and the run
 reported finished only once they are gone.
@@ -5701,7 +5700,7 @@ kept running; they were killed by hand. `scripts/qa-go-qa.bash` runs `qa-lock`, 
 starts go-qa through the same runner, so go-qa had a process group of its own that the outer
 kill never named. Any runner command that itself runs a runner command had the hole.
 
-**What it flags**, outside `qa/internal/proc` and `internal/execx`, tests included: a
+**What it flags**, outside `qakit/proc` and `internal/execx`, tests included: a
 `syscall.Kill` (or `unix.Kill`) whose pid argument is negated, `SysProcAttr`'s `Setpgid`,
 `Setsid`, `Pgid`, `Setctty` or `Foreground`, and calls of `syscall.Setpgid` and
 `syscall.Setsid` (and the `unix` twins). **Not caught**: a negative pid built in a variable, and a
@@ -5710,15 +5709,15 @@ ended is a child of init and is reached only by the process group it was in; onl
 reach it, and QA does not run in one.
 
 **How to fix a violation.** Run the command through the runner; add the capability to
-`qa/internal/proc` if it is missing.
+the kit's `qakit/proc` if it is missing.
 
 - Red, fixture: `testdata/groupkillseam` (two group kills, `Setpgid`, `Setsid`, `Pgid`,
   `syscall.Setsid` and `syscall.Setpgid`: 7 findings; the runner itself, a kill of one process
   and a liveness probe: clean).
 - Red, the defect itself: `TestOSTimeoutEndsACommandStartedInAGroupOrSessionOfItsOwn`
-  (`qa/internal/proc`) failed on the runner as it was for a command in a group of its own, one in
-  a session of its own and a grandchild in a third group (the nested command outlived the
-  timeout, or `Run` returned before it ended).
+  (then in `qa/internal/proc`, now with the runner in the kit's `qakit/proc`) failed on the runner
+  as it was for a command in a group of its own, one in a session of its own and a grandchild in a
+  third group (the nested command outlived the timeout, or `Run` returned before it ended).
 - Red, real tree: 0 findings outside the runner (a sweep of `src-go` for `Setpgid`, `Setsid`,
   `Setctty`, `Pgid` and a negated `Kill` found only `qa/internal/proc`); every QA timeout
   (`qa-changed`'s per-check, `qa-all`'s gate) runs through that one runner, so the one fix
@@ -5740,7 +5739,7 @@ names another repository; only the `Tree` it returns builds a command. A `Tree` 
 **Why it exists.** Issue #752: a review ran QA gates in a copy of a commit placed in a directory
 inside another checkout. `qa-bash-limits` said the enclosing checkout's HEAD "has no allowlist"
 and `qa-ansible` found no playbook under `playbooks/`, though the copy held them all: git had
-answered for the enclosing checkout. `qa/internal/rootpath` resolves a root without asking git,
+answered for the enclosing checkout. The kit's `qakit/rootpath` resolves a root without asking git,
 and bashlimits' one top-level question ran only when no `--root` was given, which its wrapper
 never does.
 
@@ -5923,7 +5922,7 @@ was one too; its unit that exits 0 with a process still holding its output is no
 unit's own), and passes with the leftover said (issue #718's sibling class).
 
 **What it flags**, in non-test files: a write of the runner's status field outside its runner
-(`proc.Result.Code` outside `qa/internal/proc`; `execx.Result.ExitCode` and the `Code` of
+(`proc.Result.Code` outside `qakit/proc`; `execx.Result.ExitCode` and the `Code` of
 `execx.Exit` and `execx.ExitStatus` outside `execx`); a
 constant written into a status slot (a local or a function result that holds a child's status,
 from a runner's result, an error's `Code`, the `Code` of the kit's `execx.Exit` (`Foreground`)
@@ -6124,7 +6123,7 @@ path), `readywait` and `sttrules` (status 2 or more, stderr only), and `changed`
 (status 2 or more, the merged output only, the report file unread).
 
 **What it flags**, in test files and in package `semgrepreport` too: in code that runs semgrep in
-JSON mode, every use of the `Code` field of `qa/internal/proc`'s `Result` other than as an
+JSON mode, every use of the `Code` field of `qakit/proc`'s `Result` other than as an
 argument to `semgrepreport.ExitError` or `NonzeroExitError` (by object; any other `semgrepreport`
 function, a local helper there included, is flagged) or to `fmt.Errorf`. The field is judged by
 itself, so a status read through a struct that embeds a `Result` is one too. Code that runs
@@ -6223,7 +6222,7 @@ written (cut at 4 KiB) when it is not one, and stderr.
 
 ### project_runner_verdict_dropped
 
-**What it is about.** `qa/internal/proc`'s `Runner.Run` returns a `Result` with two verdicts of
+**What it is about.** `qakit/proc`'s `Runner.Run` returns a `Result` with two verdicts of
 its own beside the command's exit status: `TimedOut` (the runner's bound ended the command) and
 `Leftover` (the command exited but a process it left held its output open, and the runner cut
 it). Either one makes `Code` the runner's number, not the command's answer; the package's
@@ -6237,27 +6236,47 @@ run cut short was judged as govulncheck's own answer. An independent search
 `src-go/qa`; four of them read `TimedOut` but not `Leftover`.
 
 **What it flags**, outside test files: a read of `Code` of a `proc.Result` (a variable, a field
-path such as `s.last`, or a call's result) in a function that does not read both `TimedOut` and
-`Leftover` of the same Result and did not get it from a function that judges its run. Returning
+path such as `s.last`, or a call's result) that can be reached before both `TimedOut` and
+`Leftover` of the same Result were found false, unless the Result came from a function that judges
+its run. A verdict counts only where it decides: read and thrown away, printed, asked on another
+branch, or asked after the `Code` read, it does not. Returning
 the Result whole moves only the caller's reads to the caller; a `Code` read before the return
 is still this function's. A Result passed to a call or stored still counts as this function's
 to judge: nothing says the callee judged it. A field promoted from an embedded Result (`s.Code`
 of `struct{ proc.Result }`) is a read of the embedded field. A function judges its run when it
-returns a Result whose two verdicts it read; that is exported as a fact, so a caller in another
+hands the Result on only after both verdicts were false, or with an error; that is exported as a
+fact, so a caller in another
 package of a judging wrapper such as `runTool` is not flagged. Each assignment gives a Result a
 new value, so one variable reused for two runs is judged run by run. A `Code` read off any other
 expression (a call such as `run(ctx, r).Code`, an index, a type assertion, a receive) is always
 flagged: its verdicts cannot be followed there. A read inside a loop body is also a read of
 each later assignment in that body, whose value it sees on the loop's next turn; a `for`
 statement's post clause counts as coming at the end of the body, where it runs. **Not
-caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762); runs
-assigned on two branches of an `if` or `switch`, judged by source order only; and a verdict
-read that decides nothing (`_ = res.TimedOut`). **Flagged though hazard-free**: a copy of a
-judged Result into another variable.
+caught**: `execx`'s `ErrWaitDelay` in the main module, a sibling class (issue #762); an exported
+error variable that another package sets again (only its own package is searched for that); runs
+assigned on two branches of an `if` or `switch`, judged by source order only; a Result held in a
+field and replaced through its holder or by a call; a Result, or the variable holding `CutShort`'s
+answer, changed through a pointer or a closure; and a Result handed on inside a struct beside a
+return that did not ask. The 19 files that look at `Leftover` (listed in Plan 00270's
+`UNIT-Q-KIT-MOVE.md`) hold none of these last three: each keeps the run in a local variable that
+only an assignment in the same function changes, takes no pointer to it, and returns it as a Result
+or not at all. **Flagged though
+hazard-free**: a copy of a judged Result into another variable, and verdicts judged by a helper
+that is given the two fields.
+
+**The kit's runner.** `qakit/proc` of `lts-agentic-go-kit` is the runner (`kitHomes` in `table.go`
+names it, for this rule and every other that names the runner). Its
+`CutShort()` answers for both verdicts with an error or nil, and is judged as the two fields are: a
+`Code` read is judged when every way to it passes a `CutShort` of the same run that answered nil,
+as after `if err := res.CutShort(); err != nil { return err }`, in an `else`, a later `case`, or
+the rest of the condition. An answer thrown away or printed, one about another run, one asked
+after the `Code` read, or one joined with a second condition does not count. A function that hands
+a Result on only after such a check, or beside its answer (`return res, res.CutShort()`), judges its
+run.
 
 **How to fix a violation.** Treat `res.TimedOut` and `res.Leftover` as a failure of the command
-before reading `res.Code`, or run the command through the package's own judging wrapper and read
-the code it hands back.
+before reading `res.Code` (with the kit's runner, return `res.CutShort()`), or run the command
+through the package's own judging wrapper and read the code it hands back.
 
 - Red, fixture: `testdata/runnerverdictdropped` (the code read with neither verdict, with only
   `TimedOut`, with only `Leftover`, in a `switch`, off a call, through a field path, in a
@@ -6275,6 +6294,24 @@ the code it hands back.
   (`forPostJudged`, red at `2c9374fcd` as a false positive). The read-before-return and
   promoted cases were added red on their own (`40cd0f381`); the first found one real site,
   `privatenames.askStatus`, fixed test first (`b7c79ba78`).
+- Red, fixture for the kit's runner: `fix/qa/badcutshort`, 24 findings; clean: `fix/qa/goodcutshort`.
+  18 were seen red before the rule read `CutShort`. The other six came after it and were not: a read
+  in an inner loop, a case that falls through, a `goto`, the `else` of a joined condition, and two
+  functions that hand a run on without its answer. Each was shown able to fail instead: with the one
+  check it stands for taken out of the rule, that fixture is red.
+- Red, fixture for the order of the reads: `fix/qa/badcutshort/order.go`, 13 findings, and
+  `readAndThrownAway` in `fix/qa/badverdict`. The rule first counted a verdict read wherever it was,
+  so all 14 were clean; `readAndThrownAway` was even listed among the clean fixtures, a false clean
+  now kept as a red one. Eight and that one were committed red on their own; the other five (a
+  wrapper that only notes the verdicts, three that return an error that may be nil, and a status read
+  where both verdicts are true) were seen red under the rule as it was before.
+- Red, real tree, for the order: 11 findings in `src-go/qa`. Two, in `qa/all`, were faults, each with
+  a test that failed first; the other nine were order and wording.
+- The kit's path in the other rules: `TestRunnerRulesKnowTheKitsRunner` covers
+  `project_runner_verdict_in_status`, `project_semgrep_exit_judged` and `project_qa_git_tree`, each
+  red without the kit's row. The four that use the shared owner list (`project_seam_exec`,
+  `project_seam_commands`, `project_command_failure_dropped` and `project_group_kill_seam`) have no
+  fixture of their own on that path; only `TestOwnedBy` covers them.
 - Red, real tree: 40 findings in `src-go/qa`, 0 in `src-go`.
 
 ### project_exit_folded_to_absence

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmaintest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/unsigned"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmaintest"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func TestMain(m *testing.M) { os.Exit(cmdmaintest.Main(m)) }

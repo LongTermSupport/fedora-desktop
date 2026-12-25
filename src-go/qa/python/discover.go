@@ -1,11 +1,9 @@
 package python
 
 import (
-	"bytes"
 	"fmt"
-	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 )
 
 // sources is what the gate checks: the Python files and the Python templates, as paths relative
@@ -30,17 +28,9 @@ func (g *gate) discover() (sources, error) {
 
 // list runs one discovery list and returns its paths relative to the root.
 func (g *gate) list(name string) ([]string, error) {
-	var stdout, stderr bytes.Buffer
-	env := discovery.Env{Stdout: &stdout, Stderr: &stderr, Cwd: g.root, Runner: g.env.Runner}
-	args := []string{flagRoot, g.root, flagScripts, g.scripts, name}
-	if code := discovery.Main(args, env); code != discovery.ExitOK {
-		return nil, fmt.Errorf("discovery of %s failed: %s", name, strings.TrimSpace(strings.TrimPrefix(stderr.String(), "ERROR: ")))
-	}
-	var rels []string
-	for abs := range strings.SplitSeq(stdout.String(), "\x00") {
-		if abs != "" {
-			rels = append(rels, strings.TrimPrefix(abs, g.root+"/"))
-		}
+	rels, err := repofiles.List(g.env.Runner, g.root, name)
+	if err != nil {
+		return nil, fmt.Errorf("discovery of %s failed: %w", name, err)
 	}
 	return rels, nil
 }

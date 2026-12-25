@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 )
 
 // A Python test that reads a tracked file other than its own subject (a doc, a Dockerfile, a
@@ -30,7 +30,7 @@ type testReader struct {
 	reaches  []string
 }
 
-// planTree holds the plan folders, whose own tests discovery.IsPlanTest names.
+// planTree holds the plan folders, whose own tests repofiles.IsPlanTest names.
 const planTree = "CLAUDE/Plan"
 
 // testRoots are the directories whose test_*.py modules a gate runs.
@@ -89,7 +89,7 @@ func walkTests(fsys fs.FS, top string) ([]testReader, error) {
 func testModuleOf(top, rel string) (string, bool) {
 	switch {
 	case top == planTree:
-		return "", discovery.IsPlanTest(rel)
+		return "", repofiles.IsPlanTest(rel)
 	case strings.HasPrefix(path.Base(rel), "test_") && path.Ext(rel) == ".py":
 		return moduleName(rel), true
 	}

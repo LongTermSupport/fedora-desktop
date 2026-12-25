@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/qatrees"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // excludedBash is every bash file git tracks in this repository that scripts/qa-trees.tsv keeps

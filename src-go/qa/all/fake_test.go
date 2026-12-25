@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/qaverdict"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // reply is what the fake runner answers for one gate: its streams, status, and the files a

@@ -9,7 +9,7 @@
 //     active plan folder, a directory of CLAUDE/Plan whose name is digits, a dash and more.
 //     Completed/ is out: a completed plan is frozen history whose checkers ran against code that
 //     has since moved on, and nobody maintains them; the plan tooling at CLAUDE/Plan's top is
-//     not a plan. discovery.IsPlanTest is the predicate, shared with the tracked list.
+//     not a plan. repofiles.IsPlanTest is the predicate, shared with the tracked list.
 //   - P3 The walk is measured against git's index (the tracked-plan-tests list): a tracked
 //     plan test the walk did not find is exit 2, naming it, before anything runs; an untracked one
 //     found runs, and is named. A tree or a tracked list that cannot be read is exit 2.
@@ -52,10 +52,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
@@ -170,7 +170,7 @@ func scope(env Env, root string, errOut *emit.Emitter) ([]group, bool) {
 	}
 	var tracked []string
 	for _, rel := range all {
-		if discovery.IsPlanTest(rel) {
+		if repofiles.IsPlanTest(rel) {
 			tracked = append(tracked, rel)
 		}
 	}
@@ -241,7 +241,7 @@ func walk(fsys fs.FS) ([]string, error) {
 			return fmt.Errorf("cannot read %s: %w", p, err)
 		}
 		if d.IsDir() {
-			if path.Dir(p) == planDir && !discovery.ActivePlan.MatchString(d.Name()) {
+			if path.Dir(p) == planDir && !repofiles.ActivePlan.MatchString(d.Name()) {
 				return fs.SkipDir
 			}
 			return nil
@@ -267,7 +267,7 @@ func walk(fsys fs.FS) ([]string, error) {
 // regularPlanTest is whether a file the walk met is a plan test: named so, and a regular file or a
 // symlink to one (P2).
 func regularPlanTest(fsys fs.FS, p string, d fs.DirEntry) (bool, error) {
-	if !discovery.IsPlanTest(p) {
+	if !repofiles.IsPlanTest(p) {
 		return false, nil
 	}
 	if d.Type()&fs.ModeSymlink == 0 {

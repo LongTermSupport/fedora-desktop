@@ -1,7 +1,7 @@
 // Command qa-discovery prints the files a QA gate reads: the repo-owned shell scripts, Python
 // files and Python templates git would publish, and the tracked files a gate measures its
-// coverage against. It is a QA tool, not deployed anywhere; the gates import
-// src-go/qa/discovery directly.
+// coverage against. It is a QA tool, not deployed anywhere; the gates ask
+// src-go/qa/internal/repofiles for the same lists directly.
 package main
 
 import (
@@ -9,9 +9,10 @@ import (
 	"io"
 	"os"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/discovery"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func main() {
@@ -26,5 +27,5 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return int(discovery.Fail(stderr, fmt.Errorf("working directory: %w", err)))
 	}
-	return int(discovery.Main(args, discovery.Env{Stdout: stdout, Stderr: stderr, Cwd: cwd, Runner: proc.OS{}}))
+	return int(discovery.Main(args, repofiles.Env(stdout, stderr, cwd, proc.OS{})))
 }

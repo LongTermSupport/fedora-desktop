@@ -24,6 +24,17 @@ func vuln(ctx context.Context, r proc.Runner) error {
 	return nil
 }
 
+// Both verdicts are read and thrown away, so nothing stops a cut-short run before its code.
+func readAndThrownAway(ctx context.Context, r proc.Runner) (int, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return 0, err
+	}
+	_ = res.TimedOut
+	_ = res.Leftover
+	return res.Code, nil // want `project_runner_verdict_dropped`
+}
+
 // Passed to a call that does not judge it, then read by its code here.
 func printedThenRead(ctx context.Context, r proc.Runner) int {
 	res, err := r.Run(ctx, proc.Cmd{})
