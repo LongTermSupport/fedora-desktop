@@ -19,6 +19,8 @@ fi
 RUN_DIR="$1"
 REPO_ROOT="$2"
 BRANCH="${3:-}"
+# shellcheck source-path=SCRIPTDIR source=../../../../scripts/lib/checked-top.bash
+top="$(source "${REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${REPO_ROOT}" && checked_top "plan 00125")" || exit 1
 
 QA_HERE="${RUN_DIR}/qa-all-here.txt"
 QA_THERE="${RUN_DIR}/qa-all-ci.txt"
@@ -79,11 +81,11 @@ require_tool gh 'the CI half of this comparison cannot be fetched without it'
 require_tool jq 'the run list is JSON'
 
 if [[ -z "${BRANCH}" ]]; then
-    BRANCH="$(cd "${REPO_ROOT}" && git rev-parse --abbrev-ref HEAD)"
+    BRANCH="$(cd "${top}" && git rev-parse --abbrev-ref HEAD)"
 fi
 printf 'newest COMPLETED QA run on %s\n' "${BRANCH}"
 
-runs="$(cd "${REPO_ROOT}" && gh run list --branch "${BRANCH}" --workflow QA \
+runs="$(cd "${top}" && gh run list --branch "${BRANCH}" --workflow QA \
     --limit 20 --json databaseId,headSha,status,conclusion)"
 newest="$(printf '%s' "${runs}" | jq -r '[.[] | select(.status=="completed")][0]')"
 run_id="$(printf '%s' "${newest}" | jq -r '.databaseId // ""')"
@@ -100,8 +102,8 @@ printf '%s\n' "${ci_label}"
 # Without this, a checkout that is merely AHEAD of the compared commit shows up as a
 # divergence on every stage that counts files, and a reader chases four phantom rows
 # before reaching the two that matter.
-local_head="$(cd "${REPO_ROOT}" && git rev-parse HEAD)"
-dirty="$(cd "${REPO_ROOT}" && git status --porcelain)"
+local_head="$(cd "${top}" && git rev-parse HEAD)"
+dirty="$(cd "${top}" && git status --porcelain)"
 dirty_note=""
 if [[ -n "${dirty}" ]]; then
     dirty_note=" plus uncommitted changes"
@@ -117,7 +119,7 @@ fi
 # The whole log, not --log-failed. A stage that PASSED in CI and differs here is exactly
 # the case a failure-only capture cannot see, and it is the case that hid the js stage
 # counting a different number of files on each machine.
-(cd "${REPO_ROOT}" && gh run view "${run_id}" --log) > "${QA_THERE}" 2>&1
+(cd "${top}" && gh run view "${run_id}" --log) > "${QA_THERE}" 2>&1
 
 # An empty capture would compare as "CI ran no stages", reading as a divergence on every
 # row rather than as a broken download.

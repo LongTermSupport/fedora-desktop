@@ -180,7 +180,10 @@ m4_prepare() {
     inventory="$(cd -- "${PLAN_REPO_ROOT}" && ansible-inventory --host localhost </dev/null)" || return 1
     address="$(python3 -I -c 'import json, sys; v = json.load(sys.stdin).get("agent_bus_address", ""); print(v if isinstance(v, str) else "")' <<<"${inventory}")" || return 1
     [[ -n "${address}" ]] || { printf '[FAIL] no agent_bus_address in the host_vars\n' >&2; return 1; }
-    url="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)" || return 1
+    local top
+    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00203 m4")" || return 1
+    url="$(git -C "${top}" remote get-url origin)" || return 1
     org="$("${M3_CHECK[@]}" github-owner "${url}")" || return 1
     mapfile -t ports < <("${M3_CHECK[@]}" bus-ports 2 "${PLAN_REPO_ROOT}/environment/localhost/host_vars/localhost.yml")
     [[ "${#ports[@]}" -eq 2 ]] || { printf '[FAIL] no two free bus ports\n' >&2; return 1; }

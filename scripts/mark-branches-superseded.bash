@@ -34,6 +34,8 @@
 # Requires: git, and gh (authenticated) unless --current is given.
 
 set -euo pipefail
+# git puts these before -C, and each worktree made here has a git directory of its own.
+unset GIT_DIR GIT_WORK_TREE
 
 # This script's own checkout, wherever it is run from.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -245,8 +247,7 @@ process_branch() {
         if [[ "$MODE" == check ]]; then
             log "  $branch: banner MISSING or STALE (should name $active)"
         else
-            log "  $branch: would stamp this banner (naming $active):"
-            log "$banner"
+            log "  $branch: would stamp this banner (naming $active):"$'\n'"$banner"
         fi
         printf '%s would-stamp\n' "$branch"
         discard_worktree

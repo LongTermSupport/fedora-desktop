@@ -13,6 +13,7 @@
 # picture, and each result is checked explicitly.
 
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"

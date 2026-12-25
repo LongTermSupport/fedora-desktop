@@ -8,6 +8,7 @@
 # `set -e` is deliberately NOT used: every case must run so the summary reports the full
 # picture, and each result is checked explicitly.
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$SCRIPT_DIR/qa-ccy-merge-commits.bash"
@@ -100,6 +101,9 @@ check "a merge buried under the tip is not judged; the tip is, and passes" "0 no
     "$(judge "$m" "$tip" "$tip..HEAD") $(has "🔍 merge $sync") $(has "🔍 merge $land") $(has "✗ merge $land")"
 check "a range whose tip is not a merge passes, its merges unjudged" "0 no yes" \
     "$(judge "$m" "$tip" "$tip..work") $(has "🔍 merge") $(has 'is not a merge commit')"
+# A hook of a linked worktree runs with GIT_DIR set: the scratch clone is still the one changed.
+check "with the checkout's own GIT_DIR set the verdict is the same" "0" "$(GIT_DIR="$m/.git" judge "$m" "$tip" "$tip..$land")"
+check "…and the checkout keeps its HEAD" "$land" "$(git -C "$m" rev-parse HEAD)"
 
 # The replay judges names as this checkout's own hook does (issues #648, #644): a team named after a
 # public repository, kept in the git directory's public-repos, passes; the bus's private member

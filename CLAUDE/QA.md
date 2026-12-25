@@ -2618,9 +2618,13 @@ files=$(git -C "$root" ls-files)
 names both directories and returns 2, cannot judge. With `GIT_DIR` or `GIT_WORK_TREE` set git calls any
 directory the top, so it then asks again without them and refuses when git finds another repository.
 
+**What it reads.** Every bash file under `scripts/` but the suites, the git hooks and the check
+itself, and `run.bash`.
+
 **What it does not see.** A `git -C` with a directory nobody checked, git run through a variable or
-by its path, git in backticks, in a `case` arm after its `)` or written `'git'`, git handed to another
-program than `xargs`, and every script below a subdirectory of `scripts/`. A line that starts by printing is skipped,
+by its path, and git handed to another program than `xargs`. `run.bash` names its checkout as `$dir`,
+whose check no pattern can see: `scripts/test-run-bash-git-ref.bash` holds its clone, fetch, pull and
+checkout to the one function that checks. A line that starts by printing is skipped,
 since its text may name git, unless git stands in a `$(…)` or after a `;`, `&` or `|` outside the
 quotes. A line that starts with `> ` is a quotation in a text the script writes, and is skipped too.
 `--git-dir`, `GIT_DIR=` and `config --file` are clean, since they name what git reads.
@@ -2629,20 +2633,20 @@ quotes. A line that starts with `> ` is a quotation in a text the script writes,
 the libraries only a hook sources run there too. Workflow steps run at the top of the runner's
 checkout.
 
-**It reports, and blocks with issue #791.** A finding is one `REPORT` line, which `qa-changed` and
-`qa-all` also show under a passing check, and it fails nothing. The same holds for the three other rules of the class. The class is not finished: the plan scripts, `run.bash` and Python
-outside `tests/` are read by no rule yet, and the forms under "What it does not see" are not reported.
-Issue #791 fixes the 49 sites known there, widens the rules to them and makes all of them block.
-
 **The same class elsewhere.** The Go code has `project_qa_git_tree`
 ([GoProjectRules.md](GoProjectRules.md)), the bash suites and hook libraries have
-[qa-suite-own-checkout-git](#qa-suite-own-checkout-git), and the Python suites have
-[suite-git-root-unchecked](#suite-git-root-unchecked).
+[qa-suite-own-checkout-git](#qa-suite-own-checkout-git) and
+[qa-suite-cd-then-git](#qa-suite-cd-then-git), the plan scripts have
+[plan-root-from-git](#plan-root-from-git), and Python has
+[suite-git-root-unchecked](#suite-git-root-unchecked). A repository a script keeps or makes has
+[plan-kept-repo-by-directory](#plan-kept-repo-by-directory) and
+[script-repo-in-caller-git](#script-repo-in-caller-git).
 
 ### qa-suite-own-checkout-git
 
-**What it is.** A test suite, a gate, a hook script or a library in `scripts/lib/` that asks git about
-`$REPO_ROOT`, the checkout the script lies in: `git -C "$REPO_ROOT"` or `cd "$REPO_ROOT" && git`. In
+**What it is.** A test suite, a gate, a hook script, a library in `scripts/lib/` or a plan script that
+asks git about the checkout it lies in, under the names these scripts give it (`REPO_ROOT`,
+`PLAN_REPO_ROOT`, `repoRoot`, `repo_root`): `git -C "$REPO_ROOT"` or `cd "$REPO_ROOT" && git`. In
 Python inside such a script it is the list `["git", "-C", X, …]`, whatever `X` is called.
 
 **Why it is banned.** The class and the reason are those of
@@ -2660,21 +2664,97 @@ git -C "$top" ls-files
 
 In Python keep the checked root in a variable called `top`, or have the list ask `--show-toplevel`.
 
-**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
+**What it does not see.** In a shell command, the checkout under another variable name. Git in a
+scratch repository the suite made is not this class and is not flagged. One file is
+left out, by its exact path: `CLAUDE/Plan/mkplan.bash`, which the hooks daemon writes and whose fix it
+owns (hooks-daemon #1148). The exclusion goes when that fix lands.
 
-**What it does not see.** In a shell command, the checkout under another variable name, and git with no
-`-C` after a `cd` of its own line. Git in a scratch
-repository the suite made is not this class and is not flagged.
+### qa-suite-cd-then-git
+
+**What it is.** A suite that changes to `$REPO_ROOT` on one line and runs a plain git on a later one,
+with no other `cd` between them: the question of
+[qa-suite-own-checkout-git](#qa-suite-own-checkout-git) on two lines. The finding is at the `cd`.
+
+**How to fix a finding.** As there: take the directory from `checked_top` and give it to git with `-C`.
+
+### plan-root-from-git
+
+**What it is.** A plan script that takes its checkout from `git rev-parse --show-toplevel`.
+
+**Why it is banned.** The class and the reason are those of [qa-gate-bare-git](#qa-gate-bare-git). A
+plan script knows where it lies, so it needs no git to find its checkout.
+
+**How to fix a finding.** Walk up from the script's own path to `ansible.cfg`: the block of rule R1 in
+[PlanScriptStandards.md](PlanScriptStandards.md).
+
+**What it does not see.** A root taken from git in another way than `--show-toplevel` in a
+substitution. One file is left out, by its exact path: `CLAUDE/Plan/mkplan.bash`, for the reason
+[qa-suite-own-checkout-git](#qa-suite-own-checkout-git) gives.
+
+### plan-kept-repo-by-directory
+
+**What it is.** A plan script that takes a kept repository from `plan_git_cache` and then runs
+`git -C`, `cd` or `pushd` on that directory.
+
+**Why it is banned.** The folder is kept between runs, so it can be there without being a whole
+repository, and git given a directory may answer from a repository around it (issue #791).
+
+**How to fix a finding.** Name the repository, so that git reads that one or fails:
+
+```bash
+git --git-dir="$mirror" rev-parse --git-dir >/dev/null || fail "$mirror is not a git repository"
+git --git-dir="$mirror" fetch origin
+```
+
+**What it does not see.** A kept repository whose path does not come from `plan_git_cache`, one used
+under another name, and one used in another file than the one that names it. It leaves a printed
+message alone as [script-repo-in-caller-git](#script-repo-in-caller-git) does, with the same limits.
+
+### script-repo-in-caller-git
+
+**What it is.** A script in `scripts/`, suites included, or a plan script that makes a repository
+(`git init`, `git clone`, `git worktree add`) with no `unset GIT_DIR GIT_WORK_TREE` on an earlier line.
+The line starts at the first column, so one inside a function does not count. In a plan script
+`plan_init` counts, because it drops both. A file has
+one finding, at the first repository it makes.
+
+**Why it is banned.** Those two variables decide which repository git uses, before `-C` and before the
+current directory. A script that makes its own repository must act on that one only (issue #791).
+
+**How to fix a finding.** Put this line after `set -…`. A gate that calls `checked_top` puts it after
+that call, because `checked_top` reads the variables:
+
+```bash
+unset GIT_DIR GIT_WORK_TREE
+```
+
+`qa-all.bash` and `qa-changed.bash` drop both variables for every check they start
+([suite-env-isolated](#suite-env-isolated)). The line in the script covers a run by hand. A plan library
+that makes a repository carries the line itself.
+
+**What it does not see.** A repository made through a wrapper with another name than `in_git` or
+`git_in`, options that come from a variable or an array, a command continued on the next line, and a
+fixture repository made by a Python or Go test. It takes the line that drops the variables for one even
+inside a here-document or a function whose body starts at the first column. A line that is one
+`echo` or `printf`, with nothing after it but `>&2`, is left alone, and a substitution in Bash 5.3's
+brace form inside it is not seen. A message over several lines, in a here-document, through another
+helper or into a file is read as the command it quotes; the line that drops the variables does no harm there.
 
 ### suite-git-root-unchecked
 
-**What it is.** A Python suite that asks git about the checkout it lies in, by `-C` or `cwd=`, with a
-directory worked out from its own `__file__` or handed on as `repo_root`. The rule is a unit test,
-`tests/helpers/test_git_top.py`, and reads every Python file under `tests/`.
+**What it is.** A Python file that asks git about a directory nobody checked is the top of its own
+checkout. The rule is a unit test, `tests/helpers/test_git_top.py`, and reads every Python file of the
+project. It judges tests, rule fixtures and the tools under `CLAUDE/` as suites, and all others as helpers. A git command is a list, a list bound to a name, or a shell string that starts
+with `git `; its directory is given by `-C`, `--git-dir`, `--work-tree` or `cwd=`, or follows the list in a call
+of the file's own runner.
+
+In a suite the finding is a directory worked out from the suite's `__file__`, handed on as `repo_root`, or imported
+from another suite, and a command with no directory or with `.`. In a helper the finding is a module that asks git about a
+directory and never checks one, or a git command that does not get the repository's own environment.
 
 **Why it is banned.** The class and the reason are those of [qa-gate-bare-git](#qa-gate-bare-git).
 
-**How to fix a finding.**
+**How to fix a finding.** In a suite:
 
 ```python
 from tests.helpers.git_top import checked_top
@@ -2682,12 +2762,21 @@ from tests.helpers.git_top import checked_top
 subprocess.run(["git", "-C", checked_top(REPO_ROOT), "ls-files"], check=True)
 ```
 
-**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
+In a helper:
 
-**What it does not see.** The directory under a name that is not a plain module-level assignment worked
-out from `__file__`: a local variable, a class attribute, a name set under an `if`, an imported one. A
-git command built elsewhere than in the call, given as `args=` or as a shell string, given its
-repository by `--git-dir`, or asked with no directory at all.
+```python
+from helpers.play_ledger.repo import own_repository_env, require_top
+
+require_top(repo_root)
+subprocess.run(["git", "-C", repo_root, "ls-files"], check=True, env=own_repository_env())
+```
+
+**Outside the rule.** A helper that asks `--show-toplevel` wants whichever checkout the directory is in. One that
+makes its own repository needs only the environment.
+
+**What it does not see.** A command built by a call or by joining lists, a shell string that starts with another
+command, and a call that passes its directory in `**` arguments. In a helper it asks whether the module checks a
+directory, not whether each function does: a test of the function holds that.
 
 ### go-build-reads-caller-git
 
@@ -4831,7 +4920,7 @@ unattended is the owner's decision.
 `scripts/qa-gates.tsv`, each check and suite) runs in `gates.Isolation`
 (`src-go/qa/gates/isolation.go`). It sets the locale to `C.UTF-8` (`LC_ALL`), and drops the
 machine's `LANG`, `LANGUAGE` and `LC_*`. It drops every exported bash function
-(`BASH_FUNC_*`), `BASH_ENV` and `ENV`. It also replaces each PATH directory that holds a command
+(`BASH_FUNC_*`), `BASH_ENV` and `ENV`, and `GIT_DIR` and `GIT_WORK_TREE`. It also replaces each PATH directory that holds a command
 this repository ships with a stand-in that holds everything else in that directory. The
 shipped commands are the rows of `scripts/go-binary-suites.tsv` and the files of
 `files/home/.local/bin`. A suite therefore finds the checkout's copy it put on PATH itself, or

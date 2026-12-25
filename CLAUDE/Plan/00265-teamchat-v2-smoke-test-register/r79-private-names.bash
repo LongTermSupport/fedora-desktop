@@ -61,7 +61,9 @@ fi
 plan_require_host "it edits this host's vaulted host_vars and runs a play on this host"
 
 play="playbooks/imports/play-git-hooks-security.yml"
-commonDir="$(git -C "${PLAN_REPO_ROOT}" rev-parse --path-format=absolute --git-common-dir)"
+# shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00265 r79")" || exit 1
+commonDir="$(git -C "${top}" rev-parse --path-format=absolute --git-common-dir)"
 pinned="${commonDir}/private-terms-pinned"
 aside="${pinned}.r79-hand-written"
 qaNames="${PLAN_REPO_ROOT}/scripts/qa-private-names.bash"

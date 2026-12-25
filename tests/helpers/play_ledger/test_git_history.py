@@ -90,8 +90,15 @@ class TestFetch(unittest.TestCase):
 
 
 class TestPathExistsAt(unittest.TestCase):
+    def test_a_directory_inside_another_checkout_is_refused_and_no_tree_is_read(self) -> None:
+        """The answer would be about the outer checkout's commit."""
+        run = mock.Mock(return_value=_completed("copy/\n"))
+        with self.assertRaisesRegex(ValueError, "not the top of one"):
+            git_history.path_exists_at("/outer/copy", "abc", "playbooks/a.yml", run=run)
+        self.assertEqual([call.args[0][3:] for call in run.call_args_list], [["rev-parse", "--show-prefix"]])
+
     def test_a_path_git_lists_at_the_commit_exists(self) -> None:
-        run = mock.Mock(return_value=_completed("playbooks/a.yml\n"))
+        run = mock.Mock(side_effect=[_completed(), _completed("playbooks/a.yml\n")])
         self.assertTrue(git_history.path_exists_at("/repo", "abc", "playbooks/a.yml", run=run))
 
     def test_a_path_git_does_not_list_is_absent(self) -> None:
@@ -101,7 +108,7 @@ class TestPathExistsAt(unittest.TestCase):
     def test_an_unresolvable_commit_raises_rather_than_reading_as_absent(self) -> None:
         """"Absent" would retire a finding on the strength of a commit git cannot even
         find — a dead clone must not read as a removed play."""
-        run = mock.Mock(side_effect=subprocess.CalledProcessError(128, ["git"]))
+        run = mock.Mock(side_effect=[_completed(), subprocess.CalledProcessError(128, ["git"])])
         with self.assertRaises(subprocess.CalledProcessError):
             git_history.path_exists_at("/repo", "abc", "playbooks/a.yml", run=run)
 

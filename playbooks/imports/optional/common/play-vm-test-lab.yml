@@ -329,6 +329,24 @@
           - "{{ vm_test_lab_dir }}/ssh/lab-key"
         creates: "{{ vm_test_lab_dir }}/ssh/lab-key"
 
+    # git finds a repository by walking up: a directory with a broken .git inside another
+    # checkout would be answered for by that checkout.
+    - name: Verify the checkout is the top of its own repository
+      become: false
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ root_dir }}"
+          - rev-parse
+          - --show-prefix
+      register: vm_test_top
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        vm_test_top.rc != 0 or vm_test_top.stdout != ''
+        or lookup('ansible.builtin.env', 'GIT_DIR', 'GIT_WORK_TREE', wantlist=True) | join('') != ''
+
     # lab.env is how the deployed CLI learns the branch's Fedora version and the
     # public repo URL the guests clone, without reading the checkout at run time.
     - name: Read the checkout's origin URL for the guests to clone

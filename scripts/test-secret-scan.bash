@@ -15,6 +15,7 @@
 # 5-character identity token matched inside an unrelated longer word already committed here,
 # and every commit touching those tracked files was rejected with no way to comply.
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly HERE

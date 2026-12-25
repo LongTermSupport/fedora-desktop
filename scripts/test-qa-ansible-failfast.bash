@@ -12,6 +12,7 @@
 #
 # Usage: ./scripts/test-qa-ansible-failfast.bash
 set -euo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QA_DIR="$SCRIPT_DIR/../src-go/qa"

@@ -15,7 +15,15 @@
 
 set -euo pipefail
 
-repo_root="$(git rev-parse --show-toplevel)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+while [[ "$repo_root" != "/" && ! -e "$repo_root/ansible.cfg" ]]; do
+    if [[ -e "$repo_root/.git" ]]; then
+        printf '[FATAL] no ansible.cfg between this script and the repo root %s\n' "$repo_root" >&2
+        exit 1
+    fi
+    repo_root="$(dirname "$repo_root")"
+done
+[[ -e "$repo_root/ansible.cfg" ]] || { printf '[FATAL] no ansible.cfg above this script\n' >&2; exit 1; }
 
 if [ "$repo_root" = "/workspace" ]; then
     echo "ERROR: this is the CCY container (/workspace). Run deploy.bash on the HOST, not here." >&2

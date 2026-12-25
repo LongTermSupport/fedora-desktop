@@ -17,6 +17,7 @@
 # the full picture, and each result is checked explicitly. (Same shape as
 # scripts/test-ccy-token-mode.bash.)
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"

@@ -15,6 +15,13 @@ the index, not the record.
 
 ---
 
+## 1.42.2 — an existing checkout is used only at its own top level (issue #791)
+
+Before `run.bash` updates or pins an existing `~/Projects/fedora-desktop`, it checks that the
+directory is the top level of a git checkout of its own, and stops with the directory's name when it
+is not. The offer to file a GitHub issue after a failed play makes the same check. `GIT_DIR` and
+`GIT_WORK_TREE` from the caller's environment are not used.
+
 ## 1.42.1 — a program that could not answer is no longer read as "no" (issue #719)
 
 With the network down, `gh auth status` fails as it does with no login, so the install asked for

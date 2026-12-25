@@ -23,6 +23,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 from helpers.self_update import affected_plays as ap
+from tests.helpers.git_pair import GitPair
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 CLAUDE_PLAY = "playbooks/imports/play-claude-yolo.yml"
@@ -810,6 +811,29 @@ class TestUntrackedTrees(FixtureCase):
         os.makedirs(inner)
         with self.assertRaisesRegex(ValueError, "not the top of one"):
             ap.checkout_files(inner)
+
+
+class TestTheRootsOwnRepository(unittest.TestCase):
+    """Each question to git is about `repo_root`, whatever repository the environment names."""
+
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.pair = GitPair(scratch.name)
+
+    def test_checkout_files_lists_its_own_root_and_refuses_a_directory_in_another(self) -> None:
+        for variables in self.pair.environments():
+            with self.subTest(variables=sorted(variables)), self.pair.named(variables):
+                self.assertEqual(ap.checkout_files(self.pair.own), ["own.txt"])
+                with self.assertRaisesRegex(ValueError, "not the top of one"):
+                    ap.checkout_files(self.pair.copy)
+
+    def test_changed_between_reads_its_own_root_and_refuses_a_directory_in_another(self) -> None:
+        for variables in self.pair.environments():
+            with self.subTest(variables=sorted(variables)), self.pair.named(variables):
+                self.assertEqual(ap.changed_between(self.pair.own, *self.pair.commits[self.pair.own]), ["own.txt"])
+                with self.assertRaisesRegex(ValueError, "not the top of one"):
+                    ap.changed_between(self.pair.copy, *self.pair.commits[self.pair.copy])
 
 
 class TestJoinedReferences(FixtureCase):

@@ -20,6 +20,7 @@
 # picture, and each result is checked explicitly.
 
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE
 
 # Every git call here, the wrapper's included, sees only the repositories' own config. A
 # machine whose global config signs every commit would otherwise sign the "unsigned"
@@ -250,10 +251,12 @@ seed_work() {
     git init -q --bare -b "$1" "$ORIGIN"
     git init -q -b "$1" "$WORK"
     git_work remote add origin "$ORIGIN"
-    mkdir -p "$WORK/helpers/self_update" "$WORK/helpers/play_lock" "$WORK/playbooks/imports" "$WORK/vars"
+    mkdir -p "$WORK/helpers/self_update" "$WORK/helpers/play_lock" "$WORK/helpers/play_ledger" \
+        "$WORK/playbooks/imports" "$WORK/vars"
     cp "$REPO_ROOT"/helpers/self_update/*.py "$REPO_ROOT"/helpers/self_update/*.json \
         "$WORK/helpers/self_update/"
     cp "$REPO_ROOT/helpers/play_lock/lock.py" "$WORK/helpers/play_lock/"
+    cp "$REPO_ROOT/helpers/play_ledger/repo.py" "$WORK/helpers/play_ledger/"
     cp "$REPO_ROOT/.gitignore" "$WORK/"
     printf 'fedora_version: %s\n' "${os_version%%.*}" >"$WORK/vars/fedora-version.yml"
     printf -- '- hosts: localhost\n  tasks: []\n' >"$WORK/$PLAY"
@@ -711,6 +714,27 @@ check "and moves the clone back to the newest signed commit" "$PLAY_CHANGE" "$(g
 cycle run --dry-run
 check "after anchoring, the first cycle can run" "0" "$RC"
 check "and names every allowlisted play" "yes" "$(says "^RUN $PLAY\$" "$OUT")"
+
+# The clone's own .git answers, or nothing does: a signed, clean repository around the clone, or
+# one the environment names, does not speak for it.
+AROUND="$(dirname "$CLONE")"
+mv "$CLONE/.git" "$SCRATCH/clone.git"
+printf '*\n!/deploy/\n!/deploy/**\n' >"$SCRATCH/around.ignore"
+git init -q -b main "$AROUND"
+cp "$SCRATCH/around.ignore" "$AROUND/.git/info/exclude"
+git -C "$AROUND" add -A
+git -C "$AROUND" -c user.name=Owner -c user.email="$PRINCIPAL" -c gpg.format=ssh \
+    -c user.signingkey="$SCRATCH/signing-key" commit -q -S -m "around the clone"
+check "the repository around the clone is clean" "" "$(git -C "$CLONE" status --porcelain)"
+cycle run --dry-run
+check "a signed repository around the clone is not taken for it (20)" "20" "$RC"
+check "and nothing is called" "" "$(calls)"
+rm -rf "$AROUND/.git"
+mv "$SCRATCH/clone.git" "$CLONE/.git"
+cycle run --dry-run
+check "with its own .git back, the clone is judged again" "0" "$RC"
+GIT_DIR="$SCRATCH/none.git" cycle run --dry-run
+check "a repository named in the environment is not asked" "0" "$RC"
 
 # Round 2's BLOCK: git status never lists an ignored file, and python imports a pyc beside
 # its source without checking it. An unsigned tip can leave one behind (a recursive clone's

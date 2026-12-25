@@ -32,6 +32,7 @@ import re
 import subprocess
 from collections.abc import Iterable, Mapping
 
+from helpers.play_ledger.repo import own_repository_env, require_top
 from helpers.self_update.affected_plays import INVENTORY_GROUP_VARS, Inputs, checkout_files
 
 GROUP_VARS = INVENTORY_GROUP_VARS
@@ -118,6 +119,8 @@ def text_at(repo_root: str, commit: str, *, env: Mapping[str, str] | None = None
     """The file at `commit`, or None when that commit has none. Raises when git cannot say."""
     if not commit or commit.startswith("-"):
         raise ValueError(f"{commit!r} is not a commit")
+    env = own_repository_env(env)
+    require_top(repo_root, env=env)
     listed = subprocess.run(
         ["git", "-C", repo_root, "ls-tree", "--full-tree", "--name-only", commit, "--", GROUP_VARS],
         capture_output=True, text=True, check=False, env=env,

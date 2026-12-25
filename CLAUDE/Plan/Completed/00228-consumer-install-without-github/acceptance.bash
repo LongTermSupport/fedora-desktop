@@ -75,8 +75,10 @@ out ""
 if [[ ! -x "${VMTEST}" ]]; then
     could_not_establish "${VMTEST} is not deployed (run deploy.bash first)"
 fi
-head="$(git -C "${PLAN_REPO_ROOT}" rev-parse HEAD)"
-remotes="$(git -C "${PLAN_REPO_ROOT}" branch -r --contains "${head}")"
+# shellcheck source-path=SCRIPTDIR source=../../../../scripts/lib/checked-top.bash
+top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00228")" || could_not_establish "this checkout is not its own work tree's top level"
+head="$(git -C "${top}" rev-parse HEAD)"
+remotes="$(git -C "${top}" branch -r --contains "${head}")"
 if [[ -z "${remotes}" ]]; then
     could_not_establish "HEAD ${head:0:12} is on no remote branch; the guest fetches the commit from the public repository, so push it first"
 fi

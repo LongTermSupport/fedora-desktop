@@ -149,10 +149,10 @@ func TestPythonGetsRuffAndItsMirroredUnitTest(t *testing.T) {
 		"helpers/gnome/lonely.py", "helpers/gnome/__init__.py", "helpers/top.py", "tools/other.py",
 	})
 	// A changed test module is a file the checker sweeps judge, so they run too (issue 406), and so
-	// does the rule that reads every suite (issue #752).
+	// does the rule that reads every suite and helper (issues #752 and #791).
 	wantMods := []string{
-		"tests.helpers.gnome.test_check_panel_contract",
 		"tests.helpers.test_git_top",
+		"tests.helpers.gnome.test_check_panel_contract",
 		"tests.helpers.plan_acceptance.test_cited_constant_copy_rule",
 		"tests.helpers.plan_acceptance.test_plain_member_bundle_rule",
 		"tests.helpers.test_top",
@@ -616,8 +616,8 @@ func TestASemgrepFileNothingReadsIsUncovered(t *testing.T) {
 	w.touch(".semgrep/unread.yml", "rules: []")
 	w.touch(".semgrep/unread.py", "# x")
 	for f, checks := range map[string][]string{
-		".semgrep/unread.yml": {"gitleaks", "go", "hooks-path", "nested-scratch"}, // go: B83, the tree walks
-		".semgrep/unread.py":  {"gitleaks", "go", "hooks-path", "nested-scratch"},
+		".semgrep/unread.yml": {"gitleaks", "go", "hooks-path", "nested-scratch"},               // go: B83, the tree walks
+		".semgrep/unread.py":  {"gitleaks", "go", "hooks-path", "nested-scratch", "unit-tests"}, // unit-tests: B85
 	} {
 		p := w.classify([]string{f})
 		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), checks) {

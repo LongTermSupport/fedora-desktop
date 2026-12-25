@@ -78,7 +78,7 @@ printf 'VMTEST-CHECK-PLANNED %d\n' "${PLANNED}"
 
 # ── the checkout ────────────────────────────────────────────────────────────────────
 head=""
-if head="$(git -C "${REPO}" rev-parse HEAD 2>&1)"; then
+if head="$(git --git-dir="${REPO}/.git" rev-parse HEAD 2>&1)"; then
     if [[ "${head}" == "${VMTEST_COMMIT:-}" ]]; then
         check pass repo-cloned-at-pinned-commit "${head:0:12}"
     else
@@ -97,7 +97,7 @@ else
 fi
 
 # Neither run may have moved origin to SSH, as run.bash's developer path does.
-origin="$(git -C "${REPO}" remote get-url origin 2>&1)"
+origin="$(git --git-dir="${REPO}/.git" remote get-url origin 2>&1)"
 if [[ "${origin}" == https://* ]]; then
     check pass origin-is-https "${origin}"
 else
@@ -260,7 +260,7 @@ evidence machine_id "$(cat /etc/machine-id)"
 evidence os_release "$(. /etc/os-release && printf '%s' "${PRETTY_NAME}")"
 evidence kernel "$(uname -r)"
 evidence repo_commit "${head}"
-evidence repo_branch "$(git -C "${REPO}" rev-parse --abbrev-ref HEAD 2>&1)"
+evidence repo_branch "$(git --git-dir="${REPO}/.git" rev-parse --abbrev-ref HEAD 2>&1)"
 evidence lab_sudoers_dropin "$(sudo -n cat /etc/sudoers.d/90-vmtest-lab 2>&1)"
 evidence rerun_recaps "${recaps}"
 repoinfo=""

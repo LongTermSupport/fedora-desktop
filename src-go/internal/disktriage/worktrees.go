@@ -118,7 +118,11 @@ func refusal(ctx context.Context, g Git, disk Disk, repo string, t gitx.Worktree
 	case !merged[t.Branch]:
 		return fmt.Sprintf("branch %s is not merged into %s", t.Branch, base), nil
 	}
-	dirty, err := g.Dirty(ctx, t.Path)
+	dirty, err := dirtyAtTop(ctx, g, t.Path)
+	var notTop *hostgit.NotTopError
+	if errors.As(err, &notTop) {
+		return notTop.Error(), nil
+	}
 	if err != nil {
 		if directoryGone(disk, t.Path) {
 			return "its directory is gone; " + shellword.Join([]string{"git", "-C", repo, "worktree", "prune"}) + " clears the record", nil
@@ -129,6 +133,15 @@ func refusal(ctx context.Context, g Git, disk Disk, repo string, t gitx.Worktree
 		return "uncommitted changes", nil
 	}
 	return ignoredNotRegenerable(ctx, g, disk, t.Path)
+}
+
+// dirtyAtTop is whether the work tree at dir has a change git counts, asked only once git answers
+// for dir itself: one that lost its .git is answered for by the checkout around it.
+func dirtyAtTop(ctx context.Context, g Git, dir string) (bool, error) {
+	if err := hostgit.CheckTop(ctx, g, dir); err != nil {
+		return false, err
+	}
+	return g.Dirty(ctx, dir)
 }
 
 // ignoredNotRegenerable names the first file git ignores in the worktree that is not provably

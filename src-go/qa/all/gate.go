@@ -9,7 +9,6 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 )
 
 // exec runs a command through the process seam under the per-gate time limit. The result of a
@@ -116,7 +115,7 @@ func (s *session) runHard(ctx context.Context, g gates.Gate) {
 		s.gateFailed(g.Name, unreadable, res.Stdout)
 		return
 	}
-	s.outf("✓ %s: %s\n%s", g.Name, summary, semgrepreport.ReportLines(res.Stdout))
+	s.outf("✓ %s: %s\n", g.Name, summary)
 }
 
 // runDrift is the deployed-drift gate: its own output is the stage line, so a pass that printed
@@ -175,7 +174,7 @@ func (s *session) runHelpers(ctx context.Context, g gates.Gate) {
 		s.gateFailed(g.Name, "ran, but its counts could not be read", "")
 		return
 	}
-	s.outf("✓ %s: %s\n%s", g.Name, summary, semgrepreport.ReportLines(res.Stderr))
+	s.outf("✓ %s: %s\n", g.Name, summary)
 }
 
 // runStage is one of the jq-merged report stages. Its output goes straight to the terminal,

@@ -403,11 +403,11 @@ fi
 # fact rather than letting this imply coverage. The remote is printed so a reader can see
 # which one was exercised instead of assuming it was theirs.
 remote_url="unknown"
-if url="$(git -C "${REPO}" remote get-url origin 2>&1)"; then
+if url="$(git --git-dir="${REPO}/.git" remote get-url origin 2>&1)"; then
     remote_url="${url}"
 fi
 fetch_rc=0
-fetch_output="$(env -u SSH_AUTH_SOCK -u SSH_AGENT_PID git -C "${REPO}" fetch --dry-run origin 2>&1)" || fetch_rc=$?
+fetch_output="$(env -u SSH_AUTH_SOCK -u SSH_AGENT_PID git --git-dir="${REPO}/.git" fetch --dry-run origin 2>&1)" || fetch_rc=$?
 if [[ "${fetch_rc}" == "0" ]]; then
     check pass this-guests-remote-fetches-without-an-agent "${remote_url} — ${fetch_output:-no new refs}"
 else

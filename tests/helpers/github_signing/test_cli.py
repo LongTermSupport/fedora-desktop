@@ -21,6 +21,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
 from helpers.github_signing import cli
+from tests.helpers.git_pair import GitPair
 
 MACHINE_PUB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMACHINE machine"
 ALICE_PUB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIALICE alice"
@@ -393,6 +394,17 @@ class TestCheckSelection(unittest.TestCase):
     def test_each_alias_remote_gets_its_key_and_any_other_the_fallback(self):
         rc, out, err = self.check('{"work": "w"}', "/keys/machine")
         self.assertEqual((rc, out.strip()), (0, "SELECTION-OK"), err)
+
+    def test_a_repository_named_in_the_environment_is_left_alone(self):
+        pair = GitPair(self._tmp.name)
+        config = pathlib.Path(pair.other, ".git", "config")
+        before = config.read_text(encoding="utf-8")
+        for variables in pair.environments():
+            with self.subTest(variables=sorted(variables)):
+                self.env.update(variables)
+                rc, _, err = self.check('{"work": "w"}', "/keys/machine")
+                self.assertEqual(rc, 0, err)
+                self.assertEqual(config.read_text(encoding="utf-8"), before)
 
     def test_a_repo_with_remotes_on_two_accounts_signs_as_the_one_included_last(self):
         # What docs/configuration.md "Commit Signing" tells the owner: one account per

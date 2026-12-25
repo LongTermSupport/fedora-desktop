@@ -36,9 +36,17 @@ const checkoutParam = "dir"
 // qaProcPkg is the qa module's process runner.
 const qaProcPkg = "qa/internal/proc"
 
-// gitWrites are the git commands a test makes or changes a repository of its own with. Some also read
-// (config --get, tag --list, branch --show-current, remote get-url), and those forms are not caught.
+// gitWrites are the git commands a test makes or changes a repository of its own with.
 var gitWrites = []string{"add", "branch", "checkout", "clone", "commit", "config", "init", "merge", "push", "remote", "switch", "tag", "update-index", "update-ref", "worktree"}
+
+// gitReads are the words that make one of gitWrites a question: config --get reads, config alone sets.
+var gitReads = map[string][]string{
+	"branch":   {"--list", "--show-current", "--contains"},
+	"config":   {"--get", "--get-all", "--get-regexp", "--list", "-l"},
+	"remote":   {"get-url", "show", "-v"},
+	"tag":      {"--list", "-l", "--contains", "--points-at"},
+	"worktree": {"list"},
+}
 
 // gitValueOptions are git's own options that take the next word as their value.
 var gitValueOptions = []string{"-C", "-c", "--git-dir", "--work-tree"}
@@ -82,9 +90,9 @@ question.
 
 Not flagged: "git" compared with a program, or passed as any other argument; a slice whose first
 word is not git; in a test, the argv a fake is expected to see, and a command that makes or changes
-a repository (gitWrites).
+a repository (gitWrites), unless one of its words makes it a question (gitReads).
 
-Not caught: a reading form of one of those, such as config --get or tag --list; a package that calls CheckTop after its other questions, or on another directory; a test
+Not caught: a package that calls CheckTop after its other questions, or on another directory; a test
 of the main module that asks --show-toplevel and does not compare it; a test's git behind a helper that takes the words, or in a command held in a
 variable; an argv built element by element or its program taken from a variable that is not a
 constant; git run under another name (a path to it, a shell).
@@ -188,11 +196,16 @@ func realGitQuestion(pass *analysis.Pass, call *ast.CallExpr) ast.Expr {
 		if len(words) == 0 || words[0] != gitProgramName {
 			continue
 		}
-		if verb := gitWord(words[1:]); verb != "" && !slices.Contains(gitWrites, verb) {
+		if verb := gitWord(words[1:]); verb != "" && (!slices.Contains(gitWrites, verb) || readsWith(verb, words)) {
 			return lit
 		}
 	}
 	return nil
+}
+
+// readsWith is whether one of words makes the writing command verb a question.
+func readsWith(verb string, words []string) bool {
+	return slices.ContainsFunc(words, func(w string) bool { return slices.Contains(gitReads[verb], w) })
 }
 
 // commandWords is the words of a command literal, "" for one that is no constant.
