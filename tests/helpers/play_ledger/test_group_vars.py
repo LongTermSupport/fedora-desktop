@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 from helpers.play_ledger import group_vars
 from helpers.self_update.affected_plays import Inputs
+from tests.helpers.git_pair import GitPair
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
@@ -201,6 +202,16 @@ class TestTextAt(unittest.TestCase):
             _git(root, "init", "-q")
             with self.assertRaises(ValueError):
                 group_vars.text_at(root, "c" * 40, env=_isolated_git_env())
+
+    def test_it_reads_its_own_root_and_refuses_a_directory_in_another_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            pair = GitPair(scratch, {group_vars.GROUP_VARS: BASE})
+            for variables in pair.environments():
+                with self.subTest(variables=sorted(variables)), pair.named(variables):
+                    for env in (None, dict(os.environ)):
+                        self.assertEqual(group_vars.text_at(pair.own, pair.commits[pair.own][0], env=env), BASE)
+                        with self.assertRaisesRegex(ValueError, "not the top of one"):
+                            group_vars.text_at(pair.copy, pair.commits[pair.copy][0], env=env)
 
 
 if __name__ == "__main__":

@@ -21,6 +21,8 @@ sys.path.insert(0, REPO_ROOT)
 
 from helpers.self_update import cycle, published, update
 from helpers.self_update.affected_plays import Report
+from tests.helpers.git_pair import GitPair, git
+from tests.helpers.self_update.test_coupled_pins import _real_host
 
 OLD = "a" * 40
 NEW = "b" * 40
@@ -1359,6 +1361,22 @@ class TestState(CycleCase):
         self.assertEqual(code, cycle.EXIT_OK)
         self.assertIn("outcome=rebooting", out.getvalue())
         self.assertIn(f"deployed={NEW}", out.getvalue())
+
+
+class TestTheRealHostsRemoteCheck(unittest.TestCase):
+    """What the cycle asks of the real host's clone, whose other tests answer from a fake."""
+
+    URL = "https://github.com/example/fedora-desktop.git"
+
+    def test_it_reads_the_clones_own_remote_and_refuses_a_directory_in_another_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            pair = GitPair(scratch)
+            git(pair.own, "remote", "add", "origin", self.URL)
+            git(pair.other, "remote", "add", "origin", self.URL + "x")
+            for variables in pair.environments():
+                with self.subTest(variables=sorted(variables)), pair.named(variables):
+                    self.assertIsNone(_real_host(pair.own).check_remote(self.URL))
+                    self.assertIn("not the top of one", _real_host(pair.copy).check_remote(self.URL + "x") or "")
 
 
 if __name__ == "__main__":

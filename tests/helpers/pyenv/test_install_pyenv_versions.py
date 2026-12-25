@@ -15,12 +15,14 @@ import os
 import pathlib
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 
 from helpers.pyenv import install_pyenv_versions as executor
+from tests.helpers.git_pair import GitPair
 
 SAMPLE_LISTING = """\
 Available versions:
@@ -148,6 +150,54 @@ class TestExecutorMain(unittest.TestCase):
             self.assertRaises(SystemExit),
         ):
             executor.main(["--pyenv-root", "/fake/.pyenv"])
+
+
+class TestThePyenvRootIsItsOwnRepository(unittest.TestCase):
+    """The refresh changes the repository git finds, so that must be the pyenv root's own."""
+
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.pair = GitPair(scratch.name)
+        for root in (self.pair.own, self.pair.copy):
+            os.makedirs(os.path.join(root, ".git"), exist_ok=True)
+            os.mkdir(os.path.join(root, "bin"))
+            pathlib.Path(root, "bin", "pyenv").touch()
+
+    def _refresh(self, root):
+        """The git calls beyond the question, each with its environment; the question itself is real."""
+        real, changes = subprocess.run, []
+
+        def run(argv, **kwargs):
+            if "rev-parse" in argv:
+                return real(argv, **kwargs)
+            if argv[0] == "git":
+                changes.append((argv[3], kwargs.get("env")))
+            return subprocess.CompletedProcess(argv, 0, SAMPLE_LISTING if "--list" in argv else "")
+
+        stopped = None
+        with mock.patch.object(executor.subprocess, "run", run), contextlib.redirect_stdout(io.StringIO()):
+            try:
+                executor.main(["--minor-count", "1", "--pyenv-root", root])
+            except SystemExit as exit_:
+                stopped = str(exit_)
+        return stopped, changes
+
+    def test_a_root_that_is_not_the_top_of_its_own_repository_is_refused_before_any_change(self):
+        for variables in self.pair.environments():
+            with self.subTest(variables=sorted(variables)), self.pair.named(variables):
+                stopped, changes = self._refresh(self.pair.copy)
+                self.assertEqual(changes, [])
+                self.assertIn("not the top of one", stopped or "")
+
+    def test_a_root_of_its_own_is_refreshed_whatever_repository_the_environment_names(self):
+        for variables in self.pair.environments():
+            with self.subTest(variables=sorted(variables)), self.pair.named(variables):
+                stopped, changes = self._refresh(self.pair.own)
+                self.assertIsNone(stopped)
+                self.assertEqual([verb for verb, _ in changes], ["fetch", "reset"])
+                for verb, env in changes:
+                    self.assertFalse({"GIT_DIR", "GIT_WORK_TREE"} & set(env), verb)
 
 
 if __name__ == "__main__":
