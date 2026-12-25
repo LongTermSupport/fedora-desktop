@@ -6343,9 +6343,11 @@ graph. The error is no longer unsaid once the path has
   it is given and uses the answer: in a condition, or in what it returns. A record made from the error
   is asked the same way, by a field or by a method that reads it and uses what it read. The branch where
   the test holds counts as handled whichever way the test points. A test for an `execx.ExitError`
-  counts only where the function also asks how the command ended, by the error's `Code` or `Signal` or
-  by `ExitedNonZero`: a command killed by a signal gives an `ExitError` too, and what it printed is no
-  answer. Used is not the same as decides: a
+  counts only where something hangs on how the command ended, since a command killed by a signal gives
+  an `ExitError` too, and what it printed is no answer. That is `ExitedNonZero` of the same error, or
+  the same exit error's `Signal` or `Code`, in a condition, a switch or what the function returns, or
+  put in a field. One only printed settles nothing, and neither does whether the code is zero: it never
+  is. Used is not the same as decides: a
   condition whose branches do the same, or an answer joined with a constant, passes;
 - said it in a normal run: through `fmt`, `log`, a file, the kit's `Printer`, or a function of the
   package that does so with it on every path. One that writes only under a debug flag does not, and
@@ -6380,7 +6382,7 @@ qa runner's verdicts and its status are read. The next wider rule, any call's er
 asked after a first, the first may be left quietly only when it is absent; any other failure of it is
 said first.
 
-- Red, fixture: `testdata/runerrorunsaid`, 34 findings in `badunsaid`; clean: `goodunsaid`.
+- Red, fixture: `testdata/runerrorunsaid`, 40 findings in `badunsaid`; clean: `goodunsaid`.
 - Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`, with the first camera fixes in; 1 more in
   `src-go` once a test for an `ExitError` had to ask how the command ended; with the rest fixed, 0 in
   both.
@@ -6410,24 +6412,26 @@ record of one, and is not judged.
 
 The ask may stand anywhere in the function: the order is not judged.
 
-**An object is no answer.** A value held by pointer that the function did not get from a call is taken
-for an object that notes its own failures as it goes (a printer, a session, one run of a tool): it is
-asked at its end, not at each read. Without this line the reader's side gave about 370 findings in the
-two modules, nearly all on such objects; with it, 3.
+**An object is no answer.** Some types note their own failures as they go (a printer, a session, one
+run of a tool) and are asked at their end, not at each read. The type's own code says which they are:
+one of its methods puts the failure in, or the failure field's address is taken, so that a writer can
+put one there later. An object held by pointer is not judged where another function filled it. Any other
+type of the package is an answer, by value or by pointer.
 
-**Not caught:** an answer another function gave by pointer; a record read straight from a list or a
-map without a variable; a text field of another package's type, or one filled from a variable that
+**Not caught:** a record of another package's type held by pointer, since what fills it is not seen; a
+record read straight from a list or a map without a variable; a text field of another package's type, or one filled from a variable that
 holds the error's text; a method of another package's type, which is taken to ask; a failure used
 without telling the person or the caller. The next wider rule, which follows a record through those,
-is not built: it needs the type's own say of which field is its failure, and whether it is an answer.
+is not built: it needs the other package's say of which field is its failure, and of what fills it.
 
 **How to fix a violation.** Ask for the failure and use the answer, or read the value through a
 method that gives it only when there is no failure. Where a failure is about one field only, put the
 two in a record of their own.
 
-- Red, fixture: `testdata/recordunread`, 23 findings in `badunread`; clean: `goodunread`.
+- Red, fixture: `testdata/recordunread`, 25 findings in `badunread`; clean: `goodunread`.
 - Red, real tree: at the call, 4 findings in `src-go` and 0 in `src-go/qa` (6 with the two that were
-  fixed before the rule was written); at the reader, 2 and 1; with them fixed, 0 in both.
+  fixed before the rule was written); at the reader, 2 and 1; answers held by pointer, 0 and 0; with
+  them fixed, 0 in both.
 
 ### project_exit_folded_to_absence
 

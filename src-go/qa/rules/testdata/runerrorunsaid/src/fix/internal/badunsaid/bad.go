@@ -427,4 +427,76 @@ func (e env) anyEndInHelper(ctx context.Context) (string, error) {
 	return string(res.Stdout), nil
 }
 
+// signalOnlyLogged reads the signal, and settles nothing by it.
+func (e env) signalOnlyLogged(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	exit, ok := errors.AsType[*execx.ExitError](err)
+	if err != nil && !ok {
+		return "", err
+	}
+	if ok {
+		fmt.Fprintln(os.Stderr, "signal", exit.Signal)
+	}
+	return string(res.Stdout), nil
+}
+
+// exitedDropped asks how the command ended and throws the answer away.
+func (e env) exitedDropped(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	execx.ExitedNonZero(err)
+	if _, ok := errors.AsType[*execx.ExitError](err); err != nil && !ok {
+		return "", err
+	}
+	return string(res.Stdout), nil
+}
+
+// exitedOfAnother asks how another command ended.
+func (e env) exitedOfAnother(ctx context.Context, before error) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	var exit *execx.ExitError
+	if errors.As(err, &exit) {
+		if execx.ExitedNonZero(before) {
+			return "", nil
+		}
+		return string(res.Stdout), nil
+	}
+	return string(res.Stdout), err
+}
+
+// signalOfAnother reads the signal of another command's exit.
+func (e env) signalOfAnother(ctx context.Context, before *execx.ExitError) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if ended(err) && before.Signal == 0 {
+		return string(res.Stdout), nil
+	}
+	return string(res.Stdout), err
+}
+
+// codeNotZero is true of a killed command too: its code is -1.
+func (e env) codeNotZero(ctx context.Context) (bool, error) {
+	_, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok && exit.Code != 0 {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// exitOf gives the exit error, whatever ended the command.
+func exitOf(err error) *execx.ExitError {
+	exit, ok := errors.AsType[*execx.ExitError](err)
+	if !ok {
+		return nil
+	}
+	return exit
+}
+
+// anyEndGiven takes the exit error a helper gives for the command's own exit.
+func (e env) anyEndGiven(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if exit := exitOf(err); err != nil && exit == nil {
+		return "", err
+	}
+	return string(res.Stdout), nil
+}
+
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }

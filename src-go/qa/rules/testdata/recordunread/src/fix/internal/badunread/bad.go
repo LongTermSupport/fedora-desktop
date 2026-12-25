@@ -173,6 +173,29 @@ func fromPackage() string {
 	return latest.out // want `project_record_failure_unread`
 }
 
+// held is an answer kept by pointer: only the function that makes it puts its failure in.
+type held struct {
+	out string
+	err error
+}
+
+func hold(name string) *held {
+	out, err := run(name)
+	return &held{out: out, err: err}
+}
+
+type shelf struct{ first *held }
+
+func stock(s *shelf) { s.first = hold("a") }
+
+func fromPointerField(s *shelf) string {
+	return s.first.out // want `project_record_failure_unread`
+}
+
+func fromPointer(h *held) string {
+	return h.out // want `project_record_failure_unread`
+}
+
 func fromList(all []answer) string {
 	for _, a := range all { // want `project_record_failure_unread`
 		if a.out != "" {

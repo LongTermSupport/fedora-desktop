@@ -25,8 +25,12 @@ not judged. A method that reads its own receiver is judged where it is called.
 
 The ask may stand anywhere in the function: the order is not judged.
 
-Not caught: a record another function gave by pointer, taken for an object that notes its own
-failures as it goes (a printer, a session); one read straight from a list or a map without a variable;
+A type is no answer but an object that notes failures as it goes (a printer, a session) when one of its
+own methods puts its failure in, or the failure field's address is taken. One held by pointer is not
+judged where another function filled it.
+
+Not caught: a record of another package's type held by pointer, since what fills it is not seen; one
+read straight from a list or a map without a variable;
 a text field of another package's type, or one filled from a variable that holds the error's text; a
 method of another package's type, taken to ask; a failure used without telling the person or the
 caller.
@@ -57,7 +61,9 @@ type recordFailures struct {
 	pass *analysis.Pass
 	// fields are the fields of this package's types an error is put in.
 	fields map[types.Object]bool
-	decls  map[*types.Func]*ast.FuncDecl
+	// objects are the types that note failures as they go: see learnObject and learnLent.
+	objects map[types.Object]bool
+	decls   map[*types.Func]*ast.FuncDecl
 	// given is what a function of the package does with a record, by the parameter it comes in.
 	given map[types.Object]recordUse
 }
@@ -73,10 +79,19 @@ type recordScan struct {
 }
 
 func runRecordFailureUnread(pass *analysis.Pass) {
-	k := &recordFailures{pass: pass, fields: map[types.Object]bool{}, decls: declsByFunc(pass), given: map[types.Object]recordUse{}}
+	k := &recordFailures{
+		pass: pass, fields: map[types.Object]bool{}, objects: map[types.Object]bool{},
+		decls: declsByFunc(pass), given: map[types.Object]recordUse{},
+	}
 	for _, f := range pass.Files {
 		if !isTestFile(pass, f) {
 			ast.Inspect(f, k.learn)
+		}
+	}
+	for fn, decl := range k.decls {
+		if decl.Body != nil {
+			k.learnObject(fn, decl)
+			ast.Inspect(decl.Body, k.learnLent)
 		}
 	}
 	for _, f := range pass.Files {
@@ -111,6 +126,61 @@ func (k *recordFailures) learn(n ast.Node) bool {
 		k.learnLiteral(n)
 	}
 	return true
+}
+
+// learnObject records the type fn is a method of when fn puts a failure in its receiver.
+func (k *recordFailures) learnObject(fn *types.Func, decl *ast.FuncDecl) {
+	if decl.Recv == nil || len(decl.Recv.List[0].Names) == 0 {
+		return
+	}
+	recv := k.pass.TypesInfo.Defs[decl.Recv.List[0].Names[0]]
+	puts := someNode(decl.Body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		return ok && slices.ContainsFunc(as.Lhs, func(lhs ast.Expr) bool {
+			of := k.failureField(lhs)
+			id, isID := of.(*ast.Ident)
+			return isID && recv != nil && k.pass.TypesInfo.Uses[id] == recv
+		})
+	})
+	if puts {
+		k.objects[typeNameOf(fn.Signature().Recv().Type())] = true
+	}
+}
+
+// learnLent records the type whose failure field's address n takes: whoever has the address puts a
+// failure in later.
+func (k *recordFailures) learnLent(n ast.Node) bool {
+	if ref, ok := n.(*ast.UnaryExpr); ok && ref.Op == token.AND {
+		if of := k.failureField(ref.X); of != nil {
+			k.objects[typeNameOf(k.pass.TypesInfo.TypeOf(of))] = true
+		}
+	}
+	return true
+}
+
+// failureField is what e reads a failure's field of, or nil when e is no such field.
+func (k *recordFailures) failureField(e ast.Expr) ast.Expr {
+	sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	field, ok := k.pass.TypesInfo.Uses[sel.Sel].(*types.Var)
+	if !ok || !field.IsField() || !k.fields[field] && !isErrorType(field.Type()) {
+		return nil
+	}
+	return ast.Unparen(sel.X)
+}
+
+// typeNameOf is the name t, or what it points to, is declared by, or nil.
+func typeNameOf(t types.Type) types.Object {
+	if p, ok := t.Underlying().(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok {
+		return nil
+	}
+	return named.Obj()
 }
 
 // learnLiteral records each field a struct's literal puts an error in, by name or by place.
@@ -213,8 +283,8 @@ func (k *recordFailures) judgePlaces(body *ast.BlockStmt) {
 	})
 }
 
-// answers is whether e, which names at, holds an answer: a record by value. One held by pointer is
-// an object that notes its own failures as it goes, and a method's receiver is its caller's to ask.
+// answers is whether e, which names at, holds an answer: a record by value, or by pointer one of a
+// type of the package that is no object. A method's receiver is its caller's to ask.
 func (s *recordScan) answers(e ast.Expr, at recordAt) bool {
 	root, ok := at.root.(*types.Var)
 	if !ok || root.IsField() || root.Kind() == types.RecvVar && at.path == "" {
@@ -224,8 +294,11 @@ func (s *recordScan) answers(e ast.Expr, at recordAt) bool {
 	if t == nil || s.failureOf(t) == nil {
 		return false
 	}
-	_, byPointer := t.Underlying().(*types.Pointer)
-	return !byPointer
+	if _, byPointer := t.Underlying().(*types.Pointer); !byPointer {
+		return true
+	}
+	name := typeNameOf(t)
+	return name != nil && name.Pkg() == s.pass.Pkg && !s.objects[name]
 }
 
 // filledHere are the places the function puts a call's record in, or a copy of another place's:

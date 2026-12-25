@@ -27,8 +27,10 @@ RIGHT, on every path:
  - return the error, bare or wrapped;
  - test its kind (errors.Is, errors.As, execx.ExitedNonZero, or a function of the package that does)
    and return or say every other kind: naming one kind and letting the rest fall through is a finding,
-   and so is an execx.ExitError taken for the command's own exit where nothing asks its Code or its
-   Signal: a command killed by a signal gives one too;
+   and so is an execx.ExitError taken for the command's own exit, which a command killed by a signal
+   gives too, unless something hangs on how it ended: execx.ExitedNonZero of the same error, or the
+   exit error's Signal or Code (not whether the code is zero: it never is), in a condition, a switch or
+   what the function returns, or put in a field. One only printed settles nothing;
  - say it in a normal run: through fmt, log, a file, the kit's Printer, or a function of the package
    whose body does so with it on every path. One that writes only under a debug flag does not;
  - after testing the error itself, state a failure and end in one: an error, a non-zero exit, false.
@@ -406,8 +408,11 @@ func (rc *runCall) kindTest(e ast.Expr, kept bool) bool {
 	if !ok || !slices.ContainsFunc(call.Args, func(a ast.Expr) bool { return rc.names(a, kept) }) {
 		return false
 	}
-	return isKindTest(rc.callee(call)) && (!rc.anyExit(call) || rc.asksHowItEnded(rc.body))
+	return isKindTest(rc.callee(call)) && (!rc.anyExit(call) || rc.settlesEnd(rc.body, rc.isError))
 }
+
+// isError is whether e names the error, or one made from it.
+func (rc *runCall) isError(e ast.Expr) bool { return rc.names(e, true) }
 
 // anyExit is whether call tests for an execx.ExitError, which a command killed by a signal gives too.
 func (rc *runCall) anyExit(call *ast.CallExpr) bool {
@@ -423,20 +428,132 @@ func (rc *runCall) anyExit(call *ast.CallExpr) bool {
 	return exitTypeName(t) == "ExitError"
 }
 
-// asksHowItEnded is whether body tells a command's own exit from its end by a signal: it reads an
-// exit error's Code or Signal, or asks execx.ExitedNonZero.
-func (rc *runCall) asksHowItEnded(body *ast.BlockStmt) bool {
-	return someNode(body, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.CallExpr:
-			fn := rc.callee(n)
-			return isKindTest(fn) && fn.Name() == "ExitedNonZero"
-		case *ast.SelectorExpr:
-			return (n.Sel.Name == "Code" || n.Sel.Name == "Signal") &&
-				exitTypeName(rc.pass.TypesInfo.TypeOf(n.X)) == "ExitError"
+// exitAsk is the question how the command of one error ended, as one function asks it.
+type exitAsk struct {
+	rc *runCall
+	// same is whether an expression is the error the question is about.
+	same func(ast.Expr) bool
+	// exits are the variables its exit error is put in, codes its code, answers what tells how it ended.
+	exits, codes, answers objects
+}
+
+// settlesEnd is whether body tells the command's own exit from its end by a signal, and something
+// hangs on it: the answer of execx.ExitedNonZero, or the exit error's Signal or Code, stands in a
+// condition, a switch or what body returns, or is put in a field.
+func (rc *runCall) settlesEnd(body *ast.BlockStmt, same func(ast.Expr) bool) bool {
+	a := &exitAsk{rc: rc, same: same, exits: objects{}, codes: objects{}, answers: objects{}}
+	ast.Inspect(body, a.learn)
+	return someNode(body, a.settles)
+}
+
+// learn notes the variables n puts the exit error, its code, or an answer in.
+func (a *exitAsk) learn(n ast.Node) bool {
+	switch n := n.(type) {
+	case *ast.CallExpr:
+		if len(n.Args) == 2 && isPkgFunc(a.rc.callee(n), "errors", "As") && a.same(n.Args[0]) {
+			if ref, ok := ast.Unparen(n.Args[1]).(*ast.UnaryExpr); ok {
+				a.rc.note(a.exits, ref.X)
+			}
 		}
-		return false
+	case *ast.AssignStmt:
+		for i, lhs := range n.Lhs {
+			if len(n.Lhs) == len(n.Rhs) {
+				a.keep(lhs, n.Rhs[i])
+			} else {
+				a.keepExit(lhs, n.Rhs[0])
+			}
+		}
+	}
+	return true
+}
+
+// keepExit notes lhs when a call given the error puts its exit error there.
+func (a *exitAsk) keepExit(lhs, rhs ast.Expr) {
+	call, ok := ast.Unparen(rhs).(*ast.CallExpr)
+	if ok && exitTypeName(a.rc.pass.TypesInfo.TypeOf(lhs)) == "ExitError" && slices.ContainsFunc(call.Args, a.same) {
+		a.rc.note(a.exits, lhs)
+	}
+}
+
+func (a *exitAsk) keep(lhs, rhs ast.Expr) {
+	a.keepExit(lhs, rhs)
+	switch {
+	case a.isCode(rhs):
+		a.rc.note(a.codes, lhs)
+	case a.asks(rhs):
+		a.rc.note(a.answers, lhs)
+	}
+}
+
+// settles is whether something hangs on how the command ended at n.
+func (a *exitAsk) settles(n ast.Node) bool {
+	switch n := n.(type) {
+	case *ast.IfStmt:
+		return a.asks(n.Cond)
+	case *ast.SwitchStmt:
+		return n.Tag != nil && a.asks(n.Tag)
+	case *ast.CaseClause:
+		return slices.ContainsFunc(n.List, a.asks)
+	case *ast.ReturnStmt:
+		return slices.ContainsFunc(n.Results, a.asks)
+	case *ast.KeyValueExpr:
+		return a.asks(n.Value)
+	case *ast.AssignStmt:
+		return len(n.Lhs) == len(n.Rhs) && slices.ContainsFunc(n.Lhs, func(lhs ast.Expr) bool {
+			_, isField := lhs.(*ast.SelectorExpr)
+			return isField && a.asks(n.Rhs[slices.Index(n.Lhs, lhs)])
+		})
+	}
+	return false
+}
+
+// asks is whether the value of e tells how the command ended.
+func (a *exitAsk) asks(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.BinaryExpr:
+			if a.codeAgainstZero(n) {
+				return false
+			}
+		case *ast.CallExpr:
+			fn := a.rc.callee(n)
+			found = found || isKindTest(fn) && fn.Name() == "ExitedNonZero" && a.same(n.Args[0])
+		case *ast.Ident:
+			found = found || a.answers[a.rc.pass.TypesInfo.Uses[n]] || a.isCode(n)
+		case *ast.SelectorExpr:
+			found = found || a.isCode(n) || a.reads(n, "Signal")
+		}
+		return !found
 	})
+	return found
+}
+
+// codeAgainstZero is whether e asks if the code is zero: it never is, of a killed command either.
+func (a *exitAsk) codeAgainstZero(e *ast.BinaryExpr) bool {
+	zero := func(x ast.Expr) bool {
+		v := a.rc.pass.TypesInfo.Types[x].Value
+		return v != nil && v.ExactString() == "0"
+	}
+	return (e.Op == token.EQL || e.Op == token.NEQ) && (a.isCode(e.X) && zero(e.Y) || a.isCode(e.Y) && zero(e.X))
+}
+
+// isCode is whether e is the exit error's code, or a variable it was put in.
+func (a *exitAsk) isCode(e ast.Expr) bool {
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	return ok && a.codes[a.rc.pass.TypesInfo.Uses[id]] || a.reads(e, "Code")
+}
+
+// reads is whether e reads the named field of the exit error.
+func (a *exitAsk) reads(e ast.Expr, field string) bool {
+	sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != field {
+		return false
+	}
+	id, ok := ast.Unparen(sel.X).(*ast.Ident)
+	return ok && a.exits[a.rc.pass.TypesInfo.Uses[id]]
 }
 
 // isKindTest is whether fn is one of the tests of an error's kind of the standard library or execx.
@@ -464,11 +581,12 @@ func (rc *runCall) ownTest(call *ast.CallExpr, kept bool) bool {
 		if !ok || len(test.Args) == 0 || !isKindTest(rc.callee(test)) {
 			return false
 		}
-		if rc.anyExit(test) && !rc.asksHowItEnded(rc.decls[rc.callee(call)].Body) {
-			return false
+		isGiven := func(e ast.Expr) bool {
+			id, isID := ast.Unparen(e).(*ast.Ident)
+			return isID && rc.pass.TypesInfo.Uses[id] == given
 		}
-		id, isID := ast.Unparen(test.Args[0]).(*ast.Ident)
-		return isID && rc.pass.TypesInfo.Uses[id] == given
+		return isGiven(test.Args[0]) &&
+			(!rc.anyExit(test) || rc.settlesEnd(rc.decls[rc.callee(call)].Body, isGiven) || rc.settlesEnd(rc.body, rc.isError))
 	})
 }
 

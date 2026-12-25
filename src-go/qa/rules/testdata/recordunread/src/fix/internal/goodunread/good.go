@@ -160,6 +160,36 @@ func (p *printer) print(s string) {
 
 func counted(p *printer) int { return p.lines }
 
+type page struct{ to *printer }
+
+// countedInField reads the printer another function put there.
+func countedInField(p page) int { return p.to.lines }
+
+// session hands its failure's address to a writer, which notes one there as it goes.
+type session struct {
+	lines  int
+	failed error
+	out    writer
+}
+
+type writer struct{ failed *error }
+
+func open() *session {
+	s := &session{}
+	s.out = writer{failed: &s.failed}
+	return s
+}
+
+func linesOf(s *session) int { return s.lines }
+
+// held is an answer kept by pointer, and asked.
+type held struct {
+	out string
+	err error
+}
+
+func askedByPointer(h *held) (string, error) { return h.out, h.err }
+
 // failed is an error itself: the caller holds the failure, not a record of it.
 type failed struct {
 	name  string

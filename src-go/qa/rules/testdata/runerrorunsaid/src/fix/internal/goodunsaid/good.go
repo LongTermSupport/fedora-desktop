@@ -465,4 +465,55 @@ func (e env) ownExit(ctx context.Context) (bool, error) {
 	return err == nil, err
 }
 
+// ownCode takes one code for the answer: a killed command's is -1.
+func (e env) ownCode(ctx context.Context) (bool, error) {
+	_, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	var exit *execx.ExitError
+	if errors.As(err, &exit) {
+		if exit.Code != 1 {
+			return false, err
+		}
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// signalKept settles it by a variable the signal is put in.
+func (e env) signalKept(ctx context.Context) (bool, error) {
+	_, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
+		killed := exit.Signal
+		if killed == 0 {
+			return false, nil
+		}
+	}
+	return err == nil, err
+}
+
+// codeSwitched names each code it knows.
+func (e env) codeSwitched(ctx context.Context) (string, error) {
+	_, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
+		switch exit.Code {
+		case 1:
+			return "no", nil
+		case 2:
+			return "unknown", nil
+		default:
+			return "", err
+		}
+	}
+	return "yes", err
+}
+
+// exitedAsked rules the signal out before it takes the exit error.
+func (e env) exitedAsked(ctx context.Context) (string, error) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	own := execx.ExitedNonZero(err)
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok && own {
+		return exit.Stderr, nil
+	}
+	return string(res.Stdout), err
+}
+
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
