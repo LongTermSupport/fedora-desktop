@@ -93,6 +93,10 @@ case "$1 $2" in
     *)
         echo "run as $(cat "$STUB_DIR/active"): $*" >>"$STUB_DIR/calls.log"
         if [ -f "$STUB_DIR/command-fails" ]; then exit 3; fi
+        # A clone that works leaves a repository in the folder named after it.
+        if [ "$1 $2" = "repo clone" ] && [ ! -f "$STUB_DIR/no-folder" ] && [ ! -d "${3##*/}" ]; then
+            git init -q "${3##*/}" && git -C "${3##*/}" remote add origin cloned || exit 97
+        fi
         echo "output of $*"
         ;;
 esac
@@ -142,7 +146,7 @@ check() {
 # start <active account> — a fresh stub state; the saved default is deliberately a THIRD
 # account, so a wrapper that restores the default instead of the active one is caught.
 start() {
-    rm -f "$STUB_DIR/unknown" "$STUB_DIR/command-fails" "$STUB_DIR/token-env"
+    rm -f "$STUB_DIR/unknown" "$STUB_DIR/command-fails" "$STUB_DIR/token-env" "$STUB_DIR/no-folder"
     : >"$STUB_DIR/calls.log"
     echo "$1" >"$STUB_DIR/active"
     mkdir -p "$work/home/.config/gh"
@@ -214,6 +218,25 @@ touch "$STUB_DIR/command-fails"
 OUT="$(run_fn clone-lts owner/repo)"
 check "a failed clone passes its exit code through" "rc=3" "$(printf '%s\n' "$OUT" | awk 'END {print}')"
 check "  and gh is still put back" "primary" "$(cat "$STUB_DIR/active")"
+
+echo "== clone-lts and the folder named after the repository"
+rm -rf "$work/repo"
+if ! git init -q "$work/repo" || ! git -C "$work/repo" remote add origin before; then
+    echo "FAIL: could not make the test repository" >&2
+    exit 1
+fi
+start primary
+touch "$STUB_DIR/command-fails"
+OUT="$(run_fn clone-lts owner/repo)"
+check "a failed clone leaves a folder that was already there alone" "before" "$(git -C "$work/repo" remote get-url origin)"
+start primary
+OUT="$(run_fn clone-lts owner/repo)"
+check "a clone that worked gets the alias's remote" "git@github.com-lts:owner/repo.git" "$(git -C "$work/repo" remote get-url origin)"
+rm -rf "$work/repo"
+start primary
+touch "$STUB_DIR/no-folder"
+OUT="$(run_fn clone-lts owner/repo)"
+check "a remote that cannot be set is a failure" "no" "$([ "${OUT##*rc=}" = 0 ] && echo yes || echo no)"
 
 echo "== gh-token-lts"
 start primary
