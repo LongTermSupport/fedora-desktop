@@ -516,7 +516,7 @@ func TestExtractedTreesJudgesTheChangeFromTheBaseOrTheList(t *testing.T) {
 func TestTheGoGateRunsGoQaOverTheSameChange(t *testing.T) {
 	diff := []string{"--changed", "--base", "origin/F44"}
 	also := func(pkgs string) []string { return append(slices.Clone(diff), "--also-packages", pkgs) }
-	launcher := "internal/ccylimits,internal/checkoutguards,internal/matrixclientguards,qa/commandclass,qa/extractedtrees,qa/internal/repofiles,qa/probeexitrules,qa/pushgate,qa/toolchain"
+	launcher := "internal/checkoutguards,internal/matrixclientguards,qa/commandclass,qa/extractedtrees,qa/internal/repofiles,qa/probeexitrules,qa/pushgate,qa/toolchain"
 	for _, c := range []struct {
 		name     string
 		explicit bool

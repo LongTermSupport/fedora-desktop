@@ -3574,8 +3574,8 @@ before the change, 16 findings (`engine.go` 163, 188, 201, 210; `ccc/run.go` 52,
 their tests); on the branch, the sweep over the module with the default and `difftest` builds
 is clean.
 
-**How to fix.** Build the argv with `ccylimits.Limits.Run(flags...)`, which starts with
-`run`, `--rm` and the whole set as the ccy launcher settles it (`ccylimits.Settle`).
+**How to fix.** Pass all four flags, with the values the ccy launcher settles
+(`files/var/local/claude-yolo/lib/container-limits.bash`).
 
 ### project_unit_no_install
 
