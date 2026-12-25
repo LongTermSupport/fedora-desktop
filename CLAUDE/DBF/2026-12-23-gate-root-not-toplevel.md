@@ -1,9 +1,10 @@
 # DBF record: a gate that asks git about a root it did not check (issue #752)
 
-**State: part one of two. Not finished.** The specification lets a remediation come in several changes
-(section 4). This part fixes the gates, the suites, `scripts/` and the Go tools, and brings four rules that
-**report and do not block**. Part two is issue #791: it fixes the 49 known instances, widens the rules to
-them, and makes them block. No instance is accepted as unfixed.
+**State: part one of two, finished with [part two](2026-12-25-gate-root-not-toplevel-part-2.md).** The
+specification lets a remediation come in several changes (section 4). This part fixed the gates, the suites,
+`scripts/` and the Go tools, with rules that reported and did not block. Part two (issue #791) widened the
+rules, fixed every other instance and made the rules block. The text below is as it was when part one landed;
+its count of 49 was too low, as part two shows.
 
 ## Specification followed
 
