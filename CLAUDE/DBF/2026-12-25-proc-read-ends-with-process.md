@@ -33,13 +33,19 @@ as `/proc/stat`, because they belong to no process. The search looked at both an
 
 **The next wider rule, not built:** the same over Go. See the referral.
 
-What it does not see is listed under its section in QA.md.
+What it does not see is listed under its section in QA.md, with what it reports though it is sound.
+
+**Widened after a first review:** a handler that ends by raising the same error again no longer counts as an answer; the
+pair caught under a name (`as exc`) does; and the names a `/proc` root goes by are more than `proc_root`. The fixture
+held the new cases first and failed on five lines. A search of the tree finds three roots held under a name, each now
+followed by the rule, and one more in the program held in a string.
 
 ## Proof
 
 The commit "walk-open gate: a process's /proc file is read with its end as an answer" holds the rule alone. On that
 commit `scripts/qa-walk-open.bash` exits 1 with six findings in three files. The rule's fixture,
-`.semgrep/walk-open.py`, has six cases that must be reported and five that must not, and is checked on every run. A test
+`.semgrep/walk-open.py`, had six cases that must be reported and five that must not, and is checked on every run; it now
+has eleven of the first and nine of the second. A test
 in the gate's command package runs the real engine over one unsound read and one sound one.
 
 ## Independent search

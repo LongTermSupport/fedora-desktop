@@ -257,9 +257,9 @@ rules:
   #        except (FileNotFoundError, ProcessLookupError):
   #            text = None
   #
-  # Taint from a path built under /proc, or under a directory named proc_root, with a part that is
-  # not a literal, reaching the same readers as above. /proc/self and /proc/stat are outside: the
-  # first is the reader itself, the second no process. except OSError covers both.
+  # Taint from a path built under /proc, or under a name such as proc_root or procfs, with a part
+  # that is not a literal, reaching the same readers as above. /proc/self and /proc/stat are outside:
+  # the first is the reader itself, the second no process. except OSError covers both.
   - id: proc-read-ends-with-process
     languages: [python]
     mode: taint
@@ -274,16 +274,21 @@ rules:
       - patterns:
           - pattern-either:
               - pattern: pathlib.Path("/proc") / $X
-              - pattern: proc_root / $X
               - pattern: os.path.join("/proc", $X, ...)
-              - pattern: os.path.join(proc_root, $X, ...)
           - pattern-not: pathlib.Path("/proc") / "..."
-          - pattern-not: proc_root / "..."
           - pattern-not: os.path.join("/proc", "...", ...)
-          - pattern-not: os.path.join(proc_root, "...", ...)
-    pattern-sinks:
       - patterns:
           - pattern-either:
+              - pattern: $ROOT / $X
+              - pattern: os.path.join($ROOT, $X, ...)
+          - pattern-not: $ROOT / "..."
+          - pattern-not: os.path.join($ROOT, "...", ...)
+          - metavariable-regex:
+              metavariable: $ROOT
+              regex: '(?i)^(self\.)?_?proc(_?(root|dir|path|fs))$'
+    pattern-sinks:
+      - patterns:
+          - pattern-either: &proc-readers
               - pattern: open($P, ...)
               - pattern: io.open($P, ...)
               - pattern: os.open($P, ...)
@@ -325,6 +330,86 @@ rules:
               try:
                   ...
               except (..., ProcessLookupError, ..., FileNotFoundError, ...):
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (..., FileNotFoundError, ..., ProcessLookupError, ...) as $E:
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (..., ProcessLookupError, ..., FileNotFoundError, ...) as $E:
+                  ...
+      # A handler that ends by raising the same error again took nothing as an answer.
+      - patterns:
+          - pattern-either: *proc-readers
+          - focus-metavariable: $P
+          - pattern-either:
+              - pattern-inside: |
+                  try:
+                      ...
+                  except OSError:
+                      ...
+                      raise
+              - pattern-inside: |
+                  try:
+                      ...
+                  except OSError as $E:
+                      ...
+                      raise
+              - pattern-inside: |
+                  try:
+                      ...
+                  except (..., OSError, ...):
+                      ...
+                      raise
+              - pattern-inside: |
+                  try:
+                      ...
+                  except (..., OSError, ...) as $E:
+                      ...
+                      raise
+              - pattern-inside: |
+                  try:
+                      ...
+                  except (..., ProcessLookupError, ...):
+                      ...
+                      raise
+              - pattern-inside: |
+                  try:
+                      ...
+                  except (..., ProcessLookupError, ...) as $E:
+                      ...
+                      raise
+          # A raise under an if leaves the other branch to give the answer. $KIND does not match
+          # a tuple with no name after it, so that form is written out.
+          - pattern-not-inside: |
+              try:
+                  ...
+              except $KIND:
+                  ...
+                  if $C:
+                      ...
+                      raise
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except $KIND as $E:
+                  ...
+                  if $C:
+                      ...
+                      raise
+                  ...
+          - pattern-not-inside: |
+              try:
+                  ...
+              except (...):
+                  ...
+                  if $C:
+                      ...
+                      raise
                   ...
     message: >
       proc-read-ends-with-process: this reads a file of a process that can end at any moment.

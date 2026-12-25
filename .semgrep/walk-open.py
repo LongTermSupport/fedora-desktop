@@ -466,6 +466,92 @@ def any_failure(pid):
         return None
 
 
+def both_kinds_by_name(pid, note):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError) as exc:
+        note(exc)
+        return None
+
+
+def both_kinds_by_name_in_the_other_order(pid, note):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (ProcessLookupError, FileNotFoundError) as exc:
+        note(exc)
+        return None
+
+
+# The except of a try covers its body, not its else, its finally or its handlers.
+def read_in_the_else(pid, first):
+    try:
+        first()
+    except OSError:
+        return None
+    else:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+
+
+def read_in_the_finally(pid, first):
+    try:
+        first()
+    except OSError:
+        first(pid)
+    finally:
+        # ruleid: proc-read-ends-with-process
+        first(Path(f"/proc/{pid}/stat").read_text())
+
+
+# Not seen: a limit CLAUDE/QA.md names.
+def read_in_the_handler(pid, first):
+    try:
+        return first()
+    except (FileNotFoundError, ProcessLookupError):
+        # todoruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+
+
+# A handler that ends by raising the same error again gives no answer.
+def raised_again(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        raise
+
+
+def noted_and_raised_again(pid, note):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        note(exc)
+        raise
+
+
+def raised_again_unless_gone(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        if exc.errno not in (2, 3):
+            raise
+        return None
+
+
+def under_a_root_with_another_name(procfs, pid):
+    # ruleid: proc-read-ends-with-process
+    return (procfs / str(pid) / "stat").read_text()
+
+
+def not_a_process_under_another_name(procfs):
+    # ok: proc-read-ends-with-process
+    return (procfs / "stat").read_text()
+
+
 def not_a_process(proc_root):
     # ok: proc-read-ends-with-process
     with open(os.path.join(proc_root, "stat"), encoding="utf-8") as handle:
