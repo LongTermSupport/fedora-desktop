@@ -1422,6 +1422,410 @@ with concurrent.futures.ThreadPoolExecutor(3) as pool:
 print(f"{len(items)} files probed, {refused} refused, {unjudged} not judged")
 ~~~~
 
+## x-unsetgit.py
+
+Made the 18 suites' line in `e44cb0cab`.
+
+~~~~python
+"""Put `unset GIT_DIR GIT_WORK_TREE` after the strict-mode line of each suite the rule names.
+
+Usage: x-unsetgit.py <tree> <gate output>. The gate output holds, per file, a line with the path and
+a line with <rule>:<line>. Only scripts/test-*.bash are changed: the gates are edited by hand, since
+there the line goes after checked_top.
+"""
+
+import pathlib
+import re
+import sys
+
+tree = pathlib.Path(sys.argv[1])
+report = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")
+found = re.findall(r"✗ (scripts/test-[\w-]+\.bash)\n\s+script-repo-in-caller-git:(\d+) ", report)
+if len(found) != 18:
+    sys.exit(f"expected 18 suites, the report names {len(found)}")
+for name, number in found:
+    path = tree / name
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    at = int(number)
+    if not lines[at - 1].startswith("set -"):
+        sys.exit(f"{name}:{at} is not the strict-mode line")
+    lines.insert(at, "unset GIT_DIR GIT_WORK_TREE\n")
+    path.write_text("".join(lines), encoding="utf-8")
+    print(f"{name}:{at + 1}")
+~~~~
+
+## x-qadoc.py
+
+Made the `CLAUDE/QA.md` part of `4e99380f7`.
+
+~~~~python
+"""Add the catalogue sections of the two new rules to CLAUDE/QA.md under the tree named first."""
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1]) / "CLAUDE/QA.md"
+text = path.read_text()
+
+
+def swap(old, new):
+    global text
+    if text.count(old) != 1:
+        raise SystemExit(f"expected once, found {text.count(old)}: {old[:60]!r}")
+    text = text.replace(old, new)
+
+
+swap("""[plan-root-from-git](#plan-root-from-git), and the Python suites have
+[suite-git-root-unchecked](#suite-git-root-unchecked).
+""", """[plan-root-from-git](#plan-root-from-git), and Python has
+[suite-git-root-unchecked](#suite-git-root-unchecked). A repository a script keeps or makes has
+[plan-kept-repo-by-directory](#plan-kept-repo-by-directory) and
+[script-repo-in-caller-git](#script-repo-in-caller-git).
+""")
+
+swap("""### suite-git-root-unchecked
+""", """### plan-kept-repo-by-directory
+
+**What it is.** A plan script that takes a kept repository from `plan_git_cache` and then runs
+`git -C` or `cd` on that directory.
+
+**Why it is banned.** The folder is kept between runs, so it can be there without being a whole
+repository, and git given a directory may answer from a repository around it (issue #791).
+
+**How to fix a finding.** Name the repository, so that git reads that one or fails:
+
+```bash
+git --git-dir="$mirror" rev-parse --git-dir >/dev/null || fail "$mirror is not a git repository"
+git --git-dir="$mirror" fetch origin
+```
+
+**What it does not see.** A kept repository whose path does not come from `plan_git_cache`, and one
+handed to a function under another name.
+
+### script-repo-in-caller-git
+
+**What it is.** A script in `scripts/`, suites included, that makes a repository (`git init`,
+`git clone`, `git worktree add`) with no `unset GIT_DIR GIT_WORK_TREE` on an earlier line. A file has
+one finding, at the first repository it makes.
+
+**Why it is banned.** Those two variables decide which repository git uses, before `-C` and before the
+current directory. A script that makes its own repository must act on that one only (issue #791).
+
+**How to fix a finding.** Put this line after `set -…`. A gate that calls `checked_top` puts it after
+that call, because `checked_top` reads the variables:
+
+```bash
+unset GIT_DIR GIT_WORK_TREE
+```
+
+`qa-all.bash` and `qa-changed.bash` drop both variables for every check they start
+([suite-env-isolated](#suite-env-isolated)). The line in the script covers a run by hand.
+
+**What it does not see.** A repository made through a wrapper with another name than `in_git` or
+`git_in`, and a fixture repository made by a Python or Go test.
+
+### suite-git-root-unchecked
+""")
+
+swap("""(`BASH_FUNC_*`), `BASH_ENV` and `ENV`. It also replaces""",
+     """(`BASH_FUNC_*`), `BASH_ENV` and `ENV`, and `GIT_DIR` and `GIT_WORK_TREE`. It also replaces""")
+
+path.write_text(text)
+~~~~
+
+## x-search4.py
+
+Made the public form of the fourth search.
+
+~~~~python
+"""Make the public form of the fourth search: the places and commands, without how each one goes wrong.
+
+Usage: x-search4.py <the searcher's file> <the file to write>
+"""
+import pathlib
+import sys
+
+source, target = (pathlib.Path(arg) for arg in sys.argv[1:3])
+lines = source.read_text().splitlines()
+# The rows of code owned elsewhere, which its owners have.
+ELSEWHERE = {str(number) for number in (*range(7, 11), *range(13, 18), *range(20, 24))}
+
+
+def is_row(line):
+    return line.startswith("|")
+
+
+out = []
+drop = False
+for line in lines:
+    if is_row(line):
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if cells[-1] == "What goes wrong":
+            drop = True
+        if drop:
+            if cells[0] in ELSEWHERE:
+                continue
+            cells = cells[:-1]
+        out.append("| " + " | ".join(cells) + " |")
+        continue
+    drop = False
+    out.append(line)
+text = "\n".join(out) + "\n"
+
+
+def cut(start, end, new):
+    """Replace from the only `start` up to the next `end`."""
+    global text
+    if text.count(start) != 1:
+        raise SystemExit(f"expected once, found {text.count(start)}: {start!r}")
+    first = text.index(start)
+    last = text.index(end, first)
+    text = text[:first] + new + text[last:]
+
+
+cut("Tree: commit aa47c15f1.", "## Technique", """Tree: commit aa47c15f1. Found by reading; no case below was reproduced by running it.
+Result: 27 repositories, 35 places with no check (28 outside the plan folders, 7 inside).
+
+This is the searcher's report with two things taken out: how each place goes wrong, and the rows of 13 places in
+code owned elsewhere, which were reported to the owners. The other rows keep their numbers. What was done about each
+is in the [record](2026-12-25-gate-root-not-toplevel-part-2.md).
+
+""")
+cut('"Env only" means', "## Repositories", "")
+cut("Rows 4, 5, 11 and 12 rest on", "## Uses with no check, in the plan folders", """Rows 4, 5, 11 and 12 rest on general knowledge of the Ansible git module, whose source is not in this tree.
+
+""")
+cut("  00183, 00194, 00201, 00232, 00254). None clears", "- **run.bash:**", """  00183, 00194, 00201, 00232, 00254). Not counted, as with the other fixtures below.
+""")
+cut("play-vm-test-lab.yml (334) need an empty `--show-prefix`.", "- **Python `require_top`", """play-vm-test-lab.yml (334) need an empty `--show-prefix`.
+""")
+cut("checked by the definition. Most suites seen", "### The repository is whichever", """checked by the definition. Not counted.
+
+""")
+target.write_text(text)
+~~~~
+
+## x-review2.py
+
+Made `cf856952d`, but for one sign of the pattern, which was changed with the editor.
+
+~~~~python
+"""Widen the rules script-repo-in-caller-git, plan-kept-repo-by-directory and suite-git-root-unchecked, and their tests."""
+
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+
+
+def edit(rel, pairs):
+    path = root / rel
+    text = path.read_text()
+    for old, new in pairs:
+        if text.count(old) != 1:
+            raise SystemExit(f"{rel}: {text.count(old)} of: {old[:80]}")
+        text = text.replace(old, new)
+    path.write_text(text)
+
+
+WORD = """(?:[^ \\t\\n"'';|&()#]|"[^"\\n]*"|''[^''\\n]*'')+"""
+OPTIONS = f"(?:(?:-[cC][ \\t]+{WORD}|-{WORD})[ \\t]+)*"
+CLEAN = "(?:unset (?:-v )?(?:GIT_DIR GIT_WORK_TREE|GIT_WORK_TREE GIT_DIR)|plan_init)\\b"
+RULE = (
+    f"\\A(?:(?!{CLEAN})[^\\n]*\\n)*?\\K(?![ \\t]*#|{CLEAN})[^\\n]*"
+    f"\\b(?:git|(?:in_git|git_in)(?:[ \\t]+{WORD})?)[ \\t]+{OPTIONS}"
+    "(?:init|clone|worktree[ \\t]+add)(?=[ \\t\\n;|&)]|\\z)"
+)
+
+edit(".semgrep/bash-conventions.yml", [
+    ("""pattern-regex: '\\A(?:(?![ \\t]*unset GIT_DIR GIT_WORK_TREE\\b)[^\\n]*\\n)*?\\K(?![ \\t]*(?:#|unset GIT_DIR GIT_WORK_TREE\\b))[^\\n]*\\b(?:git|in_git|git_in)[ \\t]+(?:(?:-[cC][ \\t]+)?(?:"[^"\\n]*"|[^ \\t\\n"]+)[ \\t]+)*?(?:init|clone|worktree[ \\t]+add)[ \\t]'""",
+     f"pattern-regex: '{RULE}'"),
+    ("""  # made; the clean cases are in src-go/qa/cmd/qa-patterns/real_test.go, since a fixture is one file.
+  #
+""",
+     """  # made; the clean cases are in src-go/qa/cmd/qa-patterns/real_test.go, since a fixture is one file.
+  # The drop is a line of its own at the first column, so it is not one inside a function; in a plan
+  # script plan_init is one, because it drops both.
+  #
+"""),
+    ("""      it. See CLAUDE/QA.md "script-repo-in-caller-git".
+    paths:
+      include:
+        - 'scripts/**/*.bash'
+""",
+     """      it; in a plan script plan_init does it. See CLAUDE/QA.md "script-repo-in-caller-git".
+    paths:
+      include:
+        - 'scripts/**/*.bash'
+        - 'CLAUDE/Plan/**/*.bash'
+        - 'CLAUDE/Plan/**/*.sh'
+"""),
+    ("|\\bcd[ \\t]+(?:--[ \\t]+)?)[ \\t]*\"?\\$\\{?\\1", "|\\b(?:cd|pushd)[ \\t]+(?:--[ \\t]+)?)[ \\t]*\"?\\$\\{?\\1"),
+    ("directory (git -C, or cd), so when", "directory (git -C, cd or pushd), so when"),
+])
+
+edit(".semgrep/bash-conventions.bash", [
+    ("    # ok: plan-kept-repo-by-directory\n    keptThree=",
+     "    # ruleid: plan-kept-repo-by-directory\n    keptFour=\"$(plan_git_cache four)\"\n"
+     "    pushd \"${keptFour}\" >/dev/null || return 1\n"
+     "    # ok: plan-kept-repo-by-directory\n    keptThree="),
+])
+
+edit("src-go/qa/cmd/qa-patterns/real_test.go", [
+    ("""// first. A strict-mode line in a script it writes later does not ask for a second one.
+""",
+     """// first, and so does a plan script, where plan_init drops them. A strict-mode line in a script it
+// writes later does not ask for a second one.
+"""),
+    ("""		"scripts/test-dropped.bash":  strict""",
+     """		"scripts/test-named.bash":    strict + "git --git-dir=\\"$work/repo\\" init -q\\n",
+		"scripts/test-quoted.bash":   strict + "git -c user.name=\\"a b\\" -c 'x.y=1 2' init\\n",
+		"scripts/test-helper.bash":   strict + "in_git \\"$work/repo\\" init -q\\n",
+		"scripts/test-function.bash": strict + "f() {\\n    " + drop + "}\\n" + create,
+		"CLAUDE/Plan/00001-x/a.bash": strict + create,
+		"CLAUDE/Plan/00001-x/b.bash": strict + "plan_init \\"${BASH_SOURCE[0]}\\"\\n" + create,
+		"scripts/test-order.bash":    strict + "unset GIT_WORK_TREE GIT_DIR\\n" + create,
+		"scripts/test-message.bash":  strict + "in_git \\"$work/repo\\" commit -qm init --allow-empty\\n",
+		"scripts/test-dropped.bash":  strict"""),
+    ("""		"test-kept": "3", "test-late": "3", "test-clone": "3", "test-worktree": "3",
+	} {
+		found := regexp.MustCompile("(?m)^  ✗ scripts/" + rel +""",
+     """		"scripts/test-kept": "3", "scripts/test-late": "3", "scripts/test-clone": "3", "scripts/test-worktree": "3",
+		"scripts/test-named": "3", "scripts/test-quoted": "3", "scripts/test-helper": "3", "scripts/test-function": "6",
+		"CLAUDE/Plan/00001-x/a": "3",
+	} {
+		found := regexp.MustCompile("(?m)^  ✗ " + rel +"""),
+    ("""range []string{"test-dropped", "test-comment"} {
+		clean := regexp.MustCompile("(?m)^  ✗ scripts/" + rel +""",
+     """range []string{
+		"scripts/test-dropped", "scripts/test-comment", "scripts/test-order", "scripts/test-message", "CLAUDE/Plan/00001-x/b",
+	} {
+		clean := regexp.MustCompile("(?m)^  ✗ " + rel +"""),
+])
+
+edit("tests/helpers/test_git_top.py", [
+    ("- or no directory at all, which is the caller's.\n", "- or no directory at all, or `.`: both are the caller's.\n"),
+    ("""    return (call is not None and _callee(call) in RUNNERS and not command.directories()
+            and command.keyword("cwd") is None and all""",
+     """    here = all(_text(directory) == "." for directory in command.directories())
+    return (call is not None and _callee(call) in RUNNERS and here
+            and command.keyword("cwd") is None and all"""),
+    ("""    def test_a_directory_given_to_the_modules_own_runner_is_reported(self) -> None:
+""",
+     """    def test_the_callers_directory_by_its_name_is_reported(self) -> None:
+        self.reported((
+            ('subprocess.run(["git", "-C", ".", "log"], check=True)', "no directory"),
+            ('argv = ["git", "-C", "."]\\nsubprocess.run([*argv, "log"], check=True)', "no directory"),
+        ))
+        self.clean(('subprocess.run(["git", "-C", ".", "log"], cwd=scratch, check=True)',))
+
+    def test_a_directory_given_to_the_modules_own_runner_is_reported(self) -> None:
+"""),
+])
+~~~~
+
+## x-record2.py
+
+Made the record's and the catalogue's changes after the second review.
+
+~~~~python
+"""Bring the DBF record of #791, part two, to the state after its second review, and the catalogue with it."""
+
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(sys.argv[1])
+
+
+def edit(rel, pairs):
+    """Replace each old text once; any run of spaces in it stands for any run, as tables are realigned."""
+    path = root / rel
+    text = path.read_text()
+    for old, new in pairs:
+        pattern = r"\s+".join(re.escape(word) for word in old.split())
+        found = re.findall(pattern, text)
+        if len(found) != 1:
+            raise SystemExit(f"{rel}: {len(found)} of: {old[:80]}")
+        text = text.replace(found[0], new)
+    path.write_text(text)
+
+
+edit("CLAUDE/DBF/2026-12-25-gate-root-not-toplevel-part-2.md", [
+    ("**State: fixed, second review pending.**", "**State: fixed.**"),
+    ("**Is the reported behaviour pinned by a test?** Yes: the suites listed under Proof run each repaired tool in a directory inside another repository and expect a refusal.",
+     "**Is the reported behaviour pinned by a test?** Yes, for the tools whose suites are listed under Proof: each is run in a\n"
+     "directory inside another repository and must refuse. The changes with no such test are named there too."),
+    ("| every script in `scripts/` |", "| `*.bash` in `scripts/`, and the plan scripts |"),
+    ("| `unset GIT_DIR GIT_WORK_TREE` before a repository is made |",
+     "| `unset GIT_DIR GIT_WORK_TREE`, or `plan_init`, before a repository is made |"),
+    ("a package that calls `CheckTop` after its other questions, or on another directory.",
+     "a package that calls `CheckTop` after its other questions, or on another directory: the rule\n"
+     "  judges a package, not each question it asks."),
+    ("its path; a kept repository whose path does not come from `plan_git_cache`.",
+     "its path; a kept repository whose path does not come from `plan_git_cache`, or that is used under a second name or in\n"
+     "  another file than the one that names it. A message that quotes such a command is taken for one."),
+    ("The scripts among them lie at the top of", "The scripts among them lie at the top of"),
+    ("the plan scripts and plan Python tools, `run.bash`, the helpers, `disk-triage`.",
+     "the plan scripts and plan Python tools, `run.bash`, the helpers.\n"
+     "- *In the class, missed by the rule that reads the file, fixed:* the linked worktrees in `disk-triage`. Its package already\n"
+     "  called `CheckTop` for another question. Referred below."),
+    ("| fixed in `plan_init`, which every plan script calls |", "| fixed in `plan_init`; the rule now reads plan scripts |"),
+    ("the Python rule gave 19 lines in 7 helpers, nine in five plan tools, and three in two handlers.",
+     "the Python rule gave 19 lines in 7 helpers, nine in five plan tools, two in a rule fixture, and three in two handlers.\n"
+     "- After the second review the wider rules named **nine scripts** at `cf856952d`, eight of them in plan folders, and the\n"
+     "  same fixture again."),
+    ("| Plan folders | 49 | 43 scripts, the plan library, and five Python tools |",
+     "| Plan folders | 53 | 47 scripts, the plan library, and five Python tools |"),
+    ("| Suites that make a repository | 18 | one line each |",
+     "| Suites that make a repository | 18 | the line that drops the variables, and new cases in some |"),
+    ("| One each | 3 | `run.bash`, `fedora-install/push.bash`, `src-go/internal/disktriage` |",
+     "| One each | 4 | `run.bash`, `fedora-install/push.bash`, `src-go/internal/disktriage`, `.semgrep/exit-count.py` |"),
+    ("| **Total** | **98** |", "| **Total** | **103** |"),
+    ("| The Python rule, every other file | nine lines in five plan tools, on the tree of `071ff5985` | `3edda5061` |",
+     "| The Python rule, every other file | 11 lines in six files, on the tree of `071ff5985` | `3edda5061` |\n"
+     "| The rules after the second review | `cf856952d`: nine scripts, two lines in a rule fixture | the next commit |"),
+    ("**1. Shell outside", "**1. Shell outside"),
+    ("**2. The Python and plan rules judge a file, not each function or each clone (#792).** The same bullet. Four places were missed that way (rows 19, 31, 34 and 35) and are fixed.",
+     "**2. The Go rule judges a package, and the Python and plan rules a file, not each function or each clone (#792).** The same\n"
+     "bullet. Five places were missed that way (rows 19, 31, 34 and 35, and `disk-triage`) and are fixed."),
+    ("**Second round:** pending.",
+     "**Second round**, on the text and tree this branch had before its last two commits: *does not conform (spec 1.1.0)*, seven\n"
+     "findings. The report is in\n"
+     "[2026-12-25-gate-root-not-toplevel-part-2-review-2.md](2026-12-25-gate-root-not-toplevel-part-2-review-2.md).\n\n"
+     "| Finding | About | Resolved by |\n"
+     "| --- | --- | --- |\n"
+     "| 1. No rule reads plan scripts for the caller's variables | work, record | `cf856952d`: the rule reads them; eight fixed |\n"
+     "| 2. The linked worktrees in `disk-triage` | record | placed as missed, and referral 2 names the Go rule |\n"
+     "| 3. Forms the rule on made repositories misses or misreads | work | `cf856952d`, with a case for each |\n"
+     "| 4. The rule on kept repositories | work, record | `pushd` in `cf856952d`; the other limits under Rule |\n"
+     "| 5. The directory `.` | work, record | `cf856952d`; the fixture and its count are in the tables |\n"
+     "| 6. \"Each repaired tool\" | record | Defect and class |\n"
+     "| 7. Two false sentences | record | the tables under Rule and Sweep and count |"),
+])
+
+edit("CLAUDE/QA.md", [
+    ("A plan script that takes a kept repository from `plan_git_cache` and then runs `git -C` or `cd` on that directory.",
+     "A plan script that takes a kept repository from `plan_git_cache` and then runs\n"
+     "`git -C`, `cd` or `pushd` on that directory."),
+    ("A kept repository whose path does not come from `plan_git_cache`, and one handed to a function under another name.",
+     "A kept repository whose path does not come from `plan_git_cache`, one used\n"
+     "under another name, and one used in another file than the one that names it."),
+    ("**What it is.** A script in `scripts/`, suites included, that makes a repository (`git init`, `git clone`, `git worktree add`) with no `unset GIT_DIR GIT_WORK_TREE` on an earlier line.",
+     "**What it is.** A script in `scripts/`, suites included, or a plan script that makes a repository\n"
+     "(`git init`, `git clone`, `git worktree add`) with no `unset GIT_DIR GIT_WORK_TREE` on an earlier line.\n"
+     "The line starts at the first column, so one inside a function does not count. In a plan script\n"
+     "`plan_init` counts, because it drops both."),
+    ("The line in the script covers a run by hand.",
+     "The line in the script covers a run by hand. A plan library\n"
+     "that makes a repository carries the line itself."),
+    ("and a fixture repository made by a Python or Go test.",
+     "and a fixture repository made by a Python or Go test. It takes a message\n"
+     "that names such a command for the command; the line does no harm there."),
+    ("from another suite, and a command with no directory. In a helper",
+     "from another suite, and a command with no directory or with `.`. In a helper"),
+])
+~~~~
+
 ## Files one guard could not judge in full
 
 The guard for protected files could not follow every path of these 21 in time. It refused none, and the
