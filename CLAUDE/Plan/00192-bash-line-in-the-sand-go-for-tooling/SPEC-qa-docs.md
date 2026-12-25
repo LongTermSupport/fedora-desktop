@@ -151,7 +151,8 @@ Numbers are cited by the tests.
 - D26. A heading whose whole text is an identifier (lower-case words and digits joined by `_` or
   `-`) stands once in a document of the population. The second and each later one is
   `{file: <doc>, line: <its line>, target: <name>, problem: has a section of its own already, at line <first>}`.
-  An ordinary heading may repeat, and one name may have a section in two documents.
+  An ordinary heading may repeat, and one name may have a section in two documents. A name of one
+  word (`release`), or one with words after it, reads as an ordinary heading and is not judged.
 
 ### Output
 

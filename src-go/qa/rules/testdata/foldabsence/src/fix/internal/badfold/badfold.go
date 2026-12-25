@@ -195,6 +195,20 @@ func TypeSwitchDefault(id string) error {
 	return nil
 }
 
+// HeldKind asks one kind before the branch and holds the answer in a variable; every other error
+// is still said as absence.
+func HeldKind(id string) error {
+	_, err := lookup(id)
+	busy := errors.Is(err, ErrBusy)
+	if err != nil { // want `error is read as absence`
+		if busy {
+			return err
+		}
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
 // NegatedBody claims absence for every error that is not the busy one.
 func NegatedBody(id string) error {
 	if _, err := lookup(id); err != nil { // want `error is read as absence`

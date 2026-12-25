@@ -5378,7 +5378,9 @@ is not excluded: a branch that prints one for every error is flagged until it ex
 (`branchdelete` and `deployeddrift` now print the usage page only for a usage error).
 **Known limits** (a toolchain gap: a syntactic rule cannot express them): a branch whose message
 holds no absence word (a silent `return false` or `nil`); a message built by a function from the
-error; a claim made after the `if`; an error examined to pick one type while the rest still folds
+error; a claim made after the `if`; a condition that is not exactly the test for nil (held in a
+variable, or joined with another by `&&` or `||`; kept as `testdata/foldabsence/.../beyondfold`);
+an error examined to pick one type while the rest still folds
 (`keeper`'s `reread`, which sends the other errors on as `missing`).
 
 **How to fix a violation.** Tell absence from a failure where the claim is made
