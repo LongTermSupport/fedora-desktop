@@ -1748,6 +1748,9 @@ fixture_plan_kept_repo_by_directory() {
     readonly keptTwo="$(plan_git_cache two)"
     # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
     cd -- "$keptTwo" && git fetch
+    # ruleid: plan-kept-repo-by-directory
+    keptFour="$(plan_git_cache four)"
+    pushd "${keptFour}" >/dev/null || return 1
     # ok: plan-kept-repo-by-directory
     keptThree="$(plan_git_cache three.git)" || return 1
     # git -C "${keptThree}" fetch is what the rule refuses

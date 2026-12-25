@@ -13,7 +13,7 @@ a name the function bound to such a list. Its directory is the operand of `-C`, 
   the file (a name counts in the scope Python gives it, so a scratch `root` is not the module's);
 - `repo_root`, the name the suites hand it on under, and a name with REPO or ROOT in it that comes from
   a module under `tests`;
-- or no directory at all, which is the caller's.
+- or no directory at all, or `.`: both are the caller's.
 
 **In a helper** the directory is an argument, so the rule asks two things of the module instead:
 
@@ -301,7 +301,8 @@ def commands(scopes: list[Scope]) -> Iterator[Command]:
 
 def _without_directory(command: Command) -> bool:
     call = command.call
-    return (call is not None and _callee(call) in RUNNERS and not command.directories()
+    here = all(_text(directory) == "." for directory in command.directories())
+    return (call is not None and _callee(call) in RUNNERS and here
             and command.keyword("cwd") is None and all(keyword.arg is not None for keyword in call.keywords)
             and command.verb() not in NEEDS_NO_REPOSITORY)
 
@@ -461,6 +462,13 @@ class TestTheRule(unittest.TestCase):
             ('argv = ["git", "log"]\nsubprocess.run(argv, cwd=ROOT)', "ROOT"),
             ('git = ["git", "--no-pager"]\nsubprocess.run([*git, "log"], cwd=ROOT)', "ROOT"),
         ))
+
+    def test_the_callers_directory_by_its_name_is_reported(self) -> None:
+        self.reported((
+            ('subprocess.run(["git", "-C", ".", "log"], check=True)', "no directory"),
+            ('argv = ["git", "-C", "."]\nsubprocess.run([*argv, "log"], check=True)', "no directory"),
+        ))
+        self.clean(('subprocess.run(["git", "-C", ".", "log"], cwd=scratch, check=True)',))
 
     def test_a_directory_given_to_the_modules_own_runner_is_reported(self) -> None:
         self.reported((

@@ -143,7 +143,8 @@ func TestRealSemgrepScansTestsDirectoriesAndLargeScripts(t *testing.T) {
 }
 
 // script-repo-in-caller-git: a script that makes a repository drops GIT_DIR and GIT_WORK_TREE
-// first. A strict-mode line in a script it writes later does not ask for a second one.
+// first, and so does a plan script, where plan_init drops them. A strict-mode line in a script it
+// writes later does not ask for a second one.
 func TestRealSemgrepAsksAScriptToDropTheCallersGitBeforeItMakesARepository(t *testing.T) {
 	const drop, create = "unset GIT_DIR GIT_WORK_TREE\n", "git -c user.name=t init -q \"$work/repo\"\n"
 	const strict = "#!/usr/bin/bash\nset -uo pipefail\n"
@@ -152,19 +153,31 @@ func TestRealSemgrepAsksAScriptToDropTheCallersGitBeforeItMakesARepository(t *te
 		"scripts/test-late.bash":     strict + create + drop,
 		"scripts/test-clone.bash":    strict + "git clone -q \"$work/repo\" \"$work/copy\"\n",
 		"scripts/test-worktree.bash": strict + "git -C \"$top\" worktree add -q \"$work/tree\"\n",
+		"scripts/test-named.bash":    strict + "git --git-dir=\"$work/repo\" init -q\n",
+		"scripts/test-quoted.bash":   strict + "git -c user.name=\"a b\" -c 'x.y=1 2' init\n",
+		"scripts/test-helper.bash":   strict + "in_git \"$work/repo\" init -q\n",
+		"scripts/test-function.bash": strict + "f() {\n    " + drop + "}\n" + create,
+		"CLAUDE/Plan/00001-x/a.bash": strict + create,
+		"CLAUDE/Plan/00001-x/b.bash": strict + "plan_init \"${BASH_SOURCE[0]}\"\n" + create,
+		"scripts/test-order.bash":    strict + "unset GIT_WORK_TREE GIT_DIR\n" + create,
+		"scripts/test-message.bash":  strict + "in_git \"$work/repo\" commit -qm init --allow-empty\n",
 		"scripts/test-dropped.bash":  strict + drop + create + "cat > \"$work/x\" <<'X'\nset -euo pipefail\nX\n" + create,
 		"scripts/test-comment.bash":  strict + "# git init -q makes a repository\n",
 	})
 	for rel, line := range map[string]string{
-		"test-kept": "3", "test-late": "3", "test-clone": "3", "test-worktree": "3",
+		"scripts/test-kept": "3", "scripts/test-late": "3", "scripts/test-clone": "3", "scripts/test-worktree": "3",
+		"scripts/test-named": "3", "scripts/test-quoted": "3", "scripts/test-helper": "3", "scripts/test-function": "6",
+		"CLAUDE/Plan/00001-x/a": "3",
 	} {
-		found := regexp.MustCompile("(?m)^  ✗ scripts/" + rel + "\\.bash\n    .*script-repo-in-caller-git:" + line + " ")
+		found := regexp.MustCompile("(?m)^  ✗ " + rel + "\\.bash\n    .*script-repo-in-caller-git:" + line + " ")
 		if !found.MatchString(got.stdout) {
 			t.Errorf("%s was not refused at line %s:\n%s", rel, line, got.stdout)
 		}
 	}
-	for _, rel := range []string{"test-dropped", "test-comment"} {
-		clean := regexp.MustCompile("(?m)^  ✗ scripts/" + rel + "\\.bash\n    .*script-repo-in-caller-git")
+	for _, rel := range []string{
+		"scripts/test-dropped", "scripts/test-comment", "scripts/test-order", "scripts/test-message", "CLAUDE/Plan/00001-x/b",
+	} {
+		clean := regexp.MustCompile("(?m)^  ✗ " + rel + "\\.bash\n    .*script-repo-in-caller-git")
 		if clean.MatchString(got.stdout) {
 			t.Errorf("%s was refused:\n%s", rel, got.stdout)
 		}
