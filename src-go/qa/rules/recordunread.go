@@ -29,15 +29,18 @@ A type is no answer but an object that notes failures as it goes (a printer, a s
 own methods puts its failure in through a pointer, or the failure field's address is taken. One held by pointer is not
 judged where another function filled it.
 
-Not caught: a record read straight from a list or a map without a variable; a text field of another package's type, or one filled from a variable that holds the error's text; a
-method of another package's type, taken to ask; a failure used without telling the person or the
-caller.
+A list's item or a map's is judged where it is read. Another package's exported fields and functions are
+judged as this package's are, once that package was read in the same run.
+
+Not caught: a package not read in the run, whose functions are taken to ask and whose types to be
+answers; a failure used without telling the person or the caller; an item written in two ways, taken
+for two.
 
 How to fix: ask for the failure and use the answer, or read the value through a method that gives it
 only when there is no failure.`,
 	Run:        perPass(runRecordFailureUnread),
 	ResultType: noResultType,
-	FactTypes:  []analysis.Fact{new(notesFailuresFact)},
+	FactTypes:  []analysis.Fact{new(notesFailuresFact), new(holdsFailureFact), new(unaskedFact)},
 }
 
 // notesFailuresFact marks a type that notes failures as it goes, for the packages that use it.
@@ -46,6 +49,29 @@ type notesFailuresFact struct{}
 func (*notesFailuresFact) AFact() {}
 
 func (*notesFailuresFact) String() string { return "notes failures as it goes" }
+
+// holdsFailureFact marks a field its package puts a failure's words in.
+type holdsFailureFact struct{}
+
+func (*holdsFailureFact) AFact() {}
+
+func (*holdsFailureFact) String() string { return "holds a failure" }
+
+// receiverParam is the place of a method's receiver among what it is given.
+const receiverParam = -1
+
+// unaskedParam is a record a function is given and does not ask, and whether it reads a value of it.
+type unaskedParam struct {
+	Index int
+	Value bool
+}
+
+// unaskedFact marks a function that does not ask every record it is given.
+type unaskedFact struct{ Params []unaskedParam }
+
+func (*unaskedFact) AFact() {}
+
+func (*unaskedFact) String() string { return "does not ask a record it is given" }
 
 const recordUnreadMsg = "%s is read and its failure (%s) is not asked for in this function (project_record_failure_unread): a value beside a failure is no answer"
 
@@ -67,6 +93,8 @@ type recordFailures struct {
 	pass *analysis.Pass
 	// fields are the fields of this package's types an error is put in.
 	fields map[types.Object]bool
+	// words are the variables an error's words are put in.
+	words map[types.Object]bool
 	// objects are the types that note failures as they go: see learnObject and learnLent.
 	objects map[types.Object]bool
 	decls   map[*types.Func]*ast.FuncDecl
@@ -87,13 +115,13 @@ type recordScan struct {
 func runRecordFailureUnread(pass *analysis.Pass) {
 	k := &recordFailures{
 		pass: pass, fields: map[types.Object]bool{}, objects: map[types.Object]bool{},
-		decls: declsByFunc(pass), given: map[types.Object]recordUse{},
+		decls: declsByFunc(pass), given: map[types.Object]recordUse{}, words: map[types.Object]bool{},
 	}
-	for _, f := range pass.Files {
-		if !isTestFile(pass, f) {
-			ast.Inspect(f, k.learn)
-		}
+	for known := -1; known < len(k.words); {
+		known = len(k.words)
+		k.eachFile(k.learnWords)
 	}
+	k.eachFile(k.learn)
 	for fn, decl := range k.decls {
 		if decl.Body != nil {
 			k.learnObject(fn, decl)
@@ -105,6 +133,7 @@ func runRecordFailureUnread(pass *analysis.Pass) {
 			pass.ExportObjectFact(obj, new(notesFailuresFact))
 		}
 	}
+	k.export()
 	for _, f := range pass.Files {
 		if isTestFile(pass, f) {
 			continue
@@ -117,8 +146,87 @@ func runRecordFailureUnread(pass *analysis.Pass) {
 	}
 }
 
+// eachFile calls visit with every node of the package's files but its tests.
+func (k *recordFailures) eachFile(visit func(ast.Node) bool) {
+	for _, f := range k.pass.Files {
+		if !isTestFile(k.pass, f) {
+			ast.Inspect(f, visit)
+		}
+	}
+}
+
+// export tells the packages that use this one which exported fields hold a failure's words, and which
+// exported functions do not ask the record they are given.
+func (k *recordFailures) export() {
+	for f := range k.fields {
+		if f != nil && f.Exported() && f.Pkg() == k.pass.Pkg {
+			k.pass.ExportObjectFact(f, new(holdsFailureFact))
+		}
+	}
+	for fn, decl := range k.decls {
+		if decl.Body == nil || !fn.Exported() {
+			continue
+		}
+		var quiet unaskedFact
+		k.addUnasked(&quiet, receiverParam, fn.Signature().Recv(), decl)
+		for i := range fn.Signature().Params().Len() {
+			k.addUnasked(&quiet, i, fn.Signature().Params().At(i), decl)
+		}
+		if len(quiet.Params) > 0 {
+			k.pass.ExportObjectFact(fn, &quiet)
+		}
+	}
+}
+
+// addUnasked adds p, which comes in at i, to quiet when it is a record decl does not ask.
+func (k *recordFailures) addUnasked(quiet *unaskedFact, i int, p *types.Var, decl *ast.FuncDecl) {
+	if p == nil || k.failureOf(p.Type()) == nil {
+		return
+	}
+	if use := k.does(p, decl); !use.asked {
+		quiet.Params = append(quiet.Params, unaskedParam{Index: i, Value: use.value})
+	}
+}
+
+// elsewhere is what fn, a function of another package, does with the record that comes in at i. One
+// nothing is known of is taken to ask.
+func (k *recordFailures) elsewhere(fn *types.Func, i int) recordUse {
+	var quiet unaskedFact
+	if k.pass.ImportObjectFact(fn, &quiet) {
+		for _, p := range quiet.Params {
+			if p.Index == i {
+				return recordUse{value: p.Value}
+			}
+		}
+	}
+	return recordUse{asked: true}
+}
+
+// holds is whether f is known to hold a failure's words.
+func (k *recordFailures) holds(f *types.Var) bool {
+	return k.fields[f] || f.Pkg() != k.pass.Pkg && k.pass.ImportObjectFact(f, new(holdsFailureFact))
+}
+
 func (k *recordFailures) scan(body *ast.BlockStmt) *recordScan {
 	return &recordScan{recordFailures: k, body: body, records: map[recordAt]bool{}, asked: map[types.Object]bool{}}
+}
+
+// learnWords records each variable n puts an error's words in.
+func (k *recordFailures) learnWords(n ast.Node) bool {
+	into, from := putsInto(n)
+	if len(into) != len(from) {
+		return true
+	}
+	for i, lhs := range into {
+		id, ok := lhs.(*ast.Ident)
+		if !ok || isErrorType(k.pass.TypesInfo.TypeOf(from[i])) || !k.holdsError(from[i]) {
+			continue
+		}
+		if v, isVar := k.pass.TypesInfo.ObjectOf(id).(*types.Var); isVar {
+			k.words[v] = true
+		}
+	}
+	return true
 }
 
 // learn records each field n puts an error in.
@@ -180,7 +288,7 @@ func (k *recordFailures) failureField(e ast.Expr) ast.Expr {
 		return nil
 	}
 	field, ok := k.pass.TypesInfo.Uses[sel.Sel].(*types.Var)
-	if !ok || !field.IsField() || !k.fields[field] && !isErrorType(field.Type()) {
+	if !ok || !field.IsField() || !k.holds(field) && !isErrorType(field.Type()) {
 		return nil
 	}
 	return ast.Unparen(sel.X)
@@ -248,6 +356,9 @@ func (k *recordFailures) holdsError(e ast.Expr) bool {
 		if !isExpr {
 			return false
 		}
+		if id, isID := x.(*ast.Ident); isID && k.words[k.pass.TypesInfo.Uses[id]] {
+			return true
+		}
 		of := k.pass.TypesInfo.TypeOf(x)
 		return of != nil && isErrorType(of)
 	})
@@ -263,7 +374,7 @@ func (k *recordFailures) failureOf(t types.Type) *types.Var {
 		return nil
 	}
 	for f := range s.Fields() {
-		if isErrorType(f.Type()) || k.fields[f] {
+		if isErrorType(f.Type()) || k.holds(f) {
 			return f
 		}
 	}
@@ -442,11 +553,13 @@ func (s *recordScan) selected(sel *ast.SelectorExpr, up []ast.Node) recordUse {
 	does := recordUse{asked: true}
 	switch o := s.pass.TypesInfo.Uses[sel.Sel].(type) {
 	case *types.Var:
-		does.asked = s.fields[o] || isErrorType(o.Type())
+		does.asked = s.holds(o) || isErrorType(o.Type())
 		does.value = !does.asked
 	case *types.Func:
 		if decl := s.decls[o.Origin()]; decl != nil {
 			does = s.does(o.Origin().Signature().Recv(), decl)
+		} else {
+			does = s.elsewhere(o.Origin(), receiverParam)
 		}
 	}
 	if does.asked {
@@ -471,15 +584,19 @@ func storedInto(e ast.Expr, up []ast.Node) bool {
 func (s *recordScan) handed(call *ast.CallExpr, arg ast.Expr, up []ast.Node) recordUse {
 	fn := calledOrigin(s.pass, call)
 	i := slices.Index(call.Args, arg)
-	decl := s.decls[fn]
-	if fn == nil || i < 0 || decl == nil {
+	if fn == nil || i < 0 {
 		return recordUse{asked: true}
 	}
 	params := fn.Signature().Params()
 	if fn.Signature().Variadic() && i >= params.Len()-1 {
 		return recordUse{asked: true}
 	}
-	does := s.does(params.At(i), decl)
+	var does recordUse
+	if decl := s.decls[fn]; decl != nil {
+		does = s.does(params.At(i), decl)
+	} else {
+		does = s.elsewhere(fn, i)
+	}
 	if does.asked {
 		return recordUse{asked: s.used(call, up)}
 	}
@@ -522,7 +639,8 @@ func isBlank(e ast.Expr) bool {
 	return ok && id.Name == "_"
 }
 
-// placeOf is the variable, or the field reached from one, that e names.
+// placeOf is the variable, or the field, the list's item or the map's reached from one, that e names.
+// Two items are one place when they are written alike.
 func (s *recordScan) placeOf(e ast.Expr) (recordAt, bool) {
 	switch e := ast.Unparen(e).(type) {
 	case *ast.Ident:
@@ -536,6 +654,10 @@ func (s *recordScan) placeOf(e ast.Expr) (recordAt, bool) {
 		}
 		at, ok := s.placeOf(e.X)
 		at.path += "." + e.Sel.Name
+		return at, ok
+	case *ast.IndexExpr:
+		at, ok := s.placeOf(e.X)
+		at.path += "[" + types.ExprString(e.Index) + "]"
 		return at, ok
 	}
 	return recordAt{}, false
@@ -564,6 +686,9 @@ func (s *recordScan) standsFor(n ast.Node, at recordAt) (ast.Expr, bool) {
 		is, ok := s.placeOf(e)
 		return e, ok && is == at
 	case *ast.SelectorExpr:
+		is, ok := s.placeOf(e)
+		return e, ok && is == at
+	case *ast.IndexExpr:
 		is, ok := s.placeOf(e)
 		return e, ok && is == at
 	}
