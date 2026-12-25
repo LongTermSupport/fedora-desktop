@@ -5386,7 +5386,9 @@ function literal sets (a deferred one apart).
 holds no absence word (a silent `return false` or `nil`); a message built by a function from the
 error; a claim made after the `if`; a test for nil held in a variable (kept as
 `testdata/foldabsence/.../beyondfold`); whether the kind told apart is itself absence (every error
-but `ErrBusy` returned, then "not there" said for `ErrBusy`); an error examined to pick one type while the rest still folds
+but `ErrBusy` returned, then "not there" said for `ErrBusy`); a helper of your own that looks at the
+error, which counts only under one of the names listed above (`IsTransient(err)` counts,
+`transient(err)` does not, so its branch is still flagged); an error examined to pick one type while the rest still folds
 (`keeper`'s `reread`, which sends the other errors on as `missing`).
 
 **How to fix a violation.** Tell absence from a failure where the claim is made
@@ -5404,6 +5406,9 @@ the branch says (the silent folds above). It would flag most of the tree's `if e
   absence, `exec.LookPath` of a constant bare name, a validation message, a usage page shown only
   after the error is examined: clean; a `LookPath` field, an `else` branch and a usage page for
   every error: red).
+- Red, joined conditions: 16 fixtures. The first five were each written for the version that judged
+  joined tests first; of the eleven planted against that version, six passed it unseen, and
+  `folder.tells`, which works out what a condition says about the error, finds all of them.
 - Red, history: the rule over `internal/conversation` at `5f561ee8c^` (the tree before
   `transcript.For`'s fix): four findings, `conversation.go:267` and `seatrecord.go:236`, `:659`,
   `:711`, the sites the plan named.
