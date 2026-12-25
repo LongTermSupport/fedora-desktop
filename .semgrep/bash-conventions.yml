@@ -1364,6 +1364,52 @@ rules:
       confidence: HIGH
       dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
 
+  # Rule: a plan script names the repository it keeps between runs with --git-dir, which never walks
+  # up (Defence Before Fix; CLAUDE/QA.md "plan-kept-repo-by-directory"; issue #791). That the
+  # directory exists does not say it is still a repository.
+  #
+  # WRONG: mirror="$(plan_git_cache m.git)"    then, on a later line, git -C "${mirror}" fetch
+  # RIGHT: git --git-dir="${mirror}" fetch
+  - id: plan-kept-repo-by-directory
+    pattern-regex: '(?m)^[ \t]*(?![ \t]*#)[^\n]*?\b([A-Za-z_][A-Za-z0-9_]*)="?\$\(plan_git_cache\b[^\n]*\n(?:[^\n]*\n)*?(?![ \t]*#)[^\n]*(?:\bgit[ \t]+(?:-c[ \t]+[^ \t\n]+[ \t]+)*-C|\bcd[ \t]+(?:--[ \t]+)?)[ \t]*"?\$\{?\1\b\}?'
+    message: >
+      plan-kept-repo-by-directory: a plan script gives git the repository it keeps between runs as a
+      directory (git -C, or cd), so when that is no repository any more git takes the one above it.
+      Name it with git --git-dir="${repo}". See CLAUDE/QA.md "plan-kept-repo-by-directory".
+    paths:
+      include:
+        - 'CLAUDE/Plan/**/*.bash'
+        - 'CLAUDE/Plan/**/*.sh'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
+
+  # Rule: a script that makes a repository of its own first drops the caller's GIT_DIR and
+  # GIT_WORK_TREE, which git puts before -C and before the current directory (Defence Before Fix;
+  # CLAUDE/QA.md "script-repo-in-caller-git"; issue #791). The finding is at the script's `set -` line.
+  #
+  # WRONG: set -euo pipefail                                    git init -q "$work/repo"
+  # RIGHT: set -euo pipefail   unset GIT_DIR GIT_WORK_TREE      git init -q "$work/repo"
+  - id: script-repo-in-caller-git
+    pattern-regex: '(?m)^[ \t]*set -[a-z]*u[^\n]*\n(?:(?![ \t]*unset GIT_DIR GIT_WORK_TREE\b)[^\n]*\n)*?(?![ \t]*(?:#|unset GIT_DIR GIT_WORK_TREE\b))[^\n]*\b(?:git|in_git|git_in)[ \t]+(?:(?:-[cC][ \t]+)?(?:"[^"\n]*"|[^ \t\n"]+)[ \t]+)*?(?:init|clone|worktree[ \t]+add)[ \t]'
+    message: >
+      script-repo-in-caller-git: this script makes a git repository of its own while GIT_DIR or
+      GIT_WORK_TREE of its caller may still be set, and git would then act on the caller's repository.
+      Put `unset GIT_DIR GIT_WORK_TREE` before the first one, after checked_top where the script asks
+      it. See CLAUDE/QA.md "script-repo-in-caller-git".
+    paths:
+      include:
+        - 'scripts/**/*.bash'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
+
   # Rule: a suite that changes to its own checkout and then runs a plain git asks the same unchecked
   # question on two lines (Defence Before Fix; CLAUDE/QA.md "qa-suite-cd-then-git"; issue #791). A
   # second cd in between moves it elsewhere, and is clean.

@@ -90,6 +90,10 @@ echo 'echo two' >"$m/$CTX/entrypoint.sh"
 commit "$m" "fix the entrypoint"
 check "an image source changed without the container bump is refused" "1 yes" "$(judge "$m" "$base" HEAD) $(has 'CCY-IMAGE-INPUT')"
 check "…and the refusal names the file" "yes" "$(has "$CTX/entrypoint.sh")"
+# A hook of a linked worktree runs with GIT_DIR set: the scratch clone is still the one changed.
+before=$(git -C "$m" rev-parse HEAD)
+check "with the checkout's own GIT_DIR set the verdict is the same" "1" "$(GIT_DIR="$m/.git" judge "$m" "$base" HEAD)"
+check "…and the checkout keeps its HEAD" "$before" "$(git -C "$m" rev-parse HEAD)"
 
 # The same range with the bump made in a later commit: the range is judged as one change.
 versions "$m" 1.0.1 1.0.1 1.0.1

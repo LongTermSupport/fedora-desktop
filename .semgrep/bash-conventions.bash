@@ -1736,6 +1736,44 @@ fixture_plan_root_from_git() {
     REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 }
 
+# --- plan-kept-repo-by-directory ---
+fixture_plan_kept_repo_by_directory() {
+    # ruleid: plan-kept-repo-by-directory
+    keptOne="$(plan_git_cache one.git)" || return 1
+    echo "fetching"
+    # ruleid: ccy-host-git-unhardened
+    git -C "${keptOne}" fetch --quiet
+    # ruleid: plan-kept-repo-by-directory
+    readonly keptTwo="$(plan_git_cache two)"
+    # ruleid: ccy-host-git-unhardened, qa-gate-bare-git
+    cd -- "$keptTwo" && git fetch
+    # ok: plan-kept-repo-by-directory
+    keptThree="$(plan_git_cache three.git)" || return 1
+    # git -C "${keptThree}" fetch is what the rule refuses
+    # ruleid: ccy-host-git-unhardened
+    git --git-dir="${keptThree}" fetch --quiet
+    # ruleid: ccy-host-git-unhardened
+    git -C "${keptThreeOther}" fetch --quiet
+}
+
+# --- script-repo-in-caller-git ---
+fixture_script_repo_in_caller_git() {
+    # ruleid: script-repo-in-caller-git
+    set -euo pipefail
+    work=$(mktemp -d)
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened, qa-gate-bare-git
+    git init -q "$work/repo"
+    # ok: script-repo-in-caller-git
+    set -uo pipefail
+    unset GIT_DIR GIT_WORK_TREE
+    # ruleid: plan-git-repo-in-checkout, ccy-host-git-unhardened
+    git -C "$work" clone -q "$work/repo" copy
+    # ok: script-repo-in-caller-git
+    set -euo pipefail
+    # git init -q "$work/repo" in a comment makes nothing
+    unset GIT_DIR GIT_WORK_TREE
+}
+
 # --- qa-suite-cd-then-git ---
 fixture_suite_cd_then_git() {
     # ruleid: qa-suite-cd-then-git
