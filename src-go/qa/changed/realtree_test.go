@@ -241,7 +241,6 @@ var goMentionsOnly = map[[2]string]string{
 	{"qa/sttrules", "tests/fixtures/f.py"}:                                       "an entry of an in-memory tree, no real fixture",
 	{"qa/cmd/qa-ansible-pause", "tests/fixtures/f.yml"}:                          "an entry of an in-memory tree, no real fixture",
 	// Packages that name a file a row of issue #674 routes, for a reader its tests do have.
-	{"internal/ccylimits", "playbooks/imports/play-claude-yolo.yml"}:                       "named in its refusal messages; the play is not read",
 	{"qa/teamchatseparate", "playbooks/imports/play-teamchat.yml"}:                         "a scope sample and a scratch tree's entry",
 	{"qa/docs", "docs/README.md"}:                                                          "an entry of an in-memory tree; the gate reads the real one, not its tests",
 	{"qa/docs", "docs/architecture.md"}:                                                    "an entry of an in-memory tree, and the gate's own path under the root it is given",
