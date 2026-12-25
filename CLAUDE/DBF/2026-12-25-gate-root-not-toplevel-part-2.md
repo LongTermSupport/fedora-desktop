@@ -64,7 +64,9 @@ referred below.
   its path; a kept repository whose path does not come from `plan_git_cache`, or that is used under a second name or in
   another file than the one that names it; `git -C .`; an option from a variable or an array; a command
   continued on the next line. The line that drops the caller's variables counts wherever it starts at the
-  first column, in a here-document too. A message over several lines that quotes a command is taken for one.
+  first column, in a here-document too. Only a line that is one `echo` or `printf` with nothing after it but `>&2`
+  counts as a message: one over several lines, through another helper or into a file is taken for the command it
+  quotes. A substitution in Bash 5.3's brace form inside such a line is not seen.
 - **Python:** a command built by a call or by joining lists; a shell string that starts with another command; `**`
   arguments. For a helper the rule asks whether the module checks, not whether each function does.
 
@@ -196,7 +198,7 @@ claim that a rule reads the files nobody searched was wrong too, and is dropped.
 - the plan scripts, but for Plan 00276's mirror and the plan library: a rule holds their form, and no test
   runs them. That includes the eight of `51ba70013`.
 
-These changes were read, and `ansible-lint` in CI judges the plays.
+These changes were read. `qa-ansible` and `qa-ansible-syntax` judge the plays' form, not this behaviour.
 
 ## Fixes
 
@@ -275,7 +277,7 @@ reporting mode of part one had no other user and is removed.
 - The shell detector matches lines. It cannot follow a directory through a function or a variable, which is why #792 needs
   another host.
 - The project has no command that lists its rules or resolves an identifier. The two catalogues serve for both.
-- `ansible-lint` cannot judge a play in a linked worktree (issue #676), so CI judges the plays.
+- `qa-ansible-syntax` cannot judge a play in a linked worktree (issue #676), so CI's run of it counts.
 
 ## The original defect
 
@@ -323,3 +325,13 @@ report is in [2026-12-25-gate-root-not-toplevel-part-2-review-3.md](2026-12-25-g
 | 3. Why rows 34 and 35 were missed                   | record       | referral 2                                                       |
 | 4. Forms and marks of the rule on made repositories | work, record | `f338f2dc1` for two; the others under Rule and in `CLAUDE/QA.md` |
 | 5. Which commits the second round read              | record       | the sentence above its table                                     |
+
+**Fourth round**, on `b449b6159`, for the answers to the third: *does not conform yet (spec 1.1.0)*, one false sentence
+and two limits not named. No commit after it changes the rules, the fixes or the tests. The report is in
+[2026-12-25-gate-root-not-toplevel-part-2-review-4.md](2026-12-25-gate-root-not-toplevel-part-2-review-4.md).
+
+| Finding                                    | About  | Resolved by                                                  |
+| ------------------------------------------ | ------ | ------------------------------------------------------------ |
+| 1. What judges the plays                   | record | corrected, under Proof and under the gaps                    |
+| 2. Bash 5.3's brace form in a printed line | work   | named as a limit, as the finding allows; the review saw none |
+| 3. Which printed lines are left alone      | record | under Rule and in `CLAUDE/QA.md`                             |

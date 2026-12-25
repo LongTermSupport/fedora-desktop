@@ -2707,8 +2707,8 @@ git --git-dir="$mirror" fetch origin
 ```
 
 **What it does not see.** A kept repository whose path does not come from `plan_git_cache`, one used
-under another name, and one used in another file than the one that names it. A line that only prints a
-message is left alone.
+under another name, and one used in another file than the one that names it. It leaves a printed
+message alone as [script-repo-in-caller-git](#script-repo-in-caller-git) does, with the same limits.
 
 ### script-repo-in-caller-git
 
@@ -2735,9 +2735,10 @@ that makes a repository carries the line itself.
 **What it does not see.** A repository made through a wrapper with another name than `in_git` or
 `git_in`, options that come from a variable or an array, a command continued on the next line, and a
 fixture repository made by a Python or Go test. It takes the line that drops the variables for one even
-inside a here-document or a function whose body starts at the first column. A line that only prints a
-message is left alone; a message over several lines, or in a here-document, is read as a command, and the
-line does no harm there.
+inside a here-document or a function whose body starts at the first column. A line that is one
+`echo` or `printf`, with nothing after it but `>&2`, is left alone, and a substitution in Bash 5.3's
+brace form inside it is not seen. A message over several lines, in a here-document, through another
+helper or into a file is read as the command it quotes; the line that drops the variables does no harm there.
 
 ### suite-git-root-unchecked
 

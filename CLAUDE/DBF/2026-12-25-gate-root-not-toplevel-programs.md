@@ -1879,8 +1879,161 @@ else:
 path.write_text(text, encoding="utf-8")
 ```
 
-After the third review the record and the catalogue were changed by one more program, x-review3doc.py, which replaces
-whole sentences by the ones now there and adds the table of the third round. The commit's own diff shows each of them.
+## x-review3doc.py
+
+Made the record's and the catalogue's changes after the third review.
+
+```python
+"""Third review of issue 791: the catalogue text and the record.
+
+Usage: x-review3doc.py <checkout> <red commit> <kept commit> <made commit>
+"""
+
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+red, kept, made = (f"`{sha[:9]}`" for sha in sys.argv[2:5])
+
+
+def edit(name, pairs):
+    path = root / name
+    text = path.read_text(encoding="utf-8")
+    for old, new in pairs:
+        if text.count(old) != 1:
+            sys.exit(f"{name}: expected once, found {text.count(old)}: {old[:70]}")
+        text = text.replace(old, new)
+    path.write_text(text, encoding="utf-8")
+
+
+edit(
+    "CLAUDE/QA.md",
+    [
+        (
+            """`git_in`, and a fixture repository made by a Python or Go test. It takes a message
+that names such a command for the command; the line does no harm there.
+""",
+            """`git_in`, options that come from a variable or an array, a command continued on the next line, and a
+fixture repository made by a Python or Go test. It takes the line that drops the variables for one even
+inside a here-document or a function whose body starts at the first column. A line that only prints a
+message is left alone; a message over several lines, or in a here-document, is read as a command, and the
+line does no harm there.
+""",
+        ),
+        (
+            """under another name, and one used in another file than the one that names it.
+""",
+            """under another name, and one used in another file than the one that names it. A line that only prints a
+message is left alone.
+""",
+        ),
+    ],
+)
+
+edit(
+    "CLAUDE/DBF/2026-12-25-gate-root-not-toplevel-part-2.md",
+    [
+        (
+            """  another file than the one that names it. A message that quotes such a command is taken for one.
+""",
+            """  another file than the one that names it; `git -C .`; an option from a variable or an array; a command
+  continued on the next line. The line that drops the caller's variables counts wherever it starts at the
+  first column, in a here-document too. A message over several lines that quotes a command is taken for one.
+""",
+        ),
+        (
+            """The four plays that use Ansible's git module, the VM guests' checks and the two plan probes have no test of this. They were
+changed by hand and read.
+""",
+            """**Changed with no test of the behaviour:**
+
+- the four plays that use Ansible's git module, and the checkout check in `play-git-hooks-security` and
+  `play-vm-test-lab`;
+- the VM guests' checks, `fedora-install/push.bash` and the two plan probes;
+- the plan scripts, but for Plan 00276's mirror and the plan library: a rule holds their form, and no test
+  runs them. That includes the eight of `51ba70013`.
+
+These changes were read, and `ansible-lint` in CI judges the plays.
+""",
+        ),
+        (
+            """**2. The Go rule judges a package, and the Python and plan rules a file, not each function or each clone (#792).** The same
+bullet. Five places were missed that way (rows 19, 31, 34 and 35, and `disk-triage`) and are fixed. A rule by function would flag the many functions whose caller has
+checked.
+""",
+            """**2. The Go rule judges a package and the Python rule a file, not each function; the plan rules know a directory by its
+variable's name (#792).** The same bullet. Five places were missed so: rows 19 and 31 and `disk-triage` in a file or
+package that checks elsewhere, rows 34 and 35 because the clone's variable had another name. All are fixed. A rule by
+function would flag the many functions whose caller has checked, and one for every name each command whose directory
+was checked before.
+""",
+        ),
+        (
+            "**Second round**, on the text and tree this branch had before its last two commits:",
+            "**Second round**, on the text and tree this branch had before `cf856952d`:",
+        ),
+        (
+            "| 3. Forms the rule on made repositories misses or misreads | work         | `cf856952d`, with a case for each                        |",
+            f"| 3. Forms the rule on made repositories misses or misreads | work         | `cf856952d`; the printed message in {made} |",
+        ),
+    ],
+)
+
+record = root / "CLAUDE/DBF/2026-12-25-gate-root-not-toplevel-part-2.md"
+text = record.read_text(encoding="utf-8").rstrip("\n")
+record.write_text(
+    text
+    + f"""
+
+**Third round**, on `fbb6ac5e0`: *does not conform (spec 1.1.0)*, five findings, one of them medium in the work. The
+report is in [2026-12-25-gate-root-not-toplevel-part-2-review-3.md](2026-12-25-gate-root-not-toplevel-part-2-review-3.md).
+
+| Finding | About | Resolved by |
+| --- | --- | --- |
+| 1. Printed messages taken for commands | work, record | cases red in {red}, fixed in {kept} and {made} |
+| 2. Changes with no test, not all named | record | the list under Proof |
+| 3. Why rows 34 and 35 were missed | record | referral 2 |
+| 4. Forms and marks of the rule on made repositories | work, record | {made} for two; the others under Rule and in `CLAUDE/QA.md` |
+| 5. Which commits the second round read | record | the sentence above its table |
+""",
+    encoding="utf-8",
+)
+```
+
+## x-review4doc.py
+
+Made the catalogue's change after the fourth review. The record was changed with the editor.
+
+```python
+"""Fourth review of issue 791: which printed lines the two rules leave alone, in CLAUDE/QA.md.
+
+Usage: x-review4doc.py <checkout>
+"""
+
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1]) / "CLAUDE/QA.md"
+text = path.read_text(encoding="utf-8")
+for old, new in (
+    (
+        "than the one that names it. A line that only prints a\nmessage is left alone.\n",
+        "than the one that names it. It leaves a printed\n"
+        "message alone as [script-repo-in-caller-git](#script-repo-in-caller-git) does, with the same limits.\n",
+    ),
+    (
+        "A line that only prints a\nmessage is left alone; a message over several lines, or in a here-document, "
+        "is read as a command, and the\nline does no harm there.\n",
+        "A line that is one\n`echo` or `printf`, with nothing after it but `>&2`, is left alone, and a substitution in Bash 5.3's\n"
+        "brace form inside it is not seen. A message over several lines, in a here-document, through another\n"
+        "helper or into a file is read as the command it quotes; the line that drops the variables does no harm there.\n",
+    ),
+):
+    if text.count(old) != 1:
+        sys.exit(f"expected once, found {text.count(old)}: {old[:60]}")
+    text = text.replace(old, new)
+path.write_text(text, encoding="utf-8")
+```
 
 ## Files one guard could not judge in full
 
