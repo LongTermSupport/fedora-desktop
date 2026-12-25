@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // shippedTree is a repository root that ships ccy-token-usable as a Go command, tool-x as a

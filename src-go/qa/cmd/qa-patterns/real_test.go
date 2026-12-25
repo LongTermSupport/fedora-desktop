@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/patterns"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // projectFile reads a file of the real repository (the rules and their fixture) by its path from

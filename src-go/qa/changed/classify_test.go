@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // realScripts is the repository's own scripts directory, so the tests run the real tables.
@@ -304,8 +304,9 @@ func TestSrcGoRoutingIncludingTheLintConfigAndTheNestedModule(t *testing.T) {
 	if !p.has("go") || len(p.uncovered) != 0 || p.has("bash-limits") || p.has("ansible-patterns") {
 		t.Fatalf("checks %v uncovered %v", keys(p), p.uncovered)
 	}
+	// The kit's version is named there, and the kit's code runs in every gate, bash-limits included.
 	p = w.classify(append(files, "src-go/qa/go.mod"))
-	if !p.has("go") || len(p.uncovered) != 0 || p.has("bash-limits") {
+	if !p.has("go") || len(p.uncovered) != 0 || !p.has("bash-limits") {
 		t.Fatalf("with the nested module's go.mod: checks %v uncovered %v", keys(p), p.uncovered)
 	}
 	if len(p.goFiles) != 5 {
@@ -317,8 +318,7 @@ func TestSrcGoRoutingIncludingTheLintConfigAndTheNestedModule(t *testing.T) {
 	}
 	w.touch("src-go/qa/bashlimits/measure.go", "// x")
 	w.touch("src-go/qa/cmd/qa-bash-limits/main.go", "// x")
-	w.touch("src-go/qa/internal/proc/proc.go", "// x")
-	for _, f := range []string{"src-go/qa/bashlimits/measure.go", "src-go/qa/cmd/qa-bash-limits/main.go", "src-go/qa/internal/proc/proc.go"} {
+	for _, f := range []string{"src-go/qa/bashlimits/measure.go", "src-go/qa/cmd/qa-bash-limits/main.go"} {
 		if p := w.classify([]string{f}); !p.has("bash-limits") || !p.has("go") {
 			t.Errorf("%s: %v", f, keys(p))
 		}
@@ -426,7 +426,7 @@ func TestThePatternsGateRunsWhenItsRulesFixtureOrToolChange(t *testing.T) {
 
 func TestTheShellGateRunsWhenItsToolDiscoveryWrapperOrTableChange(t *testing.T) {
 	w := newWorld(t)
-	for _, f := range []string{"src-go/qa/bash/run.go", "src-go/qa/cmd/qa-bash/main.go", "src-go/qa/discovery/list.go"} {
+	for _, f := range []string{"src-go/qa/bash/run.go", "src-go/qa/cmd/qa-bash/main.go", "src-go/qa/internal/repofiles/repofiles.go"} {
 		w.touch(f, "// x")
 		p := w.classify([]string{f})
 		if !p.has("bash") || len(p.uncovered) != 0 || len(p.skipped) != 0 {
@@ -449,7 +449,7 @@ func TestTheShellGateRunsWhenItsToolDiscoveryWrapperOrTableChange(t *testing.T) 
 
 func TestThePythonGateRunsWhenItsToolPinConfigOrTableChange(t *testing.T) {
 	w := newWorld(t)
-	for _, f := range []string{"src-go/qa/python/run.go", "src-go/qa/cmd/qa-python/main.go", "src-go/qa/discovery/list.go", "ruff.toml"} {
+	for _, f := range []string{"src-go/qa/python/run.go", "src-go/qa/cmd/qa-python/main.go", "src-go/qa/internal/repofiles/repofiles.go", "ruff.toml"} {
 		w.touch(f, "// x")
 		p := w.classify([]string{f})
 		if !p.has("python") || len(p.uncovered) != 0 || len(p.skipped) != 0 {
@@ -478,7 +478,7 @@ func TestThePythonGateRunsWhenItsToolPinConfigOrTableChange(t *testing.T) {
 // the table it reads change; an ordinary extension file is still only parse-checked and linted.
 func TestTheJSGateRunsWhenItsToolWrapperConfigOrTableChange(t *testing.T) {
 	w := newWorld(t)
-	for _, f := range []string{"src-go/qa/js/run.go", "src-go/qa/cmd/qa-js/main.go", "src-go/qa/discovery/list.go", "extensions/.eslintrc.json"} {
+	for _, f := range []string{"src-go/qa/js/run.go", "src-go/qa/cmd/qa-js/main.go", "src-go/qa/internal/repofiles/repofiles.go", "extensions/.eslintrc.json"} {
 		w.touch(f, "// x")
 		p := w.classify([]string{f})
 		if !p.has("js") || len(p.uncovered) != 0 || len(p.skipped) != 0 {
@@ -642,7 +642,7 @@ func TestAnEditToAGateWithNoPerFileCheckRunsItWhole(t *testing.T) {
 	for check, files := range map[string][]string{
 		"ansible-syntax-gate": {
 			"src-go/qa/ansiblesyntax/run.go", "src-go/qa/cmd/qa-ansible-syntax/main.go", "scripts/qa-ansible-syntax.bash",
-			"scripts/lib/go-tool.bash", "scripts/qa-trees.tsv", "src-go/qa/discovery/run.go",
+			"scripts/lib/go-tool.bash", "scripts/qa-trees.tsv", "src-go/qa/internal/repofiles/repofiles.go",
 		},
 		"deployed-drift": {"src-go/qa/deployeddrift/run.go", "src-go/qa/cmd/qa-deployed-drift/main.go", "scripts/qa-deployed-drift.bash"},
 	} {
@@ -706,7 +706,7 @@ func TestAVmtestManifestInputEditRunsTheGate(t *testing.T) {
 		"helpers/vmtest/scenarios.py", "helpers/vmtest/upstream.py", "helpers/vmtest/validate_manifest.py",
 		"files/home/.local/share/vmtest/guest-acceptance-server.bash", "files/home/.local/share/vmtest/guest-prepare-x.bash",
 		"scripts/qa-vmtest-manifest.bash", "src-go/qa/vmtestmanifest/guest.go", "src-go/qa/cmd/qa-vmtest-manifest/main.go",
-		"src-go/qa/discovery/run.go", "scripts/lib/go-tool.bash", "scripts/qa-trees.tsv",
+		"src-go/qa/internal/repofiles/repofiles.go", "scripts/lib/go-tool.bash", "scripts/qa-trees.tsv",
 	}
 	for _, f := range inputs {
 		w := newWorld(t)
@@ -871,7 +871,7 @@ func TestAPlanScriptLoggingEditRunsTheGate(t *testing.T) {
 	for _, f := range []string{
 		"CLAUDE/Plan/00130-x/run.bash", "CLAUDE/Plan/00130-x/sub/deep.sh", "CLAUDE/Plan/00130-x/logs/run.txt",
 		"scripts/qa-plan-script-logging.bash", "src-go/qa/planscriptlogging/scan.go",
-		"src-go/qa/cmd/qa-plan-script-logging/main.go", "src-go/qa/discovery/shebang.go",
+		"src-go/qa/cmd/qa-plan-script-logging/main.go", "src-go/qa/go.mod",
 	} {
 		w := newWorld(t)
 		w.touch(f, "#!/usr/bin/bash\n")
@@ -1153,7 +1153,7 @@ func TestAnyDeletionOwesTheDocsCheck(t *testing.T) {
 func TestADocsGateInputEditRunsTheDocsCheck(t *testing.T) {
 	for _, f := range []string{
 		"scripts/qa-docs.bash", "scripts/qa-gates.tsv", "scripts/qa-trees.tsv", "src-go/qa/docs/links.go",
-		"src-go/qa/cmd/qa-docs/main.go", "src-go/qa/discovery/run.go", "src-go/qa/gates/gates.go",
+		"src-go/qa/cmd/qa-docs/main.go", "src-go/qa/internal/repofiles/repofiles.go", "src-go/qa/gates/gates.go",
 		"src-go/qa/go.mod", "src-go/qa/go.sum", "scripts/lib/go-tool.bash",
 	} {
 		w := newWorld(t)
@@ -1398,37 +1398,23 @@ func TestAV2EditRunsTheKeepsOffV1Gate(t *testing.T) {
 	}
 }
 
-// Every gate command built here refuses a closed stdout through qa/internal/cmdmain, so a change to
-// it reruns them.
-func TestAChangeToTheSharedCommandHelperRunsTheGatesBuiltOnIt(t *testing.T) {
-	const file = "src-go/qa/internal/cmdmain/cmdmain.go"
-	w := newWorld(t)
-	w.touch(file, "// x")
-	p := w.classify([]string{file})
-	for _, check := range []string{
-		"bash", "python", "js", "ansible-syntax-gate", "patterns", "docs", "ansible-patterns",
-		"ansible-pause", "toolchain", "plan-script-logging", "version-pins", "vmtest-manifest", "gh-scopes",
-		"deployed-drift", "ready-wait", "stt-rules", "bash-limits", "go-deps", "go-vuln", "teamchat-keeps-off-v1",
-	} {
-		if !p.has(check) {
-			t.Errorf("%s does not run %s: %v", file, check, keys(p))
-		}
-	}
-}
-
-// The kit's emit, rootargs, rootpath and qatrees are in every gate below, and a new version of them
-// reaches this module only as a change of its go.mod and go.sum, so either file reruns those gates.
+// Every gate command below is built on the kit's qakit (cmdmain refuses a closed stdout, proc runs
+// what it starts), and a new version of it reaches this module only as a change of its go.mod and
+// go.sum, so either file reruns those gates.
 func TestAChangeOfTheKitsVersionRunsTheGatesBuiltOnIt(t *testing.T) {
 	for _, file := range []string{"src-go/qa/go.mod", "src-go/qa/go.sum"} {
 		w := newWorld(t)
 		w.touch(file, "// x")
 		p := w.classify([]string{file})
 		for _, check := range []string{
-			"ansible-patterns", "ansible-pause", "ansible-syntax-gate", "arch-pin", "argv-leak", "boot-hold",
-			"command-class", "docs", "extracted-trees", "find-race", "gh-scopes", "go-deps", "go-vuln",
-			"hook-handlers", "js", "notice-stack", "patterns", "place-issued-token", "plan-coherence",
-			"plan-script-logging", "plan-tests", "prompt-git", "python", "seat-number-text", "secret-screen",
-			"teamchat-keeps-off-v1", "temp-exclusive", "toolchain", "version-pins", "vmtest-manifest",
+			"ansible-patterns", "ansible-pause", "ansible-syntax-gate", "arch-pin", "argv-leak", "bash",
+			"bash-limits", "boot-hold", "command-class", "deployed-drift", "docs", "exit-count",
+			"extracted-trees", "find-race", "gh-scopes", "go-deps", "go-vuln", "hidden-bindings",
+			"hook-handler-rules", "hook-handlers", "js", "notice-stack", "path-run-import", "patterns",
+			"place-issued-token", "plan-coherence", "plan-script-logging", "plan-tests", "prompt-git",
+			"python", "ready-wait", "seat-number-text", "secret-screen", "statvfs-size", "stdin-wait",
+			"stt-rules", "teamchat-keeps-off-v1", "temp-exclusive", "toolchain", "version-pins",
+			"vmtest-manifest", "walk-open",
 		} {
 			if !p.has(check) {
 				t.Errorf("%s does not run %s: %v", file, check, keys(p))

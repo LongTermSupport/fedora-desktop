@@ -1,14 +1,13 @@
 package js
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // extensionsDir is the project that owns the ESLint config and the node_modules holding ESLint.
@@ -33,17 +32,9 @@ func (g *gate) requireTools(ctx context.Context) error {
 // discover asks the shared discovery (SPEC-qa-discovery.md, D16) for the JavaScript files git
 // would publish, outside the excluded trees, as paths relative to the root, sorted.
 func (g *gate) discover() ([]string, error) {
-	var stdout, stderr bytes.Buffer
-	env := discovery.Env{Stdout: &stdout, Stderr: &stderr, Cwd: g.root, Runner: g.env.Runner}
-	args := []string{flagRoot, g.root, flagScripts, g.scripts, "js"}
-	if code := discovery.Main(args, env); code != discovery.ExitOK {
-		return nil, fmt.Errorf("discovery of js failed: %s", strings.TrimSpace(strings.TrimPrefix(stderr.String(), "ERROR: ")))
-	}
-	var rels []string
-	for abs := range strings.SplitSeq(stdout.String(), "\x00") {
-		if abs != "" {
-			rels = append(rels, strings.TrimPrefix(abs, g.root+"/"))
-		}
+	rels, err := repofiles.List(g.env.Runner, g.root, "js")
+	if err != nil {
+		return nil, fmt.Errorf("discovery of js failed: %w", err)
 	}
 	return rels, nil
 }

@@ -103,7 +103,7 @@ var treeWalkers = []treeWalker{
 		return under(rel, "helpers/vmtest", "files/home/.local/share/vmtest", "playbooks/imports/optional")
 	}},
 	{"qa/gates", "qa/gates/isolation_test.go", func(rel string) bool { return path.Dir(rel) == "files/home/.local/bin" }},
-	{"qa/discovery", "qa/discovery/realtree_test.go", func(string) bool { return true }},
+	{"qa/internal/repofiles", "qa/internal/repofiles/repofiles_test.go", func(string) bool { return true }},
 }
 
 func TestEveryFileATreeWalkReadsRunsTheWalkingTest(t *testing.T) {
@@ -285,8 +285,6 @@ var ownTreeWalkers = map[string]string{
 	"qa/ansible/managedblock_test.go":              "its fixtures, routed with tests/fixtures",
 	"qa/cmd/qa-private-names/main_test.go":         "the scratch directory the test makes",
 	"qa/helpertests/run_test.go":                   "a file system in memory",
-	"qa/internal/cmdmain/cmdmain_test.go":          "the scratch directory the test makes",
-	"qa/internal/proc/priority_test.go":            "its own process's threads",
 	"qa/plantests/run_test.go":                     "the scratch directory the test makes",
 	"qa/python/check_test.go":                      "the scratch directory the test makes",
 	"qa/rules/repoboundary_test.go":                "src-go",
@@ -305,7 +303,6 @@ var ownTreeWalkers = map[string]string{
 	"qa/changed/golden_test.go":                    "the mirror the test makes",
 	"qa/changed/goreads_test.go":                   "src-go",
 	"qa/changed/walkers_test.go":                   "the checkout's file names, to judge the routing table",
-	"qa/discovery/helpers_test.go":                 "a scripted git answer",
 	"qa/extractedtrees/table_test.go":              "whether a moved tree holds a file, with readers_test.go's walk",
 	"qa/ghscopes/run_test.go":                      "a scripted git answer",
 	"qa/js/helpers_test.go":                        "the scratch repository the test makes",

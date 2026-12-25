@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // Every name below is invented: this file is committed to a public repository.
@@ -80,6 +80,12 @@ func TestAFailedBusStatusSaysWhyWhatTheCodeMeansAndWhatToDo(t *testing.T) {
 			proc.Result{Stdout: status, Leftover: true},
 			[]string{"pingbus status left a process holding its output open", "Run `pingbus status` by hand"},
 			[]string{"exited 0"},
+		},
+		{
+			"pingbus failed and left a process", "pingbus status",
+			proc.Result{Code: 3, Leftover: true},
+			[]string{"pingbus status left a process holding its output open"},
+			[]string{"exited 3"},
 		},
 	}
 	for _, c := range cases {

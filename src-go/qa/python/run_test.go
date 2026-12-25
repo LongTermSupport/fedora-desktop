@@ -192,7 +192,11 @@ func TestPython3MustRun(t *testing.T) {
 	} {
 		w := newWorld(t, nil)
 		set(w.run)
-		wantStderr(t, w.main(), "python3")
+		got := w.main()
+		wantStderr(t, got, "python3")
+		if name == "not installed" {
+			wantStderr(t, got, "python3 not installed")
+		}
 		w.noReport()
 		if len(w.run.argv("git")) != 0 {
 			t.Fatalf("%s: went on to discovery", name)
@@ -373,4 +377,14 @@ func TestTheTreesTableMustHaveAPythonRow(t *testing.T) {
 	w := newWorld(t, map[string]string{"scripts/qa-trees.tsv": "python\t.venv\n"})
 	wantStderr(t, w.main(), "'shell' row and a 'python' row")
 	w.noReport()
+}
+
+// Given --root and another tree's --scripts, the table of ungated trees is the judged tree's own.
+func TestTheTreesTableIsTheJudgedTrees(t *testing.T) {
+	noPythonRow := map[string]string{"scripts/qa-trees.tsv": "shell\t.git\n"}
+	whole, broken := newWorld(t, nil), newWorld(t, noPythonRow)
+	wantExit(t, whole.main("--root", whole.root, "--scripts", filepath.Join(broken.root, "scripts")), ExitOK)
+	got := broken.main("--root", broken.root, "--scripts", filepath.Join(whole.root, "scripts"))
+	wantStderr(t, got, "'shell' row and a 'python' row")
+	broken.noReport()
 }

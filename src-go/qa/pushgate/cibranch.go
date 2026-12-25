@@ -116,7 +116,9 @@ func (g *gate) isAncestor(ctx context.Context, older, newer string) (bool, error
 	switch {
 	case err != nil:
 		return false, err
-	case res.TimedOut || res.Leftover || (res.Code != 0 && res.Code != 1):
+	case res.TimedOut || res.Leftover:
+		return false, fmt.Errorf("git merge-base: %w", res.CutShort())
+	case res.Code != 0 && res.Code != 1:
 		return false, fmt.Errorf("git merge-base: exit %d: %s", res.Code, strings.TrimSpace(res.Stderr))
 	}
 	return res.Code == 0, nil
@@ -156,7 +158,9 @@ func (g *gate) git(ctx context.Context, args ...string) (string, error) {
 	switch {
 	case err != nil:
 		return "", err
-	case res.Code != 0 || res.TimedOut || res.Leftover:
+	case res.TimedOut || res.Leftover:
+		return "", fmt.Errorf("git %s: %w", args[0], res.CutShort())
+	case res.Code != 0:
 		return "", fmt.Errorf("git %s: exit %d: %s", args[0], res.Code, strings.TrimSpace(res.Stderr))
 	}
 	return res.Stdout, nil

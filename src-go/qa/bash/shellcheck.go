@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // diagnostic is one shellcheck finding: the fields the gate reads, beside every field shellcheck

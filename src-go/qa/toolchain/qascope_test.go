@@ -12,8 +12,8 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/ciscope"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/pushgate"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // qaRecord is the actions-qa-ci project record: the scope gate of qa.yml reads its full-run

@@ -7,13 +7,13 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const defaultTrees = "# trees\nshell\t.git\nshell\tnode_modules\nshell\tuntracked\npython\t.venv\n"
@@ -204,7 +204,7 @@ func (f *fakeRun) git(argv []string) (proc.Result, error) {
 
 func (f *fakeRun) node(args []string) (proc.Result, error) {
 	if f.nodeMissing {
-		return proc.Result{}, &exec.Error{Name: "node", Err: exec.ErrNotFound}
+		return proc.Result{}, &execx.NotInstalledError{Name: "node"}
 	}
 	if f.nodeBroken {
 		return proc.Result{}, errors.New("fork/exec node: permission denied")

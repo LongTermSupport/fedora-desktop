@@ -55,7 +55,9 @@ func (g *gate) mergeOnly(ctx context.Context, ref prepush.Ref) error {
 	switch {
 	case err != nil:
 		return err
-	case res.TimedOut || res.Leftover || res.Code != 0:
+	case res.TimedOut || res.Leftover:
+		return fmt.Errorf("git rev-list: %w", res.CutShort())
+	case res.Code != 0:
 		return fmt.Errorf("git rev-list: exit %d: %s", res.Code, strings.TrimSpace(res.Stderr))
 	}
 	fields := strings.Fields(res.Stdout)

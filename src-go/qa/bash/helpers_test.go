@@ -7,13 +7,13 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const defaultTrees = "# trees\nshell\t.git\nshell\tuntracked\npython\t.venv\n"
@@ -237,7 +237,7 @@ func (f *fakeRun) bash(c proc.Cmd) (proc.Result, error) {
 		return proc.Result{}, errors.New("fork/exec bash: permission denied")
 	}
 	if f.bashMissing {
-		return proc.Result{}, &exec.Error{Name: "bash", Err: exec.ErrNotFound}
+		return proc.Result{}, &execx.NotInstalledError{Name: "bash"}
 	}
 	if len(c.Argv) == 2 && c.Argv[1] == "--version" {
 		return proc.Result{Stdout: "GNU bash, version 5.3.0\n"}, nil
@@ -264,7 +264,7 @@ func (f *fakeRun) bash(c proc.Cmd) (proc.Result, error) {
 
 func (f *fakeRun) shellcheck(c proc.Cmd) (proc.Result, error) {
 	if f.shellcheckMissing {
-		return proc.Result{}, &exec.Error{Name: "shellcheck", Err: exec.ErrNotFound}
+		return proc.Result{}, &execx.NotInstalledError{Name: "shellcheck"}
 	}
 	if f.shellcheckBroken {
 		return proc.Result{}, errors.New("fork/exec shellcheck: permission denied")

@@ -457,7 +457,7 @@ runs included. `qa-all.bash` runs it whole and
 (source order, `-race` on the changed packages only in diff mode); a CI run is forced
 (`-shuffle=on -count=1`, uncached), and a cached run refuses a `GOFLAGS` holding `-count` or
 `-shuffle`. A test that reads files outside its module root is not rechecked by the cache. A test that re-runs its own binary
-(the closed-stdout checks) does it through `qa/internal/cmdmaintest`, whose `Main` is the
+(the closed-stdout checks) does it through the kit's `qakit/cmdmaintest`, whose `Main` is the
 package's `TestMain`: the process ends only in a `main` or a `TestMain`. Details:
 [QA.md](../CLAUDE/QA.md).
 
@@ -474,7 +474,7 @@ checks are a registry in `changed/checks.go`, and the proofs are its Go tests, a
 the bash it replaced (`changed/golden_test.go`, difference only as a numbered bug pinned in
 `testdata/deviations.json`) and the black-box suite `scripts/test-qa-changed.bash`. The project
 rules run over this nested module too (go-qa runs the driver over both modules):
-every process it starts goes through the one seam `qa/internal/proc` (shared with
+every process it starts goes through the one seam `qakit/proc` (shared with
 `qa/bashlimits`' git runner), faked in tests, and its tests read no wall clock.
 
 `qa/all` + `qa/cmd/qa-all` + `qa/gates` (same nested module) are `scripts/qa-all.bash`, the full
@@ -504,7 +504,7 @@ not by a recording of the old bash; `scripts/test-qa-ansible-failfast.bash` driv
 `scripts/qa-ansible-syntax.bash`, `ansible-playbook --syntax-check` over every playbook, or the
 named ones (S16, which `qa-changed` uses): the script
 only builds and runs the command. Ansible stays the engine; the tool owns the playbook set (the
-`yaml` list of `qa/discovery`, the `tracked-playbooks` yardstick), the prerequisites (a password
+`yaml` list of `qa/internal/repofiles`, the `tracked-playbooks` yardstick), the prerequisites (a password
 file the config names is asked of `ansible-config`, never opened) and the judgement. Spec
 `SPEC-qa-ansible-syntax.md` (S1-S15); its unit tests and the real-engine tests in
 `qa/cmd/qa-ansible-syntax` are the proof.
@@ -514,7 +514,7 @@ script fetches ccy's release command `qa-nokill-containerwatch` at the pinned ve
 `scripts/qa-lxc-attach-streams.bash` below does (`exec_release_gate` in
 `scripts/lib/ccy-test-release-pin.bash`); the tool's source and unit tests live in ccy's
 repository. Its spec is `SPEC-qa-nokill-containerwatch.md` (expectations E1-E15). ccy builds it on
-its own fork of `qa/internal/proc`, which lacks the tree reaping of issue #610: that decides how the
+its own fork of `qakit/proc`, which lacks the tree reaping of issue #610: that decides how the
 one `git ls-files` child is ended, not what the gate judges.
 
 `qa/teamchatseparate` + `qa/cmd/qa-teamchat-separate` (same nested module) are
@@ -528,7 +528,7 @@ in its own test.
 `qa/untrackedaudit` + `qa/cmd/qa-untracked-audit` (same nested module) are
 `scripts/qa-untracked-audit.bash` (Plan 00245, Defence Before Fix): old non-scratch files in
 `untracked/`, unpushed branches, old dirty work trees and stashes. The data is
-`scripts/untracked-policy.yml`; the tree is read through `fs.FS`, git through `qa/internal/proc`
+`scripts/untracked-policy.yml`; the tree is read through `fs.FS`, git through `qakit/proc`
 and the clock is injected, so the unit tests use a fake tree and a fake git. It is local only (CI
 has no `untracked/`) and waits on its sweep before it joins `scripts/qa-gates.tsv`
 ([QA.md](../CLAUDE/QA.md)).
@@ -537,21 +537,21 @@ has no `untracked/`) and waits on its sweep before it joins `scripts/qa-gates.ts
 `scripts/qa-nested-scratch.bash` (Defence Before Fix): no commit introduces a path with an
 `untracked/` segment (only the top-level `untracked/.gitignore`) or a file over 5 MiB. Modes
 `staged` (pre-commit), `push` (pre-push), `range` (CI, over the new commits) and `tree` (the
-`nested-scratch` gate of `scripts/qa-gates.tsv`); git goes through `qa/internal/proc`, faked in
+`nested-scratch` gate of `scripts/qa-gates.tsv`); git goes through `qakit/proc`, faked in
 the unit tests, with a real-git test that proves the range red on a file added then deleted.
 
 `qa/ansiblepause` + `qa/cmd/qa-ansible-pause` (same nested module) are
 `scripts/qa-ansible-pause.bash`, the rule pause-without-register: the script only builds and runs
 the command. A line scan (the annotation is a comment, which a YAML load drops) over the `yaml`
-list of `qa/discovery` under `playbooks/` and `tasks/`; `SPEC-qa-ansible-pause.md` (E1-E17) is the
+list of `qa/internal/repofiles` under `playbooks/` and `tasks/`; `SPEC-qa-ansible-pause.md` (E1-E17) is the
 specification, and the rule is proven against `tests/fixtures/ansible-pause` by its Go tests.
 
 `qa/vmtestmanifest` + `qa/cmd/qa-vmtest-manifest` (same nested module) are
 `scripts/qa-vmtest-manifest.bash`, the VM-test scenario manifest gate: the script only builds and
 runs the command. `vars/vm-test-scenarios.yml` is decoded strictly as YAML (`go.yaml.in/yaml/v3`),
 handed as JSON to the host's own Python validator (`helpers/vmtest/validate_manifest.py`, run
-through `qa/internal/proc`, which gained `Cmd.Stdin` for it; one definition of a valid manifest, so
-the gate needs python3), then cross-checked against the guest scripts that `qa/discovery` lists as
+through `qakit/proc`, which gained `Cmd.Stdin` for it; one definition of a valid manifest, so
+the gate needs python3), then cross-checked against the guest scripts that `qa/internal/repofiles` lists as
 published: each runnable scenario's `planned` against the `PLANNED` assignment read from its
 checker's `mvdan.cc/sh` syntax tree, each `guest-prepare-*` fixture against a declared reboot, and
 orphaned guest scripts. `SPEC-qa-vmtest-manifest.md` (V1-V17) is the specification, proven by unit
@@ -562,7 +562,7 @@ tests over real temporary git repositories with a fake validator and by the real
 gate that the QA tools are the versions `.qa-versions` pins (go: not older than the higher go directive of `src-go/go.mod` and `qa/go.mod`):
 the script only builds and runs the command. The pin file is parsed with the `mvdan.cc/sh` parser
 and `go.mod` with `x/mod/modfile`, never sourced or awk-ed; tool drift is exit 1 (the machine is
-wrong), an unreadable pin file or go.mod exit 2 (the gate cannot judge). Version runs go through `qa/internal/proc`, faked in the
+wrong), an unreadable pin file or go.mod exit 2 (the gate cannot judge). Version runs go through `qakit/proc`, faked in the
 unit tests; `SPEC-qa-toolchain.md` (T1-T16) is the specification.
 
 `qa/docs` + `qa/cmd/qa-docs` (same nested module) are `scripts/qa-docs.bash`, the documentation
@@ -570,9 +570,9 @@ integrity gate: the script only builds and runs the command. Markdown is read wi
 parser (`goldmark`, with its table extension: links, headings and the gate rows of `CLAUDE/QA.md`
 come from the syntax tree), `playbooks/playbook-main.yml` as YAML, and `scripts/qa-gates.tsv` by
 `qa/gates`, so the inventory check and `qa-all` cannot disagree on what a gate is. The scan is the
-`markdown` list of `qa/discovery` (what git would publish) narrowed to the core documents, a link
+`markdown` list of `qa/internal/repofiles` (what git would publish) narrowed to the core documents, a link
 target is asked its trackedness through the `tracked-files` list, and an empty scope, an unread
-file or an unparsed file is exit 2. git goes through `qa/internal/proc`, faked in the unit tests;
+file or an unparsed file is exit 2. git goes through `qakit/proc`, faked in the unit tests;
 `SPEC-qa-docs.md` (D1-D25) is the specification, proven by unit tests over on-disk trees and
 real-git tests in `qa/cmd/qa-docs`, and `scripts/test-qa-docs-exit-codes.bash` drives the built
 tool over fixture trees.
@@ -588,7 +588,7 @@ by unit tests over a fake semgrep and real-semgrep tests in `qa/cmd/qa-ready-wai
 bash-convention gate: semgrep stays the engine and `.semgrep/bash-conventions.yml` the data; the Go
 owns scope (what git would publish), the rule self-test against its fixture, the scan mirror and
 the refusal to pass over a script semgrep did not read or parse. git and semgrep go through
-`qa/internal/proc`, faked in the unit tests; `SPEC-qa-patterns.md` (P1-P18) is the specification.
+`qakit/proc`, faked in the unit tests; `SPEC-qa-patterns.md` (P1-P18) is the specification.
 
 `qa/ghscopes` + `qa/cmd/qa-gh-scopes` (same nested module) are `scripts/qa-gh-scopes.bash`, the
 `gh-scope-outside-ssot` and `owner-question-number` gate: semgrep stays the engine and `.semgrep/gh-scopes.yml` the data; the
@@ -656,7 +656,7 @@ and real-file-system tests (symlinks, the live manifest) in the command package.
 with `x/mod/modfile`; the go commands (`go mod verify`, which checks the module cache against the
 hashes recorded at download, `go mod tidy -diff` and `go mod vendor -o` into a scratch tree
 compared byte for byte, which check `go.sum`, and `go tool govulncheck`) run through
-`qa/internal/proc` with `GOFLAGS` emptied, `GOWORK=off`, `GOTOOLCHAIN=local`, the public proxy and
+`qakit/proc` with `GOFLAGS` emptied, `GOWORK=off`, `GOTOOLCHAIN=local`, the public proxy and
 checksum database pinned and no module exempted from them; govulncheck alone runs with
 `GOTOOLCHAIN` set to `go.mod`'s toolchain line, because it judges the standard library of the Go
 it runs on and the binaries carry the pinned one's (issue #626; no toolchain line is exit 2). A go command that could not reach the
@@ -669,7 +669,7 @@ over a fake go and by the real go over a module with no dependencies.
 `scripts/qa-speech-to-text-rules.bash`, the gate for the rules in `.semgrep/speech-to-text.yml`:
 semgrep stays the engine and the rule file the data (decoded as YAML and written out again, one
 rule file per language, so an extensionless Python script never meets a JavaScript rule); the Go
-owns scope (the `js` and `python` lists of `qa/discovery`, or the named files), the proof that
+owns scope (the `js` and `python` lists of `qa/internal/repofiles`, or the named files), the proof that
 every rule has a `ruleid:` line in its language's fixture and matches it, and the refusal to pass
 over a file semgrep did not read. `SPEC-qa-speech-to-text-rules.md` (S1-S17) is the specification.
 The same engine, given its `HookHandlers` spec, is `qa/cmd/qa-hook-handler-rules` and
@@ -695,7 +695,7 @@ the glob matcher is `semgrepreport.CompileExcludes`, shared with the ghscopes en
 `qa/helpertests` + `qa/cmd/qa-helper-tests` (same nested module) are `scripts/qa-helper-tests.bash`,
 the helper unit-test gate: the script only builds and runs the command. The stdlib `unittest` runner
 (`helpers/qa_environment/unittest_counts.py`) stays Python and the engine; the Go owns scope (a walk
-of `tests/helpers` checked against the `tracked-helper-tests` list of `qa/discovery`; none found or
+of `tests/helpers` checked against the `tracked-helper-tests` list of `qa/internal/repofiles`; none found or
 one lost is exit 2), the module names (each segment an identifier), the environment (the machine's
 git configuration kept out), and the judgement: the counts file is read back with `gates.HelperRun`
 (the integer sibling of `gates.HelperCounts`, which `qa-all` reads) and must agree with the request,
@@ -716,31 +716,33 @@ gate on every active plan folder's own Python tests (`CLAUDE/Plan/NNNNN-*/**/tes
 `Completed/`): the script only builds and runs the command. The helper-tests runner
 (`unittest_counts.py`, with `--chdir`) stays the engine, one process per directory, run from that
 directory; the Go owns scope (a walk checked against the `tracked-plan-tests` list of
-`qa/discovery`, whose `IsPlanTest` is the one predicate), the environment and the judgement of each
+`qa/internal/repofiles`, whose `IsPlanTest` is the one predicate), the environment and the judgement of each
 directory's counts (`gates.HelperRun`). P1-P9 in its package doc are the specification, proven by
 unit tests over a fake tree and runner and by real git trees with the real runner in the command
 package.
 
 `qa/python` + `qa/cmd/qa-python` (same nested module) are `scripts/qa-python.bash`, the Python gate:
 ruff and python3 stay the engines; the Go owns scope (what git would publish, by shebang or `.py`
-name, never by mode; both lists come from `qa/discovery`), the one-process compile, the substitution and compile of Python templates, the
+name, never by mode; both lists come from `qa/internal/repofiles`), the one-process compile, the substitution and compile of Python templates, the
 `ruff --show-files` proof that ruff read every file, and the judgement. `SPEC-qa-python.md` (Y1-Y23) is the specification.
 `qa/js` + `qa/cmd/qa-js` (same nested module) are `scripts/qa-js.bash`, the JavaScript gate:
 `node --check` and the project's ESLint 8 stay the engines (ESLint run as `--no-eslintrc --config extensions/.eslintrc.json --no-inline-config`, so nothing beside the repository's config changes the
 rules; `qa-changed`'s per-file eslint is given the same pins); the Go owns scope (the `js` list of
-`qa/discovery`), the proof that ESLint read every file it was given, the exit 2 for missing tooling
+`qa/internal/repofiles`), the proof that ESLint read every file it was given, the exit 2 for missing tooling
 (`extensions/node_modules`) and the judgement. `SPEC-qa-js.md` (J1-J16) is the specification.
 `qa/bash` + `qa/cmd/qa-bash` (same nested module) are `scripts/qa-bash.bash`, the shell gate:
 `bash -n` and shellcheck stay the engines (shellcheck with `--norc --external-sources` and an
 empty `SHELLCHECK_OPTS`, so nothing beside a script changes the rules); the Go owns scope (the
-`shell` list of `qa/discovery`), the `tracked-shell` coverage guard, the suppression ratchet
+`shell` list of `qa/internal/repofiles`), the `tracked-shell` coverage guard, the suppression ratchet
 (`# shellcheck disable=` against `scripts/shellcheck-disable.allowlist`, `shell=` against the
 shebang; `--directives FILE...` runs only this, for `qa-changed`) and the judgement.
 `SPEC-qa-bash.md` (S1-S20) is the specification.
-`qa/discovery` + `qa/cmd/qa-discovery` (same nested module) are the shared source-file discovery
-every Go gate imports (`qa/discovery`, `discovery.Main` with a list name; no bash wrapper; the exclusion
-trees are `scripts/qa-trees.tsv`, read by the Go tools only): what git would publish, one predicate per
-language, and the tracked yardsticks each gate measures its coverage against.
+`qa/internal/repofiles` + `qa/cmd/qa-discovery` (same nested module) are the shared source-file
+discovery every Go gate asks (`repofiles.List` with a list name; no bash wrapper): the kit's
+`qakit/discovery`, given this repository's table of ungated trees (`scripts/qa-trees.tsv`, always
+the judged tree's own) and its three own lists (playbooks, helper tests, plan tests). It lists what
+git would publish, one predicate per language, and the tracked yardsticks each gate measures its
+coverage against.
 `SPEC-qa-discovery.md` (D1-D19) is the specification; the `markdown` and `tracked-files` lists are
 the docs gate's.
 
@@ -757,7 +759,7 @@ against the tip of the protected line it contains (a pull request: its base), an
 the release flow, a tag, a manual run or a protected push with no usable head before it. The
 mode is not its: the job hands the files changed since the base to `actions-qa scope`, whose
 full-run triggers are `.github/actions-qa-ci.yml`'s. The policy is `scripts/branch-policy.toml`;
-git goes through `qa/internal/proc`, faked in the unit tests. Not a gate.
+git goes through `qakit/proc`, faked in the unit tests. Not a gate.
 
 `qa/ccyversionbase` + `qa/cmd/qa-ccy-version-base` (same nested module) are
 `scripts/qa-ccy-version-base.bash`, which the `pre-commit` hook runs for every commit: it names the
@@ -778,7 +780,7 @@ work branches, merged branches deleted, dormancy limits, parked branches): the s
 and runs the command. Unlike every gate above it is not in `qa-gates.tsv` or `qa-changed`; only
 `.github/workflows/branch-hygiene.yml` runs it, because it judges the repository's global state
 ([QA.md](../CLAUDE/QA.md#branch-hygiene--the-repositorys-branches-judged-daily)). The rule is pure
-over branch facts, the policy and an injected clock; git goes through `qa/internal/proc`, faked in
+over branch facts, the policy and an injected clock; git goes through `qakit/proc`, faked in
 the unit tests. `qa/branchdelete` + `qa/cmd/branch-delete-list` are `scripts/branch-delete-list.bash`,
 the one way to build a bulk delete list (issue #150): it reads the policy through
 `branchhygiene.ReadPolicy` and origin's refs through one `git ls-remote --symref origin`, and
@@ -787,7 +789,7 @@ refuses the whole list, naming each offender, rather than filtering it. Not a ga
 `qa/plandrift` + `qa/cmd/plan-drift` are `scripts/plan-drift.bash` (Plan 00284, D1-D5 in its
 package doc): each plan folder in the work tree compared with the same plan on other origin lines
 since each split from HEAD, by git plumbing only (`ls-tree`, `cat-file --batch`, `merge-base`,
-`hash-object`) through `qa/internal/proc`. Advice, never a gate: a coordinator runs it before a
+`hash-object`) through `qakit/proc`. Advice, never a gate: a coordinator runs it before a
 dispatch and the session-start handler `plan_drift.py` runs the wrapper. Its tests build real
 fixture repositories ([QA.md](../CLAUDE/QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
 
@@ -798,11 +800,11 @@ when the root is stripped unresolved. A gate whose tests run on a fake tree take
 a field (`rootpath.RootVia`). `rootpath.Under` turns a file a gate was named into its path from
 that root, refusing one outside it (`qa-ansible-pause` and `qa-ansible-syntax` use it).
 
-`qa/internal/proc` can stream a command's output to a writer (a report stage's output reaches the
-terminal live and in order). A timeout or an interrupt ends the command's whole tree, nested
+The QA module's process runner is the kit's `qakit/proc`. It can stream a command's output to a
+writer (a report stage's output reaches the terminal live and in order). A timeout or an interrupt ends the command's whole tree, nested
 process groups and sessions included, and `Run` returns once they are gone (issue #610: a
 command started through the runner by a command the runner started is in a group of its own);
-`project_group_kill_seam` keeps every process-group and session call in this one package. Its `Priority.Ensure` is how a QA command becomes a background job
+`project_group_kill_seam` keeps every process-group and session call out of this module. Its `Priority.Ensure` is how a QA command becomes a background job
 (nice 19, ionice idle, by re-executing itself from a lowered thread; `QA_FULL_PRIORITY=1` opts
 out), and `qa/internal/qalock` is the one QA lock (flock(2) on a file in the git common
 directory, a wait that names the holder, inherited by nested runs): `qa-all`, `qa-changed` and
@@ -810,10 +812,8 @@ directory, a wait that names the holder, inherited by nested runs): `qa-all`, `q
 ([QA.md](../CLAUDE/QA.md#qa-runs-one-at-a-time-the-qa-lock-and-low-priority)).
 
 A new gate's command and package are built on five shared packages, never on a copy of their code:
-`cmdmain` and `cmdmaintest` under `qa/internal`, and `emit`, `rootargs` and `rootpath` from the
-kit's `qakit` (`github.com/LongTermSupport/lts-agentic-go-kit`, required by `qa/go.mod`).
-`qa/internal/rootpath` is an older copy that only `qa/discovery` still imports: never import it in
-a new gate.
+`cmdmain`, `cmdmaintest`, `emit`, `rootargs` and `rootpath`, all from the kit's `qakit`
+(`github.com/LongTermSupport/lts-agentic-go-kit`, required by `qa/go.mod`).
 `qa/internal/qatrees` only says where the table of ungated trees lives; its reader is the kit's
 `qakit/qatrees`. `cmdmain` is for the `main`: every command's `run` starts with
 `cmdmain.RefuseClosedStdout()` (a closed stdout cannot carry the verdict: exit 2), and a command

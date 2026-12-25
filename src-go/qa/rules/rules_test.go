@@ -331,6 +331,10 @@ func TestOwnedBy(t *testing.T) {
 		{kitModule + "/execx/sub", "internal/execx", false},
 		{kitModule + "/term", "internal/execx", false},
 		{"github.com/other/kit/execx", "internal/execx", false},
+		{kitModule + "/qakit/proc", "qa/internal/proc", true},
+		{kitModule + "/qakit/process", "qa/internal/proc", false},
+		{kitModule + "/proc", "qa/internal/proc", false},
+		{"github.com/other/kit/qakit/proc", "qa/internal/proc", false},
 		{kitModule + "/teamchat", "internal/teamchat", false},
 		// teamchatAPI is empty (the tree is deleted here), so no owner has a home in the teamchat module.
 		{teamchatModule + "/matrix", "internal/teamchat/matrix", false},

@@ -7,13 +7,13 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const (
@@ -201,7 +201,7 @@ func (f *fakeRun) git(c proc.Cmd) (proc.Result, error) {
 
 func (f *fakeRun) ruff(args []string) (proc.Result, error) {
 	if f.ruffMissing {
-		return proc.Result{}, &exec.Error{Name: "ruff", Err: exec.ErrNotFound}
+		return proc.Result{}, &execx.NotInstalledError{Name: "ruff"}
 	}
 	if f.ruffBroken {
 		return proc.Result{}, errors.New("fork/exec ruff: permission denied")
@@ -225,7 +225,7 @@ func (f *fakeRun) ruff(args []string) (proc.Result, error) {
 
 func (f *fakeRun) python(args []string) (proc.Result, error) {
 	if f.pythonMissing {
-		return proc.Result{}, &exec.Error{Name: "python3", Err: exec.ErrNotFound}
+		return proc.Result{}, &execx.NotInstalledError{Name: "python3"}
 	}
 	if f.pythonBroken {
 		return proc.Result{}, errors.New("fork/exec python3: permission denied")

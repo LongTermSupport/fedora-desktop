@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
@@ -108,28 +108,11 @@ func parseArgs(args []string) (options, error) {
 	return options{help: parsed.Help, root: parsed.Root, scripts: parsed.Scripts, playbooks: named}, err
 }
 
-// absolute makes a path absolute against cwd and cleans it.
-func absolute(cwd, path string) string {
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(cwd, path)
-	}
-	return filepath.Clean(path)
-}
-
-// scriptsDir resolves the scripts directory under a root.
-func (o options) scriptsDir(cwd, root string) string {
-	if o.scripts != "" {
-		return absolute(cwd, o.scripts)
-	}
-	return filepath.Join(root, "scripts")
-}
-
 // gate is one run.
 type gate struct {
-	env     Env
-	root    string
-	scripts string
-	report  string
+	env    Env
+	root   string
+	report string
 	// named are the playbooks the command line named; none means every one.
 	named []string
 	// engineEnv pins the engine to the repository: its config, and plain text output.
@@ -151,7 +134,6 @@ func Main(args []string, env Env) ExitCode {
 		return fail(env, err, false)
 	}
 	g := &gate{env: env, root: root, named: opts.playbooks}
-	g.scripts = opts.scriptsDir(env.Cwd, g.root)
 	g.report = env.Getenv("QA_JSON_OUT")
 	if g.report == "" {
 		g.report = defaultReportPath

@@ -1,7 +1,6 @@
 package ansiblesyntax
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
@@ -168,24 +167,16 @@ func (g *gate) discover() ([]string, error) {
 		return nil, fmt.Errorf("%d tracked YAML file(s) under playbooks/ are not in the population:\n%s\n"+
 			"  Every file in that directory is a playbook this gate should parse. Either the playbook marker no longer "+
 			"matches a legal playbook shape, or a non-playbook was added there and needs an explicit exemption in "+
-			"src-go/qa/discovery (tracked-playbooks) with a reason", len(missed), strings.Join(missed, "\n"))
+			"src-go/qa/internal/repofiles (tracked-playbooks) with a reason", len(missed), strings.Join(missed, "\n"))
 	}
 	return playbooks, nil
 }
 
 // list runs one shared discovery list and returns its paths relative to the root.
 func (g *gate) list(name string) ([]string, error) {
-	var stdout, stderr bytes.Buffer
-	env := discovery.Env{Stdout: &stdout, Stderr: &stderr, Cwd: g.root, Runner: g.env.Runner}
-	args := []string{flagRoot, g.root, flagScripts, g.scripts, name}
-	if code := discovery.Main(args, env); code != discovery.ExitOK {
-		return nil, fmt.Errorf("discovery of %s failed: %s", name, strings.TrimSpace(strings.TrimPrefix(stderr.String(), "ERROR: ")))
-	}
-	var rels []string
-	for abs := range strings.SplitSeq(stdout.String(), "\x00") {
-		if abs != "" {
-			rels = append(rels, strings.TrimPrefix(abs, g.root+"/"))
-		}
+	rels, err := repofiles.List(g.env.Runner, g.root, name)
+	if err != nil {
+		return nil, fmt.Errorf("discovery of %s failed: %w", name, err)
 	}
 	return rels, nil
 }
