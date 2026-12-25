@@ -56,6 +56,9 @@ Only the text of an error may change:
 
 `internal/cmdmaintest` is the nineteenth: it is replaced by the kit's own.
 
+These fixtures were not seen red before the move, and could not be: the fakes set `Leftover`
+themselves, and the callers already asked it first. They hold the behaviour after the move.
+
 The kit's own `qakit/proc` tests pass when run from this module with `-race`, the ones for a command
 in a group or session of its own and for a grandchild in a third group included.
 
@@ -63,6 +66,10 @@ The rule `project_runner_verdict_dropped` now judges the order of the reads as w
 before both verdicts are known is a finding, in a wrapper too. It found 11 places here. `qa/all` read
 a gate's status before `Leftover` in two of them, each fixed with a test that failed first; the other
 nine changed order and wording only.
+
+One of the two changes how a whole run goes on: a stage that exits 2 and left a process behind is now
+a failed stage, so the later stages still run. Exit 2 alone still ends the run. The run fails either
+way: the status of a run that left a process is no answer, so it is not read as "cannot run".
 
 A test that goes red over a non-zero exit with a child left behind is the expected difference, not a
 fault of the move.

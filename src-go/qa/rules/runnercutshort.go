@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -402,7 +403,7 @@ func answerBeside(pass *analysis.Pass, uses *resultUses, ret *ast.ReturnStmt, ba
 }
 
 // madeError is whether expr is an error that cannot be nil: fmt.Errorf, errors.New, the address of
-// a literal, or an error variable declared by a package.
+// a literal, or a variable this package declares with one of these and never sets again.
 func madeError(pass *analysis.Pass, expr ast.Expr) bool {
 	switch e := expr.(type) {
 	case *ast.CallExpr:
@@ -412,15 +413,39 @@ func madeError(pass *analysis.Pass, expr ast.Expr) bool {
 		_, isLit := e.X.(*ast.CompositeLit)
 		return e.Op == token.AND && isLit
 	case *ast.Ident:
-		v, ok := pass.TypesInfo.ObjectOf(e).(*types.Var)
-		return ok && v.Pkg() != nil && v.Parent() == v.Pkg().Scope() && types.Identical(v.Type(), types.Universe.Lookup("error").Type())
+		obj := pass.TypesInfo.ObjectOf(e)
+		made, ok := packageVarValues(pass)[obj]
+		return ok && madeError(pass, made) && !setAgain(pass, obj)
 	}
 	return false
 }
 
-// returnsAnError is whether ret's last result is an error that is not nil: one made there, a
-// package's own error variable, or the variable the if statement around it, holding only ret, has
-// just found not nil.
+// setAgain is whether anything in the package assigns to obj after its declaration, or takes its
+// address.
+func setAgain(pass *analysis.Pass, obj types.Object) bool {
+	isObj := func(e ast.Expr) bool {
+		id, ok := e.(*ast.Ident)
+		return ok && pass.TypesInfo.ObjectOf(id) == obj
+	}
+	found := false
+	for _, f := range pass.Files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				found = found || slices.ContainsFunc(n.Lhs, isObj)
+			case *ast.RangeStmt:
+				found = found || isObj(n.Key) || isObj(n.Value)
+			case *ast.UnaryExpr:
+				found = found || n.Op == token.AND && isObj(n.X)
+			}
+			return !found
+		})
+	}
+	return found
+}
+
+// returnsAnError is whether ret's last result is an error that is not nil: one madeError knows, or
+// the variable the if statement around it, holding only ret, has just found not nil.
 func returnsAnError(pass *analysis.Pass, ret *ast.ReturnStmt, stack []ast.Node) bool {
 	last := ast.Unparen(ret.Results[len(ret.Results)-1])
 	if madeError(pass, last) {

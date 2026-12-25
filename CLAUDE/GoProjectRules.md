@@ -6299,11 +6299,11 @@ through the package's own judging wrapper and read the code it hands back.
   in an inner loop, a case that falls through, a `goto`, the `else` of a joined condition, and two
   functions that hand a run on without its answer. Each was shown able to fail instead: with the one
   check it stands for taken out of the rule, that fixture is red.
-- Red, fixture for the order of the reads: `fix/qa/badcutshort/order.go`, 11 findings, and
+- Red, fixture for the order of the reads: `fix/qa/badcutshort/order.go`, 13 findings, and
   `readAndThrownAway` in `fix/qa/badverdict`. The rule first counted a verdict read wherever it was,
-  so all 12 were clean; `readAndThrownAway` was even listed among the clean fixtures, a false clean
-  now kept as a red one. Eight and that one were committed red on their own; the other three (a
-  wrapper that only notes the verdicts, one that returns an error that may be nil, and a status read
+  so all 14 were clean; `readAndThrownAway` was even listed among the clean fixtures, a false clean
+  now kept as a red one. Eight and that one were committed red on their own; the other five (a
+  wrapper that only notes the verdicts, three that return an error that may be nil, and a status read
   where both verdicts are true) were seen red under the rule as it was before.
 - Red, real tree, for the order: 11 findings in `src-go/qa`. Two, in `qa/all`, were faults, each with
   a test that failed first; the other nine were order and wording.

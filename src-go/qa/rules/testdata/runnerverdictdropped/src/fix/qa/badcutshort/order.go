@@ -2,6 +2,7 @@ package badcutshort
 
 import (
 	"context"
+	"errors"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
@@ -145,6 +146,52 @@ func save() error { return nil }
 // So its caller cannot take the status as judged.
 func trustsPerhaps(ctx context.Context, r proc.Runner) bool {
 	res, err := perhapsAnError(ctx, r)
+	if err != nil {
+		return false
+	}
+	return res.Code == 0 // want `project_runner_verdict_dropped`
+}
+
+var lastErr error
+
+// A cut-short run is handed on beside a package's error variable, which may hold nil.
+func besideAVariable(ctx context.Context, r proc.Runner) (proc.Result, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return res, err
+	}
+	if res.TimedOut || res.Leftover {
+		return res, lastErr
+	}
+	return res, nil
+}
+
+func trustsTheVariable(ctx context.Context, r proc.Runner) bool {
+	res, err := besideAVariable(ctx, r)
+	if err != nil {
+		return false
+	}
+	return res.Code == 0 // want `project_runner_verdict_dropped`
+}
+
+var errMaybe = errors.New("cut short")
+
+func forget() { errMaybe = nil }
+
+// The variable starts as an error, and forget may take it away.
+func besideOneSetAgain(ctx context.Context, r proc.Runner) (proc.Result, error) {
+	res, err := r.Run(ctx, proc.Cmd{})
+	if err != nil {
+		return res, err
+	}
+	if res.TimedOut || res.Leftover {
+		return res, errMaybe
+	}
+	return res, nil
+}
+
+func trustsOneSetAgain(ctx context.Context, r proc.Runner) bool {
+	res, err := besideOneSetAgain(ctx, r)
 	if err != nil {
 		return false
 	}
