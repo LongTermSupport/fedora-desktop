@@ -16,6 +16,7 @@ import (
 // only, a switch on Code, Code read off a call, off a struct field) and the clean forms (both
 // verdicts read, the Result handed on whole, a test file).
 func TestRunnerVerdictDropped(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "runnerverdictdropped")
 	analysistest.Run(t, root, RunnerVerdictDropped, "fix/qa/badverdict", "fix/qa/goodverdict")
 }

@@ -11,6 +11,7 @@ import (
 // given to a Trust field are flagged; the proof's own result, the unproven state, another word
 // in a Trust field, proto itself, a test file and a package outside teamchat are not.
 func TestTrustClassUnproven(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), TrustClassUnproven,
 		"trustclass/internal/teamchat/proto", "trustclass/internal/teamchat/member/teamsync",
 		"trustclass/internal/unrelated")

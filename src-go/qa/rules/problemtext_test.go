@@ -14,6 +14,7 @@ import (
 // clean forms beside them (a sentinel's Error(), a class function, a string of the package's own);
 // a package outside teamchat completes the picture.
 func TestProblemErrorText(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "problemtext")
 	analysistest.Run(t, root, ProblemErrorText, "fix/internal/teamchat/badproblem", "fix/internal/outsideproblem")
 }

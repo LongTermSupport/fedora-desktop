@@ -14,6 +14,7 @@ import (
 // (errors.Is, errors.As, os.IsNotExist), a message that claims nothing, and exec.LookPath, whose
 // only errors mean the program cannot be run from PATH.
 func TestErrorFoldedToAbsence(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "foldabsence")
 	analysistest.Run(t, root, ErrorFoldedToAbsence, "fix/internal/badfold", "fix/internal/goodfold")
 }

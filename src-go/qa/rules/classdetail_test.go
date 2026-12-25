@@ -15,6 +15,7 @@ import (
 // and a command completes the picture. A variable between the class and a bounded record is
 // judged as a line.
 func TestClassWithoutDetail(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "classdetail")
 	analysistest.Run(t, root, ClassWithoutDetail,
 		"fix/internal/teamchat/matrix", "fix/internal/teamchat/seat", "fix/internal/teamchat/badclass", "fix/cmd/tool")

@@ -48,6 +48,12 @@ driver = "./driver"
 [coverage]
 fail_under_statements = 90
 
+# At most four tests of one package at once. Each rule test in qa/rules loads and type-checks its
+# own fixture packages, so memory is the limit: its test process takes 2.7 GiB at four, 4.7 GiB at
+# eight and 7.4 GiB at sixteen, and eight saves only a fifth of the time.
+[test]
+test_parallelism = 4
+
 # The help detector (internal/helpcheck, Plan 00269 part (e)) builds and runs every command under
 # cmd/, so it judges a change to any of them; the built-in test runner's --changed run reaches it
 # only when a package it imports changed. This stage has no `when`, so it runs on every src-go

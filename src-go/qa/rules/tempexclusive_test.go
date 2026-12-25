@@ -16,6 +16,7 @@ import (
 // forms (os.CreateTemp, O_EXCL spelled and held in a constant, the raw call with O_EXCL, a file
 // written in place, a file renamed aside that the function did not create, a test).
 func TestTempNotExclusive(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "tempexclusive")
 	analysistest.Run(t, root, TempNotExclusive, "fix/internal/badtemp", "fix/internal/goodtemp")
 }

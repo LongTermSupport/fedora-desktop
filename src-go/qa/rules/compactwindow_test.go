@@ -13,6 +13,7 @@ import (
 // literal name), beside the clean forms (the decision's own Export, a use of compactwindow.Var
 // alone), the exempt package itself and a test file.
 func TestCompactWindowFixed(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), CompactWindowFixed,
 		"fix/internal/badwindow", "fix/internal/compactwindow")
 }

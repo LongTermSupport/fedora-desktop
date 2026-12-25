@@ -13,6 +13,7 @@ import (
 // switch case and a switch over the room are not, and a package outside the rule's scope is
 // not judged.
 func TestRoomDefault(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), RoomDefault,
 		"fix/internal/teamchat/member/engine", "fix/internal/teamchat/member/roomelsewhere")
 }
