@@ -47,6 +47,8 @@ type Env struct {
 	// Eval makes a root path free of symlinks (filepath.EvalSymlinks).
 	Eval rootpath.Eval
 	Now  func() time.Time
+	// Sleep pauses between two looks at origin while a landing is cleaned up.
+	Sleep func(d time.Duration)
 	// Git runs git in the repository root.
 	Git      proc.Runner
 	ReadFile func(path string) ([]byte, error)
@@ -94,13 +96,11 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
 	}
-	branches, err := readBranches(env, root)
+	branches, findings, err := judge(env, root, pol)
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
 	}
-	now := env.Now()
-	findings := Evaluate(pol, branches, now)
 	report(out, pol, branches, findings, env.Getenv("GITHUB_ACTIONS") != "")
 	if slices.ContainsFunc(findings, func(f Finding) bool { return f.Fail }) {
 		return ExitFailed
