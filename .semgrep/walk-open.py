@@ -721,3 +721,242 @@ def every_failure(pid, note):
     except Exception as exc:
         note(exc)
         return None
+
+
+def by_a_raw_f_string(pid):
+    # ruleid: proc-read-ends-with-process
+    return Path(rf"/proc/{pid}/stat").read_text()
+
+
+def by_a_long_f_string(pid):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"""/proc/{pid}/stat""").read_text()
+
+
+def by_percent_i(pid):
+    # ruleid: proc-read-ends-with-process
+    return open("/proc/%i/stat" % pid, encoding="ascii")
+
+
+def by_percent_with_a_root(proc_root, pid):
+    # ruleid: proc-read-ends-with-process
+    return open("%s/%d/stat" % (proc_root, pid), encoding="ascii")
+
+
+def by_joinpath(pid):
+    # ruleid: proc-read-ends-with-process
+    return Path("/proc").joinpath(str(pid), "stat").read_text()
+
+
+def by_joinpath_under_a_root(proc_root, pid):
+    # ruleid: proc-read-ends-with-process
+    return proc_root.joinpath(str(pid), "stat").read_text()
+
+
+def given_by_name(pid):
+    # ruleid: proc-read-ends-with-process
+    return open(file=f"/proc/{pid}/stat", encoding="ascii")
+
+
+def each_process_by_a_pattern():
+    for path in glob.glob("/proc/[0-9]*/stat"):
+        if os.path.isfile(path):
+            # ruleid: proc-read-ends-with-process
+            yield open(path, encoding="ascii")
+
+
+def each_process_by_scandir():
+    for entry in os.scandir("/proc"):
+        # ruleid: proc-read-ends-with-process
+        yield os.readlink(os.path.join(entry.path, "exe"))
+
+
+def no_process_by_a_pattern():
+    for path in glob.glob("/proc/sys/net/*"):
+        if os.path.isfile(path):
+            # ok: proc-read-ends-with-process
+            yield open(path, encoding="ascii")
+
+
+def a_kernel_setting(name):
+    # ok: proc-read-ends-with-process
+    return (Path("/proc") / "sys" / "kernel" / name).read_text()
+
+
+def a_kernel_setting_under_a_root(proc_root, name):
+    # ok: proc-read-ends-with-process
+    return (proc_root / "sys" / name).read_text()
+
+
+def its_own_by_number():
+    # ok: proc-read-ends-with-process
+    return Path(f"/proc/{os.getpid()}/stat").read_text()
+
+
+def a_third_kind_after_both(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    except PermissionError:
+        return ""
+
+
+def a_third_kind_between_the_two(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except FileNotFoundError:
+        return None
+    except PermissionError:
+        raise
+    except ProcessLookupError:
+        return ""
+
+
+def missing_then_any_failure(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return ""
+
+
+def each_kind_by_name(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except FileNotFoundError as exc:
+        return str(exc)
+    except ProcessLookupError as exc:
+        return repr(exc)
+
+
+def one_kind_by_name(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except ProcessLookupError:
+        return None
+    except FileNotFoundError as exc:
+        return str(exc)
+
+
+# The older names of OSError are OSError.
+def any_failure_by_an_older_name(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except IOError:
+        return None
+
+
+def any_failure_by_an_older_name_among_others(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (os.error, ValueError) as exc:
+        return str(exc)
+
+
+def every_exception(pid, note):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except BaseException as exc:
+        note(exc)
+        return None
+
+
+def any_failure_with_an_else(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        text = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
+    else:
+        return text.split()
+
+
+def both_kinds_with_a_finally(pid, done):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    finally:
+        done()
+
+
+def raised_as_an_answer(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        raise RuntimeError(f"process {pid} ended") from exc
+
+
+def raised_again_without_its_cause(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError as exc:
+        raise exc from None
+
+
+def raised_again_beside_a_condition(pid, strict):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except PermissionError:
+        if strict:
+            raise
+        return None
+    except OSError:
+        raise
+
+
+GONE = (FileNotFoundError, ProcessLookupError)
+
+
+# Reported though it is sound: the value of a name after `except` is not followed.
+def both_kinds_held_in_a_name(pid):
+    try:
+        # todook: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except GONE:
+        return None
+
+
+def one_kind_held_out_and_one_in(pid):
+    try:
+        try:
+            # todook: proc-read-ends-with-process
+            return Path(f"/proc/{pid}/stat").read_text()
+        except FileNotFoundError:
+            return None
+    except ProcessLookupError:
+        return ""
+
+
+def _claude_processes(proc_root):
+    return [entry for entry in proc_root.iterdir() if entry.name.isdigit()]
+
+
+# Not seen: a path handed back by another function.
+def under_a_path_from_a_function(proc_root):
+    first = _claude_processes(proc_root)[0]
+    # todoruleid: proc-read-ends-with-process
+    return (first / "environ").read_bytes()
+
+
+# Not seen: a read written in the try and run after it.
+def read_later(pid):
+    try:
+        # todoruleid: proc-read-ends-with-process
+        return lambda: Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
