@@ -215,6 +215,8 @@ func gather(ctx context.Context, env Env) *facts {
 func (f *facts) secureBoot(run runFunc) {
 	f.sbProbe = run(execx.Cmd{Name: mokutil, Args: []string{"--sb-state"}})
 	switch said := f.sbProbe.both(); {
+	case f.sbProbe.problem != "":
+		f.sb = sbUnknown
 	case strings.Contains(said, "SecureBoot enabled"):
 		f.sb = sbEnabled
 	case strings.Contains(said, "SecureBoot disabled"):
@@ -226,6 +228,8 @@ func (f *facts) secureBoot(run runFunc) {
 	case f.keyFile:
 		f.testKey = run(execx.Cmd{Name: mokutil, Args: []string{"--test-key", akmodsKey}})
 		switch said := f.testKey.both(); {
+		case f.testKey.problem != "":
+			f.mok = mokUncertain
 		case strings.Contains(said, "is already enrolled"):
 			f.mok = mokEnrolled
 		case strings.Contains(said, "is not enrolled"):

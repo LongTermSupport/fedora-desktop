@@ -6,6 +6,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
@@ -76,6 +77,26 @@ func TestSecureBootStates(t *testing.T) {
 	w.sb = reply{fail: errStart}
 	_, out = w.report(t)
 	wantLines(t, out, "Could not determine (mokutil did not run: "+errStart.Error()+")", "Output: (none)")
+}
+
+// E7, E8: what a mokutil that was stopped had printed settles neither state.
+func TestStoppedMokutilSettlesNothing(t *testing.T) {
+	for _, words := range [][2]string{
+		{"SecureBoot enabled\n", akmodsKey + " is already enrolled\n"},
+		{"SecureBoot disabled\n", akmodsKey + " is not enrolled\n"},
+	} {
+		f := facts{keyFile: true}
+		f.secureBoot(func(c execx.Cmd) outcome {
+			o := outcome{name: c.Name, out: words[0], problem: "mokutil killed by SIGKILL"}
+			if c.Args[0] == "--test-key" {
+				o.out = words[1]
+			}
+			return o
+		})
+		if f.sb != sbUnknown || f.mok != mokUncertain {
+			t.Errorf("after %q: secure boot %v, key %v; want both unknown", words, f.sb, f.mok)
+		}
+	}
 }
 
 // E8, E9, E13, B6: the MOK key's states, and the verdicts each leads to.
