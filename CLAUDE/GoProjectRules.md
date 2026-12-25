@@ -1068,7 +1068,8 @@ whose error is only tested before the variable is next assigned. Carrying is any
 returning it, passing it to a call (`fmt.Errorf`, `errors.Join`, `errors.As`, a logger,
 `execx.ExitedNonZero`), calling a method on it, or storing it, also on the right of the
 assignment that replaces it (`err = errors.Join(err, release())`, read before the store). A run whose call is a statement,
-or whose error goes to the blank identifier, carries nothing.
+a `defer` or `go` statement too, or whose error goes to the blank identifier, carries nothing. A
+variable declaration is judged as an assignment is.
 
 **How to fix a violation.** Put the error itself, or what `errors.As` finds in it (the exit code,
 stderr), in the message or record the caller sees, or return it. A probe whose failure is its
@@ -1090,8 +1091,10 @@ missing tool is never a silent default.
   login check; green with gh's cause in the message (its exit status, the signal that ended
   it, its 30 s bound, or the errno that kept it from running), gh's output still unquoted (it
   names the account).
-- Not caught: an error carried somewhere it is never shown (stored and dropped), or carried and
-  then contradicted by a guessed message beside it; a cause read from `Result.ExitCode` alone; an
+- Red, fixture, the kit's own path: `testdata/commandfailure`, over the package this module imports
+  the runner from. The deferred, started and declared spellings are in `spelled.go`.
+- Not caught: an error stored and never shown, a copy in another variable included, which
+  `project_run_error_unsaid` judges for `execx`'s runner; one carried and then contradicted by a guessed message beside it; a cause read from `Result.ExitCode` alone; an
   error passed to a call that only inspects it, such as `execx.ExitedNonZero`, whose other branch
   must still report the cause (review holds that).
 - **The next wider rule, not built:** any error, not only a command's, that is tested and then
@@ -6338,10 +6341,12 @@ graph. The error is no longer unsaid once the path has
   `ExitedNonZero`, `IsNotInstalled`), or a function of the package that makes one of them on the error
   it is given and uses the answer: in a condition, or in what it returns. A record made from the error
   is asked the same way, by a field or by a method that reads it and uses what it read. The branch where
-  the test holds counts as handled whichever way the test points;
+  the test holds counts as handled whichever way the test points. Used is not the same as decides: a
+  condition whose branches do the same, or an answer joined with a constant, passes;
 - said it in a normal run: through `fmt`, `log`, a file, the kit's `Printer`, or a function of the
   package that does so with it on every path. One that writes only under a debug flag does not, and
-  neither does a text buffer of the function's own or of the package's;
+  neither does a text buffer of the function's own or of the package's, or one in a field of such a
+  variable; a field of a parameter or of the receiver is the caller's;
 - tested the error itself, stated a failure without the error's text (a writer named in
   `runErrorFailers`, whose body says what it is given), and ended in a failure: an error, a non-zero
   exit, `false`. A failure stated and then a success is a finding.
@@ -6370,7 +6375,7 @@ qa runner's verdicts and its status are read. The next wider rule, any call's er
 asked after a first, the first may be left quietly only when it is absent; any other failure of it is
 said first.
 
-- Red, fixture: `testdata/runerrorunsaid`, 31 findings in `badunsaid`; clean: `goodunsaid`, 29 functions.
+- Red, fixture: `testdata/runerrorunsaid`, 32 findings in `badunsaid`; clean: `goodunsaid`, 31 functions.
 - Red, real tree: 18 findings in `src-go`, 0 in `src-go/qa`, with the first camera fixes in; with the
   rest fixed, 0 in both.
 

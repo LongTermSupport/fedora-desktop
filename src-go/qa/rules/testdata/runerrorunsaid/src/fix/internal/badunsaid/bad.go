@@ -391,4 +391,16 @@ func (e env) piledUp(ctx context.Context) string {
 	return string(res.Stdout)
 }
 
+type page struct{ text strings.Builder }
+
+// ownPage writes the error into a field of its own record, which goes nowhere.
+func (e env) ownPage(ctx context.Context) string {
+	var own page
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"}) // want `project_run_error_unsaid`
+	if err != nil {
+		fmt.Fprintf(&own.text, "a did not work: %v", err)
+	}
+	return string(res.Stdout)
+}
+
 func warnf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }

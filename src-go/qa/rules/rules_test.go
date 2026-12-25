@@ -177,6 +177,12 @@ func TestCommandFailureDropped(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), CommandFailureDropped, "fix/internal/execx", "fix/internal/wrapper", "fix/internal/badfailure")
 }
 
+// The module imports the runner from the kit, so the rule must know that path too.
+func TestCommandFailureDroppedKnowsTheKit(t *testing.T) {
+	t.Parallel()
+	analysistest.Run(t, filepath.Join(analysistest.TestData(), "commandfailure"), CommandFailureDropped, "fix/internal/badkitfailure")
+}
+
 func TestRefusalKind(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), RefusalKind, "fix/internal/declare", "fix/internal/badrefusal")

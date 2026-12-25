@@ -301,19 +301,36 @@ func (rc *runCall) writtenAside(call *ast.CallExpr) ast.Expr {
 		!slices.ContainsFunc(call.Args[1:], func(a ast.Expr) bool { return rc.names(a, true) }) {
 		return nil
 	}
-	return addressed(call.Args[0])
+	if held := holder(call.Args[0]); held != nil {
+		return held
+	}
+	return nil
 }
 
-// addressed is e, or x where e is &x.
-func addressed(e ast.Expr) ast.Expr {
-	if addr, ok := ast.Unparen(e).(*ast.UnaryExpr); ok && addr.Op == token.AND {
-		return addr.X
+// holder is the variable e names, or whose field, element or target it is; nil when e starts
+// from no variable, such as a call.
+func holder(e ast.Expr) *ast.Ident {
+	for {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.Ident:
+			return x
+		case *ast.UnaryExpr:
+			e = x.X
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.SelectorExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			e = x.X
+		default:
+			return nil
+		}
 	}
-	return e
 }
 
 // shown is whether what is written to w leaves the function: w is no buffer, or, in the function the
-// run is in, a buffer its caller gave: neither one of its own variables nor one of the package's.
+// run is in, a buffer its caller gave: neither one of its own variables nor one of a package's, nor
+// a field of such a one.
 func (rc *runCall) shown(w ast.Expr) bool {
 	if !rc.isBuffer(w) {
 		return true
@@ -321,11 +338,14 @@ func (rc *runCall) shown(w ast.Expr) bool {
 	if rc.duty != dutyAnswer || isDiscard(w) {
 		return false
 	}
-	id, ok := ast.Unparen(addressed(w)).(*ast.Ident)
-	if !ok {
+	id := holder(w)
+	if id == nil {
 		return true
 	}
 	o := rc.pass.TypesInfo.Uses[id]
+	if _, imported := o.(*types.PkgName); imported {
+		return false
+	}
 	return o != nil && o.Parent() != rc.pass.Pkg.Scope() && (o.Pos() < rc.body.Pos() || o.Pos() > rc.body.End())
 }
 

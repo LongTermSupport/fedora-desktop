@@ -24,13 +24,15 @@ a failure that may have been anything, and cached it for 15 minutes (2026-10-29)
 
 Carrying is any other use of the error before the variable is next assigned: returning it,
 passing it to a call (fmt.Errorf, errors.Join, errors.As, a logger, append), calling a method
-on it (err.Error()), or storing it. A run whose call is a statement, or whose error goes to the
-blank identifier, carries nothing. Uses are counted in source order within the function, so an
+on it (err.Error()), or storing it. A run whose call is a statement (a defer or go statement
+too), or whose error goes to the blank identifier, carries nothing. A variable declaration is
+judged as an assignment is. Uses are counted in source order within the function, so an
 error a later call reuses the variable for is not this one. Test files and the seam packages
 themselves are not judged.
 
-Not caught: an error carried somewhere it is never shown (stored and dropped), or carried and
-then contradicted by a guessed message beside it; a cause read from Result.ExitCode alone.
+Not caught: an error stored and never shown, which project_run_error_unsaid judges for execx's
+runner; one carried and then contradicted by a guessed message beside it; a cause read from
+Result.ExitCode alone.
 
 How to fix: put the error itself, or what errors.As finds in it (the exit code, stderr), in
 the message or the record the caller sees, or return it.`,
@@ -74,24 +76,25 @@ func checkFailureDropped(pass *analysis.Pass, body *ast.BlockStmt) {
 			if call, ok := n.X.(*ast.CallExpr); ok && runsCommand(pass, call) {
 				pass.Reportf(call.Pos(), failureDroppedMsg)
 			}
-		case *ast.AssignStmt:
+		case *ast.DeferStmt:
+			if runsCommand(pass, n.Call) {
+				pass.Reportf(n.Call.Pos(), failureDroppedMsg)
+			}
+		case *ast.GoStmt:
+			if runsCommand(pass, n.Call) {
+				pass.Reportf(n.Call.Pos(), failureDroppedMsg)
+			}
+		case *ast.AssignStmt, *ast.ValueSpec:
 			checkRunAssign(pass, body, n)
 		}
 		return true
 	})
 }
 
-// checkRunAssign reports a command run on the right of as whose error is not carried.
-func checkRunAssign(pass *analysis.Pass, body *ast.BlockStmt, as *ast.AssignStmt) {
-	if len(as.Rhs) != 1 {
-		return
-	}
-	call, ok := as.Rhs[0].(*ast.CallExpr)
-	if !ok || !runsCommand(pass, call) || len(as.Lhs) == 0 {
-		return
-	}
-	id, ok := as.Lhs[len(as.Lhs)-1].(*ast.Ident)
-	if !ok {
+// checkRunAssign reports a command run whose error n assigns or declares and nothing carries.
+func checkRunAssign(pass *analysis.Pass, body *ast.BlockStmt, n ast.Node) {
+	call, id := runAssigned(pass, n)
+	if id == nil {
 		return
 	}
 	if id.Name == "_" {
@@ -99,9 +102,31 @@ func checkRunAssign(pass *analysis.Pass, body *ast.BlockStmt, as *ast.AssignStmt
 		return
 	}
 	v, ok := pass.TypesInfo.ObjectOf(id).(*types.Var)
-	if !ok || !carried(pass, body, v, as.End()) {
+	if !ok || !carried(pass, body, v, n.End()) {
 		pass.Reportf(call.Pos(), failureDroppedMsg)
 	}
+}
+
+// runAssigned is the command run on the right of n, an assignment or a variable declaration, and
+// the name its error goes to; nil when n is neither, runs nothing, or stores the error elsewhere.
+func runAssigned(pass *analysis.Pass, n ast.Node) (*ast.CallExpr, *ast.Ident) {
+	var values []ast.Expr
+	var last ast.Expr
+	switch n := n.(type) {
+	case *ast.AssignStmt:
+		values, last = n.Rhs, n.Lhs[len(n.Lhs)-1]
+	case *ast.ValueSpec:
+		values, last = n.Values, n.Names[len(n.Names)-1]
+	}
+	if len(values) != 1 {
+		return nil, nil
+	}
+	call, isCall := values[0].(*ast.CallExpr)
+	id, isIdent := last.(*ast.Ident)
+	if !isCall || !isIdent || !runsCommand(pass, call) {
+		return nil, nil
+	}
+	return call, id
 }
 
 // markWrappers exports commandErrFact for each function of the package that returns a
@@ -131,12 +156,8 @@ func markWrappers(pass *analysis.Pass) {
 func returnsCommandErr(pass *analysis.Pass, body *ast.BlockStmt) bool {
 	errVars := map[types.Object]bool{}
 	ast.Inspect(body, func(n ast.Node) bool {
-		if as, ok := n.(*ast.AssignStmt); ok && len(as.Rhs) == 1 && len(as.Lhs) > 0 {
-			if call, isCall := as.Rhs[0].(*ast.CallExpr); isCall && runsCommand(pass, call) {
-				if id, isIdent := as.Lhs[len(as.Lhs)-1].(*ast.Ident); isIdent {
-					errVars[pass.TypesInfo.ObjectOf(id)] = true
-				}
-			}
+		if _, id := runAssigned(pass, n); id != nil {
+			errVars[pass.TypesInfo.ObjectOf(id)] = true
 		}
 		return true
 	})

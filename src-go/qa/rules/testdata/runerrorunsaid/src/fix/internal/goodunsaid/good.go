@@ -319,6 +319,28 @@ func (e env) writtenForCaller(ctx context.Context, b *strings.Builder) {
 	b.Write(res.Stdout)
 }
 
+type page struct{ text strings.Builder }
+
+// ownPage gives back the text of its own record.
+func (e env) ownPage(ctx context.Context) string {
+	var own page
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if err != nil {
+		fmt.Fprintf(&own.text, "a did not work: %v", err)
+	}
+	own.text.Write(res.Stdout)
+	return own.text.String()
+}
+
+// pageForCaller writes the error into the caller's record.
+func (e env) pageForCaller(ctx context.Context, p *page) {
+	res, err := e.r.Run(ctx, execx.Cmd{Name: "a"})
+	if err != nil {
+		fmt.Fprintf(&p.text, "a did not work: %v", err)
+	}
+	p.text.Write(res.Stdout)
+}
+
 func (e env) stopAsked(err error) bool {
 	code := 0
 	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
