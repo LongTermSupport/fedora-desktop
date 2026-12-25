@@ -238,7 +238,14 @@ touch "$STUB_DIR/no-folder"
 OUT="$(run_fn clone-lts owner/repo)"
 check "a remote that cannot be set is a failure" "no" "$([ "${OUT##*rc=}" = 0 ] && echo yes || echo no)"
 
-for address in "" "ssh://example.com/owner/repo" "https://github.com/owner/repo/"; do
+for address in "https://github.com/owner/repo/" "https://github.com/owner/repo.git/" "owner/repo/"; do
+    start primary
+    OUT="$(run_fn clone-lts "$address")"
+    check "an address ending in a slash is cloned: '$address'" "git@github.com-lts:owner/repo.git" "$(git -C "$work/repo" remote get-url origin)"
+    rm -rf "$work/repo"
+done
+
+for address in "" "ssh://example.com/owner/repo" "https://github.com/" "owner/"; do
     start primary
     OUT="$(run_fn clone-lts "$address")"
     check "an address with no repository in it is refused: '$address'" "rc=1" "$(printf '%s\n' "$OUT" | awk 'END {print}')"

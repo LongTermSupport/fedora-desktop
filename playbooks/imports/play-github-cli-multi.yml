@@ -1274,6 +1274,11 @@
                   local repo="$1"
                   local repo_path=""
 
+                  # A pasted address may end in a slash; "owner/" names no repository and keeps it.
+                  if [[ "$repo" == */*/ ]]; then
+                      repo="${repo%/}"
+                  fi
+
                   # Extract repo path from various formats
                   if [[ "$repo" == https://github.com/* ]]; then
                       repo_path=$(echo "$repo" | sed 's|https://github.com/||' | sed 's|\.git$||')
