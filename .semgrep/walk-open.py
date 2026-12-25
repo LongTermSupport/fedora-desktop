@@ -506,12 +506,12 @@ def read_in_the_finally(pid, first):
         first(Path(f"/proc/{pid}/stat").read_text())
 
 
-# Not seen: a limit CLAUDE/QA.md names.
+# Nor is one in a handler.
 def read_in_the_handler(pid, first):
     try:
         return first()
     except (FileNotFoundError, ProcessLookupError):
-        # todoruleid: proc-read-ends-with-process
+        # ruleid: proc-read-ends-with-process
         return Path(f"/proc/{pid}/stat").read_text()
 
 
@@ -871,10 +871,10 @@ def every_exception(pid, note):
         return None
 
 
-# Reported though both are sound: a pattern that names the else or the finally covers its reads too.
+# An else or a finally beside the handler changes nothing for the body.
 def any_failure_with_an_else(pid):
     try:
-        # todook: proc-read-ends-with-process
+        # ok: proc-read-ends-with-process
         text = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
         return None
@@ -884,7 +884,7 @@ def any_failure_with_an_else(pid):
 
 def both_kinds_with_a_finally(pid, done):
     try:
-        # todook: proc-read-ends-with-process
+        # ok: proc-read-ends-with-process
         return Path(f"/proc/{pid}/stat").read_text()
     except (FileNotFoundError, ProcessLookupError):
         return None
@@ -935,12 +935,180 @@ def both_kinds_held_in_a_name(pid):
 def one_kind_held_out_and_one_in(pid):
     try:
         try:
-            # todook: proc-read-ends-with-process
+            # ok: proc-read-ends-with-process
             return Path(f"/proc/{pid}/stat").read_text()
         except FileNotFoundError:
             return None
     except ProcessLookupError:
         return ""
+
+
+def raised_again_into_an_answer(pid):
+    try:
+        try:
+            # ok: proc-read-ends-with-process
+            return Path(f"/proc/{pid}/stat").read_text()
+        except OSError:
+            raise
+    except OSError:
+        return None
+
+
+# Raised again under any of the names, whatever stands beside the handler.
+def raised_again_under_an_older_name(pid, note):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except IOError:
+        note()
+        raise
+
+
+def raised_again_among_others(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (IOError, ValueError) as exc:
+        raise exc
+
+
+def every_exception_raised_again(pid, note):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except BaseException:
+        note()
+        raise
+
+
+def raised_again_with_a_finally(pid, note):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (ProcessLookupError, FileNotFoundError) as exc:
+        note(exc)
+        raise exc
+    finally:
+        note(None)
+
+
+def the_ended_process_raised_again(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except ProcessLookupError:
+        raise
+    except FileNotFoundError:
+        return None
+
+
+def the_missing_path_raised_again(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except FileNotFoundError:
+        raise
+    except ProcessLookupError:
+        return None
+
+
+def one_end_raised_again_above_any_failure(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except ProcessLookupError:
+        raise
+    except OSError:
+        return None
+
+
+def another_failure_raised_again_below_both(pid, note):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    except OSError as exc:
+        note(exc)
+        raise
+
+
+# A root held in a name, or passed in, in the other ways to build a path.
+def held_in_an_f_string(pid):
+    # ruleid: proc-read-ends-with-process
+    return open(f"{KERNEL_TEXT}/{pid}/stat", encoding="ascii")
+
+
+def held_by_format(pid):
+    # ruleid: proc-read-ends-with-process
+    return open("{}/{}/stat".format(KERNEL_TEXT, pid), encoding="ascii")
+
+
+def held_by_percent(pid):
+    base = "/proc"
+    # ruleid: proc-read-ends-with-process
+    return open("%s/%d/stat" % (base, pid), encoding="ascii")
+
+
+def held_by_plus(pid):
+    # ruleid: proc-read-ends-with-process
+    return open(KERNEL_TEXT + "/" + pid + "/stat", encoding="ascii")
+
+
+def passed_in_by_plus(proc_root, pid):
+    # ruleid: proc-read-ends-with-process
+    return open(proc_root + "/" + str(pid) + "/stat", encoding="ascii")
+
+
+def passed_in_by_format(proc_root, pid):
+    # ruleid: proc-read-ends-with-process
+    return open("{}/{}/stat".format(proc_root, pid), encoding="ascii")
+
+
+def not_a_process_by_plus(proc_root):
+    # ok: proc-read-ends-with-process
+    return open(proc_root + "/stat", encoding="ascii")
+
+
+def its_open_files_by_name(pid):
+    # ruleid: proc-read-ends-with-process
+    return os.listdir(path=f"/proc/{pid}/fd")
+
+
+def its_link_by_name(pid):
+    # ruleid: proc-read-ends-with-process
+    return os.readlink(path=f"/proc/{pid}/exe")
+
+
+def some_processes_by_a_pattern():
+    for path in glob.glob("/proc/1*/stat"):
+        if os.path.isfile(path):
+            # ruleid: proc-read-ends-with-process
+            yield open(path, encoding="ascii")
+
+
+def each_process_by_scandir_in_a_with():
+    with os.scandir("/proc") as entries:
+        for entry in entries:
+            # ruleid: proc-read-ends-with-process
+            yield os.readlink(os.path.join(entry.path, "exe"))
+
+
+def its_own_by_a_held_number():
+    pid = os.getpid()
+    # ok: proc-read-ends-with-process
+    return Path(f"/proc/{pid}/stat").read_text()
+
+
+def its_own_by_percent():
+    # ok: proc-read-ends-with-process
+    return open("/proc/%d/stat" % os.getpid(), encoding="ascii")
+
+
+# Reported though it is sound: the reader's own number joined by a slash. Write /proc/self.
+def its_own_by_a_slash():
+    # todook: proc-read-ends-with-process
+    return (Path("/proc") / str(os.getpid()) / "stat").read_text()
 
 
 def _claude_processes(proc_root):
