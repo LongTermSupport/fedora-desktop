@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -150,14 +151,13 @@ func TestRealSemgrepLeavesOutOnlyTheDaemonsPlanHelper(t *testing.T) {
 		"CLAUDE/Plan/mkplan-2.bash":       script,
 		"CLAUDE/Plan/00001-x/mkplan.bash": script,
 	})
-	if strings.Contains(got.stdout, "CLAUDE/Plan/mkplan.bash:") {
+	if strings.Contains(got.stdout, "✗ CLAUDE/Plan/mkplan.bash\n") {
 		t.Errorf("the daemon's file was read:\n%s", got.stdout)
 	}
 	for _, rel := range []string{"CLAUDE/Plan/mkplan-2.bash", "CLAUDE/Plan/00001-x/mkplan.bash"} {
-		for rule, line := range map[string]string{"plan-root-from-git": ":2", "qa-suite-own-checkout-git": ":3"} {
-			if !strings.Contains(got.stdout, "REPORT "+rule+" (blocks with #791): "+rel+line+"\n") {
-				t.Errorf("%s did not report %s%s:\n%s", rule, rel, line, got.stdout)
-			}
+		found := regexp.MustCompile("(?m)^  ✗ " + regexp.QuoteMeta(rel) + "\n    .*plan-root-from-git:2 .*qa-suite-own-checkout-git:3 ")
+		if got.code != patterns.ExitFailed || !found.MatchString(got.stdout) {
+			t.Errorf("exit %d, %s was not refused by both rules:\n%s", got.code, rel, got.stdout)
 		}
 	}
 }

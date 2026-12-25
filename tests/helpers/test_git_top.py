@@ -556,8 +556,7 @@ class TestTheRuleForHelpers(unittest.TestCase):
 
 
 class TestTheSweep(unittest.TestCase):
-    def test_the_sweep_prints_what_it_finds_in_the_suites_and_the_helpers(self) -> None:
-        """It reports and does not fail until issue #791 has fixed the class; then it asserts none."""
+    def test_no_python_file_asks_git_about_a_directory_nobody_checked(self) -> None:
         listed = subprocess.run(["git", "-C", checked_top(ROOT), "ls-files", "-z", "--cached", "--others",
                                  "--exclude-standard", "--", "*.py"],
                                 capture_output=True, text=True, check=True).stdout
@@ -568,9 +567,8 @@ class TestTheSweep(unittest.TestCase):
             (helpers, helper_findings, f"check the directory with --show-prefix and give git {OWN_ENV}()"),
         ):
             self.assertGreater(len(under), 10)
-            for path in under:
-                for line in judge((ROOT / path).read_text(encoding="utf-8"), path):
-                    print(f"REPORT {RULE_ID} (blocks with #791): {line}: {fix}", file=sys.stderr)
+            found = [line for path in under for line in judge((ROOT / path).read_text(encoding="utf-8"), path)]
+            self.assertEqual(found, [], f"{RULE_ID} (CLAUDE/QA.md): {fix}")
 
 
 class TestCheckedTop(unittest.TestCase):

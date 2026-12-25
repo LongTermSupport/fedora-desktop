@@ -616,7 +616,7 @@ func TestASemgrepFileNothingReadsIsUncovered(t *testing.T) {
 	w.touch(".semgrep/unread.yml", "rules: []")
 	w.touch(".semgrep/unread.py", "# x")
 	for f, checks := range map[string][]string{
-		".semgrep/unread.yml": {"gitleaks", "go", "hooks-path", "nested-scratch"}, // go: B83, the tree walks
+		".semgrep/unread.yml": {"gitleaks", "go", "hooks-path", "nested-scratch"},               // go: B83, the tree walks
 		".semgrep/unread.py":  {"gitleaks", "go", "hooks-path", "nested-scratch", "unit-tests"}, // unit-tests: B85
 	} {
 		p := w.classify([]string{f})

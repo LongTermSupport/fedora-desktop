@@ -2611,10 +2611,6 @@ quotes. A line that starts with `> ` is a quotation in a text the script writes,
 the libraries only a hook sources run there too. Workflow steps run at the top of the runner's
 checkout.
 
-**It reports, and blocks with issue #791.** A finding is one `REPORT` line, which `qa-changed` and
-`qa-all` also show under a passing check, and it fails nothing. The same holds for the other rules of
-the class. Issue #791 fixes every place they report and then makes all of them block.
-
 **The same class elsewhere.** The Go code has `project_qa_git_tree`
 ([GoProjectRules.md](GoProjectRules.md)), the bash suites and hook libraries have
 [qa-suite-own-checkout-git](#qa-suite-own-checkout-git) and
@@ -2644,8 +2640,6 @@ git -C "$top" ls-files
 
 In Python keep the checked root in a variable called `top`, or have the list ask `--show-toplevel`.
 
-**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
-
 **What it does not see.** In a shell command, the checkout under another variable name. Git in a
 scratch repository the suite made is not this class and is not flagged. One file is
 left out, by its exact path: `CLAUDE/Plan/mkplan.bash`, which the hooks daemon writes and whose fix it
@@ -2659,8 +2653,6 @@ with no other `cd` between them: the question of
 
 **How to fix a finding.** As there: take the directory from `checked_top` and give it to git with `-C`.
 
-**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
-
 ### plan-root-from-git
 
 **What it is.** A plan script that takes its checkout from `git rev-parse --show-toplevel`.
@@ -2671,8 +2663,6 @@ plan script knows where it lies, so it needs no git to find its checkout.
 **How to fix a finding.** Walk up from the script's own path to `ansible.cfg`: the block of rule R1 in
 [PlanScriptStandards.md](PlanScriptStandards.md).
 
-**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
-
 **What it does not see.** A root taken from git in another way than `--show-toplevel` in a
 substitution. One file is left out, by its exact path: `CLAUDE/Plan/mkplan.bash`, for the reason
 [qa-suite-own-checkout-git](#qa-suite-own-checkout-git) gives.
@@ -2681,8 +2671,9 @@ substitution. One file is left out, by its exact path: `CLAUDE/Plan/mkplan.bash`
 
 **What it is.** A Python file that asks git about a directory nobody checked is the top of its own
 checkout. The rule is a unit test, `tests/helpers/test_git_top.py`, and reads every Python file of the
-project. It judges the files under `helpers/` as helpers and all others as suites. A git command is a list, a list bound to a name, or a shell string that starts with `git `; its directory
-is given by `-C`, `--git-dir`, `--work-tree` or `cwd=`, or follows the list in a call of the file's own runner.
+project. It judges the files under `helpers/` as helpers and all others as suites. A git command is a list, a list bound to a name, or a shell string that starts
+with `git `; its directory is given by `-C`, `--git-dir`, `--work-tree` or `cwd=`, or follows the list in a call
+of the file's own runner.
 
 In a suite the finding is a directory worked out from the suite's `__file__`, handed on as `repo_root`, or imported
 from another suite, and a command with no directory. In a helper the finding is a module that asks git about a
@@ -2709,8 +2700,6 @@ subprocess.run(["git", "-C", repo_root, "ls-files"], check=True, env=own_reposit
 
 **Outside the rule.** A helper that asks `--show-toplevel` wants whichever checkout the directory is in. One that
 makes its own repository needs only the environment.
-
-**It reports, and blocks with issue #791**, as [qa-gate-bare-git](#qa-gate-bare-git) does.
 
 **What it does not see.** A command built by a call or by joining lists, a shell string that starts with another
 command, and a call that passes its directory in `**` arguments. In a helper it asks whether the module checks a

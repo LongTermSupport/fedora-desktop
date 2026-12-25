@@ -738,20 +738,14 @@ func semgrepFindings(report string, handed []string, repoOf map[string]string) (
 	if judgeErr := gating.Judge("shell", handed); judgeErr != nil {
 		return checkResult{output: fmt.Sprintf("%s%v\n", out.String(), judgeErr), code: 1}, nil
 	}
-	blocked := false
 	for _, r := range decoded.Results {
 		rel, ok := repoOf[semgrepreport.Tidy(r.Path)]
 		if !ok {
 			return checkResult{output: fmt.Sprintf("%ssemgrep reported on %q, which was not handed to it\n", out.String(), r.Path), code: 1}, nil
 		}
-		if issue := semgrepreport.ReportingUntil(r.Rule()); issue != "" {
-			out.WriteString(semgrepreport.ReportLine(r.Rule(), issue, fmt.Sprintf("%s:%d", rel, r.Start.Line)) + "\n")
-			continue
-		}
-		blocked = true
 		fmt.Fprintf(&out, "%s:%d %s %s\n", rel, r.Start.Line, r.Rule(), r.Extra.Message)
 	}
-	if blocked {
+	if len(decoded.Results) > 0 {
 		return checkResult{output: out.String(), code: 1}, nil
 	}
 	return checkResult{output: out.String()}, nil
