@@ -148,16 +148,18 @@ rules:
       dbf-class: an exit status that is a count read as a fixed code
 
   # The same rule for the places the body question above does not reach, in a function defined before
-  # its caller: a default, an annotation, a decorator, a class's bases, a lambda's default, the else
-  # of a loop and the guard of a case. It tries every function with every later one, so a file whose
-  # text has the status in no such place is passed over first. That text condition holds only as a
-  # condition of a rule of its own: inside the pattern-either above it saves nothing.
+  # its caller: a default, an annotation, a type parameter, a decorator, a class's bases, a lambda's
+  # default, an except clause, a type statement and the else of a loop. It tries every function with
+  # every later one, so a file whose text has the status in no such place is passed over first. That
+  # text condition holds only as a condition of a rule of its own: inside the pattern-either above it
+  # saves nothing. A place it does not name is not reported: qa-exit-count's test holds each one in a
+  # file of its own. Semgrep does not search the guard of a case.
   - id: exit-count-read-as-code-in-a-header
     languages: [python]
     patterns:
       - *names-rpm
       - pattern-inside:
-          pattern-regex: '(?sm)\A.*(?:(?:^[ \t]*(?:(?:async[ \t]+)?def|class)\b|^[ \t]*@|\blambda\b)(?-s:.*+(?<!:)\n)*?(?-s:.*)\.returncode|^([ \t]*)(?:async[ \t]+)?(?:for|while)\b(?-s:.*+)\n(?:(?:\1[ \t]+(?-s:.*+)|\1[)\]}#](?-s:.*+)|[ \t]*+)\n)*\1else\b|^[ \t]*case\b(?-s:.*)\bif\b).*\Z'
+          pattern-regex: '(?sm)\A.*(?:(?:^[ \t]*(?:(?:async[ \t]+)?def|class|except|type)\b|^[ \t]*@|\blambda\b)(?-s:.*+(?<!:)\n)*?(?-s:.*)\.returncode|^([ \t]*)(?:async[ \t]+)?(?:for|while)\b(?-s:.*+)\n(?:(?:\1[ \t]+(?-s:.*+)|\1[)\]}#](?-s:.*+)|[ \t]*+)\n)*\1else\b).*\Z'
       - pattern-either:
           - pattern-inside: |
               def $F(..., $R, ...):

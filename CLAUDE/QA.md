@@ -1397,15 +1397,17 @@ the count of misses that output shows, `min(misses, 254)`. Or ask about one subj
 `/rpm` included. The argv may start with it or splice in a variable bound earlier
 in the same function to a list that does (`argv = ["rpm", "-qf"] if ... else [...]; run([*argv, *chunk])`), and the status may be read where the call is or in a function of the same file the
 result is handed to (`rpm_owned(chunk, done)`, the probe's own shape). A status read in a header of
-a function that stands before its caller (a default, a decorator, a class's bases, the `else` of a
-loop) is reported as `exit-count-read-as-code-in-a-header`: the same defect with the same fix, in a
-rule of its own only so that the search stays quick.
+a function that stands before its caller (a default, an annotation, a type parameter, a decorator, a
+class's bases, a lambda's default, an `except` clause, a `type` statement, the `else` of a loop) is
+reported as `exit-count-read-as-code-in-a-header`: the same defect with the same fix, in a rule of
+its own only so that the search stays quick.
 
 **What it does not see.** The rule covers rpm in **Python only**. Shell and Ansible (an `rc`
 test after `rpm -q`) have no detector: they were swept by hand when the rule was written, and
 every rpm call in shell and Ansible names one subject, where the count is 0 or 1. In Python it
-misses an argv passed whole (`cmd = [...]; run(cmd)`), a call behind a wrapper function, and a
-result handed across files or through more than one function.
+misses an argv passed whole (`cmd = [...]; run(cmd)`), a call behind a wrapper function, a
+result handed across files or through more than one function, and a status read in the guard of a
+`case`, which semgrep does not search.
 
 ### path-run-import-unbootstrapped
 
