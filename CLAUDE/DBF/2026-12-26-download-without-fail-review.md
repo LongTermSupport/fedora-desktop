@@ -63,3 +63,49 @@ quotations of the specification are verbatim.
 
 **Not verified by it:** the planted-fault table, the 14 added cases, the "red before" claims, the search's
 timing, the second reader and the reports to owners.
+
+## Second review: does not conform yet
+
+A separate agent judged `764a761d0` and `bf8c99ab0`, with the report as it then was. Its findings, as
+returned; the forms were traced in the code, not run.
+
+**Reproduction** (the rule's script only): `764a761d0` exit 1, 9 findings in 7 files, 922 and 7;
+`bf8c99ab0` exit 1, 1 finding (the Plan 00097 note), 928 and 1. No green run exists (3.5), as recorded.
+The three Go test packages pass.
+
+**Earlier findings:** 1 only partly resolved (W1). 2: the listed forms resolved, except the recorded
+`-LO "$URL"`. 3 resolved (see W3). 4: third and fourth searches. 5: third referral. 6: the test with the
+real curl. 7: order now stated; it cannot be repaired. 8, 9 and 10 resolved in the text.
+
+- **W1. Work, 3.3 B.** `--fail-with-body` saved or held, then run, is passed without `set -e`:
+  `curl --fail-with-body -o x URL; bash x`. curl writes the page and it runs. The tests "with body, to a
+  file" and "with body, held" assert silence with no `set -e`. The real-curl test tries only the `set -e`
+  form. This excludes code that carries the hazard, and referral 1 omits it.
+- **W2. Work, 3.1; yours to widen.** Missed, and not in `QA.md`'s limits:
+  - `curl URL | grep -v x | bash`, also `head`, `tail`, `awk`, `cut`, `dos2unix`.
+  - `curl -o k URL; gpg --dearmor -o /usr/share/keyrings/x.gpg k` (or `gpg --import k`).
+  - `curl -o x URL; cat x | bash`, or `bash -c "$(cat x)"`.
+  - `curl URL | su - u -c bash`, `| sudo su`.
+  - The report says keyrings and pipes are detected. No live instance of the filter or `su` forms seen
+    (narrow grep).
+- **W3. Work, 3.3 B, minor.** `[[ $a ]] && opts=-f; curl $opts URL | bash` is passed: one conditional
+  assignment counts as told. A conditional `arr+=(-f)` does too. This contradicts "What cannot be read
+  does not count as told".
+- **W4. Work, 3.1 upper bound, minor.** `curl URL | { read -r v; apt-get update; }` is reported, though
+  the download is not installed.
+- **R1. Record, false statement.** Referral 1: "The curls in Go and Python all carry the option." Two in
+  Go do not. Their answers are not run, so they are not instances, but the sentence is wrong.
+- **R2. Record, 3.1 and 3.4.** The table "Each finding of the search" omits the third technique's find,
+  the Plan 00097 note.
+- **R3. Record.** The scope table says "named by a variable" is in the first referral; its "What" does
+  not name it.
+- **R4. Record.** The finding 1 row and the `--fail-with-body` scope line overstate (W1).
+
+**The known place** is stated as section 4 asks.
+
+**Checked and holding:** the quoted clause passages are verbatim; the numbers of cases; nine real-curl
+cases; 62 scenario files; the gate's row; the identifier's heading; `qa-trees.tsv` and the workflow
+unchanged.
+
+**Not verified by it:** the planted-fault table, the search's timing, the reports to owners, the toolchain
+specification's version.

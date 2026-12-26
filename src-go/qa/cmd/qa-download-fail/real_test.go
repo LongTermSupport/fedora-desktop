@@ -38,7 +38,10 @@ func TestRealAnErrorPageRunsOnlyWhereTheRuleReports(t *testing.T) {
 		"here-string, no option": {`bash <<<"$(curl -sS URL)"`, true},
 		"saved, no option":       {"set -e\ncurl -sS -o page URL\nbash page", true},
 		"saved, --fail":          {"set -e\ncurl -fsS -o page URL\nbash page", false},
-		"saved, with body":       {"set -e\ncurl -sS --fail-with-body -o page URL\nbash page", false},
+		"saved, with body":       {"curl -sS --fail-with-body -o page URL\nbash page", true},
+		"saved, then printed":    {"curl -sS -o page URL\ncat page | bash", true},
+		"through a filter":       {"curl -sS URL | grep -v '^#' | bash", true},
+		"held, with body":        {"text=$(curl -sS --fail-with-body URL)\nbash -c \"$text\"", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			script := strings.ReplaceAll(c.script, "URL", server.URL)

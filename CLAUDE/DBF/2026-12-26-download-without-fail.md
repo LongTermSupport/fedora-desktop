@@ -2,7 +2,7 @@
 
 State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: one
 known place is left that the rule sees, and what happens to it is the owner's decision (below). The
-first conformance review's findings are answered here; the second review is still to come.
+findings of the first two conformance reviews are answered here; the third review is still to come.
 
 ## Specification followed
 
@@ -43,9 +43,8 @@ It reads the syntax tree and asks two things of each curl: does the script show 
 something run, source, unpack or install the output, by a pipe, a substitution, a variable, an input
 or a file named again later.
 
-`--fail` does everywhere. `--fail-with-body` writes the error page and tells of the error only by the
-exit status, so it does where the next command can wait for that status and not in a pipe or a
-substitution.
+Only `--fail` does. `--fail-with-body` writes the error page all the same and tells of the error only by
+the exit status. An option the script gives only when some test holds does not count as given.
 
 **Kept outside, because the hazard cannot arise there:**
 
@@ -54,8 +53,9 @@ substitution.
 - `uri`: it fails on a status it was not told to accept.
 
 **Known to be reported although a person might judge it sound:** a script that compares the HTTP
-status itself before it runs the file; a download copied to a backup; a curl whose options come from a
-variable set twice, by the caller or from `"$@"`. None is in the tree.
+status itself before it runs the file; a script that stops on the exit status of a curl given
+`--fail-with-body`; a download copied to a backup; a curl whose options come from a variable set twice,
+by the caller or from `"$@"`. None is in the tree.
 
 **Next wider rule:** a curl with `--fail` in a pipe whose shell has no `pipefail`. Not built: curl
 then writes no error page, so the next command is given nothing and the hazard named above does not
@@ -67,29 +67,34 @@ arise. It is a class of its own. The three places the search met were reported t
   in 7 files, the originating instance among them, and exited 1.
 - **On every run** the gate first proves the rule against
   `tests/fixtures/download-without-fail/flagged.bash` and `clean.bash`, and fails if either differs.
-- **Unit tests** hold 100 cases that are reported and 60 that are not, in two tables.
+- **Unit tests** hold 129 cases that are reported and 71 that are not, in two tables.
 - **The behaviour itself:** a test in `src-go/qa/cmd/qa-download-fail` runs the real curl and bash
-  against a local server that answers 404 with a page. In nine cases the page runs exactly where the
+  against a local server that answers 404 with a page. In twelve cases the page runs exactly where the
   rule reports the command.
-- **Two later widenings.** Commit `7081563f6`: a curl whose options cannot be read is a finding. The
-  commit that carries this text: `--fail-with-body` in a pipe or a substitution, and an output given
-  as a shell's input, through a group or a subshell, to a shell with a cluster of options, to a
-  keyring, or saved under the name in its address. Over the whole tree the gate reported the same one
-  place before and after each.
+- **Three later widenings.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
+  Commit `bf8c99ab0`: `--fail-with-body` in a pipe or a substitution, and an output given as a shell's
+  input, through a group or a subshell, to a shell with a cluster of options, to a keyring, or saved
+  under the name in its address. The commit that carries this text: `--fail-with-body` everywhere, line
+  filters in a pipe, a saved file printed or filtered to a shell, a saved key, `su`, and an option set
+  only when some test holds; a package manager in the same group that is not given the download is no
+  longer reported. Of the cases added with it, 24 to be reported and one not to be were seen red
+  first. Over the whole tree the gate reported the same one place before and after each.
 
 **Planted faults:** a program changed one condition of the judge at a time, in a copy, and ran the
 package's tests.
 
-| Run                               | Faults | A test went red | No test noticed | Did not compile |
-| --------------------------------- | ------ | --------------- | --------------- | --------------- |
-| First judge                       | 53     | 41              | 11              | 1               |
-| First judge, cases added          | 55     | 55              | 0               | 0               |
-| Widened judge                     | 103    | 86              | 15              | 2               |
-| Widened judge, cases added        | 103    | 101             | 2               | 0               |
-| Final judge, one more case, below | 102    | 102             | 0               | 0               |
+| Run                                 | Faults | A test went red | No test noticed | Did not compile |
+| ----------------------------------- | ------ | --------------- | --------------- | --------------- |
+| First judge                         | 53     | 41              | 11              | 1               |
+| First judge, cases added            | 55     | 55              | 0               | 0               |
+| Widened judge                       | 103    | 86              | 15              | 2               |
+| Widened judge, cases added          | 103    | 101             | 2               | 0               |
+| Judge of `bf8c99ab0`, one more case | 102    | 102             | 0               | 0               |
+| Third widening                      | 123    | 121             | 2               | 0               |
+| Third widening, cases added         | 123    | 123             | 0               | 0               |
 
-The last fault was dropped with the condition it changed: that condition altered no result, so it was
-removed from the judge. The added cases also showed errors in the judge, which were put right.
+For `bf8c99ab0` one fault was dropped with the condition it changed: that condition altered no result,
+so it was removed from the judge. The added cases also showed errors in the judge, which were put right.
 
 ## Independent search
 
@@ -123,8 +128,8 @@ which is not told to fail on an HTTP error.
 |                         | Not across a function, two tasks, or a new container (first referral).        |
 | "unpacked or installed" | Yes: archive tools, package managers, a command directory, a keyring. Cases.  |
 | "not told to fail"      | Yes: `-f` in any cluster, `--fail`, or an array or variable the script fills. |
-|                         | `--fail-with-body` counts as told only where its exit status can be waited    |
-|                         | for. What cannot be read does not count as told.                              |
+|                         | `--fail-with-body` does not count, nor an option set only when a test holds,  |
+|                         | nor one that cannot be read.                                                  |
 
 **Each finding of the search:**
 
@@ -136,6 +141,7 @@ which is not told to fail on an HTTP error.
 | three places in the hooks daemon's own files | in the class; those files are judged by no gate here         |
 | one place whose output is only parsed        | outside: no program is taken from it                         |
 | three pipes without `pipefail`               | outside: with `--fail` no error page is written              |
+| the Plan 00097 note (third technique)        | caught; left as it is until the second referral is answered  |
 
 How the two "outside" verdicts were confirmed: the parsed file was followed to each command that reads
 it, and none runs it; the third technique read every other curl whose output is only read. That
@@ -158,10 +164,10 @@ Dockerfile block of a Markdown file.
 text documents; Go and Python programs; the trees `scripts/qa-trees.tsv` keeps out of every gate. The
 search's third and fourth techniques read those, and found only the places listed under Fixes.
 
-| Tree                              | Files judged sound | Files with a finding | Findings |
-| --------------------------------- | ------------------ | -------------------- | -------- |
-| the defence alone, `764a761d0`    | 922                | 7                    | 9        |
-| with the fixes and both widenings | 928                | 1                    | 1        |
+| Tree                             | Files judged sound | Files with a finding | Findings |
+| -------------------------------- | ------------------ | -------------------- | -------- |
+| the defence alone, `764a761d0`   | 922                | 7                    | 9        |
+| with the fixes and all widenings | 928                | 1                    | 1        |
 
 Two document blocks cannot be parsed as bash; every run prints them as not judged. Both were read:
 one is a list of example values and one a command log. Neither runs a download.
@@ -182,12 +188,15 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
 [False positives] rather than that the [Hazard] is absent from what it would add."
 
 - What: a plain text document has no marks around its shell, so prose would be judged as commands. A
-  curl inside a Go or Python program needs a judge for each language. A download that crosses a
+  curl inside a Go or Python program needs a judge for each language. A curl named by a variable, or
+  written inside a quoted string, shows no command to judge. A pipe through a program that is not
+  known to pass its text on ends there. A download that crosses a
   function, two tasks or a new container needs the script followed beyond one command. A download
   saved under the name in an address the script does not show has no name to look for. The full list
   is in `CLAUDE/QA.md`.
-- Found there: two examples, counted in the third referral. Fixed there: none. The curls in Go and
-  Python all carry the option.
+- Found there: two examples, counted in the third referral. Fixed there: none. Of the
+  curls in Go and Python, those whose output is run or installed carry the option; two in Go do not
+  carry it, and their output is read or thrown away, never run.
 - What stopped it: a text rule over prose reports sentences that only mention a command.
 - To try next: an analyzer for Go argument lists, then one for Python's.
 - Default: stated in the rule's limits, not built.
@@ -247,6 +256,11 @@ path.write_text(written(dict(sorted(held.items()))), encoding="utf-8")
 `text` is the file, `log` the output of the replay test, `WHY` the one reason, and `written` the JSON
 form the file is kept in (two spaces, one newline at the end).
 
+A third program changed the judge after the second review: the three files `fetchfail.go`, `use.go`
+and `forms.go`. It holds pairs of an old and a new passage, stops unless the old one stands exactly
+once, and writes the new one; the commit's diff of those files is its whole text. It ran on two copies
+and then once on the real files; the edit guards were asked about each of the three and refused none.
+
 ## Toolchain and detector gaps
 
 The parser reads every form the judge needs. The project has no resolver command for a gate's
@@ -266,9 +280,9 @@ gives its findings as returned.
 
 | Finding                                         | About      | Resolved by                                        |
 | ----------------------------------------------- | ---------- | -------------------------------------------------- |
-| 1. `--fail-with-body` in a pipe                 | the work   | this commit: judged by where the output goes       |
-| 2. common forms missed                          | the work   | this commit: reported, but for one: see below      |
-| 3. an option held in a plain variable           | the work   | this commit: a variable given one value is read    |
+| 1. `--fail-with-body` in a pipe                 | the work   | in part by `bf8c99ab0`; whole by this commit       |
+| 2. common forms missed                          | the work   | `bf8c99ab0`: reported, but for one: see below      |
+| 3. an option held in a plain variable           | the work   | `bf8c99ab0`: a variable given one value is read    |
 | 4. the search was not saturated                 | both       | two further techniques; what each found is stated  |
 | 5. five remaining instances not referred        | the record | third referral                                     |
 | 6. no word on a check of the behaviour          | both       | the test with the real curl; stated under Scope    |
@@ -281,4 +295,18 @@ Of the forms in finding 2, the one not reported is `curl -LO "$URL"` with a file
 address is in a variable, so the script does not show which name curl saves under. With the address
 written out it is reported. It is in the first referral.
 
-Second review: pending.
+**Second review**, of `764a761d0` and `bf8c99ab0`: does not conform yet. It reproduced the red run and
+the one remaining finding again.
+
+| Finding                                                    | About      | Resolved by                                  |
+| ---------------------------------------------------------- | ---------- | -------------------------------------------- |
+| W1. `--fail-with-body` saved or held, without `set -e`     | the work   | this commit: the option never counts as told |
+| W2. a pipe through line filters, a saved file or key, `su` | the work   | this commit: each is reported                |
+| W3. an option set only when a test holds                   | the work   | this commit: it does not count as told       |
+| W4. a package manager that is not given the download       | the work   | this commit: no longer reported              |
+| R1. the sentence on curls in Go and Python                 | the record | corrected in the first referral              |
+| R2. the third technique's find not in the table            | the record | row added                                    |
+| R3. a curl named by a variable not in the referral         | the record | named there                                  |
+| R4. two lines on `--fail-with-body` overstated             | the record | both corrected                               |
+
+Third review: pending.

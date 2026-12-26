@@ -174,6 +174,9 @@ func readsStdinOf(stmt *syntax.Stmt, c command) bool {
 
 // usePassedOn is the use of what a command that hands its text on writes.
 func (s script) usePassedOn(c command) string {
+	if s.hops++; s.hops > maxDepth {
+		return ""
+	}
 	var files []string
 	switch {
 	case c.name == "tee":
@@ -265,9 +268,6 @@ func mentions(word, name string) bool {
 }
 
 func (s script) useOfVariable(name string, from command) string {
-	if s.atOnce {
-		return ""
-	}
 	holds := func(word string) bool { return mentions(word, name) }
 	for _, c := range s.commands {
 		if c.line < from.line {
@@ -313,9 +313,6 @@ func (s script) useOfFile(file string, from command) string {
 	if commandDir.MatchString(s.expand(file)) {
 		return "written to " + file
 	}
-	if s.atOnce {
-		return ""
-	}
 	local := parameter.MatchString(file)
 	for _, c := range s.commands {
 		if c.line < from.line || local && c.in != from.in {
@@ -324,12 +321,26 @@ func (s script) useOfFile(file string, from command) string {
 		if usesFile(c, file) {
 			return c.String()
 		}
+		if readsFile(c, file) {
+			if use := s.usePassedOn(c); use != "" {
+				return use
+			}
+		}
 	}
 	return ""
 }
 
+func sameFile(a, b string) bool { return strings.TrimPrefix(a, "./") == strings.TrimPrefix(b, "./") }
+
+// readsFile is a command given the file to read, as its input or by name, and not as the file its
+// own option writes.
+func readsFile(c command, file string) bool {
+	is := func(word string) bool { return sameFile(word, file) }
+	return is(c.input) || slices.ContainsFunc(c.args, is) && !slices.ContainsFunc(writtenBy(c.args), is)
+}
+
 func usesFile(c command, file string) bool {
-	is := func(word string) bool { return strings.TrimPrefix(word, "./") == strings.TrimPrefix(file, "./") }
+	is := func(word string) bool { return sameFile(word, file) }
 	if is(c.path) || is(c.input) && runsStdin(c) {
 		return true
 	}

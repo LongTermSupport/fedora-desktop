@@ -3077,10 +3077,9 @@ instructions hung such a batch on a question nobody knew was owed.
 told to fail on an HTTP error with `--fail` (`-f`). The output counts whether it goes down a pipe
 (through a filter, into a subshell or group, to another host or a container), into the text or the
 input given to a shell or an interpreter (`-c`, `-e`, a here-string, a substitution), into a file a
-later line runs, unpacks or puts in a command directory, or into a keyring. `--fail-with-body`
-writes the error page and tells of the error only by curl's exit status, so it does where the next
-command can wait for that status (a file, a variable) and not in a pipe or a substitution. Run by
-`qa-download-fail.bash`, blocking, with no allowlist. Judged: shell files, shell templates (`.j2`),
+later line runs, unpacks, prints to a shell or puts in a command directory, or into a keyring.
+`--fail-with-body` does not do: it writes the error page and tells of the error only by curl's exit
+status. Run by `qa-download-fail.bash`, blocking, with no allowlist. Judged: shell files, shell templates (`.j2`),
 the scripts plays run and write, Dockerfiles, and the `bash`, `sh`, `shell` and `dockerfile` blocks
 of Markdown files, because people copy those. The command's own test runs a real curl against a
 server that answers 404 and holds that the page runs exactly where the rule reports.
@@ -3094,12 +3093,14 @@ a finding.
 
 **Options it cannot read.** An array the script fills is read, and a plain variable the script gives
 one value, each by its name in the whole file. Options from an array it does not fill, from a
-variable set twice or by the caller, or from `"$@"` do not show the option, so the curl is a
-finding: write `-f` on the curl itself.
+variable set twice or by the caller, from `"$@"`, or set only when some test holds (in an `if`, a
+`case`, a loop, or after `&&`) do not show the option, so the curl is a finding: write `-f` on the
+curl itself.
 
 **What it does not see.** A function that prints a download its caller runs, or that wraps curl for
-its callers; whether a script stops on the exit status of a `--fail-with-body` curl; a shell started
-in a new container (`podman run -i`); a file one task downloads and another uses; a file run under
+its callers; a pipe through a program it does not know as a filter of text (it knows the archive
+tools and the common line filters, `grep`, `awk`, `sed`, `cut` and their like); a shell started in a
+new container (`podman run -i`); a file one task downloads and another uses; a file run under
 another name than the one it was saved as, or saved by `-O` from an address in a variable; a curl
 named by a variable or inside a quoted string, in shell or another language
 (Go, Python); a play task's `argv` list, a cron job, a systemd unit or a desktop file; a

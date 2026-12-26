@@ -56,7 +56,7 @@ type Env struct {
 const usageText = `usage: qa-download-fail [--root DIR] [--scripts DIR]
 
 Rule download-without-fail: a curl whose output is run or installed must carry --fail (-f).
---fail-with-body does only for a download saved to a file first. Judged: shell files, shell
+--fail-with-body does not do: it writes the error page. Judged: shell files, shell
 templates (.j2), the scripts plays run and write, Dockerfiles, and the bash, sh, shell and
 dockerfile blocks of Markdown files. The rule is first proven against its fixtures in
 tests/fixtures/download-without-fail/.

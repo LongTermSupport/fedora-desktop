@@ -27,9 +27,15 @@ curl -L -o ./tool "$url" # finding
 chmod +x ./tool
 sudo curl -L -o /usr/local/bin/tool "$url" # finding
 
-# Told only by its exit status, which a pipe or a substitution loses.
+# This option writes the error page all the same.
 curl -sS --fail-with-body "$url" | sh # finding
 bash <(curl -sS --fail-with-body "$url") # finding
+curl -sS --fail-with-body -o "$tmp" "$url" # finding
+cat "$tmp" | bash
+
+# Through a filter of lines, and as another user.
+curl -sS "$url" | grep -v '^#' | bash # finding
+curl -sS "$url" | su - user -c bash # finding
 
 # Read as a shell's input, inside a group, and put in place by a program that writes a file.
 bash < <(curl -sS "$url") # finding

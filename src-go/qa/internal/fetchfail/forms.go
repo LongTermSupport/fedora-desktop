@@ -14,6 +14,7 @@ type carrier struct {
 	long   []string // its long options that take a word
 	words  int      // its own words before the command
 	shell  bool     // with no command it starts a shell
+	user   bool     // it takes the command as su does
 }
 
 var container = carrier{verb: "exec", valued: "eudw", long: []string{"--env", "--user", "--workdir"}, words: 1}
@@ -21,7 +22,8 @@ var container = carrier{verb: "exec", valued: "eudw", long: []string{"--env", "-
 var carriers = map[string]carrier{
 	"sudo":    {valued: "CDghpRrTtUu", long: []string{"--user", "--group", "--chdir", "--host", "--prompt"}, shell: true},
 	"doas":    {valued: "Cu", shell: true},
-	"runuser": {valued: "gGu", long: []string{"--user", "--group"}},
+	"runuser": {valued: "gGu", long: []string{"--user", "--group"}, user: true},
+	"su":      {user: true},
 	"env":     {valued: "Cu", long: []string{"--unset", "--chdir"}},
 	"timeout": {valued: "ks", long: []string{"--kill-after", "--signal"}},
 	"nice":    {valued: "n"}, "ionice": {valued: "cn"}, "stdbuf": {valued: "eio"}, "exec": {valued: "a"},
@@ -47,9 +49,40 @@ func carried(words []string) []string {
 		if k.verb != "" {
 			words = words[1:]
 		}
+		if k.user {
+			if as, ok := asUser(words[1:]); ok {
+				return as
+			}
+		}
 		words = k.commandIn(words[1:])
 	}
 	return words
+}
+
+// asUser is the command su runs, as runuser does without --user: the text of its option, or a shell.
+func asUser(words []string) ([]string, bool) {
+	for i, w := range words {
+		text, joined := strings.CutPrefix(w, "--command=")
+		switch {
+		case ofCluster(w, "u") || w == "--user" || strings.HasPrefix(w, "--user="):
+			return nil, false
+		case joined:
+		case (ofCluster(w, "c") || w == "--command") && i+1 < len(words):
+			text = words[i+1]
+		default:
+			continue
+		}
+		if strings.ContainsAny(text, "|;&$") {
+			return []string{"sh", "-c", text}, true
+		}
+		return carried(strings.Fields(text)), true
+	}
+	return []string{"sh"}, true
+}
+
+// ofCluster is a cluster of short options that holds this one.
+func ofCluster(word, flag string) bool {
+	return strings.HasPrefix(word, "-") && !strings.HasPrefix(word, "--") && strings.Contains(word, flag)
 }
 
 // commandIn is the command among the words after a carrier's name.
@@ -176,14 +209,17 @@ func (l language) givesText(arg string) bool {
 var stdinPaths = []string{"/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
 
 var (
-	unpackers = []string{
-		"tar", "bsdtar", "unzip", "funzip", "cpio", "rpm", "rpm2cpio", "dpkg", "dnf", "yum", "apt", "apt-get", "apt-key",
+	// streamers unpack their stdin without being told to.
+	streamers = []string{"tar", "bsdtar", "funzip", "cpio", "rpm2cpio"}
+	unpackers = append([]string{
+		"unzip", "rpm", "dpkg", "dnf", "yum", "apt", "apt-get", "apt-key",
 		"pip", "pip3", "pipx", "flatpak", "ansible-galaxy",
-	}
+	}, streamers...)
 	placers = []string{"install", "mv", "cp", "ln"}
 	filters = []string{
 		"cat", "gunzip", "gzip", "zcat", "xz", "unxz", "xzcat", "zstd", "unzstd", "zstdcat", "bzip2", "bunzip2", "bzcat",
 		"base64", "gpg", "gpg2", "sed", "tr", "pv",
+		"grep", "egrep", "fgrep", "head", "tail", "awk", "gawk", "cut", "sort", "uniq", "tac", "dos2unix", "iconv", "envsubst",
 	}
 	printers = []string{"echo", "printf"}
 )
@@ -202,7 +238,7 @@ func runsStdin(c command) bool {
 	case c.name == "gpg" || c.name == "gpg2":
 		return slices.Contains(c.args, "--import")
 	}
-	return slices.Contains(unpackers, c.name)
+	return slices.Contains(streamers, c.name) || slices.Contains(unpackers, c.name) && (at >= 0 || slices.Contains(c.args, "-"))
 }
 
 // runsText is a command that runs a text it is given as a word: eval, or a shell's or an
@@ -229,6 +265,9 @@ func runsText(c command, name string) bool {
 func runsArgument(c command, at int) bool {
 	if l, ok := languageOf(c.name); ok {
 		return l.program(c.args) == given{fromFile, at}
+	}
+	if c.name == "gpg" || c.name == "gpg2" {
+		return slices.Contains(c.args[:at], "--import")
 	}
 	return (c.name == "source" || c.name == ".") && at == 0 || slices.Contains(unpackers, c.name)
 }
