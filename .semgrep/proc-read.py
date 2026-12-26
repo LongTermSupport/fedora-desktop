@@ -7,6 +7,7 @@ import glob
 import io
 import os
 import stat
+import threading
 import zipfile
 from os import getpid
 from pathlib import Path
@@ -1169,3 +1170,101 @@ def its_owner_raised_for_the_ended_process(pid):
 def sorted_by_a_lambda(pids):
     # ruleid: proc-read-ends-with-process
     return sorted(pids, key=lambda pid: Path(f"/proc/{pid}/stat").read_text())
+
+
+# A handler whose raise sits inside another statement still raises the error again.
+def raised_again_inside_a_with(pid, lock):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        with lock:
+            raise
+
+
+def raised_again_through_a_finally(pid, cleanup):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        try:
+            raise
+        finally:
+            cleanup()
+
+
+# A name given to a private function counts only from its calls: a reference that hands it on
+# (a thread's target, a partial) may give it a number.
+def _file_handed_on(name):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"/proc/{name}").read_text()
+
+
+def one_literal_call():
+    return _file_handed_on("meminfo")
+
+
+def one_reference(pid):
+    return threading.Thread(target=_file_handed_on, args=(pid,))
+
+
+# A call through a module is not a method: its first argument is not left out.
+def _file_from_a_module(first, name):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"/proc/{name}").read_text()
+
+
+def called_through_a_module():
+    return helpers._file_from_a_module("meminfo", "1234")
+
+
+# A value that cannot be followed to its end is reported, never passed over.
+def through_a_long_chain(pid):
+    link_0 = f"/proc/{pid}/stat"
+    link_1 = link_0
+    link_2 = link_1
+    link_3 = link_2
+    link_4 = link_3
+    link_5 = link_4
+    link_6 = link_5
+    link_7 = link_6
+    link_8 = link_7
+    link_9 = link_8
+    link_10 = link_9
+    link_11 = link_10
+    link_12 = link_11
+    link_13 = link_12
+    link_14 = link_13
+    link_15 = link_14
+    link_16 = link_15
+    link_17 = link_16
+    link_18 = link_17
+    link_19 = link_18
+    link_20 = link_19
+    link_21 = link_20
+    link_22 = link_21
+    link_23 = link_22
+    link_24 = link_23
+    link_25 = link_24
+    link_26 = link_25
+    link_27 = link_26
+    link_28 = link_27
+    link_29 = link_28
+    link_30 = link_29
+    link_31 = link_30
+    link_32 = link_31
+    link_33 = link_32
+    link_34 = link_33
+    link_35 = link_34
+    link_36 = link_35
+    link_37 = link_36
+    link_38 = link_37
+    link_39 = link_38
+    link_40 = link_39
+    link_41 = link_40
+    link_42 = link_41
+    link_43 = link_42
+    link_44 = link_43
+    link_45 = link_44
+    # ruleid: proc-read-ends-with-process
+    return Path(link_45).read_text()
