@@ -207,15 +207,26 @@ is_usable_git_dir() {
     [[ -d "$candidate" ]]
 }
 
+# Print the common git dir of the checkout $1 is in; non-zero when git cannot name it.
+# A git older than 2.31 does not know the path-format option, echoes it back and
+# exits 0, so the exit status alone proves nothing: an answer that is not one
+# absolute directory is retried with the plain form, resolved from $1.
+common_git_dir() {
+    local answer plain
+    if answer="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)" &&
+        is_usable_git_dir "$answer"; then
+        printf '%s\n' "$answer"
+        return 0
+    fi
+    plain="$(git -C "$1" rev-parse --git-common-dir)" && [[ -n "$plain" ]] &&
+        (cd "$1" && cd "$plain" && pwd -P)
+}
+
 # Print the scaffold lock file's path. It lives in the repository's common git
-# dir when git answers with exactly one absolute path naming an existing
-# directory, else the plan dir. Old git does not know the path-format option,
-# echoes it back and exits 0, so the exit status alone proves nothing about
-# the answer.
+# dir when git can name that, else in the plan dir.
 scaffold_lock_dir() {
     local plan_dir="$1" answer
-    if answer="$(git -C "$plan_dir" rev-parse --path-format=absolute --git-common-dir)" \
-        && is_usable_git_dir "$answer"; then
+    if answer="$(common_git_dir "$plan_dir")"; then
         printf '%s/%s\n' "$answer" "$COMMON_DIR_LOCK_BASENAME"
     else
         # A warning, not a failure: the run can still be safe on its own, but the
@@ -445,6 +456,22 @@ resolve_plan_dir() {
     plan_dir="$(cd -P "$(dirname "$source_path")" && pwd)"
 }
 
+# Set repo_root to the repository of the folder $1; $2 says what cannot be done without one.
+# Git passes over a .git it cannot use and answers for the repository around it, so such a
+# .git between the folder and the answer stops the script.
+find_repository() {
+    local dir="$1"
+    if ! repo_root="$(git -C "$dir" rev-parse --show-toplevel)"; then
+        die "$dir is not inside a git repository — $2"
+    fi
+    while [[ "$dir" != "$repo_root" && "$dir" != "/" ]]; do
+        if [[ -e "$dir/.git" || -L "$dir/.git" ]]; then
+            die "git cannot use $dir/.git and answers for the repository around it, $repo_root — $2. Repair or remove $dir/.git first"
+        fi
+        dir="$(dirname "$dir")"
+    done
+}
+
 # Print the folder of the project $1 (a plan dir) belongs to when that project is only a
 # subfolder of the repository $2, else nothing. The project is the nearest folder above the
 # plan dir with a .claude, else the one above a plan dir in the default place.
@@ -560,15 +587,8 @@ resolve_meta_dir() {
     # checkout falls back to the worktree's own config with a warning (see
     # main_checkout_of_common_dir). The --git-dir probe is defensive: callers have
     # already refused a directory outside any checkout.
-    # A git older than 2.31 echoes --path-format back instead of failing, so an
-    # answer that is not one absolute directory is retried with the plain form,
-    # resolved from $1; only when that fails too is the run refused.
-    local config_root="$1" common_dir="" plain=""
-    if common_dir="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)" &&
-        is_usable_git_dir "$common_dir"; then
-        :
-    elif plain="$(git -C "$1" rev-parse --git-common-dir)" && [[ -n "$plain" ]] &&
-        common_dir="$(cd "$1" && cd "$plain" && pwd -P)"; then
+    local config_root="$1" common_dir=""
+    if common_dir="$(common_git_dir "$1")"; then
         :
     elif git -C "$1" rev-parse --git-dir >/dev/null; then
         die "git could not resolve the common git dir of $1; refusing to guess which config decides the plan storage"
@@ -820,9 +840,7 @@ run_journal_mode() {
 
     resolve_plan_dir
     local repo_root
-    if ! repo_root="$(git -C "$plan_dir" rev-parse --show-toplevel)"; then
-        die "$plan_dir is not inside a git repository — cannot resolve the plan folder"
-    fi
+    find_repository "$plan_dir" "cannot resolve the plan folder"
 
     # Locate the plan folder for this number: direct child, or one level
     # inside a non-numbered subdir (Completed/, archive/...). Read-only.
@@ -1098,10 +1116,13 @@ run_resolve_conflict_mode() {
     if [[ ! -f "$abs" ]]; then
         die "day-file not found: $arg"
     fi
-    if ! repo_root="$(git -C "$dir" rev-parse --show-toplevel)"; then
-        die "$dir is not inside a git repository"
-    fi
+    find_repository "$dir" "cannot resolve the conflict"
     rel="${abs#"$repo_root"/}"
+    local ignored=0
+    git -C "$repo_root" check-ignore --quiet -- "$rel" || ignored=$?
+    if (( ignored == 0 )); then
+        die "the repository $repo_root ignores $rel, so the resolved file could not be staged"
+    fi
 
     # Global, not local: the EXIT trap runs after this function has returned.
     resolve_scratch="$(mktemp -d)"
@@ -1196,9 +1217,8 @@ resolve_plan_dir
 
 # The counter lives in the enclosing repo's git config — resolve it from the
 # plan dir (not CWD) so the script works from anywhere, including nested repos.
-if ! repo_root="$(git -C "$plan_dir" rev-parse --show-toplevel)"; then
-    die "$plan_dir is not inside a git repository — cannot resolve the plan counter"
-fi
+repo_root=""
+find_repository "$plan_dir" "cannot resolve the plan counter"
 
 plan_rel="${plan_dir#"$repo_root"/}"
 check_enclosing_repository "$plan_dir" "$repo_root"

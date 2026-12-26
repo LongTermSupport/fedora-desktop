@@ -113,11 +113,23 @@ func (r *run) record(ctx context.Context) error {
 	for ended := false; !ended; {
 		ended = r.recordStep(ctx, s)
 	}
-	if err := rec.Err(); err != nil && !s.stopped {
+	switch err := rec.Err(); {
+	case err == nil:
+	case !s.stopped:
 		r.log.say("[WSI] The recorder ended by itself: " + err.Error())
+	case !endedByStop(err):
+		r.log.say("[WSI] The recorder did not end as asked: " + err.Error())
 	}
 	r.log.debug(fmt.Sprintf("Recorder exited: %v", errText(rec.Err())))
 	return nil
+}
+
+// endedByStop is whether err is how a recorder ends when it is told to stop: cleanly, by the
+// interrupt, or with a status of its own. One that had to be killed, or whose output never closed,
+// did not flush its buffers.
+func endedByStop(err error) bool {
+	exit, ok := errors.AsType[*execx.ExitError](err)
+	return errors.Is(err, context.Canceled) || execx.ExitedNonZero(err) || ok && exit.Signal == syscall.SIGINT
 }
 
 // recordStep handles one event; true once the recorder has ended.

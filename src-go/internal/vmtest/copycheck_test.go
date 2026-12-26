@@ -211,3 +211,16 @@ func TestE81CommitWithoutTheCheckerIsRefused(t *testing.T) {
 		t.Fatal("an unvouched lab booted a guest")
 	}
 }
+
+// E81: a fetch that fails says that it failed and why; it is no word on what the commit holds.
+func TestE81AFailedFetchIsNotSaidAsAMissingChecker(t *testing.T) {
+	k := runKit(t, "pass")
+	k.fake.On([]string{"curl"}, execx.Result{ExitCode: 6})
+	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
+	for _, want := range []string{"could not fetch", "guest-acceptance-server.bash", "curl exited 6", "(stage: harness)"} {
+		k.wantErr(want)
+	}
+	if strings.Contains(k.err.String(), "holds no") {
+		t.Fatalf("stderr %q", k.err.String())
+	}
+}

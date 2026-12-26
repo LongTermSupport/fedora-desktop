@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +22,8 @@ type world struct {
 	fake   *execx.Fake
 	out    bytes.Buffer
 	errOut bytes.Buffer
-	noFlat bool
+	// flatErr is how the lookup of flatpak on PATH fails; nil finds it.
+	flatErr error
 	// boot is what /boot holds and bootFree its free space; bootErr is a /boot that cannot
 	// be listed. The default is one 100 MiB kernel set with 500 MiB free, above its floor.
 	boot     []bootfloor.File
@@ -60,8 +63,8 @@ func (w *world) env() Env {
 		Stdout: &w.out,
 		Stderr: &w.errOut,
 		LookPath: func(name string) (string, error) {
-			if name == "flatpak" && w.noFlat {
-				return "", errors.New("not found")
+			if name == "flatpak" && w.flatErr != nil {
+				return "", &exec.Error{Name: name, Err: w.flatErr}
 			}
 			return "/usr/bin/" + name, nil
 		},
@@ -175,7 +178,7 @@ func TestADnfFailureIsReportedAndOnlyAStrictRunStops(t *testing.T) {
 
 func TestWithoutFlatpakThoseStepsAreSkippedAndSaid(t *testing.T) {
 	w := newWorld()
-	w.noFlat = true
+	w.flatErr = exec.ErrNotFound
 	res := Run(context.Background(), w.env(), Options{User: "alice"})
 	if len(res.Failed) != 0 {
 		t.Fatalf("a missing flatpak is not a failure: %v", res.Failed)
@@ -185,6 +188,21 @@ func TestWithoutFlatpakThoseStepsAreSkippedAndSaid(t *testing.T) {
 	}
 	if !strings.Contains(w.errOut.String(), "flatpak not installed, skipping.") {
 		t.Fatalf("the skip was not said: %q", w.errOut.String())
+	}
+}
+
+func TestAFlatpakLookupThatFailsIsAFailedStepNotAMissingFlatpak(t *testing.T) {
+	w := newWorld()
+	w.flatErr = fs.ErrPermission
+	res := Run(context.Background(), w.env(), Options{User: "alice"})
+	if len(res.Failed) != 1 || res.Failed[0] != "Flatpak lookup" {
+		t.Fatalf("failed steps = %v", res.Failed)
+	}
+	if said := w.errOut.String(); strings.Contains(said, "not installed") || !strings.Contains(said, fs.ErrPermission.Error()) {
+		t.Fatalf("stderr %q", said)
+	}
+	if indexOf(w.lines(), "flatpak update --system -y") >= 0 {
+		t.Fatalf("flatpak ran though it was not found: %v", w.lines())
 	}
 }
 

@@ -113,6 +113,56 @@ func TestRealSemgrepReportsTheCountReadAsACode(t *testing.T) {
 	}
 }
 
+// headerPlaces are bodies of a function defined before its caller that read the status in a header.
+// The rule passes over a file whose text has none of these places, so each is a file of its own.
+var headerPlaces = map[string]string{
+	"default":          "    def inner(answer=STATUS):\n        return answer\n    return inner\n",
+	"default_below":    "    def inner(\n        answer=STATUS,\n    ):\n        return answer\n    return inner\n",
+	"async_default":    "    async def inner(answer=STATUS):\n        return answer\n    return inner\n",
+	"annotation":       "    def inner(answer: (STATUS)):\n        return answer\n    return inner\n",
+	"returned_kind":    "    def inner() -> (STATUS):\n        return 1\n    return inner\n",
+	"decorator":        "    @mark(STATUS)\n    def inner():\n        return 1\n    return inner\n",
+	"class_base":       "    class Inner(mark(STATUS)):\n        pass\n    return Inner\n",
+	"lambda_default":   "    return lambda answer=STATUS: answer\n",
+	"for_else":         "    for name in names:\n        print(name)\n    else:\n        return STATUS\n",
+	"while_else":       "    while names:\n        names.pop()\n    else:\n        return STATUS\n",
+	"async_for_else":   "    async def inner():\n        async for name in names:\n            print(name)\n        else:\n            return STATUS\n    return inner\n",
+	"exception_class":  "    try:\n        return mark()\n    except mark(STATUS):\n        return 1\n",
+	"exception_group":  "    try:\n        return mark()\n    except* mark(STATUS):\n        print(1)\n",
+	"type_alias":       "    type Inner = mark[STATUS]\n    return Inner\n",
+	"type_parameter":   "    def inner[T: mark(STATUS)](given: T):\n        return given\n    return inner\n",
+	"class_type_bound": "    class Inner[T: mark(STATUS)]:\n        pass\n    return Inner\n",
+}
+
+// caseGuard is the one place no rule sees: semgrep does not look inside the guard of a case.
+const caseGuard = "    match names:\n        case [] if STATUS:\n            return 1\n"
+
+// readsInHeader is a file whose first function reads, in that body, the status its second hands it.
+func readsInHeader(body string) string {
+	return "import subprocess\n\n\ndef read(done, names, mark):\n" + strings.ReplaceAll(body, "STATUS", "done.returncode == 1") +
+		"\n\ndef caller(paths):\n    result = subprocess.run([\"rpm\", \"-q\", *paths], check=False)\n    return read(result, paths, print)\n"
+}
+
+// Every header place is reported, each in a file that holds no other.
+func TestRealSemgrepReportsTheStatusReadInAnyHeader(t *testing.T) {
+	files := map[string]string{"tools/case_guard.py": readsInHeader(caseGuard)}
+	for name, body := range headerPlaces {
+		files["tools/"+name+".py"] = readsInHeader(body)
+	}
+	got := realRun(t, files)
+	if got.code != sttrules.ExitFailed {
+		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+	for name := range headerPlaces {
+		if strings.Count(got.stdout, "tools/"+name+".py:") != 1 {
+			t.Errorf("%s: want one finding", name)
+		}
+	}
+	if strings.Contains(got.stdout, "tools/case_guard.py:") {
+		t.Error("the guard of a case is seen now: say so in the rule and in CLAUDE/QA.md")
+	}
+}
+
 // The rule edited into one its fixture disproves (rpm's name no longer matched) fails its fixture,
 // rather than reporting a clean tree.
 func TestRealSemgrepFailsARuleItsFixtureDisproves(t *testing.T) {

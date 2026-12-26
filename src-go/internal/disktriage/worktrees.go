@@ -96,7 +96,7 @@ func printable(s string) string {
 }
 
 // directoryGone is whether dir no longer exists: git still lists such a worktree (prunable) but
-// cannot look at it. Any other trouble opening it is not "gone", so the caller's error stands.
+// cannot look at it. Any other trouble opening it is not "gone": git is asked, and its error stands.
 func directoryGone(disk Disk, dir string) bool {
 	fsys, err := disk(dir)
 	if err != nil {
@@ -118,15 +118,15 @@ func refusal(ctx context.Context, g Git, disk Disk, repo string, t gitx.Worktree
 	case !merged[t.Branch]:
 		return fmt.Sprintf("branch %s is not merged into %s", t.Branch, base), nil
 	}
+	if directoryGone(disk, t.Path) {
+		return "its directory is gone; " + shellword.Join([]string{"git", "-C", repo, "worktree", "prune"}) + " clears the record", nil
+	}
 	dirty, err := dirtyAtTop(ctx, g, t.Path)
 	var notTop *hostgit.NotTopError
 	if errors.As(err, &notTop) {
 		return notTop.Error(), nil
 	}
 	if err != nil {
-		if directoryGone(disk, t.Path) {
-			return "its directory is gone; " + shellword.Join([]string{"git", "-C", repo, "worktree", "prune"}) + " clears the record", nil
-		}
 		return "", err
 	}
 	if dirty {

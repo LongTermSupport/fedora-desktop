@@ -54,6 +54,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -278,12 +280,15 @@ func (a App) readUsage(ctx context.Context) (report, error) {
 		err = nil // no token's usage was read: still a document, and K7's to say why
 	}
 	if err != nil {
-		reason := err.Error()
+		reason, said := err.Error(), string(res.Stderr)
 		if isExit {
-			reason = fmt.Sprintf("exit %d", exit.Code)
+			reason, said = "exit "+strconv.Itoa(exit.Code), exit.Stderr
+			if exit.Signal != 0 {
+				reason = "killed by " + unix.SignalName(exit.Signal)
+			}
 		}
 		// ccy's own first line says why; the rest would not fit one notification
-		if line := firstLine(string(res.Stderr)); line != "" {
+		if line := firstLine(said); line != "" {
 			reason += ": " + line
 		}
 		return report{}, errors.New(reason)

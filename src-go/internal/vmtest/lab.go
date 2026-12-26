@@ -314,7 +314,8 @@ type helperCall struct {
 // helper runs `python3 -P -m helpers.vmtest.<module>` against the deployed library: the one
 // seam to the Python (D1). -P keeps the working directory off sys.path, so a checkout the user
 // happens to stand in cannot shadow the deployed copies (B2). The helper's stderr is the CLI's.
-// A helper that exits non-zero returns its Result with an *execx.ExitError.
+// A helper that exits non-zero returns its Result with an error that names the helper and wraps
+// the *execx.ExitError (helperExited reads its status).
 func (c *cli) helper(ctx context.Context, h helperCall) (execx.Result, error) {
 	stderr := h.stderr
 	if stderr == nil {
@@ -329,9 +330,6 @@ func (c *cli) helper(ctx context.Context, h helperCall) (execx.Result, error) {
 		Stderr: stderr,
 	})
 	if err != nil {
-		if exit, ok := errors.AsType[*execx.ExitError](err); ok {
-			return res, exit
-		}
 		return res, fmt.Errorf("run helpers.vmtest.%s: %w", h.module, err)
 	}
 	return res, nil

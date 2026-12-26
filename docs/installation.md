@@ -41,7 +41,7 @@ If you didn't enable them during installation, don't worry - the playbook will s
 From your Fedora desktop, open a terminal and run:
 
 ```bash
-(source <(curl -sS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)))
+(source <(curl -fsS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)))
 ```
 
 **That's it!** Grab a coffee and come back in 10-30 minutes.
@@ -94,7 +94,7 @@ For a family computer, or anyone who wants a well set up Fedora desktop without 
 programming tools, open a terminal and run:
 
 ```bash
-(source <(curl -sS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)) --consumer)
+(source <(curl -fsS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)) --consumer)
 ```
 
 It asks for your login password once (nothing shows as you type), checks it straight away,

@@ -77,6 +77,11 @@ _HOOKS_DAEMON_TRACKED_VERSION=""
 # no context at all.
 _HOOKS_DAEMON_REPO_UNCONFIGURED=false
 
+# Set by the same guard to git's own message when git could not name the origin
+# (GitHub #1175). Whether this is the hooks-daemon repository is then unknown, and
+# the advice to install says so, since the client installer must not run there.
+_HOOKS_DAEMON_REPO_UNKNOWN=""
+
 # Set by ensure_daemon when either a REAL daemon clone is present (see
 # _daemon_clone_present — bare directory presence does not qualify) or a
 # leftover venv is (see _daemon_orphan_venv_present), but no venv interpreter
@@ -1688,6 +1693,11 @@ Nothing has been changed: hooks never move the daemon to another version themsel
             "If restart fails, use the hooks-daemon skill to check logs (args=logs)." \
             "Then inform the user if the issue persists.")
     fi
+    if [[ "$_HOOKS_DAEMON_NOT_INSTALLED" == "true" && -n "$_HOOKS_DAEMON_REPO_UNKNOWN" ]]; then
+        context_msg="$context_msg
+
+NOTE: git could not read this checkout's origin ($_HOOKS_DAEMON_REPO_UNKNOWN), so it is not known whether this is the hooks daemon's own repository. If it is, do NOT install: run scripts/bootstrap-self-install.sh."
+    fi
 
     # Plan 00466 N24 review 4 R4-MA2: the DENY reason for PreToolUse (below,
     # when $_pretooluse_deny is "true") must not reuse $context_msg's
@@ -2010,21 +2020,43 @@ fi
 # If this is the hooks-daemon repo itself (detected by git remote),
 # require self_install_mode in config or HOOKS_DAEMON_ROOT_DIR override
 #
+# Returns:
+#   0 if the origin names the hooks-daemon repository
+#   1 if it names another one, or there is no origin
+#   2 if git could not say; _HOOKS_DAEMON_REPO_UNKNOWN then holds its message
+#
 is_hooks_daemon_repo() {
-    local remote_url
-    remote_url=$(git -C "$PROJECT_PATH" remote get-url origin 2>/dev/null || echo "")
-    remote_url=$(echo "$remote_url" | tr '[:upper:]' '[:lower:]')
+    local answer remote_url status=0
+    # git's messages come with the answer, so one call gives both. The address is
+    # what git prints last: a warning before it may name any path.
+    answer="$(LC_ALL=C git -C "$PROJECT_PATH" remote get-url origin 2>&1)" || status=$?
+    if ((status != 0)); then
+        # "No such remote" is an answer: a repository with no origin. Its exit status
+        # is 2, and 128 (as for every failure) before git 2.30.
+        if [[ "$answer" == *"No such remote"* ]]; then
+            return 1
+        fi
+        _HOOKS_DAEMON_REPO_UNKNOWN="exit status $status: ${answer%%$'\n'*}"
+        return 2
+    fi
+    remote_url="$(printf '%s' "${answer##*$'\n'}" | tr '[:upper:]' '[:lower:]')"
 
     if [[ "$remote_url" == *"claude-code-hooks-daemon"* ]] || \
        [[ "$remote_url" == *"claude_code_hooks_daemon"* ]]; then
-        return 0  # true - is hooks-daemon repo
+        return 0  # is hooks-daemon repo
     fi
-    return 1  # false - not hooks-daemon repo
+    return 1  # not hooks-daemon repo
 }
 
 # Check if we're in the hooks-daemon repo without proper configuration
 if [[ -d "$PROJECT_PATH/.git" ]]; then
-    if is_hooks_daemon_repo; then
+    _hd_repo_answer=0
+    is_hooks_daemon_repo || _hd_repo_answer=$?
+    if ((_hd_repo_answer == 2)); then
+        # Said, never a refusal: a client project keeps its hooks while git fails.
+        printf 'HOOKS DAEMON: git could not read the origin of %s (%s)\n' \
+            "$PROJECT_PATH" "$_HOOKS_DAEMON_REPO_UNKNOWN" >&2
+    elif ((_hd_repo_answer == 0)); then
         # Check if self_install_mode is enabled in config or env override is set
         has_self_install=false
 
@@ -2768,7 +2800,8 @@ _hooks_daemon_pid_is_this_users() {
 # Returns:
 #   0 if daemon is running
 #   1 if daemon is not running (a stale or corrupt PID file, or none)
-#   2 if its pid names a live process that nothing proves is this daemon:
+#   2 if the PID file cannot be read (GitHub #1175), or
+#     if its pid names a live process that nothing proves is this daemon:
 #     unknown, so a caller must not skip a start (Plan 00466 round 4,
 #     N139-A; round 5, Sh-D). `cli start` then decides, and its REUSE gate
 #     never displaces a live daemon.
@@ -2781,7 +2814,11 @@ is_daemon_running() {
 
     # Read PID from file
     local pid
-    pid=$(cat "$PID_PATH" 2>/dev/null || echo "")
+    if ! pid="$(cat "$PID_PATH")"; then
+        # Gone since the test above is no daemon; there but unreadable is unknown.
+        [[ -f "$PID_PATH" ]] || return 1
+        return 2
+    fi
 
     if _hooks_daemon_is_pid_text "$pid"; then
         # A live process is not proof of this daemon (round 5, Sh-D): after a

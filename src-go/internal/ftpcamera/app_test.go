@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -76,11 +77,26 @@ func TestBadTunableIsAUsageError(t *testing.T) {
 
 // E7.
 func TestCameraAccountMissing(t *testing.T) {
-	for _, res := range []execx.Result{{ExitCode: 2}, {Stdout: []byte("camera:x:1:1::")}} {
-		k := newKit(t)
-		k.fake.On([]string{"getent", "passwd", "camera"}, res)
-		k.wantCode(k.run("--sort"), term.ExitFailure)
-		k.wantErr("ERROR: 'camera' user not found — run play-ftp-camera.yml first\n")
+	k := newKit(t)
+	k.fake.On([]string{"getent", "passwd", "camera"}, execx.Result{ExitCode: 2})
+	k.wantCode(k.run("--sort"), term.ExitFailure)
+	k.wantErr("ERROR: 'camera' user not found — run play-ftp-camera.yml first\n")
+}
+
+// E7: an account whose record names no home directory is there, so it is not called missing.
+func TestCameraAccountWithNoHome(t *testing.T) {
+	for name, record := range map[string]string{
+		"short": "camera:x:1:1:", "empty home": "camera:x:1:1:::/sbin/nologin\n", "nothing": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := newKit(t)
+			k.fake.On([]string{"getent", "passwd", "camera"}, execx.Result{Stdout: []byte(record)})
+			k.wantCode(k.run("--sort"), term.ExitFailure)
+			k.wantErr("ERROR: getent's record of the 'camera' user names no home directory: " + strconv.Quote(strings.TrimSpace(record)) + "\n")
+			if strings.Contains(k.err.String(), "not found") {
+				t.Errorf("an account that is there was called missing: %q", k.err.String())
+			}
+		})
 	}
 }
 

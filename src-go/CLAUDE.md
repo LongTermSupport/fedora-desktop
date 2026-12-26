@@ -135,6 +135,8 @@ handover while the last reader is moved.
   and `desktopenv` (the environment a desktop application is
   started with: the user manager's, never the caller's, which may be an agent's; D1-D3,
   issue #587, rule `project_desktop_launch_caller_env`).
+- `internal/howended/` — how a failed command ended (its status or its signal) without the output
+  its error carries, for a message whose reader was already shown that output.
 - `internal/watermark/` — the watermark command (spec `SPEC-wsi-watermark.md`, M1-M14): its
   config files read as `KEY=VALUE` data, the magick and exiftool argv, through `execx`.
 - `internal/wsi/` — the batch speech-to-text recorder the panel starts (same spec, W1-W36; W36 is the paste rules of `paste-rules.json`):
@@ -571,7 +573,7 @@ come from the syntax tree), `playbooks/playbook-main.yml` as YAML, and `scripts/
 `markdown` list of `qa/internal/repofiles` (what git would publish) narrowed to the core documents, a link
 target is asked its trackedness through the `tracked-files` list, and an empty scope, an unread
 file or an unparsed file is exit 2. git goes through `qakit/proc`, faked in the unit tests;
-`SPEC-qa-docs.md` (D1-D25) is the specification, proven by unit tests over on-disk trees and
+`SPEC-qa-docs.md` (D1-D26) is the specification, proven by unit tests over on-disk trees and
 real-git tests in `qa/cmd/qa-docs`, and `scripts/test-qa-docs-exit-codes.bash` drives the built
 tool over fixture trees.
 

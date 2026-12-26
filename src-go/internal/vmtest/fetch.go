@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/howended"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
@@ -186,23 +187,13 @@ func (c *cli) verifySigned(ctx context.Context, l *lab, file string) (err error)
 	res, err := c.env.Runner.Run(ctx, execx.Cmd{Name: "gpg2", Args: []string{"--homedir", home, "--quiet", flagImport, key}})
 	if err != nil {
 		c.p.Print(c.env.Stderr, string(res.Stderr))
-		return ctxErr(ctx, failf("could not import %s (%s)", key, exitCause(err)))
+		return ctxErr(ctx, failf("could not import %s (%s)", key, howended.Text(err)))
 	}
 	res, err = c.env.Runner.Run(ctx, execx.Cmd{Name: "gpg2", Args: []string{"--homedir", home, "--verify", file}})
 	if err != nil {
 		c.p.Print(c.env.Stderr, string(res.Stderr))
-		return ctxErr(ctx, failf("GPG signature verification FAILED for %s (%s) — refusing the artefact", filepath.Base(file), exitCause(err)))
+		return ctxErr(ctx, failf("GPG signature verification FAILED for %s (%s) — refusing the artefact", filepath.Base(file), howended.Text(err)))
 	}
 	c.logf("GPG signature verified on %s", filepath.Base(file))
 	return nil
-}
-
-// exitCause is a failed command's error without the stderr already printed above it.
-func exitCause(err error) string {
-	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
-		bare := *exit
-		bare.Stderr = ""
-		return bare.Error()
-	}
-	return err.Error()
 }

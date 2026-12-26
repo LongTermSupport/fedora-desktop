@@ -318,6 +318,53 @@ def refused_by_assert(top):
         yield path.read_text()
 
 
+# Each of these is clean by one form of check alone, so a form lost from the rule shows here.
+def guarded_by_and_alone(top):
+    for path in sorted(Path(top).iterdir()):
+        # ok: walk-opens-non-regular-file
+        yield path.is_file() and _read(path)
+
+
+def guarded_by_or_alone(top):
+    for path in sorted(Path(top).iterdir()):
+        # ok: walk-opens-non-regular-file
+        yield not path.is_file() or _read(path)
+
+
+def guarded_in_a_generator(top):
+    # ok: walk-opens-non-regular-file
+    return "".join(path.read_text() for path in Path(top).iterdir() if path.is_file())
+
+
+def guarded_in_a_set(top):
+    # ok: walk-opens-non-regular-file
+    return {path.read_text() for path in Path(top).iterdir() if path.is_file()}
+
+
+def left_with_break(top):
+    for path in sorted(Path(top).iterdir()):
+        if not path.is_file():
+            break
+        # ok: walk-opens-non-regular-file
+        yield path.read_text(encoding="utf-8")
+
+
+def left_with_a_result(top):
+    for path in sorted(Path(top).iterdir()):
+        if not path.is_file():
+            return None
+        # ok: walk-opens-non-regular-file
+        return path.read_text(encoding="utf-8")
+    return None
+
+
+def refused_by_a_plain_assert(top):
+    for path in sorted(Path(top).glob("*.js")):
+        assert path.is_file()
+        # ok: walk-opens-non-regular-file
+        yield path.read_text()
+
+
 class Refused:
     def assertTrue(self, condition, message=None):
         if not condition:
