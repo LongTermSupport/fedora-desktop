@@ -30,6 +30,8 @@ var inText = map[string]struct {
 	"a text in pieces":                  {`bash -c 'curl -sL '"$address"' | sh'`, []int{1}},
 	"its later lines":                   {"a\nbash -c '\nb\n" + piped + "\n" + piped + "\n'", []int{4, 5}},
 	"a continued line":                  {"bash -c \"curl -sL x \\\n  | sh; a\n" + piped + "\"", []int{1, 3}},
+	"a line continued out of quotes":    {"eval curl\\ -sL\\ x\\ \\\n\\|\\ sh", []int{1}},
+	"through filters out and in a text": {`curl -sL x | cat | cat | bash -c 'cat | cat | cat | cat | sh'`, []int{1}},
 	"saved in the text, run outside":    {"bash -c 'curl -sLo x https://example.test/x'\nbash x", []int{1}},
 	"saved and run in the text":         {`bash -c 'curl -sLo x https://example.test/x; bash x'`, []int{1}},
 	"printed by the text to a shell":    {`bash -c 'curl -sL https://example.test/x' | sh`, []int{1}},

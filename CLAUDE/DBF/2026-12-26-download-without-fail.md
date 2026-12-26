@@ -129,9 +129,15 @@ arise. It is a class of its own. The three places the search met were reported t
   and after each.
 
 **Planted faults:** a program changed one condition of the judge at a time, in a copy, and ran the
-package's tests. The program and its 334 faults, those of every earlier round that still have their passage among them,
+package's tests. The program and its 333 faults, those of every earlier round that still have their passage among them,
 are in `src-go/qa/internal/fetchfail/testdata/faults/`. To repeat the run: `python3 -I plant.py <new folder>`. Each
-passage stands in the judge exactly once; the run of the whole list on the final judge is due.
+passage stands in the judge exactly once. The program runs the tests once with nothing planted, counts a fault as
+caught only when a test says it failed or the judge calls itself without end, and runs the judge's own package
+only, on purpose: the tests in `cmd/qa-download-fail` that run the real curl check curl's facts, not the judge's
+conditions. The run of 334 faults was made by another reader, in a checkout of its own. Of its two misses one was
+given a case. The other was a line that only made the judge follow a text less far: it was removed, after a case
+that was red with it, and its fault with it. In the last run one fault made the judge call itself without end, which the
+program then named apart; it counts as caught, and was tried again alone.
 
 | Run                                 | Faults | A test went red | No test noticed | Did not compile |
 | ----------------------------------- | ------ | --------------- | --------------- | --------------- |
@@ -151,6 +157,8 @@ passage stands in the judge exactly once; the run of the whole list on the final
 | Sixth change                        | 286    | 269             | 11              | 1               |
 | Sixth change, cases added, stopped  | 252    | 250             | 2               | 0               |
 | Seventh change, stopped             | 260    | 247             | 13              | 0               |
+| Seventh change, cases added         | 334    | 332             | 2               | 0               |
+| Eighth change                       | 333    | 333             | 0               | 0               |
 
 The fifth list first had 247 faults, of which 20 did not match the judge's text and were rewritten or
 dropped; two of its next 238 did not and were rewritten. Two conditions that altered no result were

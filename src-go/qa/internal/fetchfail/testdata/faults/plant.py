@@ -4,8 +4,10 @@ Usage: python3 -I plant.py <new folder for the overlays> [match]
 
 A fault is a name, a passage of the package and what stands there instead. Each goes in through an
 overlay, so the tree is never written. "match" runs no test: it says which passage does not stand
-exactly once. Two faults are tried at a time, and the run stops when the 5-minute load passes 28.
-Exit 0: every fault was caught. Exit 1: one was missed, did not build or had no place, or the run stopped.
+exactly once. The tests are run once with nothing planted, and must pass. Two faults are tried at a time,
+and the run stops when the 5-minute load passes 28. Only this package's tests are run, not those of
+cmd/qa-download-fail, which run the real curl.
+Exit 0: every fault failed a test, or made the judge call itself without end. Exit 1: anything else; each fault not caught is named with its reason.
 """
 
 import collections
@@ -43,19 +45,31 @@ def judge(texts, out, number, fault):
     planted.write_text(texts[name].replace(old, new), encoding="utf-8")
     overlay = out / f"{number}.json"
     overlay.write_text(json.dumps({"Replace": {str(PACKAGE / name): str(planted)}}), encoding="utf-8")
-    done = subprocess.run(
-        ["go", "test", "-count=1", "-vet=off", "-overlay", str(overlay), "./internal/fetchfail/"],
-        cwd=QA,
-        capture_output=True,
-        text=True,
-        timeout=300,
-        check=False,
-    )
+    verdict = tested(overlay)
+    return what, "MISSED" if verdict == "passed" else verdict
+
+
+def tested(overlay, limit=300):
+    """Run the package's tests over an overlay, and say how they ended."""
+    try:
+        done = subprocess.run(
+            ["go", "test", "-count=1", "-vet=off", "-overlay", str(overlay), "./internal/fetchfail/"],
+            cwd=QA,
+            capture_output=True,
+            text=True,
+            timeout=limit,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return "no answer in time"
     if done.returncode == 0:
-        return what, "MISSED"
+        return "passed"
     if "[build failed]" in done.stdout + done.stderr:
-        return what, "no build"
-    return what, "caught"
+        return "no build"
+    # A judge that calls itself without end is stopped by Go before a test can say it failed.
+    if "--- FAIL: " in done.stdout or "goroutine stack exceeds" in done.stdout + done.stderr:
+        return "caught"
+    return "ended without a failed test"
 
 
 def main():
@@ -71,7 +85,12 @@ def main():
         sys.exit(1 if lost else 0)
     out = pathlib.Path(sys.argv[1]).resolve()
     out.mkdir()
-    seen = collections.Counter()
+    unplanted = out / "unplanted.json"
+    unplanted.write_text('{"Replace": {}}', encoding="utf-8")
+    verdict = tested(unplanted)
+    if verdict != "passed":
+        sys.exit(f"the package's tests do not pass before any fault is planted: {verdict}")
+    seen =collections.Counter()
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         waiting = [pool.submit(judge, texts, out, n, fault) for n, fault in enumerate(faults, 1)]
         for done in waiting:

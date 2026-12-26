@@ -154,7 +154,6 @@ func (s script) inside(c command) (script, *syntax.File, int, bool) {
 	if err != nil {
 		return script{}, nil, 0, false
 	}
-	inner.hops = s.hops
 	inner.outer = func(file string) string { return s.useOfFile(file, c) }
 	inner.outerStdout = func() string { return s.useOfStdout(c) }
 	return inner, file, t.line, true

@@ -22,7 +22,6 @@
   ["a line break loses its backslash", "if next != '\\n' && (", "if next != '~' && ("],
   ["the script's files are not followed out", "inner.outer = func(file string) string { return s.useOfFile(file, c) }", "inner.outer = nil"],
   ["what a text prints is not followed out", "inner.outerStdout = func() string { return s.useOfStdout(c) }", "inner.outerStdout = nil"],
-  ["a text counts no hops", "inner.hops = s.hops\n", "inner.hops = 0\n"],
   ["a check outside does not guard", "for _, c := range s.commands {\n\t\ts.curl = c\n\t\tinner, _,", "for _, c := range s.commands {\n\t\tinner, _,"],
   ["a line in a text is one late", "f.Line += line - 1", "f.Line += line"],
   ["a text's lines are its own", "f.Line += line - 1", "f.Line += line - line"],
