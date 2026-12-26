@@ -17,8 +17,9 @@ import (
 // growthFactor is how many times larger the second generated file is, and growthLimit how many
 // times longer a rule may match on it. A rule whose time follows the file's size takes about
 // growthFactor times as long; one that pairs every part of the file with every other takes about
-// its square. growthTries is how often a measure is repeated, because the machine's load moves a
-// single one.
+// its square. Growth between the two, up to about the power of 1.5, passes. growthTries is how
+// often a measure is repeated, because the machine's load moves a single one: the least time of the
+// smaller file counts, so a stall there cannot pass a slow rule.
 const (
 	growthFactor = 8
 	growthLimit  = 3 * growthFactor
@@ -27,9 +28,9 @@ const (
 
 // grownRule is a rule, its rule file and the source it is measured on: head, then body as often as
 // the size says, with %[1]d as the number of the repeat, then tail, which holds what the rule finds.
-// The finding shows that semgrep judged the file and did not pass it over.
+// The finding shows that semgrep judged the file and did not pass it over. of says what body is.
 type grownRule struct {
-	rule, file       string
+	rule, file, of   string
 	target           string
 	head, body, tail string
 	small            int
@@ -37,7 +38,7 @@ type grownRule struct {
 
 var grownRules = []grownRule{
 	{
-		rule: "walk-opens-non-regular-file", file: "walk-open.yml", target: "grown.py",
+		rule: "walk-opens-non-regular-file", file: "walk-open.yml", of: "plain ifs", target: "grown.py",
 		head: "import os\n\n",
 		body: "if first < %[1]d:\n    raise ValueError(first)\nif second < %[1]d:\n    print(first, second)\n" +
 			"second = first + second\n",
@@ -45,7 +46,7 @@ var grownRules = []grownRule{
 		small: 8,
 	},
 	{
-		rule: "exit-count-read-as-code", file: "exit-count.yml", target: "grown.py",
+		rule: "exit-count-read-as-code", file: "exit-count.yml", of: "results handed on", target: "grown.py",
 		head: "import subprocess\n\n\n",
 		body: "def step_%[1]d(first, second):\n    made = make([first, \"a\", *second], check=False)\n" +
 			"    note_%[1]d(first, made)\n    return made\n\n\n" +
@@ -55,45 +56,62 @@ var grownRules = []grownRule{
 		small: 20,
 	},
 	{
-		rule: "path-run-import-unbootstrapped", file: "path-run-import.yml", target: "grown.py",
+		rule: "exit-count-read-as-code", file: "exit-count.yml", of: "statuses read", target: "grown.py",
+		head: "import subprocess\n\n\n",
+		body: "def note_%[1]d(first, done):\n    if done.returncode == 1:\n        print(first)\n\n\n" +
+			"def step_%[1]d(first, second):\n    made = make([first, \"a\", *second], check=False)\n" +
+			"    note_%[1]d(first, made)\n\n\n",
+		tail: "def last(paths):\n    done = subprocess.run([\"rpm\", \"-qf\", *paths], check=False)\n" +
+			"    return done.returncode == 1\n",
+		small: 20,
+	},
+	{
+		rule: "path-run-import-unbootstrapped", file: "path-run-import.yml", of: "functions", target: "grown.py",
 		head: "import sys\n\n\n",
 		body: "def step_%[1]d(first):\n    import json\n    if first:\n        print(json.dumps(first))\n" +
 			"    return first\n\n\n",
 		tail:  "from helpers import last\n\nif __name__ == \"__main__\":\n    sys.exit(last())\n",
-		small: 100,
+		small: 200,
 	},
 	{
-		rule: "statvfs-block-size", file: "statvfs-size.yml", target: "grown.py",
+		rule: "statvfs-block-size", file: "statvfs-size.yml", of: "attributes read", target: "grown.py",
 		head:  "import os\n\n\ndef size(shape, path):\n",
 		body:  "    a%[1]d = shape.width\n    b%[1]d = a%[1]d * 2\n",
 		tail:  "    held = os.statvfs(path)\n    free = held.f_bavail\n    return free * 1000\n",
 		small: 25,
 	},
 	{
-		rule: "completion-published-before-cleanup", file: "speech-to-text.yml", target: "grown.py",
+		rule: "completion-published-before-cleanup", file: "speech-to-text.yml", of: "locked writes", target: "grown.py",
 		head:  "class Job:\n    def run(self):\n",
 		body:  "        with self.lock:\n            self.part%[1]d = %[1]d\n        self.go(%[1]d)\n",
 		tail:  "        with self.lock:\n            self.state = 1\n        MARKER.unlink()\n",
 		small: 25,
 	},
 	{
-		rule: "test-deadline-under-ten-steps", file: "speech-to-text.yml", target: "grown.py",
+		rule: "test-deadline-under-ten-steps", file: "speech-to-text.yml", of: "plain statements", target: "grown.py",
 		head:  "import time\n\n\ndef test_steps():\n",
-		body:  "    call_%[1]d(timeout=30)\n    for step in range(3):\n        time.sleep(1)\n",
+		body:  "    a%[1]d = shape.width\n    print(a%[1]d, %[1]d)\n",
 		tail:  "    call(timeout=2)\n    while True:\n        time.sleep(1)\n",
-		small: 25,
+		small: 100,
 	},
 	{
-		rule: "loop-stdin-swallowed-by-ssh", file: "bash-conventions.yml", target: "scripts/grown.bash",
+		rule: "loop-stdin-swallowed-by-ssh", file: "bash-conventions.yml", of: "functions with ssh", target: "scripts/grown.bash",
 		head:  "#!/usr/bin/env bash\n",
-		body:  "far%[1]d() {\n  ssh host%[1]d true\n}\nwhile read -r line; do\n  echo \"$line\"\ndone <list%[1]d\n",
+		body:  "far%[1]d() {\n  ssh host%[1]d true\n}\nlist | while read -r line; do\n  keep \"$line\"\ndone\n",
 		tail:  "while read -r line; do\n  far0 \"$line\"\ndone <last\n",
-		small: 25,
+		small: 200,
 	},
 	{
-		rule: "ccy-host-checkout-path-by-name", file: "bash-conventions.yml", target: "scripts/grown.bash",
+		rule: "ccy-host-checkout-path-by-name", file: "bash-conventions.yml", of: "here-strings", target: "scripts/grown.bash",
 		head:  "#!/usr/bin/env bash\n",
-		body:  "read -r first%[1]d <<<word%[1]d\necho \"$first%[1]d\"\n",
+		body:  "read -r first%[1]d <<<word%[1]d\nkeep \"$first%[1]d\"\n",
+		tail:  "rm -rf .claude/ccy/sessions\n",
+		small: 200,
+	},
+	{
+		rule: "ccy-host-checkout-path-by-name", file: "bash-conventions.yml", of: "shifts", target: "scripts/grown.bash",
+		head:  "#!/usr/bin/env bash\n",
+		body:  "bit%[1]d=$((1<<place%[1]d))\nkeep \"$bit%[1]d\"\n",
 		tail:  "rm -rf .claude/ccy/sessions\n",
 		small: 200,
 	},
@@ -103,22 +121,28 @@ var grownRules = []grownRule{
 func TestARuleTakesTimeInStepWithTheFile(t *testing.T) {
 	t.Parallel()
 	for _, rule := range grownRules {
-		t.Run(rule.rule, func(t *testing.T) {
+		t.Run(rule.rule+"/"+rule.of, func(t *testing.T) {
 			t.Parallel()
+			small := rule.matchSeconds(t, rule.small)
+			for range growthTries - 1 {
+				small = min(small, rule.matchSeconds(t, rule.small))
+			}
 			var growth float64
 			for range growthTries {
-				small := rule.matchSeconds(t, rule.small)
 				large := rule.matchSeconds(t, growthFactor*rule.small)
-				if growth = large / small; growth <= growthLimit {
+				growth = large / small
+				t.Logf("%d repeats %.4f s, %d repeats %.4f s, %.1f times", rule.small, small, growthFactor*rule.small, large, growth)
+				if growth <= growthLimit {
 					return
 				}
 			}
-			t.Fatalf("a file %d times as long takes %.0f times as long to match, want at most %d", growthFactor, growth, growthLimit)
+			t.Fatalf("%s: a file of %s %d times as long takes %.0f times as long to match, want at most %d. See CLAUDE/QA.md \"Changing a Gate\"",
+				rule.rule, rule.of, growthFactor, growth, growthLimit)
 		})
 	}
 }
 
-// matchSeconds is how long semgrep matched the rule file on a file of that many repeats.
+// matchSeconds is how long semgrep matched the rule on a file of that many repeats.
 func (r grownRule) matchSeconds(t *testing.T, repeats int) float64 {
 	t.Helper()
 	config, err := filepath.Abs(filepath.Join("..", "..", "..", ".semgrep", r.file))
@@ -148,14 +172,15 @@ func (r grownRule) matchSeconds(t *testing.T, repeats int) float64 {
 	if !slices.ContainsFunc(report.Results, func(found semgrepreport.Result) bool { return found.Rule() == r.rule }) {
 		t.Fatalf("%d repeats: %s did not find the place at the end", repeats, r.rule)
 	}
-	return matchedSeconds(t, res.Stdout)
+	return matchedSeconds(t, res.Stdout, r.rule)
 }
 
-// matchedSeconds is the time semgrep's --time report gives to matching, over every rule and file.
-func matchedSeconds(t *testing.T, stdout string) float64 {
+// matchedSeconds is the time semgrep's --time report gives to matching one rule of the rule file.
+func matchedSeconds(t *testing.T, stdout, rule string) float64 {
 	t.Helper()
 	var report struct {
 		Time struct {
+			Rules   []string `json:"rules"`
 			Targets []struct {
 				MatchTimes []float64 `json:"match_times"`
 			} `json:"targets"`
@@ -164,14 +189,19 @@ func matchedSeconds(t *testing.T, stdout string) float64 {
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatal(err)
 	}
+	at := slices.IndexFunc(report.Time.Rules, func(id string) bool { return semgrepreport.Result{CheckID: id}.Rule() == rule })
+	if at < 0 {
+		t.Fatalf("semgrep timed no rule %s", rule)
+	}
 	var seconds float64
 	for _, target := range report.Time.Targets {
-		for _, taken := range target.MatchTimes {
-			seconds += taken
+		if len(target.MatchTimes) != len(report.Time.Rules) {
+			t.Fatalf("semgrep gave %d match times for %d rules", len(target.MatchTimes), len(report.Time.Rules))
 		}
+		seconds += target.MatchTimes[at]
 	}
 	if seconds <= 0 {
-		t.Fatal("semgrep gave no match time")
+		t.Fatalf("semgrep gave no match time for %s", rule)
 	}
 	return seconds
 }

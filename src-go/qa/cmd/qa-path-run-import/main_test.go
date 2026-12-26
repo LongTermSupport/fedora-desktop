@@ -118,15 +118,21 @@ func TestRealSemgrepReportsAnUnbootstrappedImport(t *testing.T) {
 func TestRealSemgrepKnowsEverySpellingOfTheMainBlock(t *testing.T) {
 	const head = "from helpers.play_ledger import plays\n\n\n"
 	commands := map[string]string{
-		"bracket":  "if (__name__ == \"__main__\"):\n    print(plays)\n",
-		"else":     "if __name__ == \"__main__\":\n    print(plays)\nelse:\n    print(\"imported\")\n",
-		"elif":     "if not plays:\n    print(\"none\")\nelif __name__ == \"__main__\":\n    print(plays)\n",
-		"function": "def run():\n    if __name__ == \"__main__\":\n        print(plays)\n",
-		"nested":   "if plays:\n    if __name__ == \"__main__\":\n        print(plays)\n",
-		"one-line": "if __name__ == \"__main__\": print(plays)\n",
-		"single":   "if __name__ == '__main__':\n    print(plays)\n",
-		"spaces":   "if __name__==\"__main__\" :  # by path\n    print(plays)\n",
-		"try":      "try:\n    if __name__ == \"__main__\":\n        print(plays)\nfinally:\n    print(\"done\")\n",
+		"bracket":       "if (__name__ == \"__main__\"):\n    print(plays)\n",
+		"bracket-lines": "if (\n    __name__ == \"__main__\"\n):\n    print(plays)\n",
+		"bracket-value": "if __name__ == (\"__main__\"):\n    print(plays)\n",
+		"continued":     "if \\\n  __name__ == \\\n  \"__main__\":\n    print(plays)\n",
+		"else":          "if __name__ == \"__main__\":\n    print(plays)\nelse:\n    print(\"imported\")\n",
+		"elif":          "if not plays:\n    print(\"none\")\nelif __name__ == \"__main__\":\n    print(plays)\n",
+		"function":      "def run():\n    if __name__ == \"__main__\":\n        print(plays)\n",
+		"joined":        "if __name__ == \"__ma\" \"in__\":\n    print(plays)\n",
+		"nested":        "if plays:\n    if __name__ == \"__main__\":\n        print(plays)\n",
+		"one-line":      "if __name__ == \"__main__\": print(plays)\n",
+		"prefix":        "if __name__ == u\"__main__\":\n    print(plays)\n",
+		"single":        "if __name__ == '__main__':\n    print(plays)\n",
+		"spaces":        "if __name__==\"__main__\" :  # by path\n    print(plays)\n",
+		"triple":        "if __name__ == \"\"\"__main__\"\"\":\n    print(plays)\n",
+		"try":           "try:\n    if __name__ == \"__main__\":\n        print(plays)\nfinally:\n    print(\"done\")\n",
 	}
 	files := map[string]string{
 		"tools/not/comment.py": head + "# if __name__ == \"__main__\":\n#     print(plays)\n",

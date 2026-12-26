@@ -87,6 +87,7 @@ rules:
           - focus-metavariable: $...BODY
           - pattern: $X
       # The same in a comprehension's filter: `[p.read_text() for p in d.iterdir() if p.is_file()]`.
+      # The list form is the one that clears a list and a generator; the generator form alone does not.
       - patterns:
           - pattern-inside:
               patterns:

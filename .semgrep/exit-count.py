@@ -125,9 +125,30 @@ def read_nested(done, quiet):
                 print("one absent")
 
 
-def hand_back_and_on(paths):
+def read_in_a_default(done):
+    # ruleid: exit-count-read-as-code
+    def absent(answer=done.returncode == 1):
+        return answer
+
+    return absent
+
+
+def read_in_a_decorator(done, mark):
+    # ruleid: exit-count-read-as-code
+    @mark(done.returncode == 1)
+    def absent():
+        return True
+
+    return absent
+
+
+def hand_back_and_on(paths, root):
     first = subprocess.run(["rpm", "-q", *paths], check=False)
     read_nested(first, quiet=False)
+    third = subprocess.run([f"{root}/usr/bin/rpm", "-q", *paths], check=False)
+    read_in_a_default(third)
+    fourth = subprocess.run([f"{root:>9}/rpm", "-q", *paths], check=False)
+    read_in_a_decorator(fourth, print)
     second = subprocess.run(["rpm", "-V", *paths], check=False)
     return read_later(second)
 
