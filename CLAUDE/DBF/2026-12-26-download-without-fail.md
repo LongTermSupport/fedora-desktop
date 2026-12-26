@@ -119,7 +119,7 @@ arise. It is a class of its own. The three places the search met were reported t
   sum the script makes itself. It stops reporting a download tried again until it works, a status a group,
   a subshell, an assignment or a function hands on, and a file only read for its syntax. Of its 65 cases in
   `guard_test.go`, 31 were seen red before the change they test; the others hold what must not change.
-  The commit that carries this text follows `set -e` into a subshell, and out of a group or a function
+  Commit `25bd331d4` follows `set -e` into a subshell, and out of a group or a function
   that a `!` turns round. Four of its 21 cases in `guard_test.go` were seen red first; the planted faults below
   asked for most of the rest. It also widens the judge twice: a text a shell here is given to run is judged as a script
   of its own, at its own lines, and a file that a login, a shell or the session reads by itself is in use once it
@@ -146,11 +146,18 @@ package's tests.
 | Fifth change                        | 227    | 204             | 16              | 7               |
 | Fifth change, cases added           | 236    | 234             | 2               | 0               |
 | Fifth change, more cases added      | 240    | 240             | 0               | 0               |
+| Sixth change                        | 286    | 269             | 11              | 1               |
+| Sixth change, cases added, stopped  | 252    | 250             | 2               | 0               |
+| Seventh change, stopped             | 260    | 247             | 13              | 0               |
 
 The fifth list first had 247 faults, of which 20 did not match the judge's text and were rewritten or
 dropped; two of its next 238 did not and were rewritten. Two conditions that altered no result were
 removed from the judge. For `bf8c99ab0` one fault was dropped with the condition it changed: that condition altered no result,
-so it was removed from the judge; the last run dropped one more for the same reason. The added cases also showed errors in the judge, which were put right.
+so it was removed from the judge; the last run of the fifth list dropped one more for the same reason.
+Five faults of the sixth list did not match the judge's text and are in no column. Two runs were stopped
+before their end because the machine was too busy; their rows count only the faults that were tried. Three
+more conditions that altered no result were removed from the judge after them, and a case was added for
+every other fault that no test had noticed. The added cases also showed errors in the judge, which were put right.
 
 ## Independent search
 
@@ -434,8 +441,8 @@ one remaining finding again.
 
 | Finding                                             | About      | Resolved by                                         |
 | --------------------------------------------------- | ---------- | --------------------------------------------------- |
-| 1. scripts cleared though the page runs             | the work   | this commit: each is reported                       |
-| 2. sound scripts still reported                     | the work   | in part by this commit; the rest: fourth referral   |
+| 1. scripts cleared though the page runs             | the work   | `afc022652`: each is reported                       |
+| 2. sound scripts still reported                     | the work   | in part by `afc022652`; the rest: fourth referral   |
 | 3. "Kept outside" and the fourth referral overstate | the record | both rewritten, with how each was confirmed         |
 | 4. four forms not seen and not in the limits        | both       | `builtin` followed; three in `QA.md` and referral 1 |
 
