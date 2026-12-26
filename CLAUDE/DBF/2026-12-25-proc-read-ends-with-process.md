@@ -220,8 +220,8 @@ The five in shell, none of which runs again:
 - Plan 00157, `reap-stuck-triage.bash`, lines 118, 119 and 144.
 - Plan 00111, `probe-mass-terminal-death.bash`, line 340, and `insulation-steps.bash`, line 177.
 
-The four in Go are in code this repository no longer owns. Their files and lines are in the team's private tracker, which
-the coordinator keeps and the owner reads, and are not repeated in this public file.
+The four in Go are in code this repository no longer owns. Their files and lines are in the coordinator's private list of
+four, which the owner reads, and are not repeated in this public file.
 
 ## Fixes
 
