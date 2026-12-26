@@ -63,7 +63,7 @@ probe_qnap() {
             QNAP_URL="http://${ip}:8080/cgi-bin/"
             # Try to grab the page title for model info
             local html
-            if html=$(curl -sS --max-time 3 "http://${ip}:8080/cgi-bin/" 2>/dev/null); then
+            if html=$(curl --fail -sS --max-time 3 "http://${ip}:8080/cgi-bin/" 2>/dev/null); then
                 QNAP_MODEL=$(echo "$html" | grep -ioP '(?<=<title>)[^<]+' | head -1)
             fi
             return 0
@@ -76,7 +76,7 @@ probe_qnap() {
                        "https://${ip}/" 2>/dev/null); then
         if [ "$response" = "200" ] || [ "$response" = "301" ] || [ "$response" = "302" ]; then
             local html
-            if html=$(curl -sSkS --max-time 3 "https://${ip}/" 2>/dev/null); then
+            if html=$(curl --fail -sSkS --max-time 3 "https://${ip}/" 2>/dev/null); then
                 # Check if it looks like QNAP (QTS, QuTS, QNAP in page)
                 # A here-string, not echo |: grep -q leaving a large page unread would end echo
                 # with SIGPIPE, which pipefail would read as "not QNAP".

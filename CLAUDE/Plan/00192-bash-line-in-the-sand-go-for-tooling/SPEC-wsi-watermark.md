@@ -190,7 +190,8 @@ Python and are run from the directory the binary is in.
   is padded (`sox <wav> <dir>/<wav name>.padded pad 0 1`, then it replaces the recording; failing is W9,
   exit 1); soxi failing or printing no number is a problem (W9 problem) and the pad is skipped.
 - W21. The `TRANSCRIBING` state. With a server:
-  `curl -S -s <addr>/inference -H Content-Type: multipart/form-data -F file=@<wav> -F temperature=0.0 -F temperature_inc=0.2 -F response_format=text`; a failing curl is
+  `curl --fail -S -s <addr>/inference -H Content-Type: multipart/form-data -F file=@<wav> -F temperature=0.0 -F temperature_inc=0.2 -F response_format=text`; a failing curl
+  (an HTTP error is one: curl's exit 22) is
   `The whisper.cpp server request failed (curl exit <n>)` (W9), exit 1. Otherwise
   `faster-whisper-transcribe <wav>` (stderr discarded); a failure is
   `faster-whisper failed with exit code <n>` (W9) and the state `ERROR` with
@@ -410,6 +411,7 @@ Python and are run from the directory the binary is in.
 | B28 | watermark: `--show-config` and `--dry-run` quoted with `printf %q` (`John\ Smith`) and ended each command with a space                                                                   | POSIX single-quote form (`'John Smith'`), no trailing space                                          | M4, M13           |
 | B29 | watermark: `HOME` unset failed as an unbound variable, exit 1                                                                                                                            | `HOME is not set`, exit 2                                                                            | M2                |
 | B30 | watermark: a write failure on stdout went unnoticed                                                                                                                                      | exit 1                                                                                               | M14               |
+| B31 | wsi: an HTTP error of the whisper.cpp server was not a failed request                                                                                                                    | `--fail` on the request, exit 1                                                                      | W21               |
 
 ## 6. Go design
 
