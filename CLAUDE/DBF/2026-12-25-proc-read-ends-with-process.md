@@ -409,6 +409,13 @@ whole tree. It proves the three rules, reports six findings in three files (one 
 four times, `helpers/ssh_agent_filter/ssh_agent_filter.py` once), passes 456 files, fails 3, and exits 1. An earlier
 version of this table gave a list of 46 files that cannot be rebuilt from git; the whole-tree run needs none.
 
+Two more reproductions, each from a checkout of its own at the commit named, run by the author after the seventh
+review. The originating symptom: at `7f10fd788`, `./scripts/qa-walk-open.bash
+.claude/hooks/handlers/session_start/tests/test_plan_drift.py` proves the three rules and reports the plan-drift test's read
+at line 60, one finding in one file, exit 1. The red against the Semgrep gate that was before the judge: at `6899c51ca`,
+`./scripts/qa-walk-open.bash .semgrep/walk-open.py` fails the fixture, naming the lines that rule missed (five) and the
+ones it reported though sound (four), exit 1.
+
 The reads since the sixth review, each a static reading of the commits named, none a reproduction:
 
 | Read                            | Commits read      | Verdict and what followed                                                                                          |
@@ -429,5 +436,5 @@ reproduced the judge's red-then-green history case for case. What answers its fi
 | 4. wrong history for the later caller's glob      | this record's sentence and the fixture's comment, corrected                                  |
 | 5. the closing paragraph                          | this paragraph                                                                               |
 
-Still to show for the conformance review: the red against the old Semgrep gate at `6899c51ca` and the originating
-symptom, each reproduced from a checkout of its own by the commands of the table of the first red.
+The red against the old Semgrep gate at `6899c51ca` and the originating symptom are shown under the table of the first red.
+What remains of the seventh review's findings is its first, the two Go places.
