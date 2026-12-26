@@ -450,4 +450,5 @@ reproduced the judge's red-then-green history case for case. What answers its fi
 | 5. the closing paragraph                        | this paragraph                                                                                    |
 
 The red against the old Semgrep gate at `6899c51ca` and the originating symptom are shown under the table of the first red.
-What remains of the seventh review's findings is its first, the two Go places.
+What remains is not the author's work: the runs of the entry point and of the symptom repeated by a reviewer who has
+the engine (clause 7), and the owner's answers to referrals 2 and 5.
