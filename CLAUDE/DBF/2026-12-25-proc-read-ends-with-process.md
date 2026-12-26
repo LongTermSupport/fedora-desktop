@@ -413,11 +413,17 @@ whole tree. It proves the three rules, reports six findings in three files (one 
 four times, `helpers/ssh_agent_filter/ssh_agent_filter.py` once), passes 456 files, fails 3, and exits 1. An earlier
 version of this table gave a list of 46 files that cannot be rebuilt from git; the whole-tree run needs none.
 
-Two more reproductions, each from a checkout of its own at the commit named, run by the author after the seventh
-review. The originating symptom: at `7f10fd788`, `./scripts/qa-walk-open.bash .claude/hooks/handlers/session_start/tests/test_plan_drift.py` proves the three rules and reports the plan-drift test's read
-at line 60, one finding in one file, exit 1. The red against the Semgrep gate that was before the judge: at `6899c51ca`,
-`./scripts/qa-walk-open.bash .semgrep/walk-open.py` fails the fixture, naming the lines that rule missed (five) and the
-ones it reported though sound (four), exit 1.
+Three runs, each from a detached checkout of its own with nothing edited, made by the branch's earlier author and, for the
+first two, by its present one, with the same output. They are the authors' runs: no reviewer who wrote none of the branch
+has made them, because no other seat has the engine, so clause 7's reproduction by an independent reader stays open and
+is for the owner to accept or to ask for. It is not one of the decisions of section 4, so it is not numbered
+as a referral; it is reported here, with what was and was not reproduced.
+
+| Run | At          | Command                                                                           | Output                                                                                       |
+| --- | ----------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 1   | `6899c51ca` | `./scripts/qa-walk-open.bash .semgrep/walk-open.py`                               | the fixture failed: five lines missed, four reported though sound; exit 1                    |
+| 2   | `00ded28d6` | `./scripts/qa-walk-open.bash` (no path)                                           | the three rules proved; passed 460, failed 0; exit 0                                         |
+| 3   | `7f10fd788` | `./scripts/qa-walk-open.bash .claude/hooks/handlers/session_start/tests/test_plan_drift.py` | the read at line 60 of that test reported; passed 0, failed 1; exit 1 (the originating symptom) |
 
 The reads since the sixth review, each a static reading of the commits named, none a reproduction:
 
