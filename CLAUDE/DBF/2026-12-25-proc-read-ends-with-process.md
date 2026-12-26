@@ -286,7 +286,8 @@ So the Python half is now a judge of its own, and the semgrep rule is gone from 
   a kernel file's name handed in as a value. The fifth, one end raised again into an outer `try` that answers
   (`raised_again_into_an_answer`), was already marked `ok` before the red commit and the old gate read it right; the
   earlier lists named it in error. The first three are read correctly now. The kernel name is read correctly when the
-  function is private and every call of it in the file gives a name that is not a number; for any other function the name
+  function is private and every call of it in the file gives a name whose first part is not a number or a glob that matches numbers (every call is judged, not the first; red at
+  `d6b2bf2c3`); for any other function the name
   is unknown, and it stays a known report in the fixture and in QA.md.
 - **The misses it clears:** a handle opened before the read, a read in a generator or a `lambda`, a path joined by
   `"/".join` of a list, and a thread of the reader joined to the root part by part (`its_own_thread_by_a_slash`). The case

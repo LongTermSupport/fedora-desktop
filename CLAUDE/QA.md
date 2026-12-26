@@ -1802,7 +1802,8 @@ A look at what the path names reads nothing, so it has to take `FileNotFoundErro
   until it is read with both errors taken. A name that holds a process's path in one place and another path
   elsewhere is reported at every read of it.
 - A name that stands for a kernel file and is handed in as a value (`f"/proc/{name}"`), unless the
-  function is private and every call of it in the file gives a name that is not a number.
+  function is private and every call of it in the file gives a name whose first part is not a
+  number or a glob that matches numbers.
 
 **What the judge reads that the semgrep rule it replaced could not.** The reader's own number held in
 an attribute (`self.pid = os.getpid()`); a tuple of errors held in a constant (`except GONE:`); a

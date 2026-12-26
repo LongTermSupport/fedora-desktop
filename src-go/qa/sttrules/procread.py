@@ -285,11 +285,18 @@ class Judge:
             if not keyed:
                 return Tpl([DYN])
             given.append(keyed[0])
-        if given and all(
-            isinstance(g, ast.Constant) and isinstance(g.value, str) and not g.value.isdigit() for g in given
-        ):
+        if given and all(self.kernel_name(g) for g in given):
             return Tpl([("lit", given[0].value)])
         return Tpl([DYN])
+
+    @staticmethod
+    def kernel_name(node):
+        """Whether a call's argument is a text that names a file no process owns: its first part
+        is not a number, a glob that matches numbers, or empty."""
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+            return False
+        first = next((part for part in node.value.split(SEP) if part), "")
+        return bool(first) and not first.isdigit() and not GLOB_FIRST.match(first)
 
     def attribute(self, node, scope):
         text = dotted(node)
