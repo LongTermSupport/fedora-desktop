@@ -149,7 +149,7 @@ answer.
 | --------------------------------------------------------- | -------- | -------------------------------------------------------------- |
 | a path under `/proc` with a varying part, or a held root  | yes      | a fixture case for each way of building it that QA.md names    |
 | the same, from `os.walk`, `dir_fd` or a held pattern      | no       | QA.md; owner, referral 1                                       |
-| the same, joined from parts that do not name `/proc`      | partly   | `"/".join` of a list written out: yes; the rest, referral 1   |
+| the same, joined from parts that do not name `/proc`      | partly   | `"/".join` of a list written out: yes; the rest, referral 1    |
 | the same, under a root passed in                          | by name  | the fixture; a root whose name says nothing: owner, referral 1 |
 | the same, handed back by a function or opened in another  | no       | a known miss; owner, referral 1                                |
 | a read of it, a link or a listing under it                | yes      | the fixture's readers                                          |
@@ -331,7 +331,7 @@ The test helper now reads once and takes both errors as "ended". Its test gives 
 ## Conformance review
 
 [2026-12-25-proc-read-ends-with-process-review.md](2026-12-25-proc-read-ends-with-process-review.md). None of the five
-so far conformed. What resolved each finding of the first:
+conformance reviews so far conformed (the reads after the sixth are listed under the commit table at the end). What resolved each finding of the first:
 
 | Finding | Resolved by                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------- |
@@ -401,5 +401,15 @@ whole tree. It proves the three rules, reports six findings in three files (one 
 four times, `helpers/ssh_agent_filter/ssh_agent_filter.py` once), passes 456 files, fails 3, and exits 1. An earlier
 version of this table gave a list of 46 files that cannot be rebuilt from git; the whole-tree run needs none.
 
-A review of the final commit is pending: the sixth review answered by `6899c51ca`, `6a6c07d08` and this record; a seventh
-read is asked of the reviewer on the commit that holds this line.
+The reads since the sixth review, each a static reading of the commits named, none a reproduction:
+
+| Read                            | Commits read      | Verdict and what followed                                                                                          |
+| ------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| first read of the answers       | up to `518864e26` | nothing lost in the split; ten items, answered by `65bf6eb91` and `5949e3f3f`                                      |
+| second read                     | `5949e3f3f`       | conforms; five items, answered by red `80843c5a9` and `f967d31fe`                                                  |
+| third read, of the whole branch | `f967d31fe`       | yes for the Python judge and its driver; one item (a later caller's glob unseen), red `d6b2bf2c3`, fix `00ded28d6` |
+
+The review of the final commit, `00ded28d6`, is not yet made: the third read covers the commits before it, and the change
+since (one helper of the judge, its red case, two lines of this record and of `CLAUDE/QA.md`) is with that reviewer to
+read. The conformance reviewer's own review of the final commit, as the method asks, is still to be made; this
+record does not claim it.
