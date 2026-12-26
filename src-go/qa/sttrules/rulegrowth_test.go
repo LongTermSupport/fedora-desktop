@@ -148,11 +148,80 @@ func inStep(small float64, measure func() (float64, error)) error {
 		}
 	}
 	if math.IsInf(least, 1) {
-		return fmt.Errorf("%w each of %d times (%s)", errNoFigure, growthTries, semgrepreport.TimeoutFlag)
+		return noFigureInAnyTry()
 	}
 	return fmt.Errorf("takes %.0f times as long to match, want at most %d", least, growthLimit)
 }
 
+// TestLeastOfPassesOverATryWithoutAFigure holds the same for the smaller file: the least of the tries
+// that gave a figure counts, and the measure fails only when none did.
+func TestLeastOfPassesOverATryWithoutAFigure(t *testing.T) {
+	t.Parallel()
+	broken := errors.New("broken")
+	for name, test := range map[string]struct {
+		seconds []float64 // 0 is a try that ran into the time limit, below 0 one that broke
+		want    float64
+		err     error
+	}{
+		"the least counts":         {[]float64{3, 1, 2}, 1, nil},
+		"no figure once":           {[]float64{0, 3, 2}, 2, nil},
+		"a figure only at the end": {[]float64{0, 0, 3}, 3, nil},
+		"no figure each time":      {[]float64{0, 0, 0}, 0, errNoFigure},
+		"another fault ends it":    {[]float64{1, -1}, 0, broken},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tries := 0
+			got, err := leastOf(func() (float64, error) {
+				tries++
+				switch seconds := test.seconds[tries-1]; {
+				case seconds == 0:
+					return 0, errNoFigure
+				case seconds < 0:
+					return 0, broken
+				default:
+					return seconds, nil
+				}
+			})
+			if !errors.Is(err, test.err) || (err == nil) != (test.err == nil) || tries != len(test.seconds) {
+				t.Fatalf("%d tries, error %v, want %d and %v", tries, err, len(test.seconds), test.err)
+			}
+			if err == nil && (got < test.want || got > test.want) {
+				t.Fatalf("got %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+// TestRanIntoTheTimeLimitReadsTheReport holds which reports give no figure, on the shapes semgrep
+// writes an error's type in.
+func TestRanIntoTheTimeLimitReadsTheReport(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		errors string
+		want   bool
+	}{
+		"no error":                {`[]`, false},
+		"the time limit":          {`[{"type": "Timeout", "path": "grown.py", "message": "m"}]`, true},
+		"the time limit, second":  {`[{"type": "Other", "message": "m"}, {"type": "Timeout", "message": "m"}]`, true},
+		"the time limit, as list": {`[{"type": ["Timeout", []], "message": "m"}]`, true},
+		"another error":           {`[{"type": "Syntax error", "path": "grown.py", "message": "Timeout"}]`, false},
+		"another error, as list":  {`[{"type": ["PartialParsing", []], "message": "m"}]`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			report, err := semgrepreport.Decode(`{"results": [], "errors": ` + test.errors + `, "paths": {"scanned": ["grown.py"]}}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := ranIntoTimeLimit(report); got != test.want {
+				t.Fatalf("got %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
+// TestInStepTriesASlowMeasureAgain holds the larger file's tries without semgrep.
 func TestInStepTriesASlowMeasureAgain(t *testing.T) {
 	t.Parallel()
 	broken := errors.New("broken")
@@ -208,16 +277,18 @@ func TestExitCountPassesOverAFileThatNamesNoRPM(t *testing.T) {
 	const repeats = 40
 	named := rule.leastSeconds(t, repeats)
 	rule.tail = "last = 1\n"
-	least := math.Inf(1)
-	for range growthTries {
+	least, err := leastOf(func() (float64, error) {
 		report, stdout, err := rule.scan(t, repeats)
 		if err != nil {
-			t.Fatal(err)
+			return 0, err
 		}
 		if len(report.Results) != 0 {
 			t.Fatalf("%s found %d places in a file that names no rpm", rule.rule, len(report.Results))
 		}
-		least = min(least, matchedSeconds(t, stdout, rule.rule))
+		return matchedSeconds(t, stdout, rule.rule), nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	if least >= named/10 {
 		t.Fatalf("%s matched for %.4f s on a file that names no rpm and %.4f s on one that does, want under a tenth. See CLAUDE/QA.md \"Changing a Gate\"",
@@ -228,15 +299,42 @@ func TestExitCountPassesOverAFileThatNamesNoRPM(t *testing.T) {
 // leastSeconds is the least of growthTries measures on a file of that many repeats.
 func (r grownRule) leastSeconds(t *testing.T, repeats int) float64 {
 	t.Helper()
+	least, err := leastOf(func() (float64, error) { return r.matchSeconds(t, repeats) })
+	if err != nil {
+		t.Fatalf("%s: %d repeats: %v", r.rule, repeats, err)
+	}
+	return least
+}
+
+// leastOf is the least of growthTries measures. One that ran into semgrep's time limit is passed
+// over, and when no try gave a figure the error says so. Any other error of measure ends it.
+func leastOf(measure func() (float64, error)) (float64, error) {
 	least := math.Inf(1)
 	for range growthTries {
-		seconds, err := r.matchSeconds(t, repeats)
+		seconds, err := measure()
+		if errors.Is(err, errNoFigure) {
+			continue
+		}
 		if err != nil {
-			t.Fatalf("%s: %d repeats: %v", r.rule, repeats, err)
+			return 0, err
 		}
 		least = min(least, seconds)
 	}
-	return least
+	if math.IsInf(least, 1) {
+		return 0, noFigureInAnyTry()
+	}
+	return least, nil
+}
+
+// noFigureInAnyTry is errNoFigure with the number of tries and the limit.
+func noFigureInAnyTry() error {
+	return fmt.Errorf("%w each of %d times (%s)", errNoFigure, growthTries, semgrepreport.TimeoutFlag)
+}
+
+// ranIntoTimeLimit is whether semgrep gave up on a rule at its time limit. It does not ask which rule
+// of the file: such a try is measured again, so the answer can cost a try and never pass a slow rule.
+func ranIntoTimeLimit(report semgrepreport.Report) bool {
+	return slices.ContainsFunc(report.Errors, func(found semgrepreport.Error) bool { return found.Type.Kind() == "Timeout" })
 }
 
 // matchSeconds is how long semgrep matched the rule on a file of that many repeats, or
@@ -282,7 +380,7 @@ func (r grownRule) scan(t *testing.T, repeats int) (semgrepreport.Report, string
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slices.ContainsFunc(report.Errors, func(found semgrepreport.Error) bool { return found.Type.Kind() == "Timeout" }) {
+	if ranIntoTimeLimit(report) {
 		return semgrepreport.Report{}, "", errNoFigure
 	}
 	if err := report.Judge("generated", []string{r.target}); err != nil {

@@ -35,19 +35,22 @@ both, and compares the matching time of the named rule alone. The smaller file i
 and the least time counts. The larger one is measured until one measure is within the limit, three
 times at most. Each file ends in one place the rule must find, which shows that it was judged.
 
-- **When semgrep gives up on the larger file** at its own limit of 120 s, that try is repeated like a
-  slow one. If no try gives a figure, the test fails and says that it ran into the time limit, not that
-  the rule grew. `TestInStepTriesASlowMeasureAgain` holds this without semgrep.
-
+- **When semgrep gives up on a file**, the smaller or the larger, at its own limit of 120 s, that try
+  gives no figure and the next one is made. If no try gives a figure, the test fails and says that it
+  ran into the time limit, not that the rule grew. `TestLeastOfPassesOverATryWithoutAFigure`,
+  `TestInStepTriesASlowMeasureAgain` and `TestRanIntoTheTimeLimitReadsTheReport` hold this without
+  semgrep.
+- **A try is given up for any rule of the rule file that ran into the limit**, not only the measured
+  one. That can cost a try and never passes a slow rule.
+- **At worst the test ends without its own message.** Three tries that run into the limit take six
+  minutes, the rows run four at a time, and `go test` stops the package after its default of ten
+  minutes. It is red then too, but names the running tests and not the reason.
 - **The limit is 24 times the time for 8 times the length.** Growth up to about the power of 1.5
   passes. The limit stands where the changed rules pass on a busy machine, not where step ends.
-
 - **Nine rows, eight rules of 85, in six of the 21 rule files.** The 85th rule is the half that
   `exit-count` was split into.
-
 - **Message:** the rule, what its file is made of, the growth measured, the limit, and
   `See CLAUDE/QA.md "Changing a Gate"` ([QA.md](../QA.md#changing-a-gate)).
-
 - **A second test**, `TestExitCountPassesOverAFileThatNamesNoRPM`, holds that `exit-count` takes under
   a tenth of the matching time on a file that names no rpm that it takes on the same file with rpm in
   it, each the least of three measures. That is all it shows.
