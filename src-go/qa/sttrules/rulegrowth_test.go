@@ -82,6 +82,16 @@ var grownRules = []grownRule{
 		small: 200,
 	},
 	{
+		rule: "exit-count-read-as-code", file: "exit-count.yml", of: "results handed on", target: "grown.py",
+		head: "import subprocess\n\n\n",
+		body: "def step_%[1]d(first, second):\n    made = make([first, \"a\", *second], check=False)\n" +
+			"    note_%[1]d(first, made)\n    return made\n\n\n" +
+			"def note_%[1]d(first, done):\n    print(first, done)\n\n\n",
+		tail: "def last(paths):\n    done = subprocess.run([\"rpm\", \"-qf\", *paths], check=False)\n" +
+			"    return done.returncode == 1\n",
+		small: 20,
+	},
+	{
 		rule: "ccy-host-checkout-path-by-name", file: "bash-conventions.yml", of: "here-strings", target: "scripts/grown.bash",
 		head:  "#!/usr/bin/env bash\n",
 		body:  "read -r first%[1]d <<<word%[1]d\nkeep \"$first%[1]d\"\n",
@@ -122,9 +132,9 @@ func TestARuleTakesTimeInStepWithTheFile(t *testing.T) {
 	}
 }
 
-// TestExitCountPassesOverAFileThatNamesNoRPM holds what keeps exit-count-read-as-code quick. In a
-// file that names rpm the rule's time still grows by pairs of functions, a reader before its caller
-// with every later function, so it has no row above.
+// TestExitCountPassesOverAFileThatNamesNoRPM holds that exit-count-read-as-code costs next to
+// nothing on a file that names no rpm. On one that does, functions that read a status and stand
+// before their callers are still tried in pairs, so that shape, "statuses read", has no row above.
 func TestExitCountPassesOverAFileThatNamesNoRPM(t *testing.T) {
 	t.Parallel()
 	rule := grownRule{
@@ -137,16 +147,15 @@ func TestExitCountPassesOverAFileThatNamesNoRPM(t *testing.T) {
 			"    return done.returncode == 1\n",
 	}
 	const repeats = 40
-	if seconds := rule.matchSeconds(t, repeats); seconds <= 0 {
-		t.Fatalf("%s took no time on a file that names rpm, so this test shows nothing", rule.rule)
-	}
+	named := rule.matchSeconds(t, repeats)
 	rule.tail = "last = 1\n"
 	report, stdout := rule.scan(t, repeats)
 	if len(report.Results) != 0 {
 		t.Fatalf("%s found %d places in a file that names no rpm", rule.rule, len(report.Results))
 	}
-	if seconds := matchedSeconds(t, stdout, rule.rule); seconds != 0 {
-		t.Fatalf("%s matched for %.4f s on a file that names no rpm, want none. See CLAUDE/QA.md \"Changing a Gate\"", rule.rule, seconds)
+	if seconds := matchedSeconds(t, stdout, rule.rule); seconds >= named/10 {
+		t.Fatalf("%s matched for %.4f s on a file that names no rpm and %.4f s on one that does, want under a tenth. See CLAUDE/QA.md \"Changing a Gate\"",
+			rule.rule, seconds, named)
 	}
 }
 

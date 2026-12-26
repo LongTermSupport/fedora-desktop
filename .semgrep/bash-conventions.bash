@@ -1048,6 +1048,12 @@ fixture_checkout_path_by_name() {
     printf '%s\n' "${arg_path}/.claude/ccy/projects"
     # ok: ccy-host-checkout-path-by-name
     echo "Session path: ${dir}/.claude/ccy"
+    # A here-document with no line hides neither its own line nor the code up to the next one.
+    # ruleid: ccy-host-checkout-path-by-name
+    cat <<PROMPT >.claude/ccy/flag
+PROMPT
+    # ruleid: ccy-host-checkout-path-by-name
+    rm -f .claude/ccy/flag
     # a comment naming .claude/ccy/sessions and "$PWD/.claude" is not code
     cat <<PROMPT
 mkdir -p .claude/ccy
