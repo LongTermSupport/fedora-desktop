@@ -15,8 +15,8 @@
 [extend]
 useDefault = true
 
-# A fake value in a test takes the agreed fake form, `FAKE_` and 16 hex digits, which the default
-# rules leave alone, so it needs no allowance. One that is needed all the same names its rule in
+# A fake value in a test takes a form that go-qa-ci's placeholders/list.tsv names, the one list of
+# clearly fake values, so it needs no allowance. One that is needed all the same names its rule in
 # `targetRules`, because `gitleaks dir` skips whole every file a global allowlist's paths match
 # (tests/helpers/gitleaks_config/test_config_as_written_rule.py).
 
