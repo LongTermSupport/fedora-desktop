@@ -5,7 +5,7 @@ Specification: Defence Before Fix 1.1.0.
 ## The class
 
 A request made with curl whose HTTP error is taken for its answer, because curl was not told to fail
-and nothing reads the HTTP status.
+and the HTTP status is not printed.
 
 ## The rules
 
@@ -13,31 +13,29 @@ and nothing reads the HTTP status.
   included.
 - Shell: [curl-answer-no-fail](../QA.md#curl-answer-no-fail), over every published shell script.
 
-Both block and have no allowlist. The limits of each are in its catalogue section.
+Both block and have no allowlist. The limits of each, and why the two differ on an answer thrown
+away, are in the catalogue sections.
 
-The next wider shell rule, every curl with neither a fail flag nor a printed status, was not built:
-it would report a curl whose answer nobody reads, such as `run.bash`'s wait for the network, where
-any answer from the server is the answer wanted.
+The next wider shell rule, every curl with neither a fail flag nor a printed status, was not built: it
+would report a request that asks only whether anything answers, where any answer is the one wanted.
 
 ## The sweep
 
 Text search over shell, playbooks, templates, Python and JavaScript for curl, and over the Go modules
-for a curl command and for Go's own HTTP client, each hit read.
+for a curl command and for Go's own HTTP client, each hit read. Backticks were searched for after the
+shell rule was written: none hold a curl.
 
-- Go: six curl requests. One in the class, the speech-to-text recorder's request to a whisper.cpp
-  server. Five clean: four fail on an HTTP error, one prints the status and judges it.
-- Shell: two in the class, both `qnap-finder`'s requests for a page. The scripts that capture an
-  answer elsewhere fail, print the status, or throw the answer away.
+- Go: six requests, one in the class.
+- Shell: two requests in the class.
 - Python and JavaScript: none.
 
-The search was made by the author of the rules, before them for Go and after the Go rule for shell.
-No independent searcher ran, and no conformance reviewer: this record does not claim either.
+All three are fixed. The search was made by the author of the rules, before them for Go and after the
+Go rule for shell. No independent search and no conformance review is recorded here yet, and this
+record claims neither.
 
 ## Red and green
 
-- Go rule red: the commit that adds it, over `internal/wsi`, one finding. Green: the fix.
-- Shell rule red: the commit that adds it, over `qnap-finder`, two findings. Green: the fix.
-- `TestW21AServerRequestThatFailsDeliversNothing` holds that the recorder reports the failed request,
-  ends in the error state and delivers nothing, in each way it delivers, for a server that cannot be
-  reached and for one that answers with an HTTP error. `scripts/test-qnap-finder.bash` holds the
-  finder's two requests. Both were red in the commit before the fix.
+- Go rule: one finding at the commit that adds it, none after the fix.
+- Shell rule: two findings at the commit that adds it, none after the fix.
+- The tests of all three requests answer with an HTTP error. They were red in the commit before the
+  fix and pass after it.

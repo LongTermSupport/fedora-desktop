@@ -32,6 +32,11 @@ func early(url string) execx.Cmd {
 	return execx.Cmd{Name: "curl", Args: []string{"--fail-early", url}} // want `curl without --fail`
 }
 
+// thrownAway keeps no answer, and its caller still takes exit 0 for one.
+func thrownAway(url string) execx.Cmd {
+	return execx.Cmd{Name: "curl", Args: []string{"-sS", "-o", "/dev/null", url}} // want `curl without --fail`
+}
+
 func held(url string, quiet bool) execx.Cmd {
 	args := []string{"-L"}
 	if quiet {

@@ -5357,8 +5357,7 @@ callers still take the boolean), and Plan 00266 lists it for the owner as a poss
 **What it is about.** curl exits 0 when a server answers with an HTTP error, unless it is told to
 fail. A caller that judges only the exit status then takes the error page for the answer.
 
-**Why it exists.** Issue #801: the speech-to-text recorder's request to a whisper.cpp server
-(`speechToText`, `internal/wsi`) had no `--fail`.
+**Why it exists.** Issue #801.
 
 **What it flags**, tests included: an `execx.Cmd` literal whose `Name` is the constant `curl`, or a
 path ending in it, and whose words hold neither `--fail`, `--fail-with-body` or a short `f` (alone or
@@ -5368,16 +5367,16 @@ gives it. Words the rule cannot see (a parameter, a function's result) are flagg
 
 **Known limits**: a program name built at run time or kept in a table (`internal/open`'s handlers,
 whose curl has `-fsSL`), a flag added on one path only, and a printed status that nothing reads.
-The shell half is [curl-answer-no-fail](QA.md#curl-answer-no-fail).
+The shell half is [curl-answer-no-fail](QA.md#curl-answer-no-fail), which also says why the two differ
+on `-o /dev/null`.
 
 **How to fix a violation.** Add `--fail`, so an HTTP error is curl's exit 22, or print the status
 with `-w '%{http_code}'` and judge it.
 
 - Red, fixture: `testdata/src/fix/internal/badcurl` (the originating request, a named program, a
-  path, an `f` that is `-o`'s value, `--fail-early`, words in a variable, words handed in, no words).
-  Green: `testdata/src/fix/internal/goodcurl`.
-- Red on this module at the defence commit: 1, the originating request. The module's other curl
-  requests (`nord`, `vmtest` twice, `wsi`'s server check) pass.
+  path, an `f` that is `-o`'s value, `--fail-early`, an answer thrown away, words in a variable, words
+  handed in, no words). Green: `testdata/src/fix/internal/goodcurl`.
+- Red on this module at the defence commit: 1. Green after the fix.
 
 ### project_error_folded_to_absence
 
