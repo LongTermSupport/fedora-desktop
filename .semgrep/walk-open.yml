@@ -273,16 +273,23 @@ rules:
   # Taint from a path built under /proc with a part that is not a literal, reaching the same readers
   # as above, or a link or listing under a process. /proc/self and /proc/stat are outside: the first
   # is the reader itself, the second no process. except OSError covers both.
+  #
+  # No symbolic_propagation: with it, semgrep 1.177.0 cannot judge a handler that ends the file and
+  # asks a held result. What a file holds under a name is followed by the held-* patterns.
   - id: proc-read-ends-with-process
     languages: [python]
     mode: taint
-    options:
-      symbolic_propagation: true
     pattern-sources:
       # An f-string, raw or not, in any quotes. The reader's own number is not another process.
       - patterns:
           - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])/proc/\{(?!(str\()?(os\.)?getpid\(\))'
           - pattern-not-inside: f"/proc/{os.getpid()}..."
+          - pattern-not-inside:
+              patterns:
+                - pattern: f"/proc/{$OWN}..."
+                - pattern-inside: &held-own-number |
+                    $OWN = os.getpid()
+                    ...
       # A thread of the reader ends as a process does.
       - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])/proc/(self|\{os\.getpid\(\)\})/task/\{'
       - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])\{(self\.)?_?(proc(_?(root|dir|path|fs))?)\}/\{'
@@ -307,12 +314,41 @@ rules:
           - pattern-not: pathlib.Path("/proc").joinpath("...", ...)
           - pattern-not: os.path.join("/proc", "...", ...)
           - pattern-not: '"/proc/" + str(os.getpid())'
+      # The same root held as a path, under any name.
+      - patterns:
+          - pattern-either:
+              - pattern: $HELD / $X
+              - pattern: $HELD.joinpath($X, ...)
+              - pattern: os.path.join($HELD, $X, ...)
+              - pattern: pathlib.Path($HELD, $X, ...)
+              - pattern: f'{$HELD}/{$X}...'
+          - pattern-not: $HELD / "..."
+          - pattern-not: $HELD / "..." / $Y
+          - pattern-not: $HELD.joinpath("...", ...)
+          - pattern-not: os.path.join($HELD, "...", ...)
+          - pattern-not: pathlib.Path($HELD, "...", ...)
+          - pattern-inside: &held-root |
+              $HELD = pathlib.Path("/proc")
+              ...
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $HELD.iterdir()
+              - pattern: $HELD.glob(...)
+              - pattern: os.scandir($HELD)
+          - pattern-inside: *held-root
       - patterns:
           - pattern-either:
               - pattern: $F % $X
               - pattern: $F.format(...)
           - pattern-not: $F % os.getpid()
           - pattern-not: $F.format(os.getpid())
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: $F % $OWN
+                    - pattern: $F.format($OWN)
+                - pattern-inside: *held-own-number
           - metavariable-regex:
               metavariable: $F
               regex: '["'']/proc/(%[a-z(]|\{)'
@@ -368,31 +404,56 @@ rules:
           - pattern: os.path.join($A, str(os.getpid()), ...)
           - pattern: pathlib.Path($A, str(os.getpid()), ...)
           - pattern: f"/proc/{str(os.getpid())}/$REST"
+      - patterns:
+          - pattern-either:
+              - pattern: $A / str($OWN)
+              - pattern: $A / str($OWN) / $B
+              - pattern: $A.joinpath(str($OWN), ...)
+              - pattern: os.path.join($A, str($OWN), ...)
+              - pattern: pathlib.Path($A, str($OWN), ...)
+          - pattern-inside: *held-own-number
     pattern-sinks:
       # Two sinks, one for each end, since a read must take both. Only the body of a try is
       # cleared: a read in its handler, its else or its finally has no answer there.
       - patterns:
-          - pattern-either: &proc-readers
-              - pattern: open($P, ...)
-              - pattern: open(..., file=$P, ...)
-              - pattern: io.open($P, ...)
-              - pattern: os.open($P, ...)
-              - pattern: os.readlink($P, ...)
-              - pattern: os.readlink(path=$P, ...)
-              - pattern: os.listdir($P)
-              - pattern: os.listdir(path=$P)
-              - pattern: os.scandir($P)
-              - pattern: os.scandir(path=$P)
-              - pattern: $P.open(...)
-              - pattern: $P.read_text(...)
-              - pattern: $P.read_bytes(...)
-              - pattern: $P.readlink()
-              - pattern: $P.iterdir()
-              - patterns:
-                  - pattern: $READ($P, ...)
-                  - metavariable-regex:
-                      metavariable: $READ
-                      regex: '^_?(read|load|slurp|open)(_\w*)?$'
+          - pattern-either:
+              - pattern-either: &proc-readers
+                  - pattern: open($P, ...)
+                  - pattern: open(..., file=$P, ...)
+                  - pattern: io.open($P, ...)
+                  - pattern: os.open($P, ...)
+                  - pattern: os.readlink($P, ...)
+                  - pattern: os.readlink(path=$P, ...)
+                  - pattern: os.listdir($P)
+                  - pattern: os.listdir(path=$P)
+                  - pattern: os.scandir($P)
+                  - pattern: os.scandir(path=$P)
+                  - pattern: $P.open(...)
+                  - pattern: $P.read_text(...)
+                  - pattern: $P.read_bytes(...)
+                  - pattern: $P.readlink()
+                  - pattern: $P.iterdir()
+                  - patterns:
+                      - pattern: $READ($P, ...)
+                      - metavariable-regex:
+                          metavariable: $READ
+                          regex: '^_?(read|load|slurp|open)(_\w*)?$'
+              # A look at what the path names reads nothing, so only the missing path can meet it.
+              - pattern-either: &proc-lookers
+                  - pattern: os.stat($P, ...)
+                  - pattern: os.stat(path=$P, ...)
+                  - pattern: os.lstat($P, ...)
+                  - pattern: os.lstat(path=$P, ...)
+                  - pattern: os.path.getatime($P)
+                  - pattern: os.path.getctime($P)
+                  - pattern: os.path.getmtime($P)
+                  - pattern: os.path.getsize($P)
+                  - pattern: os.path.samefile($P, ...)
+                  - pattern: os.path.samefile($OTHER, $P)
+                  - pattern: $P.stat(...)
+                  - pattern: $P.lstat()
+                  - pattern: $P.owner(...)
+                  - pattern: $P.samefile(...)
           - focus-metavariable: $P
           - pattern-not-inside:
               patterns:
@@ -620,7 +681,7 @@ rules:
           - focus-metavariable: $P
           - pattern-inside:
               patterns:
-                - pattern-either:
+                - pattern-either: &raised-again
                     - patterns:
                         - pattern-either: *a-try
                         - metavariable-pattern:
@@ -649,6 +710,16 @@ rules:
                 - metavariable-regex:
                     metavariable: $ANY
                     regex: '^(FileNotFoundError|ProcessLookupError)$'
+                - focus-metavariable: $...BODY
+      - patterns:
+          - pattern-either: *proc-lookers
+          - focus-metavariable: $P
+          - pattern-inside:
+              patterns:
+                - pattern-either: *raised-again
+                - metavariable-regex:
+                    metavariable: $ANY
+                    regex: '^FileNotFoundError$'
                 - focus-metavariable: $...BODY
     message: >
       proc-read-ends-with-process: this reads a file of a process that can end at any moment.
