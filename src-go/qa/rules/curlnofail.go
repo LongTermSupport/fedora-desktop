@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"path"
 	"regexp"
-	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -14,7 +13,13 @@ import (
 // group of short flags before any flag that takes the rest of the word as its value.
 var curlFails = regexp.MustCompile(`^(?:--fail|--fail-with-body|-[#0-9aBgGiIjJklLMnNOpqRsSvVZ]*f.*)$`)
 
-// curlStatus is a --write-out format that prints the HTTP status, which its caller then reads.
+// curlWriteOut is a word that ends in --write-out or -w, whose value is the next word.
+var curlWriteOut = regexp.MustCompile(`^(?:--write-out|-[#0-9aBgGiIjJklLMnNOpqRsSvVZ]*w)$`)
+
+// curlJoinedStatus is --write-out or -w with a format in the same word that prints the HTTP status.
+var curlJoinedStatus = regexp.MustCompile(`(?s)^(?:--write-out=|-[#0-9aBgGiIjJklLMnNOpqRsSvVZ]*w).*%\{(?:http_code|response_code)\}`)
+
+// curlStatus is a format that prints the HTTP status.
 var curlStatus = regexp.MustCompile(`%\{(?:http_code|response_code)\}`)
 
 // CurlNoFail holds every curl request to noticing an HTTP error.
@@ -48,7 +53,7 @@ func runCurlNoFail(pass *analysis.Pass) {
 			if name == nil || path.Base(constOrEmpty(pass, name)) != "curl" {
 				continue
 			}
-			if !slices.ContainsFunc(curlWords(pass, f, args), curlNoticesErrors) {
+			if !curlNoticesErrors(curlWords(pass, f, args)) {
 				pass.Reportf(lit.Pos(), "curl without --fail: an HTTP error exits 0 and its page is taken for the answer; add --fail, or print and judge the HTTP status (project_curl_no_fail)")
 			}
 		}
@@ -76,8 +81,17 @@ func curlFields(lit *ast.CompositeLit) (name, args ast.Expr) {
 	return name, args
 }
 
-func curlNoticesErrors(word string) bool {
-	return curlFails.MatchString(word) || curlStatus.MatchString(word)
+// curlNoticesErrors reports whether words make an HTTP error a failure, or print the HTTP status.
+func curlNoticesErrors(words []string) bool {
+	for i, word := range words {
+		if curlFails.MatchString(word) || curlJoinedStatus.MatchString(word) {
+			return true
+		}
+		if curlWriteOut.MatchString(word) && i+1 < len(words) && curlStatus.MatchString(words[i+1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // curlWords is every constant string in args, or in the values file gives the variable args names.

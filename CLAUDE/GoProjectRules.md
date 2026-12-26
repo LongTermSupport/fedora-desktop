@@ -5361,8 +5361,8 @@ fail. A caller that judges only the exit status then takes the error page for th
 
 **What it flags**, tests included: an `execx.Cmd` literal whose `Name` is the constant `curl`, or a
 path ending in it, and whose words hold neither `--fail`, `--fail-with-body` or a short `f` (alone or
-in a group such as `-fsSL`), nor a `--write-out` format that prints the HTTP status
-(`%{http_code}`, `%{response_code}`). `Args` held in a variable are read from every value the file
+in a group such as `-fsSL`), nor a `-w` or `--write-out` whose own value prints the HTTP status
+(`%{http_code}`, `%{response_code}`; the same words sent as data do not count). `Args` held in a variable are read from every value the file
 gives it. Words the rule cannot see (a parameter, a function's result) are flagged.
 
 **Known limits**: a program name built at run time or kept in a table (`internal/open`'s handlers,
@@ -5374,8 +5374,8 @@ on `-o /dev/null`.
 with `-w '%{http_code}'` and judge it.
 
 - Red, fixture: `testdata/src/fix/internal/badcurl` (the originating request, a named program, a
-  path, an `f` that is `-o`'s value, `--fail-early`, an answer thrown away, words in a variable, words
-  handed in, no words). Green: `testdata/src/fix/internal/goodcurl`.
+  path, an `f` that is `-o`'s value, `--fail-early`, an answer thrown away, a status format sent as
+  data, words in a variable, words handed in, no words). Green: `testdata/src/fix/internal/goodcurl`.
 - Red on this module at the defence commit: 1. Green after the fix.
 
 ### project_error_folded_to_absence

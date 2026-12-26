@@ -5,7 +5,9 @@ Specification: Defence Before Fix 1.1.0.
 ## The class
 
 A request made with curl whose HTTP error is taken for its answer, because curl was not told to fail
-and the HTTP status is not printed.
+and the HTTP status is not printed. The rules see the request in the forms their catalogue sections
+name; the forms they do not see are listed there as limits, and the tree holds no request in the class
+in any of them.
 
 ## The rules
 
@@ -29,13 +31,22 @@ shell rule was written: none hold a curl.
 - Shell: two requests in the class.
 - Python and JavaScript: none.
 
-All three are fixed. The search was made by the author of the rules, before them for Go and after the
-Go rule for shell. No independent search and no conformance review is recorded here yet, and this
-record claims neither.
+All three are fixed. That search was made by the author of the rules, before them for Go and after the
+Go rule for shell.
+
+A second search was made by someone who had not read the rules, over shell, container files,
+playbooks, Python, Go and documentation, the spellings the rules do not see included. It found no
+further request in the class in this repository's own code. It also tried 30 lines against the shell
+rule; the four cases it raised are now in the fixtures, red before the rules were changed.
+
+No conformance review is recorded here yet, and this record claims none.
 
 ## Red and green
 
 - Go rule: one finding at the commit that adds it, none after the fix.
 - Shell rule: two findings at the commit that adds it, none after the fix.
+- The cases added after the second search: one in Go and six in shell, red in the commit that adds them
+  and as wanted after the rules were changed. The changed rules still find the same three requests, and
+  nothing else in the files that capture curl.
 - The tests of all three requests answer with an HTTP error. They were red in the commit before the
   fix and pass after it.

@@ -2682,10 +2682,10 @@ owns (hooks-daemon #1148). The exclusion goes when that fix lands.
 ### curl-answer-no-fail
 
 **What it is.** A curl in a command substitution (`page=$(curl …)`) that has neither `--fail`,
-`--fail-with-body` or a short `f`, nor a `-w` format that prints the HTTP status, nor
-`-o /dev/null`. Options held in a variable or an array are a finding, and so is `-o` in a group
-(`-sSo /dev/null`): write it on its own. The Go half is
-[project_curl_no_fail](GoProjectRules.md#project_curl_no_fail).
+`--fail-with-body` or a short `f`, nor a `-w` or `--write-out` format that prints the HTTP status, nor
+an `-o` or `--output` of `/dev/null`. Quoted text gives no flag and ends nothing, so a bracket or a
+semicolon in a header is only text. Options held in a variable or an array are a finding. The Go half
+is [project_curl_no_fail](GoProjectRules.md#project_curl_no_fail).
 
 **An answer thrown away.** The two halves differ on `-o /dev/null` on purpose. This rule is about an
 answer that is read, and a script that throws it away asks only whether something answers, which an
@@ -2697,9 +2697,10 @@ taken for the answer (issue #801).
 
 **How to fix a finding.** Add `--fail`, or print the status with `-w '%{http_code}'` and judge it.
 
-**What it does not see.** A curl in backticks, one that is not the first command of the substitution
-(after `timeout`, `sudo` or a `cd`), one that writes its answer to a file read later, and a printed
-status that nothing reads.
+**What it does not see.** A curl in backticks or in a process substitution (`< <(curl …)`), one piped
+on with no substitution round it, one that is not the first word of the substitution (after `timeout`,
+`sudo`, `command` or a `cd`), one spelled `\curl` or held in a variable, one that writes its answer to
+a file read later, and a printed status that nothing reads.
 
 ### qa-suite-cd-then-git
 
