@@ -90,7 +90,8 @@ func TestAFileThatIsNotPythonIsAnErrorNotAPass(t *testing.T) {
 	}
 }
 
-// planted runs the gate's judge as a script that is not the real one.
+// planted runs the gate's judge as a script that is not the real one. It sets the package's
+// procJudge and puts it back when the test ends, so no test that uses it may run in parallel.
 func planted(t *testing.T, script string) error {
 	t.Helper()
 	saved := procJudge

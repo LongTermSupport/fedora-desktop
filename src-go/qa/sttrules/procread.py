@@ -240,6 +240,9 @@ class Judge:
                 values.append(self.entry(self.ev(value, found)))
             else:
                 values.append(Tpl([DYN]))
+        for value in values:
+            if isinstance(value, Tpl) and self.of_a_process(value):
+                return value
         if values and all(same(values[0], other) for other in values):
             return values[0]
         if values:
@@ -509,6 +512,21 @@ class Judge:
                 return ends, False
         return ends, True
 
+    def breaks(self, body):
+        """Whether a `break` in these statements leaves the loop they are the body of."""
+        for stmt in body:
+            if isinstance(stmt, ast.Break):
+                return True
+            if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            for field in ("body", "orelse", "finalbody"):
+                if self.breaks(getattr(stmt, field, [])):
+                    return True
+            for handler in getattr(stmt, "handlers", []):
+                if self.breaks(handler.body):
+                    return True
+        return False
+
     def statement(self, stmt, name, ends):
         """Adds the ways a compound statement ends to `ends`; whether control can go on after it."""
         if isinstance(stmt, ast.If):
@@ -524,7 +542,8 @@ class Judge:
             for part in (stmt.body, stmt.orelse):
                 here, _through = self.flow(part, name)
                 ends |= here
-            return True
+            forever = isinstance(stmt, ast.While) and isinstance(stmt.test, ast.Constant) and bool(stmt.test.value)
+            return not (forever and not self.breaks(stmt.body))
         if isinstance(stmt, (ast.Try, getattr(ast, "TryStar", ast.Try))):
             here, through = self.flow(stmt.body, name)
             ends |= here

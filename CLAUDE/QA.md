@@ -1785,6 +1785,7 @@ A look at what the path names reads nothing, so it has to take `FileNotFoundErro
   written refuses the second, so a file that was not written through it can hold one.
 - A walk by `glob.glob` whose pattern is held in a name.
 - A look by `Path.group()`, whose name is also that of a text match's method.
+- A raise inside `with suppress(...)` in a handler, which the `with` swallows.
 - The condition of an `if` that raises on one side.
 - A path taken from `os.walk`, put together by a `"/".join` of anything but a list written out, or
   opened relative to a directory held open (`dir_fd=`).
@@ -1797,6 +1798,9 @@ A look at what the path names reads nothing, so it has to take `FileNotFoundErro
 
 **What it reports though it is sound.**
 
+- A read of anything, under `/proc` or not, whose path is a value too long to follow (more than forty steps),
+  until it is read with both errors taken. A name that holds a process's path in one place and another path
+  elsewhere is reported at every read of it.
 - A name that stands for a kernel file and is handed in as a value (`f"/proc/{name}"`), unless the
   function is private and every call of it in the file gives a name that is not a number.
 
@@ -1808,7 +1812,8 @@ in; a read in a generator, a `lambda` or a function made inside a `try`, which r
 ended; a path joined by `"/".join` of a list written out, and a thread of the reader joined to the root part by
 part. A raise inside a `with` or a `try` of a handler is followed, as one under an `if` is. A private function's
 parameter is known only when every use of the function in the file is a call, and a value too long to follow
-(more than forty steps) is reported, never passed over.
+(more than forty steps) is reported, never passed over. A name that holds several values is judged by any of
+them that is a process's path, and a `while True` with no `break` does not end a handler.
 
 **How to fix a finding.** Read the file once, inside `try`, and let `except (FileNotFoundError, ProcessLookupError)` give the answer "gone". Drop an `exists()` that stood in for it. Where any
 failure to read means the same, `except OSError` covers both.

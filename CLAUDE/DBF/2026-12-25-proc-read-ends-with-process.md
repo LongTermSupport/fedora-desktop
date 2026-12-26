@@ -297,6 +297,10 @@ So the Python half is now a judge of its own, and the semgrep rule is gone from 
   `try` (the handler was taken for an answer), a private function's name counted from its calls while a reference such as a
   thread's target may hand it a number, a call through a module read as a bound method, and a value too long to follow that
   was passed over without a word (now reported). The judge's three failure branches have tests with a planted script.
+- **Found by the second read, red at `80843c5a9`:** a name that holds more than one value was taken as unknown, so a path
+  built up in steps or chosen by a branch was passed over; it is now judged by any value that is a process's path, which
+  reports a name that holds one in one place and another path elsewhere (a widening, listed in QA.md). A handler whose
+  raise is the body of a `while True` with no `break` was taken to fall through.
 - **Still not seen**, each with a case marked as such: a root under an unrelated name, the condition of a raise, and a
   path handed back by a function.
 
