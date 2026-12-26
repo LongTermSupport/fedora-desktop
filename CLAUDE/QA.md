@@ -1453,9 +1453,9 @@ or anywhere else, does not count.
   variable, or a `dirname(__file__)/..` chain) is checked by neither, so a new file should use
   the `parents[N]` form.
 - **How the `__main__` block is found.** By its text, wherever it stands in the file: an `if` or
-  `elif` that starts with `__name__ ==`, brackets and comments between allowed. What it is compared with is not judged,
-  so a constant, joined or added strings, any quote or prefix, and a second condition after it all
-  count. The one comparison passed over is with a single plain string that is another name. A block
+  `elif` that starts with `__name__ ==`, brackets and comments between allowed. What it is compared
+  with is not judged, so a constant, joined or added strings, any quote or prefix, and a second
+  condition after it all count. The one comparison passed over is with a single plain string that is another name. A block
   written inside a string counts too, so a library that shows one in a docstring is judged as a
   command. Not seen: the comparison the other way round (`"__main__" == __name__`), after another
   condition, or made with `in` or `!=`.
@@ -5649,7 +5649,7 @@ for an end that may never come. A rule that cannot do without the second asks fo
 hold, so that other files are passed over. A new rule that joins two distant parts of a file takes a
 row there, with a body made of what the rule must read and pass over: the rule's own fixture, written
 out many times, does not show the cost. When a rule is made quicker, first compare what the old and
-the new one find, over the tracked files and over made files with each spelling. Seven rules of 84
+the new one find, over the tracked files and over made files with each spelling. Eight rules of 85
 have a row; nothing finds a rule that lacks one, which is a toolchain gap for the owner
 ([record](DBF/2026-12-26-rule-time-out-of-step.md#toolchain-and-detector-gaps)).
 
