@@ -58,7 +58,7 @@ judged.
 | `383db756c` | four more ways to write a main block                                    | all four                                                                              |
 | `0185df36d` | a change to `path-run-import` for those four                            | nothing: green                                                                        |
 | `f9fd7088c` | the results-handed-on row back, three spellings, an empty here-document | the row 61 times, the spellings, the here-document                                    |
-| its child   | `exit-count` split in two, and the text conditions for those shapes     | nothing: green                                                                        |
+| `627c132c9` | `exit-count` split in two, and the text conditions for those shapes     | nothing: green                                                                        |
 
 The growth on the final rules, for a file 8 times as long:
 
@@ -103,7 +103,7 @@ not. A rule nobody named may have the same growth on its own subject.
 The class sentence, unchanged: a semgrep rule whose matching time grows faster than the length of the
 file it reads.
 
-- *"a semgrep rule"*: seven rules have a row. The other 77 are an in-class miss of the test, handled
+- *"a semgrep rule"*: eight rules have a row. The other 77 are an in-class miss of the test, handled
   as the gap below.
 - *"whose matching time"*: semgrep's own figure for each rule and file.
 - *"grows faster than the length of the file"*: shown by the red runs, above the power of 1.5.
@@ -215,14 +215,15 @@ places of the rule's own subject, so only a file full of that subject is slow:
   taken out with it, and was red when it came back in `f9fd7088c`. Neither was ever on the protected
   line.
 - Default, until the owner decides: the test and this record stay unmerged. The changes to the rules
-  land by themselves, and the class is not called defended.
+  have landed by themselves, and the class is not called defended.
 
 **2. The class has no detector.** "Deciding that a [Class] will not be defended at all, where a [Rule]
 for it is achievable", if the static form below counts as achievable. A new rule of this shape takes a
 row, by the text in QA.md only. Default: the tests stay as they are.
 
-**State:** the changes to the rules land on a branch of their own. The tests and this record stay on
-theirs, unmerged, until the owner has decided.
+**State:** the changes to the rules are on the protected line, as `56997c2bd` and `4dd415d60`, merged
+by `8b325ac74`. This branch has that line merged in and holds no rule text of its own. The tests and
+this record stay on it, unmerged, until the owner has decided.
 
 ## Permanence
 

@@ -42,7 +42,7 @@ You run a single command and get:
 On a fresh Fedora installation, run this as your regular user:
 
 ```bash
-(source <(curl -sS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)))
+(source <(curl -fsS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)))
 ```
 
 That's it. The script will:
@@ -75,7 +75,7 @@ user and run:
 <!-- ssot-quote: docs/installation.md#install-for-someone-who-does-not-write-code -->
 
 ```bash
-(source <(curl -sS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)) --consumer)
+(source <(curl -fsS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)) --consumer)
 ```
 
 <!-- /ssot-quote -->
