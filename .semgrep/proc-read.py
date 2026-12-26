@@ -1295,3 +1295,17 @@ def raised_again_in_a_loop_with_no_end(pid):
     except OSError:
         while True:
             raise
+
+
+# Every call counts, not the first: a later call may give a glob or a number held as text.
+def _file_given_a_glob_later(name):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"/proc/{name}").read_text()
+
+
+def first_call_names_a_kernel_file():
+    return _file_given_a_glob_later("meminfo")
+
+
+def second_call_gives_every_process(pids):
+    return _file_given_a_glob_later("[0-9]*"), pids
