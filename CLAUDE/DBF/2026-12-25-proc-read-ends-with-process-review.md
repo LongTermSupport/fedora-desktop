@@ -111,3 +111,26 @@ files and seven findings in the one fixture; 230 helper and plan-checker tests; 
 
 **Not verified by the reviewer:** the original symptom and the plan-drift test; that the new tests fail without the fixes;
 the Go places; the whole-tree gate; the timing figure.
+
+## Fifth review, of commit 32c27c486
+
+**Verdict: does not conform.** Leaving the rule unmerged is allowed, but only once all that is the practitioner's to do is
+done. Its findings, shortened:
+
+1. Work (3.1, upper bound). The rule still reports sound code, in five named forms. No bullet of section 4 lets the owner
+   accept that: narrow the rule, or record a gap under clause 3.2.
+2. Work (3.2, 4). The shell rule is not built, though the record says it is ours to build. The Go analyzer can be written
+   and proved on fixtures now; only its blocking waits.
+3. Work (3.3 Part B). `os.stat` and its family are left out, though a missing path from an ended process is the hazard.
+4. Record (3.4). The third search found a read in vendored code, which the record's count leaves out.
+5. Record (3.5, 3.3 Part A). There is no green run over the whole tree. The branch of the fixes and the ref that keeps the
+   red commits are not named, nor the time limit among the gaps.
+6. Record (4, template). Referrals 1 and 3 give no count and cost, and "no exclusion" does not fit referral 5.
+7. Work (3.1, 3.3). The rule was drafted before the search ended, and one widening has no red commit. Not repairable.
+
+Of the fourth review's seven it found 1, 3, 4, 5 and 7 resolved, 2 with the owner, and 6 not.
+
+**Reproduced:** `7f10fd788` red, six findings in three files; `32c27c486` green on the same files; all four red fixtures
+with the record's counts.
+
+**Not verified by the reviewer:** the sweep; the original symptom; any test; the Go and shell places; the whole-tree gate.

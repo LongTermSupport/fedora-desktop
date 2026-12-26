@@ -6247,7 +6247,8 @@ followed through variables, `fmt.Errorf` with `%w`, `errors.Join` and the functi
 in other packages too.
 
 **Not flagged**: the process's own files (`/proc/self`, but not a thread of its own), the machine's
-(`/proc/meminfo`, `/proc/sys`), a constant name, an error handed on or taken as any failure, and a
+(`/proc/meminfo`, `/proc/sys`), a constant name, a look that reads nothing (`os.Stat`, `os.Lstat`),
+whose only end is the missing path, an error handed on or taken as any failure, and a
 reader that gives one error for both ends.
 
 **Known limits**: a root whose name does not start with `proc` and that the function did not make
