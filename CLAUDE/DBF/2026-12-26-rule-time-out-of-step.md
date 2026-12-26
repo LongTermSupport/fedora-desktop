@@ -32,18 +32,25 @@ specification 1.0.0.
 `TestARuleTakesTimeInStepWithTheFile` (`src-go/qa/sttrules/rulegrowth_test.go`). For each row it
 writes a file and one eight times as long, runs the real semgrep with the project's own rule file on
 both, and compares the matching time of the named rule alone. The smaller file is measured three times
-and the least time counts. Each file ends in one place the rule must find, which shows that it was
-judged.
+and the least time counts. The larger one is measured until one measure is within the limit, three
+times at most. Each file ends in one place the rule must find, which shows that it was judged.
+
+- **When semgrep gives up on the larger file** at its own limit of 120 s, that try is repeated like a
+  slow one. If no try gives a figure, the test fails and says that it ran into the time limit, not that
+  the rule grew. `TestInStepTriesASlowMeasureAgain` holds this without semgrep.
 
 - **The limit is 24 times the time for 8 times the length.** Growth up to about the power of 1.5
   passes. The limit stands where the changed rules pass on a busy machine, not where step ends.
+
 - **Nine rows, eight rules of 85, in six of the 21 rule files.** The 85th rule is the half that
   `exit-count` was split into.
+
 - **Message:** the rule, what its file is made of, the growth measured, the limit, and
   `See CLAUDE/QA.md "Changing a Gate"` ([QA.md](../QA.md#changing-a-gate)).
+
 - **A second test**, `TestExitCountPassesOverAFileThatNamesNoRPM`, holds that `exit-count` takes under
   a tenth of the matching time on a file that names no rpm that it takes on the same file with rpm in
-  it. That is all it shows.
+  it, each the least of three measures. That is all it shows.
 
 **Next wider rule, not built:** the same measure for every rule. See the gaps below.
 
@@ -229,7 +236,10 @@ this record stay on it, unmerged, until the owner has decided.
 
 The tests run in the Go gate, which `scripts/qa-all.bash` and CI run. `scripts/qa-routing.tsv` sends a
 change to any of the rule files the rows name to this package, so `scripts/qa-changed.bash` runs them
-too.
+too. A rule file that gets its first row needs that routing as well, and QA.md says so.
+
+The Go gate has no separate set for slow tests. These run in it with all the others, at most four at
+once in one package (`test_parallelism` in `src-go/qa/go-qa.toml`), and each semgrep run uses one job.
 
 ## Toolchain and detector gaps
 

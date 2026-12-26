@@ -3,7 +3,9 @@ package sttrules
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,8 +20,8 @@ import (
 // times longer a rule may match on it. A rule whose time follows the file's size takes about
 // growthFactor times as long; one that pairs every part of the file with every other takes about
 // its square. Growth between the two, up to about the power of 1.5, passes. growthTries is how
-// often a measure is repeated, because the machine's load moves a single one: the least time of the
-// smaller file counts, so a stall there cannot pass a slow rule.
+// often a measure is repeated, because the machine's load moves a single one: the least time counts,
+// so a stall on the smaller file cannot pass a slow rule.
 const (
 	growthFactor = 8
 	growthLimit  = 3 * growthFactor
@@ -113,21 +115,78 @@ func TestARuleTakesTimeInStepWithTheFile(t *testing.T) {
 	for _, rule := range grownRules {
 		t.Run(rule.rule+"/"+rule.of, func(t *testing.T) {
 			t.Parallel()
-			small := rule.matchSeconds(t, rule.small)
-			for range growthTries - 1 {
-				small = min(small, rule.matchSeconds(t, rule.small))
+			small := rule.leastSeconds(t, rule.small)
+			if err := inStep(small, func() (float64, error) {
+				large, err := rule.matchSeconds(t, growthFactor*rule.small)
+				t.Logf("%d repeats %.4f s, %d repeats %.4f s, %v", rule.small, small, growthFactor*rule.small, large, err)
+				return large, err
+			}); err != nil {
+				t.Fatalf("%s: a file of %s %d times as long %v. See CLAUDE/QA.md \"Changing a Gate\"", rule.rule, rule.of, growthFactor, err)
 			}
-			var growth float64
-			for range growthTries {
-				large := rule.matchSeconds(t, growthFactor*rule.small)
-				growth = large / small
-				t.Logf("%d repeats %.4f s, %d repeats %.4f s, %.1f times", rule.small, small, growthFactor*rule.small, large, growth)
-				if growth <= growthLimit {
-					return
-				}
+		})
+	}
+}
+
+// errNoFigure is semgrep giving up on the file at its time limit, so there is no time to compare.
+var errNoFigure = errors.New("ran into semgrep's time limit")
+
+// inStep measures the larger file up to growthTries times and is nil once one measure is within
+// growthLimit of small. A measure that ran into semgrep's time limit is tried again like a slow
+// one, and when no try gave a figure the error says so. Any other error of measure ends it.
+func inStep(small float64, measure func() (float64, error)) error {
+	least := math.Inf(1)
+	for range growthTries {
+		large, err := measure()
+		if errors.Is(err, errNoFigure) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if least = min(least, large/small); least <= growthLimit {
+			return nil
+		}
+	}
+	if math.IsInf(least, 1) {
+		return fmt.Errorf("%w each of %d times (%s)", errNoFigure, growthTries, semgrepreport.TimeoutFlag)
+	}
+	return fmt.Errorf("takes %.0f times as long to match, want at most %d", least, growthLimit)
+}
+
+func TestInStepTriesASlowMeasureAgain(t *testing.T) {
+	t.Parallel()
+	broken := errors.New("broken")
+	type measure struct {
+		seconds float64
+		err     error
+	}
+	ranOut, quick, slow := measure{err: errNoFigure}, measure{seconds: growthLimit}, measure{seconds: growthLimit + 1}
+	for name, test := range map[string]struct {
+		measures []measure
+		want     string
+	}{
+		"quick at once":              {[]measure{quick}, ""},
+		"slow, then quick":           {[]measure{slow, slow, quick}, ""},
+		"no figure, then quick":      {[]measure{ranOut, ranOut, quick}, ""},
+		"slow each time":             {[]measure{slow, slow, slow}, "takes 25 times as long to match, want at most 24"},
+		"slow, the rest no figure":   {[]measure{ranOut, slow, ranOut}, "takes 25 times as long to match, want at most 24"},
+		"no figure each time":        {[]measure{ranOut, ranOut, ranOut}, "ran into semgrep's time limit each of 3 times (--timeout=120)"},
+		"another fault ends the try": {[]measure{{err: broken}}, "broken"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tries := 0
+			err := inStep(1, func() (float64, error) {
+				tries++
+				return test.measures[tries-1].seconds, test.measures[tries-1].err
+			})
+			got := ""
+			if err != nil {
+				got = err.Error()
 			}
-			t.Fatalf("%s: a file of %s %d times as long takes %.0f times as long to match, want at most %d. See CLAUDE/QA.md \"Changing a Gate\"",
-				rule.rule, rule.of, growthFactor, growth, growthLimit)
+			if got != test.want || tries != len(test.measures) {
+				t.Fatalf("%d tries, error %q, want %d and %q", tries, got, len(test.measures), test.want)
+			}
 		})
 	}
 }
@@ -147,22 +206,47 @@ func TestExitCountPassesOverAFileThatNamesNoRPM(t *testing.T) {
 			"    return done.returncode == 1\n",
 	}
 	const repeats = 40
-	named := rule.matchSeconds(t, repeats)
+	named := rule.leastSeconds(t, repeats)
 	rule.tail = "last = 1\n"
-	report, stdout := rule.scan(t, repeats)
-	if len(report.Results) != 0 {
-		t.Fatalf("%s found %d places in a file that names no rpm", rule.rule, len(report.Results))
+	least := math.Inf(1)
+	for range growthTries {
+		report, stdout, err := rule.scan(t, repeats)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(report.Results) != 0 {
+			t.Fatalf("%s found %d places in a file that names no rpm", rule.rule, len(report.Results))
+		}
+		least = min(least, matchedSeconds(t, stdout, rule.rule))
 	}
-	if seconds := matchedSeconds(t, stdout, rule.rule); seconds >= named/10 {
+	if least >= named/10 {
 		t.Fatalf("%s matched for %.4f s on a file that names no rpm and %.4f s on one that does, want under a tenth. See CLAUDE/QA.md \"Changing a Gate\"",
-			rule.rule, seconds, named)
+			rule.rule, least, named)
 	}
 }
 
-// matchSeconds is how long semgrep matched the rule on a file of that many repeats.
-func (r grownRule) matchSeconds(t *testing.T, repeats int) float64 {
+// leastSeconds is the least of growthTries measures on a file of that many repeats.
+func (r grownRule) leastSeconds(t *testing.T, repeats int) float64 {
 	t.Helper()
-	report, stdout := r.scan(t, repeats)
+	least := math.Inf(1)
+	for range growthTries {
+		seconds, err := r.matchSeconds(t, repeats)
+		if err != nil {
+			t.Fatalf("%s: %d repeats: %v", r.rule, repeats, err)
+		}
+		least = min(least, seconds)
+	}
+	return least
+}
+
+// matchSeconds is how long semgrep matched the rule on a file of that many repeats, or
+// errNoFigure.
+func (r grownRule) matchSeconds(t *testing.T, repeats int) (float64, error) {
+	t.Helper()
+	report, stdout, err := r.scan(t, repeats)
+	if err != nil {
+		return 0, err
+	}
 	if !slices.ContainsFunc(report.Results, func(found semgrepreport.Result) bool { return found.Rule() == r.rule }) {
 		t.Fatalf("%d repeats: %s did not find the place at the end", repeats, r.rule)
 	}
@@ -170,11 +254,12 @@ func (r grownRule) matchSeconds(t *testing.T, repeats int) float64 {
 	if seconds <= 0 {
 		t.Fatalf("semgrep gave no match time for %s", r.rule)
 	}
-	return seconds
+	return seconds, nil
 }
 
 // scan runs the rule file on a file of that many repeats and returns the report, read and as text.
-func (r grownRule) scan(t *testing.T, repeats int) (semgrepreport.Report, string) {
+// Its one error is errNoFigure; any other fault ends the test.
+func (r grownRule) scan(t *testing.T, repeats int) (semgrepreport.Report, string, error) {
 	t.Helper()
 	config, err := filepath.Abs(filepath.Join("..", "..", "..", ".semgrep", r.file))
 	if err != nil {
@@ -197,10 +282,13 @@ func (r grownRule) scan(t *testing.T, repeats int) (semgrepreport.Report, string
 	if err != nil {
 		t.Fatal(err)
 	}
+	if slices.ContainsFunc(report.Errors, func(found semgrepreport.Error) bool { return found.Type.Kind() == "Timeout" }) {
+		return semgrepreport.Report{}, "", errNoFigure
+	}
 	if err := report.Judge("generated", []string{r.target}); err != nil {
 		t.Fatal(err)
 	}
-	return report, res.Stdout
+	return report, res.Stdout, nil
 }
 
 // matchedSeconds is the time semgrep's --time report gives to matching one rule of the rule file.
