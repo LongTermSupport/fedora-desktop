@@ -18,6 +18,7 @@ var followed = map[string]string{
 	"a timetable, substituted":           `crontab <(` + get + `)`,
 	"a patch":                            get + `| patch -p1`,
 	"a patch, its level apart":           get + `| patch -p 1`,
+	"a patch, a long option":             get + `| patch --silent`,
 	"a patch for one file":               get + `| patch y`,
 	"a patch file as input":              save + "patch -p1 < x",
 	"a patch file by its option":         save + "patch -p1 -i x",
@@ -60,6 +61,8 @@ var followed = map[string]string{
 	"under flock, an option's word":      save + "flock -w 5 /run/lock/a bash x",
 	"under flock, as a text":             `flock /run/lock/a -c '` + get + `| bash'`,
 	"under flock, by its path":           save + "flock /run/lock/a ./x",
+	"under flock, a long option":         `flock /run/lock/a --command '` + get + `| bash'`,
+	"under sudo by its path":             save + "/usr/bin/sudo bash x",
 	"under systemd-run":                  save + "systemd-run -p Nice=5 --unit y bash x",
 	"under systemd-run, given its stdin": get + `| systemd-run --user --pipe bash`,
 	"the same, in a cluster":             get + `| systemd-run -qP bash`,
@@ -80,6 +83,11 @@ var followed = map[string]string{
 // unfollowed are the same tools given a download as data, or only asked what it holds.
 var unfollowed = map[string]string{
 	"a timetable shown":               get + `| { crontab -l; jq .; }`,
+	"a timetable from another file":   get + `| { crontab y; jq .; }`,
+	"git with no command":             get + `| { git --version; jq .; }`,
+	"an awk program as a word":        get + `| awk '{print}'`,
+	"a folder for make, joined":       save + "make -Cfx all",
+	"a shell's option, not its own":   get + `| systemd-run bash -t`,
 	"a file that is patched":          save + "patch x y",
 	"a file patched by an option":     save + "patch -i y x",
 	"a patch only tried":              get + `| patch --dry-run -p1`,

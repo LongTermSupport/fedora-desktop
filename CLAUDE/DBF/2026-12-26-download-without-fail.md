@@ -93,7 +93,7 @@ arise. It is a class of its own. The three places the search met were reported t
   in 7 files, the originating instance among them, and exited 1.
 - **On every run** the gate first proves the rule against
   `tests/fixtures/download-without-fail/flagged.bash` and `clean.bash`, and fails if either differs.
-- **Unit tests** hold 420 cases that are reported and 226 that are not, in five files, and 22 names of
+- **Unit tests** hold 427 cases that are reported and 232 that are not, in five files, and 22 names of
   files, each written in three ways.
 - **The behaviour itself:** a test in `src-go/qa/cmd/qa-download-fail` runs the real curl and bash
   against a local server that answers 404 with a page. In 93 cases the page runs exactly where the
@@ -134,7 +134,7 @@ arise. It is a class of its own. The three places the search met were reported t
   `522aa870f`: all 65 to be reported, 16 of the 17 scripts that stop, and 4 of the nine with the real curl
   were seen red there; the other 28 and 27 beside them hold what must not change.
   Over the whole tree the gate reported the same one place before
-  and after each of the first eight; for `81205e148` that run is still to be made.
+  and after each of the nine.
 
 **Planted faults:** a program changed one condition of the judge at a time, in a copy, and ran the
 package's tests. The program and its 393 faults, those of every earlier round that still have their passage among them,
@@ -147,8 +147,11 @@ given a case. The other was a line that only made the judge follow a text less f
 that was red with it, and its fault with it. The run of 333 faults is a different one: the whole list at
 `48520f6b9`, also made by a reader in a checkout of its own. One of its 333 made the judge call itself without
 end, so no test could say it failed; it counts as caught, in a column of its own. The runs before it did
-not tell the two apart, which the table shows as "not told". The list of 393, for `81205e148`, has each passage in
-the judge once; its run is still to be made.
+not tell the two apart, which the table shows as "not told". The first run of the 393, on the judge of
+`81205e148`, was made in parts by a program that calls this one's own judging for each fault. No test noticed 13
+of them, and three did not compile. The judge was right in all 13, so each was given a case, which passed at once,
+and the three were reworded. The 16 were then tried again alone and caught; the whole list is still to be run
+again.
 
 | Run                                 | Faults | A test went red | The judge did not end | No test noticed | Did not compile |
 | ----------------------------------- | ------ | --------------- | --------------------- | --------------- | --------------- |
@@ -170,6 +173,7 @@ the judge once; its run is still to be made.
 | Seventh change, stopped             | 260    | 247             | not told              | 13              | 0               |
 | Seventh change, cases added         | 334    | 332             | not told              | 2               | 0               |
 | Eighth change, at `48520f6b9`       | 333    | 332             | 1                     | 0               | 0               |
+| Ninth change, at `81205e148`        | 393    | 376             | 1                     | 13              | 3               |
 
 The fifth list first had 247 faults, of which 20 did not match the judge's text and were rewritten or
 dropped; two of its next 238 did not and were rewritten. Two conditions that altered no result were
