@@ -113,3 +113,28 @@ def handed_not_rpm(repo, paths):
 def read_git(done):
     # ok: exit-count-read-as-code
     return done.returncode == 1
+
+
+# The argv written in the call itself and the result handed on, to a function defined before the
+# caller and to one defined after it. The status is read inside another statement there.
+def read_nested(done, quiet):
+    if not quiet:
+        for _ in range(1):
+            # ruleid: exit-count-read-as-code
+            if done.returncode == 1:
+                print("one absent")
+
+
+def hand_back_and_on(paths):
+    first = subprocess.run(["rpm", "-q", *paths], check=False)
+    read_nested(first, quiet=False)
+    second = subprocess.run(["rpm", "-V", *paths], check=False)
+    return read_later(second)
+
+
+def read_later(second):
+    try:
+        # ruleid: exit-count-read-as-code
+        return second.returncode in (0, 1)
+    finally:
+        print("read")
