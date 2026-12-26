@@ -1792,7 +1792,8 @@ A look at what the path names reads nothing, so it has to take `FileNotFoundErro
   program or by `shutil`.
 - Python held in a string, in a shell script or in a Python one (`helpers/agent_bus_lxc/derive.py`
   has such a reader, held by its own test).
-- JavaScript and Go.
+- JavaScript. Go has its own rule,
+  [project_process_end](GoProjectRules.md#project_process_end).
 
 **What it reports though it is sound.**
 

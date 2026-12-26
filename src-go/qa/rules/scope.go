@@ -49,6 +49,7 @@ var ruleScopes = map[string]ruleScope{
 	"project_duration_overflow":         scopeGeneric,
 	"project_command_failure_dropped":   scopeGeneric,
 	"project_error_folded_to_absence":   scopeGeneric,
+	"project_process_end":               scopeGeneric,
 	"project_self_erasing_clipboard":    scopeGeneric,
 	"project_liveness_word":             scopeGeneric,
 	"project_lifecycle_turn":            scopeTeamchat,

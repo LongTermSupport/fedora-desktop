@@ -150,6 +150,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_semgrep_exit_judged`       | a function that runs semgrep in JSON mode and judges the run's exit status itself, so an abnormal exit is reported by its status and stderr while the cause, which semgrep wrote into the report's `errors`, is dropped                                                                                                     | `qa-changed`'s argv-leak gate (`ghscopes`) printed only `semgrep failed (exit 2)` (issue #706), and the `patterns`, `readywait`, `sttrules` and `changed` semgrep runs                                                                                                       |
 | `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                             | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
 | `project_error_folded_to_absence`   | a failure branch that says a thing is not there for every error of the call, though the call can fail in other ways                                                                                                                                                                                                         | `transcript.For`'s unreadable transcript reported as an absent one (Plan 00266)                                                                                                                                                                                              |
+| `project_process_end`               | the error of a file under `/proc/<pid>` asked only whether the path is missing, so a process that ends between the open and the read is taken for a failure                                                                                                                                                                 | three questions in code that has moved to its own repository (issue #797)                                                                                                                                                                                                    |
 | `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                            | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
@@ -6229,6 +6230,39 @@ written (cut at 4 KiB) when it is not one, and stderr.
   package's argv) and `badexit/widened.go` (`TimedOut`). Green: the narrowing is gone, `Code` is
   matched by its field object, the program by its base name, and an exported variable's argv words
   travel as an object fact; 0 findings over both modules.
+
+### project_process_end
+
+**What it is about.** A process may end between any two reads of its files under `/proc/<pid>`. Its
+folder is then gone (`ENOENT`), or the file opens and the read says that there is no such process
+(`ESRCH`). Both mean that it ended. Code that asks for the first alone takes the second for a
+failure. The same class in Python and in shell is
+[proc-read-ends-with-process](QA.md#proc-read-ends-with-process) (issue #797).
+
+**What it flags**, tests included: a question whether an error means a missing path
+(`errors.Is` with `fs.ErrNotExist`, `os.ErrNotExist` or `ENOENT`, `os.IsNotExist`, or a function
+that asks this of its parameter, such as `fsx.Absent`), where the error comes from a file, a link or
+a listing under `/proc/<pid>`, and the function never asks the same error for `ESRCH`. The error is
+followed through variables, `fmt.Errorf` with `%w`, `errors.Join` and the functions that return it,
+in other packages too.
+
+**Not flagged**: the process's own files (`/proc/self`, but not a thread of its own), the machine's
+(`/proc/meminfo`, `/proc/sys`), a constant name, an error handed on or taken as any failure, and a
+reader that gives one error for both ends.
+
+**Known limits**: a root whose name does not start with `proc` and that the function did not make
+itself; a read of a file opened earlier; an error returned by name, or through a field, an interface
+or a function value; one wrapped by a type of its own; a question asked in a function that got the
+error as a parameter from more than one kind of read, unless that function answers with a bool.
+
+**How to fix a violation.** Ask for both in one function that says "the process ended":
+`errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH)`.
+
+- Red, fixture: `testdata/processend`, where `badend` holds each way to write the read and the
+  question, `procread` the readers and questions it calls from outside, and `goodend` the sound
+  forms.
+- Red, tree: three findings in `src-go`, all in a tree listed as moved, which goes with it; none in
+  `src-go/qa`. The rule does not merge before they are gone.
 
 ### project_runner_verdict_dropped
 
