@@ -1225,6 +1225,42 @@ def another_beside_its_own(pid):
     return own, open(f"/proc/{pid}/stat", encoding="ascii")
 
 
+def its_own_by_held_text():
+    own = str(os.getpid())
+    # ok: proc-read-ends-with-process
+    return Path(f"/proc/{own}/stat").read_text()
+
+
+def its_own_by_held_text_and_a_slash():
+    own = str(os.getpid())
+    # ok: proc-read-ends-with-process
+    return (Path("/proc") / own / "stat").read_text()
+
+
+def its_own_by_held_text_and_join():
+    own = str(os.getpid())
+    # ok: proc-read-ends-with-process
+    return open(os.path.join("/proc", own, "stat"), encoding="ascii")
+
+
+def its_own_by_held_text_and_plus():
+    own = str(os.getpid())
+    # ok: proc-read-ends-with-process
+    return open("/proc/" + own + "/stat", encoding="ascii")
+
+
+def another_beside_its_own_text(pid):
+    own = str(os.getpid())
+    # ruleid: proc-read-ends-with-process
+    return own, open(f"/proc/{pid}/stat", encoding="ascii")
+
+
+def another_joined_beside_its_own_text(pid):
+    own = str(os.getpid())
+    # ruleid: proc-read-ends-with-process
+    return own, (Path("/proc") / pid / "stat").read_text()
+
+
 def its_own_by_percent():
     # ok: proc-read-ends-with-process
     return open("/proc/%d/stat" % os.getpid(), encoding="ascii")
