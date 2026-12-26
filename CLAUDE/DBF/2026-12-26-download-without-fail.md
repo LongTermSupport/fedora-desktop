@@ -2,8 +2,8 @@
 
 State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: one
 known place is left that the rule sees, and what happens to it is the owner's decision (below). The
-findings of six conformance reviews are answered here; a seventh, of the commits that answer the sixth, is
-still to come.
+findings of six conformance reviews are answered here; the seventh is in
+two parts: the changes after `0883dca31` conform, and the commits before it that answer the sixth are still to be read.
 
 ## Specification followed
 
@@ -137,7 +137,7 @@ arise. It is a class of its own. The three places the search met were reported t
   on a block that names curl and still cannot be parsed. Both tests were seen red first. It also gives a case to
   twelve places of the judge no test had reached; those cases passed at once.
   Over the whole tree the gate reported the same one place before
-  and after each of the ten; the last run was made before one condition of `cc078a0ab` was made simpler.
+  and after each of the ten, the last time at `5cf8c1f56`.
 - **How much of the judge the tests reach:** 99.3% of its statements at `cc078a0ab`. Of the six left, five are
   ends that, by reading, no script leads to, and one is the bound on how deep a text in a text is followed.
 
@@ -158,7 +158,8 @@ of them, and three did not compile. The judge was right in all 13, so each was g
 and the three were reworded. The 16 were then tried again alone and caught, and the whole
 list, run again at `3bb131684` by the same program, had no miss. Thirteen faults were added for the places
 `cc078a0ab` gave a case, and each was tried alone: one was missed and got a case, one showed a condition wider than it
-had to be, which was made simpler. All 13 are caught; the whole list of 406 is still to be run, by another reader.
+had to be, which was made simpler. All 13 are caught. The whole list of 406 was then run at `ca93210bc`, by another reader in a checkout
+of its own and with the program's own command: every one was caught.
 
 | Run                                 | Faults | A test went red | The judge did not end | No test noticed | Did not compile |
 | ----------------------------------- | ------ | --------------- | --------------------- | --------------- | --------------- |
@@ -182,6 +183,7 @@ had to be, which was made simpler. All 13 are caught; the whole list of 406 is s
 | Eighth change, at `48520f6b9`       | 333    | 332             | 1                     | 0               | 0               |
 | Ninth change, at `81205e148`        | 393    | 376             | 1                     | 13              | 3               |
 | Ninth change, cases added           | 393    | 392             | 1                     | 0               | 0               |
+| Tenth change, at `ca93210bc`        | 406    | 406             | not told              | 0               | 0               |
 
 The fifth list first had 247 faults, of which 20 did not match the judge's text and were rewritten or
 dropped; two of its next 238 did not and were rewritten. Two conditions that altered no result were
@@ -504,4 +506,7 @@ remaining finding, the unit tests and all the planted faults.
 | R2. "What stopped it" does not fit every item           | the record | given item by item in the first and fourth referrals |
 | R3. the state and the review table name no sixth review | the record | both changed, and this table added                   |
 
-Seventh review: pending.
+**Seventh review, second part**, of the changes from `0883dca31` to `5cf8c1f56`: conforms, with two remarks
+that ask for no change. Its first part, `48520f6b9` to `0883dca31` with `81205e148` in it, is pending. It read the changes and ran the 406 planted faults; it did not run the red proof or the unit tests
+again. Its first remark is about the case of a copy with one name, which stays; its second is about two
+redirections written as one, which `QA.md` states.

@@ -268,3 +268,17 @@ inside `a731fb0f8`, which is on F44. Of the planted faults 333 of 333 were caugh
 **Checked and holding:** clauses 3.1 to 3.6 but for the above; the quotation in the second
 referral is verbatim; no name of any one install is in the
 diff. In the new code it found no script that is cleared though its page runs, by reading.
+
+## Seventh review, second part: conforms
+
+The same reader judged the changes from `0883dca31` to `5cf8c1f56` by reading, and ran the planted faults at
+`ca93210bc`, whose code is the same: 406 of 406 caught, exit 0. Not run: tests and gates. Shortened, and without names.
+
+- A block naming curl that cannot be read now ends the run as one that could not be made, named by its place,
+  beside the findings. The test has a finding and an unread block in one run, so neither hides the other.
+- The reading of names in angle brackets leaves the start of a here-document alone; the test table holds both
+  ends, a finding kept and a safe form kept.
+- Nothing is narrowed, and no exclusion is added.
+- **Remark 1, no change asked.** The case of a copy with one name must stay in the table of what is not reported.
+- **Remark 2, no change asked.** Two redirections written as one in a document are read as words; `QA.md` says so,
+  and scripts and plays are never rewritten.
