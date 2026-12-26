@@ -659,6 +659,46 @@ def under_a_local_path(pid):
     return (base / str(pid) / "stat").read_text()
 
 
+def under_a_constant_path_in_an_f_string(pid):
+    # ruleid: proc-read-ends-with-process
+    return open(f"{KERNEL_PATH}/{pid}/stat", encoding="ascii")
+
+
+def under_a_constant_path_joined_by_os(pid):
+    # ruleid: proc-read-ends-with-process
+    return open(os.path.join(KERNEL_PATH, str(pid), "stat"), encoding="ascii")
+
+
+def under_a_local_path_joined(pid):
+    base = Path("/proc")
+    # ruleid: proc-read-ends-with-process
+    return base.joinpath(str(pid), "stat").read_text()
+
+
+def under_a_local_path_listed():
+    base = Path("/proc")
+    for entry in base.iterdir():
+        # ruleid: proc-read-ends-with-process
+        yield os.readlink(entry / "exe")
+
+
+def under_a_local_path_in_two_steps(pid):
+    base = Path("/proc")
+    task = base / str(pid) / "task"
+    # ruleid: proc-read-ends-with-process
+    return os.listdir(task)
+
+
+def a_fixed_name_under_a_constant_path():
+    # ok: proc-read-ends-with-process
+    return (KERNEL_PATH / "meminfo").read_text()
+
+
+def a_fixed_name_further_under_a_constant_path():
+    # ok: proc-read-ends-with-process
+    return (KERNEL_PATH / "sys" / "kernel").read_text()
+
+
 # Not seen: a root that comes in under a name that does not say what it is.
 def under_a_root_passed_in(base, pid):
     # todoruleid: proc-read-ends-with-process
@@ -1146,6 +1186,43 @@ def its_own_by_a_held_number():
     pid = os.getpid()
     # ok: proc-read-ends-with-process
     return Path(f"/proc/{pid}/stat").read_text()
+
+
+def its_own_by_a_held_number_and_percent():
+    pid = os.getpid()
+    # ok: proc-read-ends-with-process
+    return open("/proc/%d/stat" % pid, encoding="ascii")
+
+
+def its_own_by_a_held_number_and_format():
+    pid = os.getpid()
+    # ok: proc-read-ends-with-process
+    return open("/proc/{}/stat".format(pid), encoding="ascii")
+
+
+def its_own_by_a_held_number_and_a_slash():
+    pid = os.getpid()
+    # ok: proc-read-ends-with-process
+    return (Path("/proc") / str(pid) / "stat").read_text()
+
+
+def its_own_by_a_held_number_and_join():
+    pid = os.getpid()
+    # ok: proc-read-ends-with-process
+    return open(os.path.join("/proc", str(pid), "stat"), encoding="ascii")
+
+
+def its_own_by_a_held_number_and_a_held_root():
+    base = Path("/proc")
+    pid = os.getpid()
+    # ok: proc-read-ends-with-process
+    return (base / str(pid) / "stat").read_text()
+
+
+def another_beside_its_own(pid):
+    own = os.getpid()
+    # ruleid: proc-read-ends-with-process
+    return own, open(f"/proc/{pid}/stat", encoding="ascii")
 
 
 def its_own_by_percent():

@@ -149,6 +149,28 @@ func TestRealSemgrepReportsAProcessReadThatForgetsItsEnd(t *testing.T) {
 	}
 }
 
+const endsInAHandler = `import urllib.error
+
+
+def fetch(client, path):
+    while True:
+        try:
+            return client.open(client.request(path), timeout=client.limit)
+        except urllib.error.HTTPError as exc:
+            code, headers = exc.code, exc.headers
+            limited = client.is_rate_limited(code, headers)
+            if limited:
+                continue
+`
+
+// A file that ends in a handler which asks a held result is judged as any other file is.
+func TestRealSemgrepJudgesAFileThatEndsInAHandler(t *testing.T) {
+	got := realRun(t, map[string]string{"helpers/fetch.py": endsInAHandler})
+	if got.code != sttrules.ExitOK || !strings.HasSuffix(got.stdout, "passed: 2 failed: 0\n") {
+		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+}
+
 // The rule edited into one its fixture disproves (a directory test taken for a regular-file check)
 // fails its fixture, rather than reporting a clean tree.
 func TestRealSemgrepFailsARuleItsFixtureDisproves(t *testing.T) {
