@@ -81,8 +81,7 @@ Each red run is a commit of its own, and `scripts/qa-walk-open.bash` exits 1 on 
 | `3740c7685` | more held roots, and a test of a file ending in a handler    | one case missed; no verdict on that file   |
 
 A last red commit, `bab0e7201`, holds four sound reads of the reader's own number held as text, all four reported by the
-rule it saw. The commit after it clears them. The whole tree has not been judged again since; that run is due before any
-review of the final commit.
+rule it saw. The commit after it, `ebdf50df4`, clears them, and the whole tree was judged again on it (below).
 
 The next commit to the rule after each of the first four widened fixtures holds the rule that passes, and `d288cd629`
 passes both of the last two. At `3740c7685` the missed case stops the gate's test before the
@@ -113,10 +112,11 @@ target.write_text(before + HEAD + rule.split(HEAD)[1], encoding="utf-8")
 The rule file is blob `53adbe224` before the first of the two rounds, `d3cb8dc3e` after it and `a9a06046e` after the
 second.
 
-**Green through the entry point,** on `d288cd629`: `scripts/qa-walk-open.bash`, given no file, proves all three rules of
-the file on the fixture and judges the whole tree: 459 passed, none failed.
+**Green through the entry point,** on `ebdf50df4`, the last change to the rule: `scripts/qa-walk-open.bash`, given no
+file, proves all three rules of the file on the fixture and judges the whole tree: 459 passed, none failed. It gave the
+same on `d288cd629`.
 
-**That is the first whole run of this rule.** The earlier rounds judged named files, and the sweep's 57, and left the
+**The run on `d288cd629` was the first whole one of this rule.** The earlier rounds judged named files, and the sweep's 57, and left the
 whole tree to CI, because the file's oldest rule passed the engine's time limit here (issue #771, since fixed). The
 whole run showed what they could not: the rule as it stood gave no verdict on one file that has nothing to do with
 `/proc`. The gate says so and exits 2, so it was never a wrong pass, but the rule could not have landed. The cause was
@@ -185,7 +185,7 @@ and is required by clause 3.1's upper bound." For what stays narrower, section 4
 
 ## Sweep and count
 
-- **Python:** the rule of `d288cd629` was run over the whole tree through the gate, above, with no finding. The rule of
+- **Python:** the rule of `ebdf50df4` was run over the whole tree through the gate, above, with no finding. The rule of
   `60f31e354` was run, alone, over every tracked Python file it can match: the 50 that
   `git grep -l -i -E '/proc|proc_?(root|dir|path|fs)|\bproc\b' -- '*.py'` lists, less this rule's own fixture, and the
   eight commands without that ending. The engine scanned all 57 with no error. The one file with findings, seven, is
