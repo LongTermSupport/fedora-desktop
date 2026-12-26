@@ -21,12 +21,15 @@ its own branch. Nothing here replaces them.
 
 ## #797, `fix-797-proc-read`
 
-- **Work commit:** `ebdf50df4`. Its record is `2026-12-25-proc-read-ends-with-process.md`.
-- **Shown:** `scripts/qa-walk-open.bash` over the whole tree, 459 files passed and none failed, and the
-  tests of `cmd/qa-walk-open`.
-- **Left, in order:** the sixth conformance review, its answers into the review file, then one
-  independent read.
-- **The owner's:** the known places that the record names.
+- **Work commit:** `00ded28d6`. Its record is `2026-12-25-proc-read-ends-with-process.md`.
+- **Shown:** `scripts/qa-walk-open.bash` over the whole tree, 460 files passed and none failed, and the
+  tests of `cmd/qa-walk-open` and `sttrules`. `qa-changed.bash` against F44 is red only for the known
+  places of the record's second referral, in its Go part and its shell part.
+- **Left, in order:** the record's last lines still call the review of the final commit pending: its
+  verdict goes there. Then the independent read of the last change, F44 merged in if it has moved, and
+  the whole gates and CI on the landing merge.
+- **The owner's:** the five referrals of the record. The second and the fifth must be answered before a
+  merge.
 
 ## #771, `fix-771-rules-in-step`
 
