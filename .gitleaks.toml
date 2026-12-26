@@ -15,26 +15,10 @@
 [extend]
 useDefault = true
 
-# Fake container token used purely as a unit-test fixture in the containerwatch
-# helper tests. `container_token="abcdef0123456789"` is a truncated container
-# ID (16 hex chars), not a credential, but gitleaks' generic-api-key rule fires
-# on its entropy. Scope the allowance to that one test module and require the
-# match to be the fake-token assignment (condition = AND), so a genuinely
-# leaked secret in the same file would still be reported. The key is
-# `condition`, which gitleaks reads; and the allowlist names its rule, because
-# `gitleaks dir` skips whole every file a global allowlist's paths match
+# A fake value in a test takes the agreed fake form, `FAKE_` and 16 hex digits, which the default
+# rules leave alone, so it needs no allowance. One that is needed all the same names its rule in
+# `targetRules`, because `gitleaks dir` skips whole every file a global allowlist's paths match
 # (tests/helpers/gitleaks_config/test_config_as_written_rule.py).
-[[allowlists]]
-description = "containerwatch test fixtures (fake container tokens, not real secrets)"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = [
-  '''tests/helpers/containerwatch/test_cli\.py''',
-]
-regexes = [
-  '''container_token="[0-9a-f]+"''',
-]
-regexTarget = "line"
 
 # Release checksums, not values: the ccy release pin's sha256 lines (Plan 00270 Task 4.3) name
 # assets such as cc-token-linux-amd64, and generic-api-key reads "token" beside 64 hex digits as

@@ -105,11 +105,11 @@ class TestNameResolver(unittest.TestCase):
         self.assertEqual(name, "proj_a_yolo")
 
     def test_resolution_failure_falls_back_to_short_token(self):
-        attr = core.Attribution(engine="docker", rootless=False, owner_uid=0, container_token="abcdef0123456789")
+        attr = core.Attribution(engine="docker", rootless=False, owner_uid=0, container_token="FAKE_0123456789abcdef")
         with mock.patch.object(cli.subprocess, "run", side_effect=cli.subprocess.CalledProcessError(1, "docker")):
             name = cli.resolve_name(attr)
         # Fall back to the short id, never crash the scan.
-        self.assertEqual(name, "abcdef012345")
+        self.assertEqual(name, "FAKE_0123456")
 
     def test_unknown_engine_uses_token_or_marker(self):
         attr = core.Attribution(engine="unknown", rootless=False, owner_uid=0, container_token="")
