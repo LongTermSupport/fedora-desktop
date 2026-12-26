@@ -90,6 +90,13 @@ var grownRules = []grownRule{
 		tail:  "while read -r line; do\n  far0 \"$line\"\ndone <last\n",
 		small: 25,
 	},
+	{
+		rule: "ccy-host-checkout-path-by-name", file: "bash-conventions.yml", target: "scripts/grown.bash",
+		head:  "#!/usr/bin/env bash\n",
+		body:  "read -r first%[1]d <<<word%[1]d\necho \"$first%[1]d\"\n",
+		tail:  "rm -rf .claude/ccy/sessions\n",
+		small: 200,
+	},
 }
 
 // TestARuleTakesTimeInStepWithTheFile runs the real semgrep with the rule files the gates use.
