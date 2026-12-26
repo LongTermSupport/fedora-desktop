@@ -32,7 +32,7 @@ writes a file and one eight times as long, runs the real semgrep with the projec
 both, and compares the matching times. Each file ends in one place the rule must find, which shows
 that it was judged. Documented in [QA.md](../QA.md#changing-a-gate).
 
-The table has seven rows: the three rules that were out of step, and the four others the independent
+The table has eight rows: the four rules that were out of step, and the four others the independent
 search named as likely.
 
 **Next wider rule, not built:** the same measure for every rule of every rule file. See the gap below.
@@ -41,11 +41,12 @@ search named as likely.
 
 - **Red:** commit `8bfb620e1`, the test alone with the three old rules. A file eight times as long
   took 51 times (`walk-open`), 66 times (`exit-count`) and 47 times (`path-run-import`) as long.
-- **Green:** all seven rows pass with the changed rules.
+- **Red, second:** commit `06f683536`, the row for `ccy-host-checkout-path-by-name`
+  (`.semgrep/bash-conventions.yml`) alone: 73 times.
+- **Green:** all eight rows pass with the changed rules.
 - `(cd src-go/qa && go test -count=1 -run TestARuleTakesTimeInStepWithTheFile ./sttrules/)`
 
-The four rows added after the red commit were never red: their rules were in step when measured.
-They hold the measurement.
+The other four rows were never red: their rules were in step when measured. They hold the measurement.
 
 ## Independent search
 
@@ -60,28 +61,49 @@ Its limit: it ran nothing. So every rule was measured afterwards (next section).
 The class sentence, unchanged: a semgrep rule whose matching time grows faster than the length of the
 file it reads.
 
-- *"a semgrep rule"*: seven rules have a row. The others are measured in this record and held by no
+- *"a semgrep rule"*: eight rules have a row. The others are measured in this record and held by no
   row: an in-class miss of the test, handled as the gap below.
 - *"whose matching time"*: semgrep's own figure for each rule and file.
 - *"grows faster than the length of the file"*: shown by the red run.
 
-| Search finding                            | Measured, for a file 8 times as long       | Verdict                        |
-| ----------------------------------------- | ------------------------------------------ | ------------------------------ |
-| `walk-open` 35                            | 51 times                                   | in the class; fixed; has a row |
-| `exit-count` 31                           | 66 times                                   | in the class; fixed; has a row |
-| `path-run-import` 26                      | 47 times                                   | in the class; fixed; has a row |
-| `statvfs-size` 30                         | 7.9 times                                  | in step; has a row             |
-| `speech-to-text` 316                      | 6.0 times                                  | in step; has a row             |
-| `speech-to-text` 148                      | 3.7 times                                  | in step; has a row             |
-| `bash-conventions` 993                    | 5.6 times                                  | in step; has a row             |
-| the six unsure rules, and `secret-screen` | under 3 s on every fixture 8 times as long | no sign of it; no row          |
+| Search finding                          | Measured, for a file 8 times as long | Verdict                        |
+| --------------------------------------- | ------------------------------------ | ------------------------------ |
+| `walk-open` 35                          | 51 times                             | in the class; fixed; has a row |
+| `exit-count` 31                         | 66 times                             | in the class; fixed; has a row |
+| `path-run-import` 26                    | 47 times                             | in the class; fixed; has a row |
+| `statvfs-size` 30                       | 7.9 times                            | in step; has a row             |
+| `speech-to-text` 316                    | 6.0 times                            | in step; has a row             |
+| `speech-to-text` 148                    | 3.7 times                            | in step; has a row             |
+| `bash-conventions` 993                  | 5.6 times                            | in step; has a row             |
+| `bash-conventions` 839, unsure          | 73 times                             | in the class; fixed; has a row |
+| `bash-conventions` 1373, unsure         | 67 times, 1.9 s                      | bounded, see below; no row     |
+| `speech-to-text` 206, unsure            | 37 times, 1.0 s                      | bounded, see below; no row     |
+| `bash-conventions` 373 and 1424, unsure | 7.4 and 5.6 times                    | in step; no row                |
+| `hook-handlers` 122, unsure             | 11 times                             | in step; no row                |
+| `secret-screen`, not searched           | read; one join of the bounded kind   | see below; no row              |
 
-For the four in step: the hazard cannot arise from the shape the search named, because the measured
-time follows the file's length on a file made of that shape.
+For the four likely ones in step: the hazard cannot arise from the shape the search named, because the
+measured time follows the file's length on a file made of that shape.
 
 Clause 3.1: "If an independent search finds [Instances] the [Rule] missed, the [Class] was drawn too
-narrowly and the [Rule] MUST be widened until it catches them." Every rule the search called likely
-has a row, so the search found none that the test misses.
+narrowly and the [Rule] MUST be widened until it catches them." The rules the search was unsure of
+were first measured on their own fixtures only, which showed nothing. Measured again on files made for
+each, one more is an instance and has its row and its fix.
+
+**Left without a row, and why the hazard cannot arise there.** Three joins grow faster than the file,
+but only with the very things their rule is about, never with the code around them. Reaching the time
+limit takes thousands of them in one file:
+
+| Join                                                          | Time for a file of them | Most in one tracked file |
+| ------------------------------------------------------------- | ----------------------- | ------------------------ |
+| `plan-kept-repo-by-directory`: a kept repository, a later use | 1.9 s for 800           | 13                       |
+| `stream-stand-in-not-a-text-stream`: a stand-in class, a use  | 1.0 s for 800           | 6                        |
+| `exit-count`: a function reading a status, a later function   | 3 s for 160             | 51 reads of a status     |
+
+`secret-on-normal-screen` has the same join as the first (a value taken from a secret store, a later
+print of it); at most 3 in one file. It was read, not timed on a file of them. The counts are text searches of the tracked files. In all of them
+a file at the limit would hold over a hundred times what any file holds today, except `exit-count`,
+where it is about twenty times.
 
 ## Sweep and count
 
@@ -92,7 +114,9 @@ has a row, so the search found none that the test misses.
   1.7 s on the same file. Everything else is under 1 s. The limit is 120 s.
 - **By growth:** every rule over every fixture, once and written out eight times. No rule's time on
   the longer files passes 5.5 s.
-- **Count:** three instances.
+- **Shell rules:** each of the 37 rules in `bash-conventions.yml` alone, on 256 KB and on 1 MB of their
+  fixture: at most 2.1 s.
+- **Count:** four instances.
 
 ## Fixes
 
@@ -104,6 +128,9 @@ Each was examined on its own.
    the exit status.
 3. `path-run-import.yml`: the main block is found by its text. It now also finds the block spelt with
    single quotes, other spacing, brackets or an `elif`, and a file whose import comes after the block.
+4. `bash-conventions.yml`: the checkout-path rule no longer takes a here-string for the start of a
+   heredoc, so it does not look for an end that never comes. It now judges the lines between a
+   here-string and a later line that holds its word, which it passed over; the fixture has that case.
 
 **No finding was lost.** Old and new rules ran over all 465 tracked Python files with the rules' own
 exclusions taken out, so that fixtures were judged too. Both found the same places:
@@ -114,6 +141,10 @@ exclusions taken out, so that fixtures were judged too. Both found the same plac
 | `exit-count`      | 9 and 9               | 116.9 s            | 3.7 s  |
 | `path-run-import` | 8 and 8               | 52.5 s             | 2.8 s  |
 
+The checkout-path rule was compared the same way over 791 tracked files (everything under `files/` and
+`scripts/`, and every shell script): 84 findings before and 85 after, the one more being the new case
+in its fixture.
+
 The time limit is unchanged, and no file was excluded or split.
 
 **What is left in `exit-count`:** functions that do read an exit status are still paired with every
@@ -122,10 +153,10 @@ later function. In a file made only of such functions, eight times the length ta
 
 ## Decisions referred to the owner
 
-One: whether the class may stay without a detector beyond the seven rows. It falls under "Deciding
+One: whether the class may stay without a detector beyond the eight rows. It falls under "Deciding
 that a [Class] will not be defended at all, where a [Rule] for it is achievable", if the static form
-below counts as achievable. Fixed: three. Remaining known instances: none, apart from the bounded
-case in `exit-count` above. Default: the test stays as it is, and a new rule of this shape takes a
+below counts as achievable. Fixed: four. Remaining known instances: none, apart from the bounded
+joins above. Default: the test stays as it is, and a new rule of this shape takes a
 row.
 
 ## Permanence

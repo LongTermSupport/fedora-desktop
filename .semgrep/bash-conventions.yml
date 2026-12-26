@@ -836,7 +836,9 @@ rules:
     pattern-either:
       - patterns:
           - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*(?:--checkout-files?[ \t]|--env-local-copy[ \t]|\bcheckout-pin[ \t]))(?![^\n]*\bgit[ \t][^\n]*[ \t](?:ls-files|check-ignore)\b)(?:[^\n#"'']|\$\{?#|"[^\n"]*"|''[^\n'']*'')*?(?:"(?:[^\n"]*[^\s"])?|''(?:[^\n'']*[^\s''])?)?(?<!\[ -[a-zA-Z] )(?<!\[ -[a-zA-Z] ")(?<!\[ ! -[a-zA-Z] )(?<!\[ ! -[a-zA-Z] ")\K(?<![\w.$}-])(?<!/workspace/)(?:\.claude/ccy\b|\$(?:PWD|\{PWD\})"?/)'
-          - pattern-not-regex: '(?s)<<-?[ \t]*[''"]?(\w+)[''"]?[^\n]*\n.*?\n[ \t]*\1[ \t]*\n'
+          # A heredoc. Not a here-string (<<<word): nothing closes one, so the search for its end
+          # would read the rest of the file, once for each.
+          - pattern-not-regex: '(?s)(?<!<)<<-?[ \t]*[''"]?(\w+)[''"]?[^\n]*\n.*?\n[ \t]*\1[ \t]*\n'
           - pattern-not-regex: '\b(?:echo|printf|print_\w+)\b(?:[^\n>|;&\\"'']|"[^"\n]*"|''[^''\n]*''|\\[^\n]|\\\n)*'
           - pattern-not-regex: '\+="[^"]*"'
           - pattern-not-regex: '\[\[?[ \t]+(?:![ \t]+)?-[a-zA-Z][ \t]+(?:"[^"\n]*"|[^\s\]]+)'
