@@ -360,7 +360,7 @@ playbooks/imports/optional/common/play-rclone.yml
 # lan-scan also: `ports` stops when nmap fails and shows nmap's stderr, and exits 0 when nmap
 # succeeds with nothing to show; `watch` exits non-zero with no message of its own when arp-scan
 # fails (its errors are discarded); find-nas prints one row per host, its hostname possibly from
-# mDNS. RUN ONLY on a host where this optional play has run before: take the entry out on one
+# mDNS. qnap-finder also takes no model name from an HTTP error page (issue #801). RUN ONLY on a host where this optional play has run before: take the entry out on one
 # that never ran it. Report the PLAY RECAP line; `lan-scan --help` should still run.
 playbooks/imports/optional/common/play-network-tools.yml
 
@@ -417,7 +417,8 @@ playbooks/imports/optional/common/play-btrfs-maintenance.yml
 # Speech-to-text paste rules (issue #726; no prompt beyond the run's one sudo priming; no
 # reboot, no logout: the panel extension is unchanged, so the play leaves it as it is). It
 # builds and installs the new `wsi` (the rules in ~/.config/speech-to-text/paste-rules.json and
-# `wsi --paste-rule CLASS`) and the new `wsi-stream`, which asks wsi for the same rules. It
+# `wsi --paste-rule CLASS`; an HTTP error from a whisper.cpp server is a failed request, issue
+# #801) and the new `wsi-stream`, which asks wsi for the same rules. It
 # installs the tracked rules file, whose one rule sends Ctrl+Enter after a dictation into
 # Lightning (every other app keeps Enter), replacing any hand-made file, and fails unless
 # `wsi --paste-rule org.lightning_matrix.Lightning` answers rule 1. Report the PLAY RECAP

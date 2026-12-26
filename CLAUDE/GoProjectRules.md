@@ -5368,7 +5368,7 @@ gives it. Words the rule cannot see (a parameter, a function's result) are flagg
 
 **Known limits**: a program name built at run time or kept in a table (`internal/open`'s handlers,
 whose curl has `-fsSL`), a flag added on one path only, and a printed status that nothing reads.
-curl in a shell script is not this rule's.
+The shell half is [curl-answer-no-fail](QA.md#curl-answer-no-fail).
 
 **How to fix a violation.** Add `--fail`, so an HTTP error is curl's exit 22, or print the status
 with `-w '%{http_code}'` and judge it.
