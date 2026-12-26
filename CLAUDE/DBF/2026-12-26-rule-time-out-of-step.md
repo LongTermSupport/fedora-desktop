@@ -3,6 +3,10 @@
 **This record claims no conformance.** The class is held by a test, and the method does not accept a
 test as the detector. That is a toolchain gap under clause 3.2, referred to the owner below.
 
+**State:** the fixes are in the main line; the test and this record wait on their branch for the owner.
+Before that branch is merged, `2026-12-26-open-rules-hand-over.md` beside this file is deleted from it:
+it also describes two other rules and is of no use once they are decided.
+
 ## Specification followed
 
 Method specification 1.1.0, cached copy, with toolchain specification 0.2.0 and detector
@@ -46,7 +50,9 @@ times at most. Each file ends in one place the rule must find, which shows that 
   minutes, the rows run four at a time, and `go test` stops the package after its default of ten
   minutes. It is red then too, but names the running tests and not the reason.
 - **The limit is 24 times the time for 8 times the length.** Growth up to about the power of 1.5
-  passes. The limit stands where the changed rules pass on a busy machine, not where step ends.
+  passes. The limit stands where the changed rules pass on a busy machine, not where step ends. The most
+  measured is 16.7 on a quiet machine and 16.9 on a busier one, so a later figure of 20 to 22 is more
+  likely load than a new fault: measure again on a quiet machine before looking for one.
 - **Nine rows, eight rules of 85, in six of the 21 rule files.** The 85th rule is the half that
   `exit-count` was split into.
 - **Message:** the rule, what its file is made of, the growth measured, the limit, and
@@ -88,6 +94,10 @@ The figures are from one run, with the machine at a load of 19. The four rows ne
 shown able to fail. Their rules were in step when first measured.
 
 `(cd src-go/qa && go test -count=1 -run 'TakesTimeInStep|PassesOver|TimeoutOnOneFile' ./sttrules/)`
+
+**Again on `928431af7`,** which holds the last change to the test (`c3b71e846`), with the machine at a load
+of 9: every test passed. The growth of the nine rows was between 4.3 and 16.7 times, the most again for
+the checkout-path rule on shifts, against the limit of 24.
 
 ## Independent search
 
@@ -271,5 +281,6 @@ takes no matching time, for a limit of 120 s.
 
 The first review judged `1273287f5` and found that the work did not conform:
 [2026-12-26-rule-time-out-of-step-review.md](2026-12-26-rule-time-out-of-step-review.md) holds it, with
-what resolved each finding. The second judged `51cd963d5`, found the same, and is in that file too. A
-third review of the final commit is still to come.
+what resolved each finding. The second judged `51cd963d5`, found the same, and is in that file too. The
+third read `928431af7`, ran nothing, and found that the work conforms once two points of this record
+were mended, apart from the gap this record begins with.

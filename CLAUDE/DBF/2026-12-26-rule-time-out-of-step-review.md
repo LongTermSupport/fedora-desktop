@@ -34,3 +34,16 @@ reviewed commit green on the tests it ran, and it did not run the whole gate.
 | 6. The longest here-document is 221 lines, not 209                                                 | record | corrected                                                                                         |
 | 7. What `exit-count` newly sees was described wrongly                                              | record | corrected                                                                                         |
 | 8. An empty here-document hid the lines after it                                                   | work   | a case red in `f9fd7088c`, then the rule changed                                                  |
+
+## Third review
+
+A third reader judged `928431af7` by reading, and ran nothing. The same reader had read two earlier
+commits of the branch. **Verdict: conforms, once findings 1 and 2 are in the record**, over and above the
+recorded gap that a test holds the class.
+
+| Finding                                                                                   | Kind   | What resolved it                                                                |
+| ----------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------- |
+| 1. The green run of the timing tests on the reviewed commit is not in the record          | record | the commit, the command and the growth, under "Proof"                           |
+| 2. Nothing says that the hand-over file, which also describes two other rules, has to go  | record | the State of the record says so                                                 |
+| 3. The most growth measured is not beside the limit, so load could be read as a new fault | record | said beside the limit                                                           |
+| 4. The test compares semgrep's own spelling of a time-out                                 | work   | no change asked for; `TestRanIntoTheTimeLimitReadsTheReport` pins that spelling |

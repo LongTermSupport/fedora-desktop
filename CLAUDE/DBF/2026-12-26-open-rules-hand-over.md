@@ -13,30 +13,28 @@ its own branch. Nothing here replaces them.
 - **Shown:** 333 planted faults, all caught, in a second run by another reader. The whole tree has one
   place left, a note in a finished plan.
 - **Left, in order:**
-  1. The sixth conformance review, of that commit. A finding about the work needs a commit and a new
-     review; one about the record needs a new text.
-  2. The review and its answers into the review file, and the State line of the record.
+  1. The answers to the sixth conformance review of that commit: two findings about the work, three
+     about the record. The record on that branch says how each is resolved.
+  2. The whole-tree run, the planted faults and a seventh review, all on the new commit. A finding about
+     the work needs a commit and a new review; one about the record needs a new text.
   3. One independent read of the final commit.
 - **The owner's:** that one note, to be changed or left out of the rule. Until then no exclusion.
 
 ## #797, `fix-797-proc-read`
 
-- **Work commit:** `ebdf50df4`. Its record is `2026-12-25-proc-read-ends-with-process.md`. The last
-  change clears a reader's own number held as text, and has not been run over the whole tree yet.
-- **Left, in order:**
-  1. `scripts/qa-walk-open.bash` with no paths. 459 files should pass and none fail.
-  2. `go test ./cmd/qa-walk-open/` in `src-go/qa`.
-  3. The record's section "Green through the entry point", which names an older commit.
-  4. The sixth conformance review, then one independent read.
+- **Work commit:** `ebdf50df4`. Its record is `2026-12-25-proc-read-ends-with-process.md`.
+- **Shown:** `scripts/qa-walk-open.bash` over the whole tree, 459 files passed and none failed, and the
+  tests of `cmd/qa-walk-open`.
+- **Left, in order:** the sixth conformance review, its answers into the review file, then one
+  independent read.
 - **The owner's:** the known places that the record names.
 
 ## #771, `fix-771-rules-in-step`
 
 - **Work commit:** `c3b71e846`. Its record is `2026-12-26-rule-time-out-of-step.md`.
-- **Left, in order:**
-  1. The timing tests with the real semgrep, on that commit, with the command in the record's section
-     "Proof". They need a quiet machine. The tests that need no semgrep passed.
-  2. The third conformance review, then one independent read.
+- **Shown:** the timing tests passed with the real semgrep, and the third review found that the work
+  conforms.
+- **Left:** one independent read of the branch. Before a merge, this file goes.
 - **The owner's:** the two decisions in the record.
 
 ## Working on them
