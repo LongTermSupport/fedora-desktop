@@ -55,6 +55,7 @@ func realRun(t *testing.T, files map[string]string, args ...string) outcome {
 		"scripts/qa-trees.tsv":   "shell\t.semgrep\npython\t.venv\n",
 		".semgrep/walk-open.yml": projectFile(t, ".semgrep/walk-open.yml"),
 		".semgrep/walk-open.py":  projectFile(t, ".semgrep/walk-open.py"),
+		".semgrep/proc-read.py":  projectFile(t, ".semgrep/proc-read.py"),
 		"helpers/clean.py":       "print('hi')\n",
 		"extensions/panel.js":    "export const a = 1;\n",
 	}
@@ -134,7 +135,7 @@ def state_or_gone(pid):
 `
 
 // A process's /proc file read after a look is reported; one read with its end as an answer is not.
-func TestRealSemgrepReportsAProcessReadThatForgetsItsEnd(t *testing.T) {
+func TestRealJudgeReportsAProcessReadThatForgetsItsEnd(t *testing.T) {
 	got := realRun(t, map[string]string{"helpers/state.py": procReads})
 	if got.code != sttrules.ExitFailed {
 		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
@@ -185,6 +186,21 @@ func TestRealSemgrepFailsARuleItsFixtureDisproves(t *testing.T) {
 func TestJavaScriptIsNotThisGatesLanguage(t *testing.T) {
 	got := realRun(t, nil, "extensions/panel.js")
 	if got.code != sttrules.ExitCannotRun || !strings.Contains(got.stderr, "extensions/panel.js is not Python") {
+		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+}
+
+// The judge of proc-read-ends-with-process proves itself against its fixture on every run: a
+// fixture that marks a read the judge cannot report fails the run, never a clean tree.
+func TestRealJudgeFailsAFixtureItDisproves(t *testing.T) {
+	fixture := projectFile(t, ".semgrep/proc-read.py") + `
+
+def marked_but_sound():
+    # ruleid: proc-read-ends-with-process
+    return 1
+`
+	got := realRun(t, map[string]string{".semgrep/proc-read.py": fixture})
+	if got.code != sttrules.ExitFailed || !strings.Contains(got.stderr, "judge failed its fixture .semgrep/proc-read.py") {
 		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
 	}
 }

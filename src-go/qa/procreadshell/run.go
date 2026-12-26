@@ -1,7 +1,7 @@
 // Package procreadshell is the shell half of the rule proc-read-ends-with-process (CLAUDE/QA.md;
 // issue #797): a script that reads a process's file under /proc takes the status that says the
 // process has ended. It judges shell files, shell templates, and the scripts plays run and write.
-// The judge is qa/internal/procread. The Python half is .semgrep/walk-open.yml.
+// The judge is qa/internal/procread. The Python half is the judge in qa/sttrules/procread.py.
 package procreadshell
 
 import (

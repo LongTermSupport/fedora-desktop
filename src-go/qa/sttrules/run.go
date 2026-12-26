@@ -92,6 +92,8 @@ type Spec struct {
 	languages []language
 	fixtures  map[language]string
 	usage     string
+	// procJudge is whether the Python judge of proc-read-ends-with-process also runs (procread.go).
+	procJudge bool
 }
 
 // SpeechToText is the gate for the rules in .semgrep/speech-to-text.yml.
@@ -116,8 +118,8 @@ var HookHandlers = Spec{
 }
 
 // WalkOpen is the gate for the rules in .semgrep/walk-open.yml: Python that opens an entry a
-// directory walk found without checking it is a regular file, or reads a process's /proc file
-// without taking the process's end as an answer (issue #797).
+// directory walk found without checking it is a regular file. It also runs the judge of
+// proc-read-ends-with-process (issue #797), which reads the syntax tree (procread.go).
 var WalkOpen = Spec{
 	command:   "qa-walk-open",
 	title:     "walk-open rule",
@@ -125,6 +127,7 @@ var WalkOpen = Spec{
 	languages: []language{langPy},
 	fixtures:  map[language]string{langPy: walkPyFixtureFile},
 	usage:     walkUsageText,
+	procJudge: true,
 }
 
 // StdinWait is the gate for the rule in .semgrep/stdin-wait.yml (issue #260): Python that reads
@@ -233,9 +236,10 @@ not complete (semgrep missing or broken, a file handed to it not scanned).
 const walkUsageText = `usage: qa-walk-open [--root DIR] [--scripts DIR] [PATH...]
 
 The rules in .semgrep/walk-open.yml (Python that opens an entry a directory walk found without
-checking it is a regular file, so a named pipe blocks it for ever; Python that reads a process's
-/proc file without taking the process's end as an answer) over every Python file git would
-publish, after proving each rule against its fixture in .semgrep/.
+checking it is a regular file, so a named pipe blocks it for ever) over every Python file git
+would publish, after proving each rule against its fixture in .semgrep/; and the judge of Python
+that reads a process's /proc file without taking the process's end as an answer, proven against
+.semgrep/proc-read.py.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
@@ -434,13 +438,28 @@ func (g *gate) run(paths []string) error {
 	if err = g.proveRules(ctx, rules); err != nil {
 		return err
 	}
+	if g.spec.procJudge {
+		if err = g.proveProcJudge(ctx); err != nil {
+			return err
+		}
+	}
 	sets, err := g.files(paths)
 	if err != nil {
 		return err
 	}
-	got, err := g.scan(ctx, rules, g.withoutExcluded(rules, sets, len(paths) > 0))
+	kept := g.withoutExcluded(rules, sets, len(paths) > 0)
+	got, err := g.scan(ctx, rules, kept)
 	if err != nil {
 		return err
+	}
+	if g.spec.procJudge && len(kept[langPy]) > 0 {
+		judged, judgeErr := g.runProcJudge(ctx, kept[langPy])
+		if judgeErr != nil {
+			return judgeErr
+		}
+		for _, f := range judged {
+			got.found = append(got.found, finding{path: f.path, line: f.line, rule: procRule})
+		}
 	}
 	g.verdict = g.finish(got)
 	return nil
