@@ -546,6 +546,14 @@ the command. A line scan (the annotation is a comment, which a YAML load drops) 
 list of `qa/internal/repofiles` under `playbooks/` and `tasks/`; `SPEC-qa-ansible-pause.md` (E1-E17) is the
 specification, and the rule is proven against `tests/fixtures/ansible-pause` by its Go tests.
 
+`qa/procreadshell` + `qa/cmd/qa-proc-read-shell` (same nested module) are
+`scripts/qa-proc-read-shell.bash`, the shell half of the rule proc-read-ends-with-process (issue
+#797; the Python half is `qa/cmd/qa-walk-open`): the script only builds and runs the command. The
+judge is `qa/internal/procread`, over the `mvdan.cc/sh` syntax tree; the package owns which texts
+are shell: the `shell` list of `qa/internal/repofiles`, shell templates and the scripts of plays
+(`qa/internal/playscripts`, shared with `qa/probeexitrules`). Every run proves the rule against
+`tests/fixtures/proc-read-shell` first.
+
 `qa/vmtestmanifest` + `qa/cmd/qa-vmtest-manifest` (same nested module) are
 `scripts/qa-vmtest-manifest.bash`, the VM-test scenario manifest gate: the script only builds and
 runs the command. `vars/vm-test-scenarios.yml` is decoded strictly as YAML (`go.yaml.in/yaml/v3`),

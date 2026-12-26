@@ -694,6 +694,36 @@ func TestAPauseGateEditRunsTheGate(t *testing.T) {
 	}
 }
 
+// A change to a file whose scripts the shell half of proc-read-ends-with-process judges (a shell
+// script, a play, a template), or to the gate itself, runs the gate whole; its fixtures run the go
+// check too.
+func TestTheProcReadShellGateRunsForTheFilesItJudges(t *testing.T) {
+	for f, text := range map[string]string{
+		"scripts/x.bash": "#!/usr/bin/bash", "files/x/tool": "#!/usr/bin/env bash",
+		"playbooks/imports/play-x.yml": "- name: x", "tasks/t.yaml": "- name: x", "roles/r/tasks/main.yml": "- name: x",
+		"files/x/tool.bash.j2": "#!/usr/bin/bash", "scripts/qa-proc-read-shell.bash": "#!/usr/bin/bash",
+		"src-go/qa/procreadshell/run.go": "// x", "src-go/qa/cmd/qa-proc-read-shell/main.go": "// x",
+		"src-go/qa/internal/procread/procread.go": "// x", "src-go/qa/internal/playscripts/playscripts.go": "// x",
+		"src-go/qa/internal/probeexit/jinja.go":     "// x",
+		"tests/fixtures/proc-read-shell/clean.bash": "#!/usr/bin/bash",
+	} {
+		w := newWorld(t)
+		w.touch(f, text)
+		if p := w.classify([]string{f}); !p.has("proc-read-shell") {
+			t.Errorf("%s does not run proc-read-shell: %v", f, keys(p))
+		}
+	}
+	w := newWorld(t)
+	w.touch("tests/fixtures/proc-read-shell/flagged.bash", "#!/usr/bin/bash")
+	if p := w.classify([]string{"tests/fixtures/proc-read-shell/flagged.bash"}); !p.has("go") {
+		t.Errorf("a fixture does not run the go check: %v", keys(p))
+	}
+	w.touch("vars/v.yml", "a: 1")
+	if p := w.classify([]string{"vars/v.yml"}); p.has("proc-read-shell") {
+		t.Errorf("a vars file runs the gate: %v", keys(p))
+	}
+}
+
 // An edit to the VM-test manifest, the Fedora version, the host's validator, a guest script, the
 // gate's wrapper, Go package or command, the shared discovery or the trees table runs the whole
 // vmtest-manifest gate (SPEC-qa-changed B46); the manifest counts as covered by it; the wrapper
@@ -1412,7 +1442,7 @@ func TestAChangeOfTheKitsVersionRunsTheGatesBuiltOnIt(t *testing.T) {
 			"extracted-trees", "find-race", "gh-scopes", "go-deps", "go-vuln", "hidden-bindings",
 			"hook-handler-rules", "hook-handlers", "js", "notice-stack", "path-run-import", "patterns",
 			"place-issued-token", "plan-coherence", "plan-script-logging", "plan-tests", "prompt-git",
-			"python", "ready-wait", "seat-number-text", "secret-screen", "statvfs-size", "stdin-wait",
+			"proc-read-shell", "python", "ready-wait", "seat-number-text", "secret-screen", "statvfs-size", "stdin-wait",
 			"stt-rules", "teamchat-keeps-off-v1", "temp-exclusive", "toolchain", "version-pins",
 			"vmtest-manifest", "walk-open",
 		} {

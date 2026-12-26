@@ -38,8 +38,10 @@ not a literal, to a call that opens, lists or resolves it. It is satisfied where
 > process as the answer that it is gone: except (FileNotFoundError, ProcessLookupError).
 
 **Left out as not carrying the hazard:** `/proc/self` and the reader's own number in the spellings the fixture holds,
-because the process that ends is the reader itself (its threads are judged, since one can end alone); files such as `/proc/stat`, because they belong to no process; and `os.stat` and its family, which read
-nothing, so only the missing path can meet them. The search looked at the first two and found no instance.
+because the process that ends is the reader itself (its threads are judged, since one can end alone); and files such as
+`/proc/stat`, because they belong to no process. The search looked at both and found no instance.
+
+**A look that reads nothing** (`os.stat` and its family) is judged for the missing path alone, the one end it can meet.
 
 **The next wider rule, not built:** any file that another program can remove between a look and a read. There the true
 answer is not always "gone", so it is another class.
@@ -144,7 +146,8 @@ answer.
 | the same, raised again under an `if` that means the end   | no       | a known miss; owner, referral 1                                |
 | a read by another program or by `shutil`                  | no       | QA.md; owner, referral 1                                       |
 | the same in a program held in a string                    | no       | the three reads the search found; the gap below                |
-| the same in Go, and in shell                              | no       | read by hand, below; owner, referrals 3 and 4                  |
+| the same in shell                                         | yes      | `tests/fixtures/proc-read-shell`; its limits are in QA.md      |
+| the same in Go                                            | no       | read by hand, below; owner, referral 3                         |
 
 - **Caught:** the six reads in the test helper, the agent filter and the container watch.
 - **In the class and missed:** the three in `helpers/agent_bus_lxc/derive.py`, and two in Plan 00201's checker,
@@ -170,8 +173,11 @@ and is required by clause 3.1's upper bound." For what stays narrower, section 4
   fixes the first rule had six findings; the search added three, and reading its one unsure place added two. Eleven in
   all.
 - **JavaScript:** one reader, which takes any failure as "not running".
-- **Shell:** read by hand. A failed read there gives one status for both ends. One script of an active plan,
-  `probe-pointer.bash` of Plan 00143, had a read that was not tested; it is fixed. Three scripts of finished plans have six.
+- **Shell:** read by hand, then judged by the shell gate over the whole tree. A failed read there gives one status for
+  both ends. One script of an active plan, `probe-pointer.bash` of Plan 00143, had a read that was not tested; it is
+  fixed. Three scripts of finished plans have five. The reading had counted a sixth, line 121 of Plan 00157's
+  `reap-stuck-triage.bash`. It is sound: that read is the last command of its function, and the function's one caller
+  tests the status. The gate does not report it.
 - **Go:** read by hand, tests included. The ssh commands, the media helper and the rclone client take any failure of the
   read as "gone" or "not a parent"; the QA lock is above. One moved tree has five places that take only the first end.
 
@@ -179,11 +185,11 @@ and is required by clause 3.1's upper bound." For what stays narrower, section 4
 | -------- | --------- | ----- | --------- |
 | Python   | 11        | 11    | 0         |
 | Go       | 5         | 0     | 5         |
-| Shell    | 7         | 1     | 6         |
+| Shell    | 6         | 1     | 5         |
 
-The six in shell, none of which runs again:
+The five in shell, none of which runs again:
 
-- Plan 00157, `reap-stuck-triage.bash`, lines 118, 119, 121 and 144.
+- Plan 00157, `reap-stuck-triage.bash`, lines 118, 119 and 144.
 - Plan 00111, `probe-mass-terminal-death.bash`, line 340, and `insulation-steps.bash`, line 177.
 
 The five in Go are in code this repository no longer owns. Their files and lines are in the team's private tracker, which
@@ -218,16 +224,14 @@ The rule waits for all five.
    the rule may land with the five known reports of sound code.
 2. "Accepting a known [Instance] as unfixed for any reason." Five places in Go, in a tree that has moved to its own
    repository. The gate on moved trees refuses a change there, so they go when the tree is deleted (issue #783). The same
-   bullet, for the six shell reads named above. The project's
+   bullet, for the five shell reads named above, which the shell gate reports. The project's
    [documentation strategy](../core/DocumentationStrategy.core.md) says of an archived file that "it is never
    retro-edited", and to fix them would be a small edit to each.
 3. "Deciding that a [Class] will not be defended at all, where a [Rule] for it is achievable." The Go part. An analyzer
    with its fixtures would do it, and could block only once the moved tree is gone. Pending.
-4. The same bullet, for the shell part. A text pattern will not do: whether a failed read is taken depends on where the
-   command stands (an `if`, an `||`, a substitution inside another command) and on `set -e`. A rule on the syntax tree
-   can tell, as the probe-exit gate does for another class. By the reading above it would find the six reads of finished
-   plans and nothing else. To build it is within the practitioner's authority, and finished plans can be left out of it as
-   `stdin-wait.yml` leaves them out, once referral 2 says that they stay. Pending.
+4. The shell part is built: `scripts/qa-proc-read-shell.bash`, a judge on the syntax tree. Over the whole tree it reports
+   the five reads of finished plans and nothing else, and no exclusion was added. While referral 2 is open it cannot be
+   green, so it waits with the rest. What to do with the five is that referral's question. Pending.
 5. "Where the [Practitioner] is not confident that code they are about to exclude is free of the [Hazard], that exclusion
    is a [Suppression] and belongs to the [Owner], whatever it is called." The handler that raises an error of another kind.
    To report it would report Plan 00201's checker, which is right to stop. One place in the tree. Pending.
