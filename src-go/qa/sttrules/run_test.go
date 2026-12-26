@@ -694,6 +694,19 @@ func TestAParseErrorInTheReportIsExitTwoListingTheFile(t *testing.T) {
 	w.wantStderr("ERROR: ", "helpers/mod.py", "Syntax error")
 }
 
+// S14, issue #771: a rule that ran into its time limit on one file gave no verdict on it.
+func TestATimeoutOnOneFileIsExitTwoNamingTheFile(t *testing.T) {
+	w := newWorld(t, nil)
+	w.fake.scan = func(_ string, files []string) proc.Result {
+		return reportFor(t, files, nil, []map[string]string{{"path": "helpers/mod.py", "type": "Timeout", "message": "timed out"}})
+	}
+	w.wantExit(ExitCannotRun, w.run())
+	w.wantStderr("ERROR: ", "helpers/mod.py", "Timeout")
+	if w.stdout.Len() != 0 {
+		t.Fatalf("stdout %q", w.stdout.String())
+	}
+}
+
 // S15
 func TestALostFileIsNamedAndNotAPass(t *testing.T) {
 	w := newWorld(t, map[string]string{"helpers/mod2.py": "x\n"})

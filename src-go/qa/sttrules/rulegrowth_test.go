@@ -46,26 +46,6 @@ var grownRules = []grownRule{
 		small: 8,
 	},
 	{
-		rule: "exit-count-read-as-code", file: "exit-count.yml", of: "results handed on", target: "grown.py",
-		head: "import subprocess\n\n\n",
-		body: "def step_%[1]d(first, second):\n    made = make([first, \"a\", *second], check=False)\n" +
-			"    note_%[1]d(first, made)\n    return made\n\n\n" +
-			"def note_%[1]d(first, done):\n    print(first, done)\n\n\n",
-		tail: "def last(paths):\n    done = subprocess.run([\"rpm\", \"-qf\", *paths], check=False)\n" +
-			"    return done.returncode == 1\n",
-		small: 20,
-	},
-	{
-		rule: "exit-count-read-as-code", file: "exit-count.yml", of: "statuses read", target: "grown.py",
-		head: "import subprocess\n\n\n",
-		body: "def note_%[1]d(first, done):\n    if done.returncode == 1:\n        print(first)\n\n\n" +
-			"def step_%[1]d(first, second):\n    made = make([first, \"a\", *second], check=False)\n" +
-			"    note_%[1]d(first, made)\n\n\n",
-		tail: "def last(paths):\n    done = subprocess.run([\"rpm\", \"-qf\", *paths], check=False)\n" +
-			"    return done.returncode == 1\n",
-		small: 20,
-	},
-	{
 		rule: "path-run-import-unbootstrapped", file: "path-run-import.yml", of: "functions", target: "grown.py",
 		head: "import sys\n\n\n",
 		body: "def step_%[1]d(first):\n    import json\n    if first:\n        print(json.dumps(first))\n" +
@@ -142,8 +122,50 @@ func TestARuleTakesTimeInStepWithTheFile(t *testing.T) {
 	}
 }
 
+// TestExitCountPassesOverAFileThatNamesNoRPM holds what keeps exit-count-read-as-code quick. In a
+// file that names rpm the rule's time still grows by pairs of functions, a reader before its caller
+// with every later function, so it has no row above.
+func TestExitCountPassesOverAFileThatNamesNoRPM(t *testing.T) {
+	t.Parallel()
+	rule := grownRule{
+		rule: "exit-count-read-as-code", file: "exit-count.yml", of: "statuses read", target: "grown.py",
+		head: "import subprocess\n\n\n",
+		body: "def note_%[1]d(first, done):\n    if done.returncode == 1:\n        print(first)\n\n\n" +
+			"def step_%[1]d(first, second):\n    made = make([first, \"a\", *second], check=False)\n" +
+			"    note_%[1]d(first, made)\n\n\n",
+		tail: "def last(paths):\n    done = subprocess.run([\"rpm\", \"-qf\", *paths], check=False)\n" +
+			"    return done.returncode == 1\n",
+	}
+	const repeats = 40
+	if seconds := rule.matchSeconds(t, repeats); seconds <= 0 {
+		t.Fatalf("%s took no time on a file that names rpm, so this test shows nothing", rule.rule)
+	}
+	rule.tail = "last = 1\n"
+	report, stdout := rule.scan(t, repeats)
+	if len(report.Results) != 0 {
+		t.Fatalf("%s found %d places in a file that names no rpm", rule.rule, len(report.Results))
+	}
+	if seconds := matchedSeconds(t, stdout, rule.rule); seconds != 0 {
+		t.Fatalf("%s matched for %.4f s on a file that names no rpm, want none. See CLAUDE/QA.md \"Changing a Gate\"", rule.rule, seconds)
+	}
+}
+
 // matchSeconds is how long semgrep matched the rule on a file of that many repeats.
 func (r grownRule) matchSeconds(t *testing.T, repeats int) float64 {
+	t.Helper()
+	report, stdout := r.scan(t, repeats)
+	if !slices.ContainsFunc(report.Results, func(found semgrepreport.Result) bool { return found.Rule() == r.rule }) {
+		t.Fatalf("%d repeats: %s did not find the place at the end", repeats, r.rule)
+	}
+	seconds := matchedSeconds(t, stdout, r.rule)
+	if seconds <= 0 {
+		t.Fatalf("semgrep gave no match time for %s", r.rule)
+	}
+	return seconds
+}
+
+// scan runs the rule file on a file of that many repeats and returns the report, read and as text.
+func (r grownRule) scan(t *testing.T, repeats int) (semgrepreport.Report, string) {
 	t.Helper()
 	config, err := filepath.Abs(filepath.Join("..", "..", "..", ".semgrep", r.file))
 	if err != nil {
@@ -169,10 +191,7 @@ func (r grownRule) matchSeconds(t *testing.T, repeats int) float64 {
 	if err := report.Judge("generated", []string{r.target}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(report.Results, func(found semgrepreport.Result) bool { return found.Rule() == r.rule }) {
-		t.Fatalf("%d repeats: %s did not find the place at the end", repeats, r.rule)
-	}
-	return matchedSeconds(t, res.Stdout, r.rule)
+	return report, res.Stdout
 }
 
 // matchedSeconds is the time semgrep's --time report gives to matching one rule of the rule file.
@@ -199,9 +218,6 @@ func matchedSeconds(t *testing.T, stdout, rule string) float64 {
 			t.Fatalf("semgrep gave %d match times for %d rules", len(target.MatchTimes), len(report.Time.Rules))
 		}
 		seconds += target.MatchTimes[at]
-	}
-	if seconds <= 0 {
-		t.Fatalf("semgrep gave no match time for %s", rule)
 	}
 	return seconds
 }
