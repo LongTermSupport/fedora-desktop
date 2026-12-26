@@ -4,6 +4,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -12,8 +13,25 @@ import (
 // valueLetters are curl's short options that take a value, which ends a cluster.
 const valueLetters = "AbcCdDeEFhHKmoPQrtTuUwxXyYz"
 
-// held is a word that is one variable, or every element of an array, with a default or without.
-var held = regexp.MustCompile(`^\$(?:([A-Za-z_]\w*)|\{(\w+)(?:\[[@*]\])?(?::?[-+].*)?\})$`)
+// held is a word that is one variable, or every element of an array, with a default or without, or
+// with a word that stands in its place when it is set.
+var held = regexp.MustCompile(`^\$(?:([A-Za-z_]\w*)|\{(\w+)(?:\[[@*]\])?(?::?(?:-.*|\+(.*)))?\})$`)
+
+// heldName is the variable whose value a word is, or nothing.
+func heldName(word string) string {
+	parts := held.FindStringSubmatch(word)
+	if parts == nil {
+		return ""
+	}
+	name := parts[1] + parts[2]
+	if strings.Contains(word, "+") && heldName(parts[3]) != name {
+		return ""
+	}
+	return name
+}
+
+// endsOperation is the option after which curl's options are for another address.
+func endsOperation(arg string) bool { return arg == "--next" || hasFlag(arg, ":") }
 
 // told is whether the script shows this curl told to write no error page, each time it runs it.
 func (s script) told(curl command) bool {
@@ -26,19 +44,25 @@ func (s script) told(curl command) bool {
 }
 
 // toldBy is whether these words hold the option where a run stands. An array or a variable the
-// script does not surely fill with it shows nothing, so it does not clear the curl.
+// script does not surely fill with it shows nothing, so it does not clear the curl. Each of several
+// operations needs its own.
 func (s script) toldBy(args []string, at run, depth int) bool {
 	told := false
 	for i := 0; i < len(args) && depth < maxDepth; i++ {
 		arg := args[i]
 		switch {
-		case arg == "--fail-with-body":
-			told = false // a curl that takes both may keep the later one
+		case arg == "--fail-with-body" || arg == "--no-fail":
+			told = false // a curl that takes both of the first may keep the later one
 		case arg == "--fail" || hasFlag(arg, "f"):
 			told = true
-		case held.MatchString(arg):
-			name := held.FindStringSubmatch(arg)
-			told = told || s.filledToFail(name[1]+name[2], at, depth)
+		case heldName(arg) != "":
+			told = told || s.filledToFail(heldName(arg), at, depth)
+		}
+		if endsOperation(arg) {
+			if !told {
+				return false
+			}
+			told = false
 		}
 		if takesNext(arg, valueLetters, nil) {
 			i++
@@ -62,7 +86,8 @@ func hasFlag(arg, flag string) bool {
 // filling is one assignment to an array or a variable, by the words it gives.
 type filling struct {
 	words []string
-	adds  bool // it keeps what was there
+	adds  bool   // it keeps what was there
+	slot  string // the place in the array it writes over, as written
 	place place
 }
 
@@ -95,7 +120,16 @@ func (s *script) fill(n *syntax.Assign, around []syntax.Node) {
 	if n.Naked && !declared {
 		return
 	}
-	f := filling{adds: n.Append || n.Index != nil, place: place{int(n.Pos().Offset()), around}}
+	f := filling{adds: n.Append, place: place{int(n.Pos().Offset()), around}}
+	if n.Index != nil && !n.Append {
+		f.slot = "(a place nothing here can read)"
+		if word, ok := n.Index.(*syntax.Word); ok {
+			f.slot = plain(word)
+		}
+		if strings.HasPrefix(f.slot, "${#") {
+			f.adds, f.slot = true, ""
+		}
+	}
 	if n.Array != nil {
 		for _, e := range n.Array.Elems {
 			f.words = append(f.words, plain(e.Value))
@@ -180,13 +214,20 @@ func (s script) filledToFail(name string, at run, depth int) bool {
 	}
 	slices.SortStableFunc(before, func(a, b made) int { return slices.Compare(a.path, b.path) })
 	holds := false
+	var whole []string
 	for _, m := range before {
 		gives := s.toldBy(m.by.words, m.run, depth+1)
 		sure := surely(m.around, at.around)
-		if m.by.adds {
+		switch {
+		case m.by.adds:
 			holds = holds || gives && sure
-		} else {
+		case m.by.slot != "":
+			at, err := strconv.Atoi(m.by.slot)
+			spares := err == nil && (at >= len(whole) || !s.toldBy(whole[at:at+1], m.run, depth+1))
+			holds = gives && sure || holds && (gives || spares)
+		default:
 			holds = gives && (holds || sure)
+			whole = m.by.words
 		}
 	}
 	return holds

@@ -15,6 +15,13 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
+const (
+	// body saves a page and tells of the error by its exit status only.
+	body = "curl -sS --fail-with-body -o page URL"
+	// sum checks the page saved by the sum of an empty file.
+	sum = "echo 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  page' | sha256sum -c -"
+)
+
 // The hazard itself, with the real curl and bash: a server answers 404 with a page that is a
 // script. The page must run exactly where the rule reports the command, so the rule and the
 // behaviour it stands for cannot part.
@@ -42,6 +49,43 @@ func TestRealAnErrorPageRunsOnlyWhereTheRuleReports(t *testing.T) {
 		"saved, then printed":    {"curl -sS -o page URL\ncat page | bash", true},
 		"through a filter":       {"curl -sS URL | grep -v '^#' | bash", true},
 		"held, with body":        {"text=$(curl -sS --fail-with-body URL)\nbash -c \"$text\"", true},
+
+		"written by dd":              {"curl -sS URL | dd of=page status=none\nbash page", true},
+		"written by a shell's text":  {"curl -sS URL | sh -c 'cat > page'\nbash page", true},
+		"run by an earlier function": {"run() { bash page; }\ncurl -sS -o page URL\nrun", true},
+		"moved elsewhere, run there": {"mkdir d\ncurl -sS -o page URL\nmv page d/page\nbash d/page", true},
+		"option written over":        {"o=(-f)\no[0]=-sS\ncurl \"${o[@]}\" URL | bash", true},
+		"another element written":    {"o=(-f)\no[1]=-sS\ncurl \"${o[@]}\" URL | bash", false},
+		"another word in its place":  {"o=-f\ncurl ${o:+-sS} URL | bash", true},
+		"option taken back":          {"curl -sS -f --no-fail URL | bash", true},
+		"the second address without": {"curl -sS -f URL --next -sS URL | bash", true},
+		"both addresses with it":     {"curl -sS -f URL --next -sS -f URL | bash", false},
+
+		"with body, || exit":           {body + " || exit 1\nbash page", false},
+		"with body, || say so":         {body + " || echo failed\nbash page", true},
+		"with body, || say and exit":   {body + " || { echo failed; exit 1; }\nbash page", false},
+		"with body, || a function":     {"die() { exit 1; }\n" + body + " || die\nbash page", false},
+		"with body, || a weak one":     {"die() { echo no; }\n" + body + " || die\nbash page", true},
+		"with body, && run":            {body + " && bash page", false},
+		"with body, if":                {"if " + body + "; then bash page; fi", false},
+		"with body, if not, exit":      {"if ! " + body + "; then exit 1; fi\nbash page", false},
+		"with body, if not, say so":    {"if ! " + body + "; then echo no; fi\nbash page", true},
+		"with body, strict":            {"set -e\n" + body + "\nbash page", false},
+		"with body, strict, taken off": {"set -e\nset +e\n" + body + "\nbash page", true},
+		"with body, strict, && more":   {"set -e\n" + body + " && echo got\nbash page", true},
+		"with body, strict, list end":  {"set -e\ntrue && " + body + "\nbash page", false},
+		"with body, strict, turned":    {"set -e\n! " + body + "\nbash page", true},
+		"with body, strict, tried":     {"set -e\nget() { " + body + "; }\nget || echo no\nbash page", true},
+		"with body, strict, called":    {"set -e\nget() { " + body + "; }\nget\nbash page", false},
+		"with body, strict, a pipe":    {"set -e\ncurl -sS --fail-with-body URL | cat > page\nbash page", true},
+		"with body, left the function": {"get() { " + body + " || return 1; }\nget\nbash page", true},
+		"with body, its own subshell":  {"(" + body + " || exit 1)\nbash page", true},
+		"with body, the loop's rest":   {"for a in 1; do " + body + " || continue; bash page; done", false},
+
+		"summed, && run":       {"curl -sS -o page URL\n" + sum + " && bash page", false},
+		"summed, strict":       {"set -e\ncurl -sS -o page URL\n" + sum + "\nbash page", false},
+		"summed, passed over":  {"curl -sS -o page URL\n" + sum + "\nbash page", true},
+		"summed, another file": {"set -e\ntouch other\ncurl -sS -o page URL\n" + strings.ReplaceAll(sum, "page", "other") + "\nbash page", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			script := strings.ReplaceAll(c.script, "URL", server.URL)

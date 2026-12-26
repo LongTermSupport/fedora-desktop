@@ -3078,8 +3078,8 @@ told to fail on an HTTP error with `--fail` (`-f`). The output counts whether it
 (through a filter, into a subshell or group, to another host or a container), into the text or the
 input given to a shell or an interpreter (`-c`, `-e`, a here-string, a substitution), into a file a
 later line runs, unpacks, prints to a shell or puts in a command directory, or into a keyring.
-`--fail-with-body` does not do: it writes the error page and tells of the error only by curl's exit
-status. Run by `qa-download-fail.bash`, blocking, with no allowlist. Judged: shell files, shell templates (`.j2`),
+`--fail-with-body` does not do by itself: it writes the error page and tells of the error only by curl's
+exit status. Run by `qa-download-fail.bash`, blocking, with no allowlist. Judged: shell files, shell templates (`.j2`),
 the scripts plays run and write, Dockerfiles, and the `bash`, `sh`, `shell` and `dockerfile` blocks
 of Markdown files, because people copy those. The command's own test runs a real curl against a
 server that answers 404 and holds that the page runs exactly where the rule reports.
@@ -3096,14 +3096,25 @@ curl runs and nothing may take it away again: assignments are followed in the or
 through the functions the script calls. One made in a subshell, for a single command, in a function
 nothing calls, or only when some test holds (in an `if`, a `case`, a loop, or after `&&`) gives
 nothing, and neither do options from the caller or from `"$@"`. The curl is then a finding: write
-`-f` on the curl itself.
+`-f` on the curl itself. An element written over in an array counts as the loss of `-f` unless it is
+plainly another element. Each address after `--next` needs its own `-f`.
 
-**Reported though the script may stop by itself.** A script that checks a checksum, compares the
-HTTP status or stops on the exit status of a curl given `--fail-with-body` before it runs the file
-is still a finding: the rule does not judge whether such a check surely stops the script.
+**A script that stops first is no finding.** Two checks count when the file is saved and run later: the
+exit status of a curl given `--fail-with-body`, and `sha256sum -c` (or another `sha…sum`, `b2sum`,
+`shasum`) of sums that name the file in the script itself. A failure has to keep the file from being
+run: the run stands after `&&` or in the branch taken on success, the other branch or `||` leaves by
+`exit`, `return`, `break` or `continue`, or `set -e` is surely on there. A file saved straight into a
+command directory is a finding whatever is checked.
 
-**What it does not see.** A function that prints a download its caller runs, or that wraps curl for
-its callers; a pipe through a program it does not know as a filter of text (it knows the archive
+**Reported though a person may judge it sound.** A script that compares the HTTP status itself, or keeps
+curl's exit status in a variable and tests that; one that checks a signature, or sums from a file it
+downloaded too; a saved file moved or copied to a place the script does not write out. A file moved to a
+place that is written out is followed there.
+
+**What it does not see.** A function that prints a download its caller runs, that wraps curl for
+its callers, or that is given the file's name and runs it; a tool that runs, unpacks or installs and is
+not in the judge's lists (`src-go/qa/internal/fetchfail/forms.go`); a pipe through a program it does not
+know as a filter of text (it knows the archive
 tools and the common line filters, `grep`, `awk`, `sed`, `cut` and their like); a shell started in a
 new container (`podman run -i`); a file one task downloads and another uses; a file run by a name
 the script does not write out (after `cd`, through a pattern or `find`, or saved by `-O` from an

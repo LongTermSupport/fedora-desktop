@@ -130,13 +130,14 @@ type language struct {
 	longText []string // its long ones
 	valued   string   // its short options that take another word
 	long     []string // its long ones
+	module   string   // its short option that names a program it has, joined to it or not
 }
 
 var (
 	shell     = language{shell: true, text: "c", valued: "oO", long: []string{"--rcfile", "--init-file"}}
 	languages = map[string]language{
 		"sh": shell, "bash": shell, "dash": shell, "ksh": shell, "zsh": shell,
-		"python": {text: "c", valued: "WX"},
+		"python": {text: "c", valued: "WX", module: "m"},
 		"perl":   {text: "eE"},
 		"ruby":   {text: "e", valued: "Ir"},
 		"node":   {text: "ep", longText: []string{"--eval", "--print"}, valued: "r", long: []string{"--require", "--import"}},
@@ -186,6 +187,8 @@ func (l language) program(args []string) given {
 			return given{fromFile, i}
 		case l.shell && !strings.HasPrefix(arg, "--") && strings.Contains(arg, "s"):
 			return given{fromStdin, i}
+		case l.namesModule(arg):
+			return given{fromFile, i}
 		case l.givesText(arg):
 			text = true
 			if takesNext(arg, l.valued, nil) {
@@ -199,6 +202,14 @@ func (l language) program(args []string) given {
 		return given{fromText, len(args)}
 	}
 	return given{fromStdin, len(args)}
+}
+
+func (l language) namesModule(arg string) bool {
+	if l.module == "" || !strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "--") {
+		return false
+	}
+	at := strings.IndexAny(arg, l.module+l.text+l.valued)
+	return at > 0 && arg[at:at+1] == l.module
 }
 
 // givesText is an option after which the program stands as a text.
@@ -233,8 +244,50 @@ var (
 	printers = []string{"echo", "printf"}
 )
 
+// lists is a command of an unpacker that only shows what a file holds.
+func lists(c command) bool {
+	has := func(options ...string) bool {
+		return slices.ContainsFunc(c.args, func(arg string) bool { return slices.Contains(options, arg) })
+	}
+	switch c.name {
+	case "tar", "bsdtar":
+		return listsTar(c.args)
+	case "cpio":
+		return has("--list") || slices.ContainsFunc(c.args, func(arg string) bool { return ofCluster(arg, "t") })
+	case "unzip":
+		return has("-l", "-t", "-v", "-Z")
+	case "rpm":
+		return has("--query") || slices.ContainsFunc(c.args, func(arg string) bool { return strings.HasPrefix(arg, "-q") })
+	case "dpkg":
+		return has("-I", "-c", "--info", "--contents")
+	}
+	return false
+}
+
+// listsTar is a tar told to list, by its first word or an option. It takes one such order only.
+func listsTar(args []string) bool {
+	shown := false
+	for i, arg := range args {
+		letters, dash := strings.CutPrefix(arg, "-")
+		switch {
+		case arg == "--list":
+			shown = true
+		case strings.HasPrefix(letters, "-") || !dash && i > 0:
+			continue
+		}
+		if at := strings.IndexAny(letters, "fCTXbgHKNVI"); dash && at >= 0 {
+			letters = letters[:at]
+		}
+		shown = shown || strings.Contains(letters, "t")
+	}
+	return shown
+}
+
 // runsStdin is a command that runs, unpacks or installs what it reads on its stdin.
 func runsStdin(c command) bool {
+	if lists(c) {
+		return false
+	}
 	if l, ok := languageOf(c.name); ok {
 		return l.program(c.args).from == fromStdin
 	}
@@ -272,6 +325,9 @@ func runsText(c command, name string) bool {
 
 // runsArgument is a command that runs or unpacks the file its argument at this place names.
 func runsArgument(c command, at int) bool {
+	if lists(c) {
+		return false
+	}
 	if l, ok := languageOf(c.name); ok {
 		return l.program(c.args) == given{fromFile, at}
 	}

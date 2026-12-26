@@ -151,3 +151,46 @@ returned; the forms were traced in the code, not run.
 **Not verified by it:** the planted-fault table, which cases were red first, the intermediate "same one
 place", the editing program, the reports to owners. Its search for live places of finding 2's forms
 did not run.
+
+## Fourth review: does not conform yet
+
+A separate agent judged `764a761d0` and `175390202`, with the report as it then was. Its findings, as
+returned; the forms were traced in the code, not run.
+
+**Reproduction** (the rule's script only): `764a761d0` exit 1, 9 findings in 7 files, 922 and 7;
+`175390202` exit 1, 1 finding (the Plan 00097 note), 928 and 1. No green run through an entry point
+(3.5), as recorded. The three Go test packages pass.
+
+1. **Work, 3.1.** A form already in the tree is not seen: a `curl` piped to `dd of=` a keyring. The line
+   carries `-f` today.
+2. **Work, 3.1.** Also passed, and in no limit or referral:
+   - `curl U > >(bash)` and `curl U | tee >(bash) >/dev/null`
+   - `curl U | sudo sh -c 'cat > /usr/local/bin/x'`
+   - `curl -o x U`, then a call of a function made earlier that runs `bash x`
+3. **Work, 3.1 and 3.3 B.** Options not in effect still count as given:
+   - `opts=(-f); opts[0]=-sS; curl "${opts[@]}" U | bash`
+   - `opts=-f; curl ${opts:+-sS} U | bash`
+   - `curl -f --no-fail U | bash`
+   - `curl -f U1 --next U2 | bash`
+4. **Work, 3.1 upper bound.** Reported with no hazard:
+   - `curl U | tar t`, `unzip -l x.zip`, `rpm -qp x.rpm`
+   - `curl -o /tmp/d.json U; mv /tmp/d.json /srv/app/d.json`
+   - `curl U | python3 -mjson.tool`
+5. **Work, 3.1, 3.3 B and section 4.** The fourth referral does not settle the known false reports. A
+   checksum joined to the run by `&&`, or `curl --fail-with-body -o x U || exit 1; bash x`, keeps the error
+   page from running, so that narrowing is the practitioner's. A status comparison may be doubtful.
+6. **Record, 3.1 and "Scope decision".** A move or copy to another directory is reported, and the record
+   does not say so. `QA.md` omits a download that crosses a function other than by printing or wrapping,
+   and does not say that unlisted installing tools are unknown.
+
+**Third review's findings:** 1 partly (finding 3); 2 resolved; 3: the rename partly (finding 4), the checks
+not (finding 5), the comment resolved; 4 partly (findings 2 and 6); 5 resolved.
+
+**The known place** is stated as section 4 asks.
+
+**Checked and holding:** the six quotations; 168 and 89 cases; `qa-trees.tsv` and the workflows
+unchanged; the fixes on F44.
+
+**Not verified by it:** the planted-fault table, which cases were red first, the intermediate "same one
+place", the editing programs, the 62 and 21 scenarios, the reports to owners, the search's timing, the
+number of cases with the real curl. It ran none of `qa-all`, `qa-changed` and `go-qa`.

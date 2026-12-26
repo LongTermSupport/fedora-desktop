@@ -30,7 +30,7 @@ sudo curl -L -o /usr/local/bin/tool "$url" # finding
 # This option writes the error page all the same.
 curl -sS --fail-with-body "$url" | sh # finding
 bash <(curl -sS --fail-with-body "$url") # finding
-curl -sS --fail-with-body -o "$tmp" "$url" # finding
+curl -sS --fail-with-body -o "$tmp" "$url" || echo "not downloaded" >&2 # finding
 cat "$tmp" | bash
 
 # Through a filter of lines, and as another user.

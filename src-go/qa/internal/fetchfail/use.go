@@ -143,7 +143,7 @@ func givesStdin(r *syntax.Redirect) bool {
 // readBy is what a statement does with what it reads on its stdin.
 func (s script) readBy(stmt *syntax.Stmt) string {
 	for _, c := range s.commands {
-		if c.fed || !readsStdinOf(stmt, c) || c.name == "cat" && readsOnlyFiles(c.args) {
+		if c.fed || !readsStdinOf(stmt, c) || readsOnlyFiles(c) {
 			continue
 		}
 		if runsStdin(c) {
@@ -152,12 +152,62 @@ func (s script) readBy(stmt *syntax.Stmt) string {
 		if use := s.usePassedOn(c); use != "" {
 			return use
 		}
+		if use := s.useInText(c); use != "" {
+			return use
+		}
 	}
 	return ""
 }
 
-// readsOnlyFiles is a cat that is given files and not its stdin among them.
-func readsOnlyFiles(args []string) bool {
+// useInText is the use a shell's own text makes of the shell's stdin. A text that is no bash as it
+// stands here has none that can be seen.
+func (s script) useInText(c command) string {
+	l, ok := languageOf(c.name)
+	if !ok || !l.shell || s.hops > maxDepth {
+		return ""
+	}
+	program := l.program(c.args)
+	if program.from != fromText || program.at >= len(c.args) {
+		return ""
+	}
+	inner, file, err := parse(c.args[program.at])
+	if err != nil {
+		return ""
+	}
+	s.hops++
+	inner.hops = s.hops
+	inner.outer = func(file string) string { return s.useOfFile(file, c) }
+	return inner.readByAny(file.Stmts)
+}
+
+func (s script) readByAny(stmts []*syntax.Stmt) string {
+	for _, stmt := range stmts {
+		if use := s.readBy(stmt); use != "" {
+			return use
+		}
+	}
+	return ""
+}
+
+// readsOnlyFiles is a cat or a dd that is given files and not its stdin among them.
+func readsOnlyFiles(c command) bool {
+	if c.name == "dd" {
+		return len(operand(c, "if=")) > 0
+	}
+	return c.name == "cat" && namesOnlyFiles(c.args)
+}
+
+// operand is the file a dd is given by this word.
+func operand(c command, word string) []string {
+	for _, arg := range c.args {
+		if name, ok := strings.CutPrefix(arg, word); ok && c.name == "dd" {
+			return []string{name}
+		}
+	}
+	return nil
+}
+
+func namesOnlyFiles(args []string) bool {
 	files := false
 	for _, arg := range args {
 		if arg == "-" || slices.Contains(stdinPaths, arg) {
@@ -206,8 +256,10 @@ func (s script) usePassedOn(c command) string {
 			}
 		}
 		return ""
-	case c.name == "tee":
+	case c.name == "tee" || c.name == "sponge":
 		files = c.args
+	case c.name == "dd":
+		files = operand(c, "of=")
 	case slices.Contains(placers, c.name):
 		return s.useOfFiles(placed(c), c)
 	case slices.Contains(filters, c.name):
@@ -338,10 +390,20 @@ func holdsName(word, name string) bool {
 	}
 }
 
+// after is a command that stands after another or is run after it.
+func (s script) after(c, from command) bool { return c.line >= from.line || s.ranAfter(c, from) }
+
+func (s script) ranAfter(c, from command) bool {
+	earlier := s.runsOf(from.place(), 0)
+	return slices.ContainsFunc(s.runsOf(c.place(), 0), func(r run) bool {
+		return slices.ContainsFunc(earlier, func(e run) bool { return slices.Compare(e.path, r.path) < 0 })
+	})
+}
+
 func (s script) useOfVariable(name string, from command) string {
 	holds := func(word string) bool { return mentions(word, name) }
 	for _, c := range s.commands {
-		if c.line < from.line {
+		if !s.after(c, from) {
 			continue
 		}
 		if c.path == name || runsText(c, name) || slices.ContainsFunc(c.texts, holds) && runsStdin(c) {
@@ -381,15 +443,18 @@ func (s script) useOfFile(file string, from command) string {
 	if file == "" || file == "/dev/null" {
 		return ""
 	}
+	if sink, ok := s.sinks[file]; ok {
+		return s.readByAny(sink.Stmts)
+	}
 	if commandDir.MatchString(s.expand(file)) {
 		return "written to " + file
 	}
 	local := parameter.MatchString(file)
 	for _, c := range s.commands {
-		if c.line < from.line || local && c.in != from.in {
+		if !s.after(c, from) || local && c.in != from.in || s.guarded(file, from, c) {
 			continue
 		}
-		if usesFile(c, file) {
+		if s.usesFile(c, file) {
 			return c.String()
 		}
 		if readsFile(c, file) {
@@ -397,6 +462,9 @@ func (s script) useOfFile(file string, from command) string {
 				return use
 			}
 		}
+	}
+	if s.outer != nil && !local {
+		return s.outer(file)
 	}
 	return ""
 }
@@ -407,10 +475,10 @@ func sameFile(a, b string) bool { return strings.TrimPrefix(a, "./") == strings.
 // own option writes.
 func readsFile(c command, file string) bool {
 	is := func(word string) bool { return sameFile(word, file) }
-	return is(c.input) || slices.ContainsFunc(c.args, is) && !slices.ContainsFunc(writtenBy(c.args), is)
+	return is(c.input) || slices.ContainsFunc(operand(c, "if="), is) || slices.ContainsFunc(c.args, is) && !slices.ContainsFunc(writtenBy(c.args), is)
 }
 
-func usesFile(c command, file string) bool {
+func (s script) usesFile(c command, file string) bool {
 	is := func(word string) bool { return sameFile(word, file) }
 	if is(c.path) || is(c.input) && runsStdin(c) {
 		return true
@@ -425,8 +493,9 @@ func usesFile(c command, file string) bool {
 	case c.name == "install":
 		return at < len(c.args)-1
 	case slices.Contains(placers, c.name):
-		// Another name beside the first is followed as the file itself is.
-		return at < len(c.args)-1 && path.Dir(file) != path.Dir(c.args[len(c.args)-1])
+		// A name the script spells out, or one beside the first, is followed as the file itself is.
+		target := c.args[len(c.args)-1]
+		return at < len(c.args)-1 && path.Dir(file) != path.Dir(target) && strings.Contains(s.expand(target), "$")
 	}
 	return runsArgument(c, at)
 }

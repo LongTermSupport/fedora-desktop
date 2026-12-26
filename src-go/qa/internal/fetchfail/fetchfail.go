@@ -30,23 +30,36 @@ type Finding struct {
 
 // Findings are the rule's findings in one bash script, in line order.
 func Findings(text string) ([]Finding, error) {
-	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(text), "")
+	s, _, err := parse(text)
 	if err != nil {
-		return nil, fmt.Errorf("cannot parse as bash: %w", err)
+		return nil, err
 	}
-	s := script{values: map[string][]string{}, fillings: map[string][]filling{}, locals: map[localName]bool{}}
-	s.read(file)
 	var found []Finding
 	for _, c := range s.commands {
 		if c.name != "curl" || s.told(c) {
 			continue
 		}
+		s.curl = c
 		if use := s.useOf(c); use != "" {
 			found = append(found, Finding{Line: c.line, Use: use})
 		}
 	}
 	slices.SortFunc(found, func(a, b Finding) int { return cmp.Compare(a.Line, b.Line) })
 	return found, nil
+}
+
+// parse reads a text as bash.
+func parse(text string) (script, *syntax.File, error) {
+	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(text), "")
+	if err != nil {
+		return script{}, nil, fmt.Errorf("cannot parse as bash: %w", err)
+	}
+	s := script{
+		values: map[string][]string{}, fillings: map[string][]filling{},
+		locals: map[localName]bool{}, sinks: map[string]*syntax.ProcSubst{},
+	}
+	s.read(file)
+	return s, file, nil
 }
 
 // FindingsInTemplate are the findings in a script that holds Jinja tags.
@@ -82,7 +95,10 @@ type script struct {
 	values   map[string][]string  // every value a plain variable is given
 	fillings map[string][]filling // every assignment that lasts
 	locals   map[localName]bool
-	hops     int // how many files and filters the output has passed through
+	sinks    map[string]*syntax.ProcSubst // the words >(...), which are commands to write to
+	curl     command                      // the download being judged
+	hops     int                          // how many files and filters the output has passed through
+	outer    func(file string) string     // the use of a file by the script this one is a text of
 }
 
 func (s *script) read(file *syntax.File) {
@@ -99,6 +115,12 @@ func (s *script) read(file *syntax.File) {
 			}
 		case *syntax.Assign:
 			s.assign(n, slices.Clone(around))
+		case *syntax.Word:
+			if len(n.Parts) == 1 {
+				if sub, ok := n.Parts[0].(*syntax.ProcSubst); ok && sub.Op == syntax.CmdOut {
+					s.sinks[plain(n)] = sub
+				}
+			}
 		}
 		around = append(around, n)
 		return true

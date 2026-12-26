@@ -2,7 +2,7 @@
 
 State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: one
 known place is left that the rule sees, and what happens to it is the owner's decision (below). The
-findings of the first three conformance reviews are answered here; the fourth review is still to come.
+findings of the first four conformance reviews are answered here; the fifth review is still to come.
 
 ## Specification followed
 
@@ -43,8 +43,8 @@ It reads the syntax tree and asks two things of each curl: does the script show 
 something run, source, unpack or install the output, by a pipe, a substitution, a variable, an input
 or a file named again later.
 
-Only `--fail` does. `--fail-with-body` writes the error page all the same and tells of the error only by
-the exit status. An option held in an array or a variable counts when the script has surely given it by
+Only `--fail` does by itself. `--fail-with-body` writes the error page all the same and tells of the error
+only by the exit status, so it does where the script surely stops on that status. An option held in an array or a variable counts when the script has surely given it by
 the time the curl runs and nothing may have taken it away since.
 
 **Kept outside, because the hazard cannot arise there:**
@@ -52,13 +52,20 @@ the time the curl runs and nothing may have taken it away since.
 - An answer that is read and never run (`curl -s "$url" | jq …`): no program is taken from it.
 - `wget` and Ansible's `get_url`: they fail on an HTTP error by default.
 - `uri`: it fails on a status it was not told to accept.
-- A download given another name beside the first (`mv x.tmp x.json`, a backup copy): it is followed under
-  the new name, and is a finding once something runs that.
+- A download moved or copied to a place the script writes out, or to another name beside the first: it is
+  followed there, and is a finding once something runs it there or the place is a command directory.
+- An archive or a package that is only listed or asked about (`tar -t`, `unzip -l`, `rpm -q`).
+- A saved file that a failure keeps from being run. Either curl was given `--fail-with-body`, so its exit
+  status tells of the error, or a checksum tool in check mode is given a sum that names the file, which the
+  error page does not have. The failure stops the script when the run stands after `&&` or in the branch
+  taken on success, when the other branch or `||` leaves, or when `set -e` is surely on and nothing around
+  the command makes it pass over the failure. Then the page is on the disk and nothing runs it.
 
-**Known to be reported although a person might judge it sound:** a script that checks a checksum or
-compares the HTTP status itself before it runs the file; a script that stops on the exit status of a curl
-given `--fail-with-body` (fourth referral). A curl whose options come from the caller or from `"$@"` is
-reported because the script does not show them. None is in the tree.
+**Known to be reported although a person might judge it sound:** a script that compares the HTTP status
+itself, or tests curl's exit status from a variable; a signature checked, or sums from a file that was
+downloaded too (fourth referral); a saved file moved or copied to a place the script does not write out. A
+curl whose options come from the caller or from `"$@"` is reported because the script does not show them.
+None is in the tree.
 
 **Next wider rule:** a curl with `--fail` in a pipe whose shell has no `pipefail`. Not built: curl
 then writes no error page, so the next command is given nothing and the hazard named above does not
@@ -70,23 +77,31 @@ arise. It is a class of its own. The three places the search met were reported t
   in 7 files, the originating instance among them, and exited 1.
 - **On every run** the gate first proves the rule against
   `tests/fixtures/download-without-fail/flagged.bash` and `clean.bash`, and fails if either differs.
-- **Unit tests** hold 168 cases that are reported and 89 that are not, in two files.
+- **Unit tests** hold 229 cases that are reported and 140 that are not, in three files.
 - **The behaviour itself:** a test in `src-go/qa/cmd/qa-download-fail` runs the real curl and bash
-  against a local server that answers 404 with a page. In twelve cases the page runs exactly where the
+  against a local server that answers 404 with a page. In 46 cases the page runs exactly where the
   rule reports the command.
-- **Four later widenings.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
+- **Five later changes.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
   Commit `bf8c99ab0`: `--fail-with-body` in a pipe or a substitution, and an output given as a shell's
   input, through a group or a subshell, to a shell with a cluster of options, to a keyring, or saved
   under the name in its address. Commit `41ccccfc7`: `--fail-with-body` everywhere, line
   filters in a pipe, a saved file printed or filtered to a shell, a saved key, `su`, and an option set
   only when some test holds; a package manager in the same group that is not given the download is no
   longer reported. Of the cases added with it, 24 to be reported and one not to be were seen red
-  first. The commit that carries this text: assignments of an option followed in the order they are
+  first. Commit `175390202`: assignments of an option followed in the order they are
   made, through called functions; lines read by `read`, `mapfile` or a `for`; a held text run as a command;
   a curl under `xargs`; `$SHELL`; every file one curl writes, in the directory it names; and a download
   given another name beside the first is followed instead of reported. The first 21 cases written for it
-  were seen red on the judge of `41ccccfc7`. Over the whole tree the gate reported the same one place
-  before and after each.
+  were seen red on the judge of `41ccccfc7`. The commit that carries this text widens the judge: a file
+  written by `dd` or `sponge`; an output given to `>(…)` or to a shell's own text; a run by a function made
+  earlier and called later; and an option taken back by `--no-fail`, written over in its array, standing
+  only in another word's place, or given for another address. It also stops reporting what "Kept outside"
+  now lists. Of the first 51 cases written for it in `forms_test.go`, 32 were seen red on the judge of
+  `175390202`; the others hold what must not change. The cases of `guard_test.go` were written before the
+  judge they test and first run with it. The cases added to the test with the real curl showed one form
+  still passed, a file a shell's own text writes and the script then runs; it was seen red and is followed.
+  Over the whole tree the gate reported the same one place before
+  and after each.
 
 **Planted faults:** a program changed one condition of the judge at a time, in a copy, and ran the
 package's tests.
@@ -103,8 +118,13 @@ package's tests.
 | Fourth widening                     | 161    | 152             | 7               | 2               |
 | Fourth widening, cases added        | 165    | 162             | 3               | 0               |
 | Fourth widening, more cases added   | 164    | 164             | 0               | 0               |
+| Fifth change                        | 227    | 204             | 16              | 7               |
+| Fifth change, cases added           | 236    | 234             | 2               | 0               |
+| Fifth change, more cases added      | 240    | 240             | 0               | 0               |
 
-For `bf8c99ab0` one fault was dropped with the condition it changed: that condition altered no result,
+The fifth list first had 247 faults, of which 20 did not match the judge's text and were rewritten or
+dropped; two of its next 238 did not and were rewritten. Two conditions that altered no result were
+removed from the judge. For `bf8c99ab0` one fault was dropped with the condition it changed: that condition altered no result,
 so it was removed from the judge; the last run dropped one more for the same reason. The added cases also showed errors in the judge, which were put right.
 
 ## Independent search
@@ -205,8 +225,9 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
 - What: a plain text document has no marks around its shell, so prose would be judged as commands. A
   curl inside a Go or Python program needs a judge for each language. A curl named by a variable, or
   written inside a quoted string, shows no command to judge. A pipe through a program that is not
-  known to pass its text on ends there. A download that crosses a
-  function, two tasks or a new container needs the script followed beyond one command. A download
+  known to pass its text on ends there, and a tool that installs and is not in the judge's lists is not
+  known to it. A download that crosses a function (printed by it, wrapped in it, or named in its
+  arguments), two tasks or a new container needs the script followed beyond one command. A download
   saved under the name in an address the script does not show has no name to look for, and neither has
   one run through a pattern, by `find`, or after `cd`. An array emptied by `unset`, filled by `read`, or
   changed at the end of a loop for its next turn is read as if it were not. A Markdown block that is not
@@ -241,16 +262,18 @@ reason to narrow the [Rule] so that it stops seeing it."
 - Cost of fixing: one option in each.
 - Default: wait for their releases.
 
-**4. Three forms reported although the script may stop by itself.** "Where the
+**4. Checks the rule does not take for one that stops the script.** "Where the
 [Practitioner] is not confident that code they are about to exclude is free of the [Hazard], that
 exclusion is a [Suppression] and belongs to the [Owner], whatever it is called."
 
-- What: a checksum checked, an HTTP status compared, or the exit status of a curl given
-  `--fail-with-body` relied on, before the file is run. Whether the page is kept from running depends on
-  the check being right and surely stopping the script, which the judge does not work out.
+- What: an HTTP status compared by the script, curl's exit status kept in a variable and tested later, a
+  signature checked, or sums read from a file that was downloaded too. A checksum the script holds, and the
+  exit status of a curl given `--fail-with-body`, are no longer among them: the judge follows both.
 - Found there: none in the tree. Fixed: none. Remaining: none.
-- What stopped it: a check wrongly taken for a sound one would clear a curl whose page is run.
-- To try next: accept one written form, a checksum tool in check mode joined to the run by `&&`.
+- What stopped it: whether the error page is kept from running rests on the values compared, or on what
+  the server sent for the sums or the signature. The text of the script does not show either, and a check
+  wrongly taken for a sound one would clear a curl whose page is run.
+- To try next: accept one written form, a comparison of the status with `200` that leaves otherwise.
 - Cost of leaving it: such a script has to add `-f`, which is right for it too.
 - Default: reported, as built.
 
@@ -291,7 +314,10 @@ and `forms.go`. It holds pairs of an old and a new passage, stops unless the old
 once, and writes the new one; the commit's diff of those files is its whole text. It ran on two copies
 and then once on the real files; the edit guards were asked about each of the three and refused none.
 A fourth, of the same form, did so after the third review for those three files and `forms_test.go`
-(four asked about, none refused); `options.go` was written by hand.
+(four asked about, none refused); `options.go` was written by hand. A fifth, of the same form, did so
+after the fourth review for `fetchfail.go`, `forms.go`, `options.go` and `use.go`: run on one copy, four
+files asked about and none refused, then run once on the real files and the whole diff read. `guard.go`
+and the tests were written by hand.
 
 ## Toolchain and detector gaps
 
@@ -346,11 +372,11 @@ one remaining finding again.
 
 | Finding                                                  | About      | Resolved by                                         |
 | -------------------------------------------------------- | ---------- | --------------------------------------------------- |
-| 1. an option that is not in effect counts as given       | the work   | this commit: assignments followed in order          |
-| 2. five more forms not reported                          | the work   | this commit: each is reported                       |
-| 3. a download only given another name is reported        | the work   | this commit: followed under its new name            |
-| 3. a checksum, a status or an exit status checked first  | the work   | not resolved: fourth referral                       |
-| 3. the comment on `--fail-with-body` beside `-f`         | the work   | this commit: reworded; still reported, see below    |
+| 1. an option that is not in effect counts as given       | the work   | `175390202`: assignments followed in order          |
+| 2. five more forms not reported                          | the work   | `175390202`: each is reported                       |
+| 3. a download only given another name is reported        | the work   | `175390202`: followed under its new name            |
+| 3. a checksum, a status or an exit status checked first  | the work   | see finding 5 below                                 |
+| 3. the comment on `--fail-with-body` beside `-f`         | the work   | `175390202`: reworded; still reported, see below    |
 | 4. those forms not in the referral, the "Yes" overstated | the record | limits, referral and scope table corrected          |
 | 5. other fenced blocks not listed as not judged          | the record | listed; searched, and no such command found in them |
 
@@ -358,4 +384,17 @@ The curl here refuses `-f` and `--fail-with-body` together and writes nothing; a
 the later one, which writes the page. The judge does not know which curl a script will meet, so it
 reports the pair.
 
-Fourth review: pending.
+**Fourth review**, of `764a761d0` and `175390202`: does not conform yet. It reproduced the red run and the
+one remaining finding again.
+
+| Finding                                                   | About      | Resolved by                                         |
+| --------------------------------------------------------- | ---------- | --------------------------------------------------- |
+| 1. a file written by `dd` is not followed                 | the work   | this commit: followed, by its own operands          |
+| 2. `>(…)`, a shell's own text, a function made earlier    | the work   | this commit: each is reported                       |
+| 3. four more ways an option is not in effect              | the work   | this commit: each is reported                       |
+| 4. an archive listed, data moved elsewhere, a joined `-m` | the work   | this commit: no longer reported                     |
+| 5. the known false reports are for this work to settle    | the work   | this commit: a checksum and an exit status followed |
+| 5. a status comparison may be doubtful                    | the work   | fourth referral, which now holds what is left       |
+| 6. a move, a function and unlisted tools not stated       | the record | stated here, in the first referral and in `QA.md`   |
+
+Fifth review: pending.
