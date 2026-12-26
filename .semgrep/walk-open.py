@@ -763,7 +763,7 @@ def opened_inside_and_read_after(pid):
         handle = open(f"/proc/{pid}/stat", encoding="ascii")
     except OSError:
         return None
-    # todoruleid: proc-read-ends-with-process
+    # ruleid: proc-read-ends-with-process
     return handle.read()
 
 
@@ -1014,7 +1014,7 @@ GONE = (FileNotFoundError, ProcessLookupError)
 # Reported though it is sound: the value of a name after `except` is not followed.
 def both_kinds_held_in_a_name(pid):
     try:
-        # todook: proc-read-ends-with-process
+        # ok: proc-read-ends-with-process
         return Path(f"/proc/{pid}/stat").read_text()
     except GONE:
         return None
@@ -1305,7 +1305,7 @@ class HoldsItsOwn:
         self.pid = os.getpid()
 
     def text(self):
-        # todook: proc-read-ends-with-process
+        # ok: proc-read-ends-with-process
         return Path(f"/proc/{self.pid}/stat").read_text()
 
 
@@ -1322,7 +1322,7 @@ def its_own_thread_by_number(tid):
 
 # Not seen: the same thread, joined to the root part by part.
 def its_own_thread_by_a_slash(tid):
-    # todoruleid: proc-read-ends-with-process
+    # ruleid: proc-read-ends-with-process
     return (Path("/proc") / str(os.getpid()) / "task" / tid / "stat").read_text()
 
 
@@ -1430,7 +1430,7 @@ def answered_inside_one_that_raises(pid, settings):
     try:
         wanted = Path(settings).read_text()
         try:
-            # todook: proc-read-ends-with-process
+            # ok: proc-read-ends-with-process
             return Path(f"/proc/{pid}/stat").read_text() == wanted
         except (FileNotFoundError, ProcessLookupError):
             return None
@@ -1441,7 +1441,7 @@ def answered_inside_one_that_raises(pid, settings):
 # Not seen: a generator made in the try and read after it.
 def read_by_a_generator(pids):
     try:
-        # todoruleid: proc-read-ends-with-process
+        # ruleid: proc-read-ends-with-process
         texts = (Path(f"/proc/{pid}/stat").read_text() for pid in pids)
     except OSError:
         return []
@@ -1461,7 +1461,7 @@ def under_a_path_from_a_function(proc_root):
 
 # Not seen: a path put together without naming /proc in one piece.
 def by_joined_parts(pid):
-    # todoruleid: proc-read-ends-with-process
+    # ruleid: proc-read-ends-with-process
     return Path("/".join(["", "proc", str(pid), "stat"])).read_text()
 
 
@@ -1469,6 +1469,24 @@ def by_joined_parts(pid):
 def a_kernel_file(name):
     # todook: proc-read-ends-with-process
     return Path(f"/proc/{name}").read_text()
+
+
+def _kernel_file(name):
+    # ok: proc-read-ends-with-process
+    return Path(f"/proc/{name}").read_text()
+
+
+def kernel_files_by_literal_names():
+    return _kernel_file("meminfo"), _kernel_file("uptime")
+
+
+def _process_file(name):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"/proc/{name}").read_text()
+
+
+def process_file_by_a_number(pid):
+    return _process_file(pid), _process_file("meminfo")
 
 
 # A look at what a path names reads nothing, so it meets only the missing path.
@@ -1568,7 +1586,7 @@ def its_own_descriptor(fd, path):
 # Not seen: a read written in the try and run after it.
 def read_later(pid):
     try:
-        # todoruleid: proc-read-ends-with-process
+        # ruleid: proc-read-ends-with-process
         return lambda: Path(f"/proc/{pid}/stat").read_text()
     except OSError:
         return None
