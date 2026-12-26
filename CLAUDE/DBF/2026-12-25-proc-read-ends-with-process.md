@@ -80,6 +80,10 @@ Each red run is a commit of its own, and `scripts/qa-walk-open.bash` exits 1 on 
 | `993b0de70` | the looks added after the fifth review, the rule it saw      | ten cases missed                           |
 | `3740c7685` | more held roots, and a test of a file ending in a handler    | one case missed; no verdict on that file   |
 
+A last red commit, `bab0e7201`, holds four sound reads of the reader's own number held as text, all four reported by the
+rule it saw. The commit after it clears them. The whole tree has not been judged again since; that run is due before any
+review of the final commit.
+
 The next commit to the rule after each of the first four widened fixtures holds the rule that passes, and `d288cd629`
 passes both of the last two. At `3740c7685` the missed case stops the gate's test before the
 small file is reached; what the engine says of that file was seen by running the rule on it alone. Between `f9ee2347d` and `104c18a66`, a `try` with an

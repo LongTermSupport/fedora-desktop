@@ -290,6 +290,12 @@ rules:
                 - pattern-inside: &held-own-number |
                     $OWN = os.getpid()
                     ...
+          - pattern-not-inside:
+              patterns:
+                - pattern: f"/proc/{$TEXT}..."
+                - pattern-inside: &held-own-text |
+                    $TEXT = str(os.getpid())
+                    ...
       # A thread of the reader ends as a process does.
       - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])/proc/(self|\{os\.getpid\(\)\})/task/\{'
       - pattern-regex: '(?i)\b(f|fr|rf)("{3}|''{3}|["''])\{(self\.)?_?(proc(_?(root|dir|path|fs))?)\}/\{'
@@ -412,6 +418,17 @@ rules:
               - pattern: os.path.join($A, str($OWN), ...)
               - pattern: pathlib.Path($A, str($OWN), ...)
           - pattern-inside: *held-own-number
+      # The same number held as text.
+      - patterns:
+          - pattern-either:
+              - pattern: $A / $TEXT
+              - pattern: $A / $TEXT / $B
+              - pattern: $A.joinpath($TEXT, ...)
+              - pattern: os.path.join($A, $TEXT, ...)
+              - pattern: pathlib.Path($A, $TEXT, ...)
+              - pattern: $A + $TEXT
+              - pattern: $A + $TEXT + $B
+          - pattern-inside: *held-own-text
     pattern-sinks:
       # Two sinks, one for each end, since a read must take both. Only the body of a try is
       # cleared: a read in its handler, its else or its finally has no answer there.
