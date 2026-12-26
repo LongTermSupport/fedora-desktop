@@ -76,6 +76,14 @@ times at most. Each file ends in one place the rule must find, which shows that 
 | `f9fd7088c` | the results-handed-on row back, three spellings, an empty here-document | the row 61 times, the spellings, the here-document                                    |
 | `627c132c9` | `exit-count` split in two, and the text conditions for those shapes     | nothing: green                                                                        |
 
+So the test was seen red on the three rules as they stood before their fixes: 51, 66 and 47 times,
+against a limit of 24. How it measures has changed since (more tries, for the smaller file too); the
+old rules were not run again through it as it is now.
+
+The test for a scan's time-out is green on the judge as it stands. It was seen red with one condition
+switched off in a copy: `len(r.Errors) > 0` in `Judge`, `src-go/qa/internal/semgrepreport/report.go`. The
+gate then ended with exit 0 where 2 was asked for.
+
 The growth on the final rules, for a file 8 times as long:
 
 | Rule                                  | File made of       | Small    | Large    | Growth | Seen red |
@@ -253,6 +261,8 @@ too. A rule file that gets its first row needs that routing as well, and QA.md s
 
 The Go gate has no separate set for slow tests. These run in it with all the others, at most four at
 once in one package (`test_parallelism` in `src-go/qa/go-qa.toml`), and each semgrep run uses one job.
+They are heavy: nine rows, each with two sizes of file and up to three tries of each. A run by hand
+counts as a heavy job, one at a time on a machine that is not busy.
 
 ## Toolchain and detector gaps
 
