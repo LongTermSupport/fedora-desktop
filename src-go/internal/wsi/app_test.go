@@ -1,6 +1,7 @@
 package wsi
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -68,7 +69,7 @@ func TestW4AServerThatDoesNotAnswerIsExit1BeforeAnythingElse(t *testing.T) {
 
 func TestW21AServerTranscribesWithCurlAndNeedsNoModel(t *testing.T) {
 	k := newKit(t)
-	k.run.On([]string{"curl", "-S"}, execx.Result{Stdout: []byte(" from the server\n")})
+	k.run.On([]string{"curl", "--fail"}, execx.Result{Stdout: []byte(" from the server\n")})
 	k.missing = []string{"faster-whisper-transcribe"}
 	if code := k.exec("server:9"); code != 0 {
 		t.Fatalf("exit %d: %s", code, k.errb.String())
@@ -76,17 +77,41 @@ func TestW21AServerTranscribesWithCurlAndNeedsNoModel(t *testing.T) {
 	if k.out.String() != "From the server\n" {
 		t.Fatalf("stdout %q", k.out.String())
 	}
-	want := "curl -S -s server:9/inference -H Content-Type: multipart/form-data -F file=@" + k.wav() +
+	want := "curl --fail -S -s server:9/inference -H Content-Type: multipart/form-data -F file=@" + k.wav() +
 		" -F temperature=0.0 -F temperature_inc=0.2 -F response_format=text"
 	if !slices.Contains(k.calls(), want) || k.called(filepath.Join(k.bin, "_wsi-resolve-model")) {
 		t.Fatalf("calls %q", k.calls())
 	}
-	k = newKit(t)
-	k.run.On([]string{"curl", "-S"}, execx.Result{ExitCode: 7})
-	if code := k.exec("server:9"); code != 1 {
-		t.Fatalf("exit %d", code)
+}
+
+// The server is asked as curl answers it: an HTTP error is exit 22 and no output to a request that
+// says --fail, and exit 0 with the error page to one that does not.
+func TestW21AServerRequestThatFailsDeliversNothing(t *testing.T) {
+	for _, exit := range []int{7, 22} {
+		for _, mode := range []string{"-w", "-c", "-a"} {
+			k := newKit(t)
+			k.desktop()
+			k.run.OnFunc([]string{"curl"}, func(c execx.Cmd) (execx.Result, error) {
+				switch {
+				case !strings.Contains(c.Line(), "/inference"):
+					return execx.Result{Stdout: []byte("200")}, nil
+				case exit == 22 && !slices.Contains(c.Args, "--fail"):
+					return execx.Result{Stdout: []byte("Internal Server Error\n")}, nil
+				}
+				return execx.Result{ExitCode: exit}, nil
+			})
+			if code := k.exec(mode, "server:9"); code != 1 || k.out.Len() != 0 {
+				t.Fatalf("curl exit %d, %s: exit %d, stdout %q", exit, mode, code, k.out.String())
+			}
+			k.wantStderr(fmt.Sprintf("[ERROR] The whisper.cpp server request failed (curl exit %d)", exit))
+			if st := k.states(); len(st) == 0 || st[len(st)-1] != "ERROR" {
+				t.Errorf("curl exit %d, %s: states %q", exit, mode, st)
+			}
+			if len(k.copied) != 0 || k.keys() != "" {
+				t.Errorf("curl exit %d, %s: copied %q, keys %q", exit, mode, k.copied, k.keys())
+			}
+		}
 	}
-	k.wantStderr("[ERROR] The whisper.cpp server request failed (curl exit 7)")
 }
 
 func TestW5ALiveRecorderIsLeftAloneAndExit1(t *testing.T) {
