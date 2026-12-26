@@ -3074,11 +3074,16 @@ instructions hung such a batch on a question nobody knew was owed.
 ### download-without-fail
 
 **What it is.** A `curl` whose output is run, sourced, unpacked or installed, and which is not
-told to fail on an HTTP error: no `--fail` (`-f`) and no `--fail-with-body`. The output counts
-whether it goes down a pipe, into the text given to a shell or an interpreter (`-c`, `-e`), or into a
-file a later line runs, unpacks or puts in a command directory. Run by `qa-download-fail.bash`, blocking, with no allowlist. Judged: shell
-files, shell templates (`.j2`), the scripts plays run and write, Dockerfiles, and the `bash`,
-`sh`, `shell` and `dockerfile` blocks of Markdown files, because people copy those.
+told to fail on an HTTP error with `--fail` (`-f`). The output counts whether it goes down a pipe
+(through a filter, into a subshell or group, to another host or a container), into the text or the
+input given to a shell or an interpreter (`-c`, `-e`, a here-string, a substitution), into a file a
+later line runs, unpacks or puts in a command directory, or into a keyring. `--fail-with-body`
+writes the error page and tells of the error only by curl's exit status, so it does where the next
+command can wait for that status (a file, a variable) and not in a pipe or a substitution. Run by
+`qa-download-fail.bash`, blocking, with no allowlist. Judged: shell files, shell templates (`.j2`),
+the scripts plays run and write, Dockerfiles, and the `bash`, `sh`, `shell` and `dockerfile` blocks
+of Markdown files, because people copy those. The command's own test runs a real curl against a
+server that answers 404 and holds that the page runs exactly where the rule reports.
 
 **Why it exists.** Without the option curl exits 0 when the server answers with an error, so the
 error page is the download, and the next command is given a page instead of a program.
@@ -3087,13 +3092,16 @@ error page is the download, and the next command is given a page instead of a pr
 do it: curl has to fail first. An answer that is read and not run (`curl -s "$url" | jq …`) is not
 a finding.
 
-**Options it cannot read.** An array the script fills is read, by its name in the whole file. Options
-from an array it does not fill, from a plain variable or from `"$@"` do not show the option, so the
-curl is a finding: write `-f` on the curl itself.
+**Options it cannot read.** An array the script fills is read, and a plain variable the script gives
+one value, each by its name in the whole file. Options from an array it does not fill, from a
+variable set twice or by the caller, or from `"$@"` do not show the option, so the curl is a
+finding: write `-f` on the curl itself.
 
 **What it does not see.** A function that prints a download its caller runs, or that wraps curl for
-its callers; a file one task downloads and another uses; a file run under another name than the one
-it was saved as; a curl named by a variable or inside a quoted string, in shell or another language
+its callers; whether a script stops on the exit status of a `--fail-with-body` curl; a shell started
+in a new container (`podman run -i`); a file one task downloads and another uses; a file run under
+another name than the one it was saved as, or saved by `-O` from an address in a variable; a curl
+named by a variable or inside a quoted string, in shell or another language
 (Go, Python); a play task's `argv` list, a cron job, a systemd unit or a desktop file; a
 Dockerfile's list form of `RUN` and its `HEALTHCHECK`; plain text documents; a second here-document
 on one Dockerfile line. A document block bash cannot parse is not judged and is printed as such.

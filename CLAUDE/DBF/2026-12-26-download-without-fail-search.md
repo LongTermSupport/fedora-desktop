@@ -54,6 +54,25 @@ class as worded; reported to the owner.
 - **An answer that is read and never run:** `qnap-finder`, the token usage probe, `nord`, `wsi`, the
   Go version lookup, plan probes.
 
+## Two further techniques, after the conformance review asked for them
+
+The rule had found one instance the search above did not list, so its two techniques shared a blind
+spot. These two ran over the tree with the fixes in it, without the rule: each is a listing by `git grep`, read by a person.
+
+**Third, from the missing option.** Every published line that names curl and shows no option to fail
+on that line, whatever is done with its output: 660 lines. Read in two parts: whole for the lines
+outside plan folders and records; for plan folders, those that hold a curl command and not only the
+name. A second listing took the lines where the only `-f` belongs to another command, or stands
+behind an option's value. Found that the first two had not: one,
+`CLAUDE/Plan/Completed/00097-lightweight-agent-browser-engine/research/candidate-chromium-headless-shell-playwright.md:63`.
+It is the one the rule had found.
+
+**Fourth, from the other end.** Every published line that runs, unpacks or installs something: a pipe
+into a shell, a shell given a substitution, `tar`, `unzip`, `dpkg`, `rpm`, `gpg` for a keyring,
+`chmod` to a mode that runs, Ansible's `unarchive`. 625 lines, each file's source traced back where
+the line does not show it. It needs no mention of curl, so it would see a download by any client or
+name. Found: the same places, and none the three before it had missed. The search ends here.
+
 ## Searches
 
 - curl and wget as words, over the published files.

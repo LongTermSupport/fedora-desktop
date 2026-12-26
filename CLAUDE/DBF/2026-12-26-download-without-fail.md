@@ -1,8 +1,8 @@
 # Defence Before Fix: a download that is run or installed is told to fail on an HTTP error (issue #798)
 
 State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: one
-known place is left, and what happens to it is the owner's decision (below). The conformance review is
-still to come.
+known place is left that the rule sees, and what happens to it is the owner's decision (below). The
+first conformance review's findings are answered here; the second review is still to come.
 
 ## Specification followed
 
@@ -18,8 +18,10 @@ by the refresh script.
   with `mvdan.cc/sh`. No existing rule covered the class. The gate that already reads the shell of
   plays is not in the gate table yet, so a rule placed there would block nothing; this rule has a
   gate of its own.
-- **Listing and identifiers:** `scripts/qa-gates.tsv` and `CLAUDE/QA.md`. The identifier
-  `download-without-fail` resolves to its section there.
+- **Listing:** `grep download-without-fail scripts/qa-gates.tsv` prints the gate's row, without
+  running it.
+- **Identifier:** each finding prints `download-without-fail` and names `CLAUDE/QA.md`;
+  `grep -n '^### download-without-fail' CLAUDE/QA.md` finds its section offline.
 - **One rule alone:** `scripts/qa-download-fail.bash`.
 
 ## Defect and class
@@ -37,9 +39,13 @@ is the download and the next command is given a page instead of a program.
 `download-without-fail`, in `src-go/qa/internal/fetchfail` (the judge) and `src-go/qa/downloadfail`
 (what is judged). Message: "Add --fail (-f) to the curl", with the section of `CLAUDE/QA.md`.
 
-It reads the syntax tree and asks two things of each curl: does anything in the script show the
-option, and does something run, source, unpack or install the output, by a pipe, a substitution, a
-variable or a file named again later.
+It reads the syntax tree and asks two things of each curl: does the script show the option, and does
+something run, source, unpack or install the output, by a pipe, a substitution, a variable, an input
+or a file named again later.
+
+`--fail` does everywhere. `--fail-with-body` writes the error page and tells of the error only by the
+exit status, so it does where the next command can wait for that status and not in a pipe or a
+substitution.
 
 **Kept outside, because the hazard cannot arise there:**
 
@@ -48,60 +54,77 @@ variable or a file named again later.
 - `uri`: it fails on a status it was not told to accept.
 
 **Known to be reported although a person might judge it sound:** a script that compares the HTTP
-status itself before it runs the file, and a download copied to a backup. Neither is in the tree.
+status itself before it runs the file; a download copied to a backup; a curl whose options come from a
+variable set twice, by the caller or from `"$@"`. None is in the tree.
 
-**Next wider rule:** a curl with the option in a pipe whose shell has no `pipefail`. Not built: with
-the option curl writes no error page, so the hazard named above does not arise. It is a class of
-its own. The three places the search met were reported to their owner.
+**Next wider rule:** a curl with `--fail` in a pipe whose shell has no `pipefail`. Not built: curl
+then writes no error page, so the next command is given nothing and the hazard named above does not
+arise. It is a class of its own. The three places the search met were reported to their owner.
 
 ## Proof
 
 - **Red:** commit `764a761d0`, the defence alone. `scripts/qa-download-fail.bash` reported 9 places
-  in 7 files, the originating instance among them.
+  in 7 files, the originating instance among them, and exited 1.
 - **On every run** the gate first proves the rule against
   `tests/fixtures/download-without-fail/flagged.bash` and `clean.bash`, and fails if either differs.
-- **Unit tests** hold one case for each form that is reported and each that is not.
-- **A later tightening**, commit `7081563f6`: a curl whose options come from an array nobody can read
-  is a finding, an array read as `${name[*]}` or with a default is read as the array it is, and a
-  name behind a backslash is the same command. Four cases were red before the change. Over the whole
-  tree the gate reported the same one place before and after.
+- **Unit tests** hold 100 cases that are reported and 60 that are not, in two tables.
+- **The behaviour itself:** a test in `src-go/qa/cmd/qa-download-fail` runs the real curl and bash
+  against a local server that answers 404 with a page. In nine cases the page runs exactly where the
+  rule reports the command.
+- **Two later widenings.** Commit `7081563f6`: a curl whose options cannot be read is a finding. The
+  commit that carries this text: `--fail-with-body` in a pipe or a substitution, and an output given
+  as a shell's input, through a group or a subshell, to a shell with a cluster of options, to a
+  keyring, or saved under the name in its address. Over the whole tree the gate reported the same one
+  place before and after each.
 
 **Planted faults:** a program changed one condition of the judge at a time, in a copy, and ran the
 package's tests.
 
-| Run    | Faults | A test went red | No test noticed | Did not compile |
-| ------ | ------ | --------------- | --------------- | --------------- |
-| First  | 53     | 41              | 11              | 1               |
-| Second | 55     | 55              | 0               | 0               |
+| Run                               | Faults | A test went red | No test noticed | Did not compile |
+| --------------------------------- | ------ | --------------- | --------------- | --------------- |
+| First judge                       | 53     | 41              | 11              | 1               |
+| First judge, cases added          | 55     | 55              | 0               | 0               |
+| Widened judge                     | 103    | 86              | 15              | 2               |
+| Widened judge, cases added        | 103    | 101             | 2               | 0               |
+| Final judge, one more case, below | 102    | 102             | 0               | 0               |
 
-Between the two, 14 cases were added. Two of them were red on the judge as it stood: a download given
-to an interpreter as its text (`python3 -c "$(curl …)"`, `perl -e "$(curl …)"`) is now a finding. The
-faults cover how the option is read (8), how the command's name is found (5), and what the output is
-followed through and used for (42).
+The last fault was dropped with the condition it changed: that condition altered no result, so it was
+removed from the judge. The added cases also showed errors in the judge, which were put right.
 
 ## Independent search
 
-[The search file](2026-12-26-download-without-fail-search.md). It ran before any rule existed and was
-given only the class and the hazard.
+[The search file](2026-12-26-download-without-fail-search.md). Its first part ran before any rule
+existed and was given only the class and the hazard.
 
-- **Text search** surfaced all 13 instances.
-- **Reading** settled which hits were instances, and alone found the three pipes without `pipefail`.
-- **What the search did not list:** one block in a finished plan's research note, which the rule
-  found.
+- **Text search** surfaced the 13 instances. Reading could not have checked that no other published
+  file names curl.
+- **Reading** settled which hits were instances, and alone found the three pipes without `pipefail`:
+  no word marks them.
+- **What both missed:** one block in a finished plan's research note, which the rule found. Both began
+  from the same list of hits, so they were not independent of each other there.
+- **Two further techniques** followed, after the first review: every line that names curl and shows no
+  option, and, from the other end, every line that runs, unpacks or installs something. Clause 3.1: "A
+  second technique that turns up new [Instances] means a third is owed". The third found the one
+  place the rule had found and nothing else. The fourth found nothing the others had missed.
 
 ## Scope decision
+
+This section was first committed in `f2ff8796c`, after the fixes. The search and the red commit came
+before them; the written decision did not.
 
 **Class sentence, unchanged:** a `curl` whose output is run, sourced, unpacked or installed, and
 which is not told to fail on an HTTP error.
 
-| Part of the sentence    | Does the rule detect it?                                                     |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| "a `curl`"              | Yes in shell, by name or path, behind `sudo`, `env`, `timeout` and the like. |
-|                         | Not in Go or Python, nor named by a variable (first referral).               |
-| "is run, sourced"       | Yes: a pipe, a substitution, a variable, a saved file. Unit cases.           |
-| "unpacked or installed" | Yes: archive tools, package managers, a command directory. Unit cases.       |
-| "not told to fail"      | Yes: `-f` in any cluster, `--fail`, `--fail-with-body`, or an array the      |
-|                         | script fills with one. What cannot be read does not count as told.           |
+| Part of the sentence    | Does the rule detect it?                                                      |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| "a `curl`"              | Yes in shell, by name or path, behind `sudo`, `env`, `timeout` and the like.  |
+|                         | Not in Go or Python, nor named by a variable (first referral).                |
+| "is run, sourced"       | Yes: a pipe, a substitution, an input, a variable, a saved file. Unit cases.  |
+|                         | Not across a function, two tasks, or a new container (first referral).        |
+| "unpacked or installed" | Yes: archive tools, package managers, a command directory, a keyring. Cases.  |
+| "not told to fail"      | Yes: `-f` in any cluster, `--fail`, or an array or variable the script fills. |
+|                         | `--fail-with-body` counts as told only where its exit status can be waited    |
+|                         | for. What cannot be read does not count as told.                              |
 
 **Each finding of the search:**
 
@@ -112,24 +135,36 @@ which is not told to fail on an HTTP error.
 | two examples in a plain text document        | in the class, not seen: the format marks no shell (referral) |
 | three places in the hooks daemon's own files | in the class; those files are judged by no gate here         |
 | one place whose output is only parsed        | outside: no program is taken from it                         |
-| three pipes without `pipefail`               | outside: with the option no error page is written            |
+| three pipes without `pipefail`               | outside: with `--fail` no error page is written              |
+
+How the two "outside" verdicts were confirmed: the parsed file was followed to each command that reads
+it, and none runs it; the third technique read every other curl whose output is only read. That
+`--fail` writes no page is held by the test with the real curl.
 
 The daemon's files are kept out of every gate by the standing table `scripts/qa-trees.tsv`. This work
 added no row to it and no exclusion, marker or allowlist anywhere. Clause 3.1: "If an independent
 search finds [Instances] the [Rule] missed, the [Class] was drawn too narrowly and the [Rule] MUST be
 widened until it catches them." Where it is not widened, the reason is in the first referral.
 
+**Does a runner's check pin the reported behaviour?** Yes, since this commit: the test with the real
+curl and bash. Before it, the cases held only what the rule says of a script.
+
 ## Sweep and count
 
-Every published shell file, shell template, play and task file, Dockerfile, and shell or Dockerfile
-block of a Markdown file. No narrowing.
+**Judged:** every published shell file, shell template, play and task file, Dockerfile, and shell or
+Dockerfile block of a Markdown file.
 
-| Tree                                          | Judged sound | Findings |
-| --------------------------------------------- | ------------ | -------- |
-| the defence alone, `764a761d0`                | not recorded | 9        |
-| with the fixes and the tightening `7081563f6` | 928          | 1        |
+**Not judged:** workflows, systemd units, cron jobs and desktop files; a play task's `argv` list; plain
+text documents; Go and Python programs; the trees `scripts/qa-trees.tsv` keeps out of every gate. The
+search's third and fourth techniques read those, and found only the places listed under Fixes.
 
-Two document blocks cannot be parsed as bash; every run prints them as not judged.
+| Tree                              | Files judged sound | Files with a finding | Findings |
+| --------------------------------- | ------------------ | -------------------- | -------- |
+| the defence alone, `764a761d0`    | 922                | 7                    | 9        |
+| with the fixes and both widenings | 928                | 1                    | 1        |
+
+Two document blocks cannot be parsed as bash; every run prints them as not judged. Both were read:
+one is a list of example values and one a command log. Neither runs a download.
 
 ## Fixes
 
@@ -137,8 +172,8 @@ Eight places in six files, commit `e80182110`, each examined by itself: `-f` add
 plays also gained `-S`, so curl still prints its error. None was satisfied by suppressing the rule.
 
 - **Fixed:** 8.
-- **Remaining, seen by the rule:** 1, in a finished plan's note.
-- **Remaining in code owned by other projects:** 5, reported to the owners.
+- **Remaining, seen by the rule:** 1, in a finished plan's note (second referral).
+- **Remaining, in code this work may not change:** 5, reported to the owners (third referral).
 
 ## Decisions referred to the owner
 
@@ -147,27 +182,45 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
 [False positives] rather than that the [Hazard] is absent from what it would add."
 
 - What: a plain text document has no marks around its shell, so prose would be judged as commands. A
-  curl inside a Go or Python program needs a judge for each language. The full list is in
-  `CLAUDE/QA.md`.
-- Found there: two examples, in a file owned by another project. The curls in Go and Python that a
-  second reader listed all carry the option.
+  curl inside a Go or Python program needs a judge for each language. A download that crosses a
+  function, two tasks or a new container needs the script followed beyond one command. A download
+  saved under the name in an address the script does not show has no name to look for. The full list
+  is in `CLAUDE/QA.md`.
+- Found there: two examples, counted in the third referral. Fixed there: none. The curls in Go and
+  Python all carry the option.
+- What stopped it: a text rule over prose reports sentences that only mention a command.
 - To try next: an analyzer for Go argument lists, then one for Python's.
 - Default: stated in the rule's limits, not built.
 
 **2. The one known place.** "Accepting a known [Instance] as unfixed for any reason."
 
 - What: `candidate-chromium-headless-shell-playwright.md:63`, a research note of the finished Plan
-  00097\. Finished plans are not edited without the owner's word.
-- The choice: add `-f` to that one line, or keep archived documents out of the rule.
+  00097\. Fixed: 8. Remaining: this one.
+- What stopped it: finished plans are not edited without the owner's word.
+- The choice: add `-f` to that one line, or keep archived documents out of the rule. The second would
+  be a suppression, since that text carries the hazard.
 - Cost of fixing: one word.
 - Default: the rule stays unmerged, at full width.
+
+**3. Five places in code this work may not change.** "An [Instance] in code the [Practitioner] is not
+permitted to change is reported the same way, as a blocked decision with its count, and is never a
+reason to narrow the [Rule] so that it stops seeing it."
+
+- What: three in files the hooks daemon owns and replaces whole on each upgrade; two in an example
+  document of ccy. A copy of that document is still in this tree, but the image is built with the one
+  from ccy's release, so a change here would reach nobody; the copy goes when Plan 00270 deletes it.
+- Fixed: none here. Remaining: 5.
+- What stopped it: both are other projects' files.
+- To try next: nothing here. Both owners have the places and have said they will take them up.
+- Cost of fixing: one option in each.
+- Default: wait for their releases.
 
 ## Permanence
 
 `scripts/qa-gates.tsv` runs the gate in `qa-all.bash`; `qa-changed.bash` runs it for any file that can
 hold a download. CI runs those two, as read from `.github/workflows/qa.yml`; this work did not change
 the workflow. The gate is red on the branch for the one known place, so there is no green run through
-the entry point yet.
+the entry point yet, and there can be none until the second referral is answered.
 
 **Edits made by a program:** the 62 recorded scenarios of `qa-changed` that now name the new check. The
 program below was run once on a copy and once on `src-go/qa/changed/testdata/deviations.json`; it added
@@ -196,13 +249,36 @@ form the file is kept in (two spaces, one newline at the end).
 
 ## Toolchain and detector gaps
 
-None met. The parser reads every form the judge needs.
+The parser reads every form the judge needs. The project has no resolver command for a gate's
+identifier; the section in `CLAUDE/QA.md` named by the message serves.
 
 ## The original defect
 
 `playbooks/imports/play-nvm-install.yml` and `play-python.yml` download with `-fsS`, so a failed
-download stops the step. The rule's cases hold the piped form.
+download stops the step. The test with the real curl reproduces the defect in the form those plays had
+(the page runs) and in the form they have now (it does not). The plays themselves are held by the gate.
 
 ## Conformance review
 
-Pending.
+**First review**, of `764a761d0` and `f666b9ac9`: does not conform yet. It reproduced the red run (9
+findings in 7 files) and the one remaining finding. [The review](2026-12-26-download-without-fail-review.md)
+gives its findings as returned.
+
+| Finding                                         | About      | Resolved by                                        |
+| ----------------------------------------------- | ---------- | -------------------------------------------------- |
+| 1. `--fail-with-body` in a pipe                 | the work   | this commit: judged by where the output goes       |
+| 2. common forms missed                          | the work   | this commit: reported, but for one: see below      |
+| 3. an option held in a plain variable           | the work   | this commit: a variable given one value is read    |
+| 4. the search was not saturated                 | both       | two further techniques; what each found is stated  |
+| 5. five remaining instances not referred        | the record | third referral                                     |
+| 6. no word on a check of the behaviour          | both       | the test with the real curl; stated under Scope    |
+| 7. order and confirmation of the scope decision | the record | order stated; confirmations and unseen forms added |
+| 8. "no narrowing" overstated                    | the record | what is not judged is listed                       |
+| 9. counts, commands, the two blocks             | the record | given above                                        |
+| 10. the known place's second choice             | the record | called a suppression                               |
+
+Of the forms in finding 2, the one not reported is `curl -LO "$URL"` with a file run after it: the
+address is in a variable, so the script does not show which name curl saves under. With the address
+written out it is reported. It is in the first referral.
+
+Second review: pending.

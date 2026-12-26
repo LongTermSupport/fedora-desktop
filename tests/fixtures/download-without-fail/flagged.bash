@@ -27,6 +27,16 @@ curl -L -o ./tool "$url" # finding
 chmod +x ./tool
 sudo curl -L -o /usr/local/bin/tool "$url" # finding
 
+# Told only by its exit status, which a pipe or a substitution loses.
+curl -sS --fail-with-body "$url" | sh # finding
+bash <(curl -sS --fail-with-body "$url") # finding
+
+# Read as a shell's input, inside a group, and put in place by a program that writes a file.
+bash < <(curl -sS "$url") # finding
+bash <<<"$(curl -sS "$url")" # finding
+curl -L "$url" | (cd /opt && tar xz) # finding
+curl -sS "$url" | sudo gpg --dearmor -o /usr/share/keyrings/tool.gpg # finding
+
 # An option that only looks like the one.
 curl -sS --fail-early "$url" | bash # finding
 options=(-sS -L)

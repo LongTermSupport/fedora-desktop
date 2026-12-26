@@ -1,0 +1,234 @@
+package fetchfail
+
+import (
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// carrier is a program that runs the command that follows its own words.
+type carrier struct {
+	verb   string   // the word that makes it one
+	valued string   // its short options that take a word
+	long   []string // its long options that take a word
+	words  int      // its own words before the command
+	shell  bool     // with no command it starts a shell
+}
+
+var container = carrier{verb: "exec", valued: "eudw", long: []string{"--env", "--user", "--workdir"}, words: 1}
+
+var carriers = map[string]carrier{
+	"sudo":    {valued: "CDghpRrTtUu", long: []string{"--user", "--group", "--chdir", "--host", "--prompt"}, shell: true},
+	"doas":    {valued: "Cu", shell: true},
+	"runuser": {valued: "gGu", long: []string{"--user", "--group"}},
+	"env":     {valued: "Cu", long: []string{"--unset", "--chdir"}},
+	"timeout": {valued: "ks", long: []string{"--kill-after", "--signal"}},
+	"nice":    {valued: "n"}, "ionice": {valued: "cn"}, "stdbuf": {valued: "eio"}, "exec": {valued: "a"},
+	"command": {}, "nohup": {}, "time": {}, "setsid": {}, "retry": {},
+	"RUN":    {}, // a Dockerfile's step
+	"chroot": {words: 1, shell: true},
+	"ssh":    {valued: "BbcDEeFIiJLlmOoPpQRSWw", words: 1, shell: true},
+	"podman": container, "docker": container,
+}
+
+var (
+	assignment = regexp.MustCompile(`^\w+=`)
+	duration   = regexp.MustCompile(`^[0-9.]+[smhd]?$`)
+)
+
+// carried is a command's words from the program that does the work.
+func carried(words []string) []string {
+	for len(words) > 0 {
+		k, ok := carriers[path.Base(words[0])]
+		if !ok || k.verb != "" && (len(words) < 2 || words[1] != k.verb) {
+			return words
+		}
+		if k.verb != "" {
+			words = words[1:]
+		}
+		words = k.commandIn(words[1:])
+	}
+	return words
+}
+
+// commandIn is the command among the words after a carrier's name.
+func (k carrier) commandIn(words []string) []string {
+	own := k.words
+	for len(words) > 0 {
+		switch w := words[0]; {
+		case takesNext(w, k.valued, k.long):
+			words = words[min(2, len(words)):]
+		case strings.HasPrefix(w, "-") || assignment.MatchString(w) || k.words == 0 && duration.MatchString(w):
+			words = words[1:]
+		case own > 0:
+			own--
+			words = words[1:]
+		case k.words > 0 && len(words) == 1 && !strings.ContainsAny(w, "|;&$"):
+			return strings.Fields(w) // a command line in quotes, as ssh takes one
+		default:
+			return words
+		}
+	}
+	if k.shell {
+		return []string{"sh"}
+	}
+	return nil
+}
+
+// takesNext is an option whose value is the next word: a long one, or a cluster of short ones that
+// ends with one that takes a value.
+func takesNext(word, valued string, long []string) bool {
+	if strings.HasPrefix(word, "--") {
+		return slices.Contains(long, word)
+	}
+	if len(word) < 2 || word[0] != '-' {
+		return false
+	}
+	at := strings.IndexAny(word[1:], valued)
+	return at >= 0 && at == len(word)-2
+}
+
+// language is how a shell or an interpreter is given its program.
+type language struct {
+	shell    bool
+	text     string   // its short options that take the program as a text
+	longText []string // its long ones
+	valued   string   // its short options that take another word
+	long     []string // its long ones
+}
+
+var (
+	shell     = language{shell: true, text: "c", valued: "oO", long: []string{"--rcfile", "--init-file"}}
+	languages = map[string]language{
+		"sh": shell, "bash": shell, "dash": shell, "ksh": shell, "zsh": shell,
+		"python": {text: "c", valued: "WX"},
+		"perl":   {text: "eE"},
+		"ruby":   {text: "e", valued: "Ir"},
+		"node":   {text: "ep", longText: []string{"--eval", "--print"}, valued: "r", long: []string{"--require", "--import"}},
+		"php":    {text: "r", longText: []string{"--run"}, valued: "cd"},
+	}
+)
+
+// languageOf is the language a program runs, whatever version its name ends with.
+func languageOf(name string) (language, bool) {
+	l, ok := languages[strings.TrimRight(name, "0123456789.")]
+	return l, ok
+}
+
+// source is where a program comes from.
+type source int
+
+const (
+	fromStdin source = iota
+	fromText
+	fromFile
+)
+
+// given is where a shell or an interpreter takes its program from, and the place of the word that
+// gives it.
+type given struct {
+	from source
+	at   int
+}
+
+// program reads the arguments of a shell or an interpreter.
+func (l language) program(args []string) given {
+	text := false
+	for i := 0; i < len(args); i++ {
+		switch arg := args[i]; {
+		case !text && (arg == "-" || slices.Contains(stdinPaths, arg)):
+			return given{fromStdin, i}
+		case !strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "+"):
+			if text {
+				return given{fromText, i}
+			}
+			return given{fromFile, i}
+		case l.shell && !strings.HasPrefix(arg, "--") && strings.Contains(arg, "s"):
+			return given{fromStdin, i}
+		case l.givesText(arg):
+			text = true
+			if takesNext(arg, l.valued, nil) {
+				i++
+			}
+		case takesNext(arg, l.valued, l.long):
+			i++
+		}
+	}
+	if text {
+		return given{fromText, len(args)}
+	}
+	return given{fromStdin, len(args)}
+}
+
+// givesText is an option after which the program stands as a text.
+func (l language) givesText(arg string) bool {
+	if strings.HasPrefix(arg, "--") || len(arg) < 2 {
+		return slices.Contains(l.longText, arg)
+	}
+	if l.shell {
+		return strings.Contains(arg, l.text)
+	}
+	return strings.Contains(l.text, arg[len(arg)-1:])
+}
+
+// stdinPaths are the names a command's stdin has as a file.
+var stdinPaths = []string{"/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
+
+var (
+	unpackers = []string{
+		"tar", "bsdtar", "unzip", "funzip", "cpio", "rpm", "rpm2cpio", "dpkg", "dnf", "yum", "apt", "apt-get", "apt-key",
+		"pip", "pip3", "pipx", "flatpak", "ansible-galaxy",
+	}
+	placers = []string{"install", "mv", "cp", "ln"}
+	filters = []string{
+		"cat", "gunzip", "gzip", "zcat", "xz", "unxz", "xzcat", "zstd", "unzstd", "zstdcat", "bzip2", "bunzip2", "bzcat",
+		"base64", "gpg", "gpg2", "sed", "tr", "pv",
+	}
+	printers = []string{"echo", "printf"}
+)
+
+// runsStdin is a command that runs, unpacks or installs what it reads on its stdin.
+func runsStdin(c command) bool {
+	if l, ok := languageOf(c.name); ok {
+		return l.program(c.args).from == fromStdin
+	}
+	at := slices.IndexFunc(c.args, func(arg string) bool { return slices.Contains(stdinPaths, arg) })
+	switch {
+	case c.name == "source" || c.name == ".":
+		return at == 0
+	case slices.Contains(placers, c.name):
+		return at >= 0 && at < len(c.args)-1
+	case c.name == "gpg" || c.name == "gpg2":
+		return slices.Contains(c.args, "--import")
+	}
+	return slices.Contains(unpackers, c.name)
+}
+
+// runsText is a command that runs a text it is given as a word: eval, or a shell's or an
+// interpreter's option for one. With a name, the text must be that variable.
+func runsText(c command, name string) bool {
+	holds := func(arg string) bool {
+		if name == "" {
+			return strings.Contains(arg, "$(")
+		}
+		return mentions(arg, name)
+	}
+	if c.name == "eval" {
+		return slices.ContainsFunc(c.args, holds)
+	}
+	l, ok := languageOf(c.name)
+	if !ok {
+		return false
+	}
+	text := l.program(c.args)
+	return text.from == fromText && text.at < len(c.args) && holds(c.args[text.at])
+}
+
+// runsArgument is a command that runs or unpacks the file its argument at this place names.
+func runsArgument(c command, at int) bool {
+	if l, ok := languageOf(c.name); ok {
+		return l.program(c.args) == given{fromFile, at}
+	}
+	return (c.name == "source" || c.name == ".") && at == 0 || slices.Contains(unpackers, c.name)
+}

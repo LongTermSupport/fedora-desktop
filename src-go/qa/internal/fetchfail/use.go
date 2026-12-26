@@ -9,42 +9,29 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-var (
-	shells       = []string{"sh", "bash", "dash", "ksh", "zsh"}
-	interpreters = []string{"python", "python3", "perl", "ruby", "node", "php"}
-	unpackers    = []string{
-		"tar", "bsdtar", "unzip", "cpio", "rpm", "rpm2cpio", "dpkg", "dnf", "yum", "apt", "apt-get", "pip", "pip3",
-		"pipx", "flatpak", "ansible-galaxy",
-	}
-	placers = []string{"install", "mv", "cp", "ln"}
-	filters = []string{"cat", "gunzip", "gzip", "zcat", "xz", "xzcat", "zstd", "zstdcat", "bunzip2", "base64", "gpg", "sed", "tr"}
-)
-
 // commandDir is a directory whose files are run or read as the system's own.
 var commandDir = regexp.MustCompile(`^/(usr|etc|opt)/|/s?bin/`)
 
 // useOf is what runs or installs the output of a curl, or nothing.
 func (s script) useOf(curl command) string {
-	if file, ok := outputFile(curl.args); ok {
-		if file == "-" {
-			return s.useOfStdout(curl)
-		}
-		return s.useOfFile(file, curl)
+	files := s.outputFiles(curl.args)
+	if len(files) == 0 || files[0] == "-" {
+		return s.useOfStdout(curl)
 	}
-	return s.useOfStdout(curl)
+	return s.useOfFiles(files, curl)
 }
 
-// outputFile is the file curl's own options name for its output.
-func outputFile(args []string) (string, bool) {
+// outputFiles are the names the file has that curl's own options write.
+func (s script) outputFiles(args []string) []string {
 	for i, arg := range args {
 		if name, ok := strings.CutPrefix(arg, "--output="); ok {
-			return name, true
+			return []string{name}
 		}
 		if arg == "--remote-name" {
-			return remoteName(args), true
+			return s.remoteNames(args)
 		}
 		if arg == "--output" && i+1 < len(args) {
-			return args[i+1], true
+			return args[i+1 : i+2]
 		}
 		if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
 			continue
@@ -53,24 +40,34 @@ func outputFile(args []string) (string, bool) {
 		switch {
 		case at < 0:
 		case arg[at] == 'O':
-			return remoteName(args), true
+			return s.remoteNames(args)
 		case arg[at] == 'o' && at+1 < len(arg):
-			return arg[at+1:], true
+			return []string{arg[at+1:]}
 		case arg[at] == 'o' && i+1 < len(args):
-			return args[i+1], true
+			return args[i+1 : i+2]
 		}
 	}
-	return "", false
+	return nil
 }
 
-// remoteName is the file curl -O writes: the last part of the address.
-func remoteName(args []string) string {
+// remoteNames are the names a script can give the file curl -O writes: the last part of the
+// address, and what cuts it from the variable that holds the address. The first stands for a name
+// nothing here can read, so the list is never empty.
+func (s script) remoteNames(args []string) []string {
+	dir := ""
+	if at := slices.Index(args, "--output-dir"); at >= 0 && at+1 < len(args) {
+		dir = args[at+1]
+	}
+	names := []string{path.Join(dir, "(the remote name)")}
 	for _, arg := range args {
-		if strings.Contains(arg, "://") {
-			return path.Base(arg)
+		if address := s.expand(arg); strings.Contains(address, "://") {
+			names = append(names, path.Join(dir, path.Base(address)))
+		}
+		if name, ok := strings.CutPrefix(arg, "$"); ok {
+			names = append(names, "${"+name+"##*/}", "$(basename $"+name+")")
 		}
 	}
-	return ""
+	return names
 }
 
 // useOfStdout follows a command's stdout outwards through what stands around it.
@@ -82,23 +79,22 @@ func (s script) useOfStdout(c command) string {
 				return s.useOfFile(file, c)
 			}
 		case *syntax.BinaryCmd:
-			if n.Op != syntax.Pipe && n.Op != syntax.PipeAll || i+1 >= len(c.around) || c.around[i+1] != n.X {
-				continue
+			if isPipe(n) && i+1 < len(c.around) && c.around[i+1] == n.X {
+				if slices.ContainsFunc(n.Y.Redirs, givesStdin) {
+					return ""
+				}
+				return s.readBy(n.Y)
 			}
-			use, passes := s.readBy(n.Y)
-			if !passes {
-				return use
-			}
-		case *syntax.CmdSubst:
-			return s.useOfText(c.around[:i], c)
-		case *syntax.ProcSubst:
-			return s.useOfSubstitution(n)
+		case *syntax.CmdSubst, *syntax.ProcSubst:
+			return s.useOfSubstitution(n, c.around[:i], c)
 		case *syntax.FuncDecl:
 			return ""
 		}
 	}
 	return ""
 }
+
+func isPipe(n *syntax.BinaryCmd) bool { return n.Op == syntax.Pipe || n.Op == syntax.PipeAll }
 
 // writes are the redirections that send stdout to a file.
 var writes = []syntax.RedirOperator{
@@ -116,99 +112,140 @@ func redirected(stmt *syntax.Stmt) (string, bool) {
 	return "", false
 }
 
-// readBy is what the right side of a pipe does with what it reads: the use, or that it hands the
-// text on.
-func (s script) readBy(right *syntax.Stmt) (use string, passes bool) {
+// texts are the redirections that give a statement a text of the script's as its stdin.
+var texts = []syntax.RedirOperator{syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc}
+
+// givesStdin is a redirection of a statement's stdin.
+func givesStdin(r *syntax.Redirect) bool {
+	return (r.N == nil || r.N.Value == "0") && (r.Op == syntax.RdrIn || slices.Contains(texts, r.Op))
+}
+
+// readBy is what a statement does with what it reads on its stdin.
+func (s script) readBy(stmt *syntax.Stmt) string {
 	for _, c := range s.commands {
-		if !within(right, c) {
+		if !readsStdinOf(stmt, c) || c.name == "cat" && readsOnlyFiles(c.args) {
 			continue
 		}
-		switch {
-		case runsStdin(c), slices.Contains(unpackers, c.name):
-			return c.String(), false
-		case c.name == "tee":
-			for _, file := range c.args {
-				if used := s.useOfFile(file, c); !strings.HasPrefix(file, "-") && used != "" {
-					return used, false
-				}
-			}
-			return "", true
+		if runsStdin(c) {
+			return c.String()
 		}
-		if file, ok := redirected(right); ok && slices.Contains(filters, c.name) {
-			return s.useOfFile(file, c), false
+		if use := s.usePassedOn(c); use != "" {
+			return use
 		}
-		return "", slices.Contains(filters, c.name)
 	}
-	return "", false
+	return ""
 }
 
-func within(stmt *syntax.Stmt, c command) bool {
-	return slices.ContainsFunc(c.around, func(n syntax.Node) bool { return n == syntax.Node(stmt) })
+// readsOnlyFiles is a cat that is given files and not its stdin among them.
+func readsOnlyFiles(args []string) bool {
+	files := false
+	for _, arg := range args {
+		if arg == "-" || slices.Contains(stdinPaths, arg) {
+			return false
+		}
+		files = files || !strings.HasPrefix(arg, "-")
+	}
+	return files
 }
 
-// runsStdin is a shell or an interpreter that is given no script of its own.
-func runsStdin(c command) bool {
-	shell := slices.Contains(shells, c.name)
-	if !shell && !slices.Contains(interpreters, c.name) {
+// readsStdinOf is a command inside the statement that has the statement's own stdin: a subshell, a
+// group and a substitution hand it on, a pipe and a redirection inside give another.
+func readsStdinOf(stmt *syntax.Stmt, c command) bool {
+	at := slices.Index(c.around, syntax.Node(stmt))
+	if at < 0 {
 		return false
 	}
-	for _, arg := range c.args {
-		switch {
-		case arg == "-" || shell && arg == "-s":
-			return true
-		case arg == "-c" || arg == "-e" || arg == "-m" || !strings.HasPrefix(arg, "-"):
+	for i, n := range c.around[at+1:] {
+		switch n := n.(type) {
+		case *syntax.BinaryCmd:
+			if isPipe(n) && c.around[at+i+2] == n.Y {
+				return false
+			}
+		case *syntax.Stmt:
+			if slices.ContainsFunc(n.Redirs, givesStdin) {
+				return false
+			}
+		case *syntax.FuncDecl:
 			return false
 		}
 	}
 	return true
 }
 
-// useOfText is what runs the text of a command substitution, which is the last of around: the
-// command it is a word of, or one given the variable that holds it.
-func (s script) useOfText(around []syntax.Node, from command) string {
-	for i := len(around) - 1; i >= 0; i-- {
+// usePassedOn is the use of what a command that hands its text on writes.
+func (s script) usePassedOn(c command) string {
+	var files []string
+	switch {
+	case c.name == "tee":
+		files = c.args
+	case slices.Contains(filters, c.name):
+		files = writtenBy(c.args)
+	default:
+		return ""
+	}
+	if use := s.useOfFiles(files, c); use != "" {
+		return use
+	}
+	return s.useOfStdout(c)
+}
+
+// writtenBy is the file a filter's own option names for its output.
+func writtenBy(args []string) []string {
+	for i, arg := range args {
+		if name, ok := strings.CutPrefix(arg, "--output="); ok {
+			return []string{name}
+		}
+		if (arg == "-o" || arg == "--output") && i+1 < len(args) {
+			return args[i+1 : i+2]
+		}
+	}
+	return nil
+}
+
+// useOfSubstitution is what runs or unpacks a substitution, by what stands around it: the command
+// it is a word of, the statement it is the stdin of, or one given the variable that holds it.
+func (s script) useOfSubstitution(sub syntax.Node, around []syntax.Node, from command) string {
+	for i := len(around) - 1; i > 0; i-- {
 		switch n := around[i].(type) {
 		case *syntax.CallExpr:
-			if c, ok := s.at(n); ok && runsText(c, "") {
-				return c.String()
+			at := slices.IndexFunc(s.commands, func(c command) bool { return c.call == n })
+			if at < 0 {
+				return ""
 			}
-			return ""
+			return s.useOfWord(sub, s.commands[at])
 		case *syntax.Assign:
 			if n.Name == nil {
 				return ""
 			}
 			return s.useOfVariable("$"+n.Name.Value, from)
+		case *syntax.Redirect:
+			if stmt, ok := around[i-1].(*syntax.Stmt); ok && givesStdin(n) {
+				return s.readBy(stmt)
+			}
+			return ""
+		case *syntax.Stmt:
+			return ""
 		}
 	}
 	return ""
 }
 
-func (s script) at(call *syntax.CallExpr) (command, bool) {
-	for _, c := range s.commands {
-		if c.call == call {
-			return c, true
+// useOfWord is what a command does with a substitution that is one of its words.
+func (s script) useOfWord(sub syntax.Node, c command) string {
+	if _, ok := sub.(*syntax.CmdSubst); ok {
+		switch {
+		case runsText(c, ""):
+			return c.String()
+		case slices.Contains(printers, c.name):
+			return s.useOfStdout(c)
 		}
+		return ""
 	}
-	return command{}, false
-}
-
-// runsText is a command that runs a text it is given as a word: eval, or a shell's or an
-// interpreter's -c or -e. With a name, the text must be that variable.
-func runsText(c command, name string) bool {
-	holds := func(arg string) bool {
-		if name == "" {
-			return strings.Contains(arg, "$(")
-		}
-		return mentions(arg, name)
+	at := slices.IndexFunc(c.args, func(arg string) bool { return strings.HasPrefix(arg, "<(") })
+	if at >= 0 && runsArgument(c, at) {
+		return c.String()
 	}
-	if c.name == "eval" {
-		return slices.ContainsFunc(c.args, holds)
-	}
-	if !slices.Contains(shells, c.name) && !slices.Contains(interpreters, c.name) {
-		return false
-	}
-	at := slices.IndexFunc(c.args, func(arg string) bool { return arg == "-c" || arg == "-e" })
-	return at >= 0 && at+1 < len(c.args) && holds(c.args[at+1])
+	return s.usePassedOn(c)
 }
 
 var wordStart = regexp.MustCompile(`^\w`)
@@ -228,15 +265,18 @@ func mentions(word, name string) bool {
 }
 
 func (s script) useOfVariable(name string, from command) string {
+	if s.atOnce {
+		return ""
+	}
+	holds := func(word string) bool { return mentions(word, name) }
 	for _, c := range s.commands {
 		if c.line < from.line {
 			continue
 		}
-		given := slices.ContainsFunc(c.herestr, func(word string) bool { return mentions(word, name) })
-		if runsText(c, name) || given && runsStdin(c) {
+		if runsText(c, name) || slices.ContainsFunc(c.texts, holds) && runsStdin(c) {
 			return c.String()
 		}
-		if (c.name == "echo" || c.name == "printf") && slices.ContainsFunc(c.args, func(arg string) bool { return mentions(arg, name) }) {
+		if slices.Contains(printers, c.name) && slices.ContainsFunc(c.args, holds) {
 			if use := s.useOfStdout(c); use != "" {
 				return use
 			}
@@ -245,40 +285,24 @@ func (s script) useOfVariable(name string, from command) string {
 	return ""
 }
 
-// useOfSubstitution is the command that reads a process substitution as a script or an archive.
-func (s script) useOfSubstitution(sub *syntax.ProcSubst) string {
-	for _, c := range s.commands {
-		if c.call.Pos().After(sub.Pos()) || sub.End().After(c.call.End()) {
-			continue
-		}
-		at := slices.IndexFunc(c.args, func(arg string) bool { return strings.HasPrefix(arg, "<(") })
-		if at >= 0 && runsArgument(c, at) {
-			return c.String()
-		}
-	}
-	return ""
-}
-
-// runsArgument is a command that runs or unpacks the file its argument at this place names.
-func runsArgument(c command, at int) bool {
-	switch {
-	case c.name == "source" || c.name == ".":
-		return at == 0
-	case slices.Contains(unpackers, c.name):
-		return true
-	case slices.Contains(shells, c.name) || slices.Contains(interpreters, c.name):
-		before := c.args[:at]
-		return !slices.Contains(before, "-c") && !slices.Contains(before, "-m") &&
-			!slices.ContainsFunc(before, func(arg string) bool { return !strings.HasPrefix(arg, "-") })
-	}
-	return false
-}
-
 // executable is a mode that makes a file a command.
 var executable = regexp.MustCompile(`^([ugoa]*\+[rwX]*x|0?[1357][0-7]{2}|0?[0-7][1357][0-7]|0?[0-7]{2}[1357])`)
 
 // parameter is one of a function's or a script's own.
-var parameter = regexp.MustCompile(`\$[0-9@*]`)
+var parameter = regexp.MustCompile(`\$\{?[0-9@*]`)
+
+// useOfFiles is the first use of a file that has one of these names; an option is no name.
+func (s script) useOfFiles(files []string, from command) string {
+	for _, file := range files {
+		if strings.HasPrefix(file, "-") {
+			continue
+		}
+		if use := s.useOfFile(file, from); use != "" {
+			return use
+		}
+	}
+	return ""
+}
 
 // useOfFile is the first command after the download that runs or installs the file. A function's
 // own parameter means that file only inside the function.
@@ -286,8 +310,11 @@ func (s script) useOfFile(file string, from command) string {
 	if file == "" || file == "/dev/null" {
 		return ""
 	}
-	if commandDir.MatchString(file) {
+	if commandDir.MatchString(s.expand(file)) {
 		return "written to " + file
+	}
+	if s.atOnce {
+		return ""
 	}
 	local := parameter.MatchString(file)
 	for _, c := range s.commands {
@@ -302,10 +329,11 @@ func (s script) useOfFile(file string, from command) string {
 }
 
 func usesFile(c command, file string) bool {
-	if c.name == file || c.name == "./"+file {
+	is := func(word string) bool { return strings.TrimPrefix(word, "./") == strings.TrimPrefix(file, "./") }
+	if is(c.path) || is(c.input) && runsStdin(c) {
 		return true
 	}
-	at := slices.Index(c.args, file)
+	at := slices.IndexFunc(c.args, is)
 	if at < 0 {
 		return false
 	}

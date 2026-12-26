@@ -61,7 +61,6 @@ var silent = map[string]string{
 	"short flag last":               `curl -sSLf ` + url + `| bash`,
 	"flag before an output":         "curl -sfo x " + url + "\nbash x",
 	"long flag":                     `curl --fail -L ` + url + `| bash`,
-	"with body":                     `curl --fail-with-body -L ` + url + `| bash`,
 	"flag in an array":              "opts=(-sS --fail)\ncurl \"${opts[@]}\" " + url + "| bash",
 	"answer parsed":                 `curl -s ` + url + `| jq -r .tag_name`,
 	"answer read by a program":      `curl -s ` + url + `| python3 -c 'import json'`,

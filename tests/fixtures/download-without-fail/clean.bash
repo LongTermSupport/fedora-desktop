@@ -8,7 +8,11 @@ url=https://example.test/x tmp=/tmp/x
 # Told to fail, in each spelling.
 curl -fsSL "$url" | bash
 curl --fail -L "$url" | tar xz
-curl -sS --fail-with-body "$url" | sh
+# This one writes the error page, but the next command runs only if curl did not fail.
+curl -sS --fail-with-body -o "$tmp" "$url"
+bash "$tmp"
+once=-fsSL
+curl "$once" "$url" | bash
 options=(-sSL --fail)
 curl "${options[@]}" "$url" | bash
 curl -sfo "$tmp" "$url"
