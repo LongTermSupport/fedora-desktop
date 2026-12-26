@@ -2,8 +2,8 @@
 
 State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: one
 known place is left that the rule sees, and what happens to it is the owner's decision (below). The
-findings of six conformance reviews are answered here; the seventh is in
-two parts: the changes after `0883dca31` conform, and the commits before it that answer the sixth are still to be read.
+findings of six conformance reviews are answered here; the seventh,
+of the changes that answer the sixth and all that came after, found that they conform.
 
 ## Specification followed
 
@@ -506,7 +506,9 @@ remaining finding, the unit tests and all the planted faults.
 | R2. "What stopped it" does not fit every item           | the record | given item by item in the first and fourth referrals |
 | R3. the state and the review table name no sixth review | the record | both changed, and this table added                   |
 
-**Seventh review, second part**, of the changes from `0883dca31` to `5cf8c1f56`: conforms, with two remarks
-that ask for no change. Its first part, `48520f6b9` to `0883dca31` with `81205e148` in it, is pending. It read the changes and ran the 406 planted faults; it did not run the red proof or the unit tests
-again. Its first remark is about the case of a copy with one name, which stays; its second is about two
+**Seventh review**, in two parts, `48520f6b9` to `0883dca31` and from there to `5cf8c1f56`: conforms, with three
+remarks and nothing that blocks. It found the five findings of the sixth answered. The first remark is that a
+program that starts another is only followed if the judge has its name; the limits and the first referral say so,
+and the owner's choice about unknown names covers it. It read the changes and ran the 406 planted faults; it did not run the red proof or the unit tests
+again. Its second remark is about the case of a copy with one name, which stays; its third is about two
 redirections written as one, which `QA.md` states.

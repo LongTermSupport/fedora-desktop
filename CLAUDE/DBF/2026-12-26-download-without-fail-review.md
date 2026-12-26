@@ -269,6 +269,20 @@ inside `a731fb0f8`, which is on F44. Of the planted faults 333 of 333 were caugh
 referral is verbatim; no name of any one install is in the
 diff. In the new code it found no script that is cleared though its page runs, by reading.
 
+## Seventh review, first part: conforms
+
+The same reader judged `48520f6b9` to `0883dca31` by reading. Not run: tests and gates. Shortened, and without names.
+
+- **W1 is answered.** Each tool the sixth review named is followed, by the file it names or by its stdin, with the
+  options that take a word and those that only ask.
+- **W2 is answered.** A pipe's failure counts only where `pipefail` surely stands and the page is not run in the same
+  pipe. A trap counts only if its text surely exits, until it is taken back; what cannot be read counts as taken back.
+- **R1 to R3 are answered** in the record.
+- **No new form clears a script whose page would still run,** by reading. A query of the trap is read as taking it
+  back, which reports more and never less.
+- **Remark, not blocking.** The names of programs that start another are a list that grows; one that is missing is a
+  stated limit, not a defect of the rule. A test against a list of such programs would close it further.
+
 ## Seventh review, second part: conforms
 
 The same reader judged the changes from `0883dca31` to `5cf8c1f56` by reading, and ran the planted faults at
