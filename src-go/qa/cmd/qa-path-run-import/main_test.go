@@ -113,6 +113,53 @@ func TestRealSemgrepReportsAnUnbootstrappedImport(t *testing.T) {
 	}
 }
 
+// A __main__ block makes the file a command however it is spelled and wherever it stands; a test
+// for another name, or a block that is only a comment, does not.
+func TestRealSemgrepKnowsEverySpellingOfTheMainBlock(t *testing.T) {
+	const head = "from helpers.play_ledger import plays\n\n\n"
+	commands := map[string]string{
+		"added":         "if __name__ == \"__ma\" + \"in__\":\n    print(plays)\n",
+		"and":           "if __name__ == \"__main__\" and plays:\n    print(plays)\n",
+		"comment":       "if (__name__ ==  # by path\n        \"__main__\"):\n    print(plays)\n",
+		"comment-first": "if (  # by path\n    # and only then\n    __name__ == \"__main__\"\n):\n    print(plays)\n",
+		"comment-name":  "if (__name__  # by path\n        == \"__main__\"):\n    print(plays)\n",
+		"form-feed":     "\fif __name__ == \"__main__\":\n    print(plays)\n",
+		"constant":      "MAIN = \"__main__\"\n\nif __name__ == MAIN:\n    print(plays)\n",
+		"bracket":       "if (__name__ == \"__main__\"):\n    print(plays)\n",
+		"bracket-lines": "if (\n    __name__ == \"__main__\"\n):\n    print(plays)\n",
+		"bracket-value": "if __name__ == (\"__main__\"):\n    print(plays)\n",
+		"continued":     "if \\\n  __name__ == \\\n  \"__main__\":\n    print(plays)\n",
+		"else":          "if __name__ == \"__main__\":\n    print(plays)\nelse:\n    print(\"imported\")\n",
+		"elif":          "if not plays:\n    print(\"none\")\nelif __name__ == \"__main__\":\n    print(plays)\n",
+		"function":      "def run():\n    if __name__ == \"__main__\":\n        print(plays)\n",
+		"joined":        "if __name__ == \"__ma\" \"in__\":\n    print(plays)\n",
+		"nested":        "if plays:\n    if __name__ == \"__main__\":\n        print(plays)\n",
+		"one-line":      "if __name__ == \"__main__\": print(plays)\n",
+		"prefix":        "if __name__ == u\"__main__\":\n    print(plays)\n",
+		"single":        "if __name__ == '__main__':\n    print(plays)\n",
+		"spaces":        "if __name__==\"__main__\" :  # by path\n    print(plays)\n",
+		"triple":        "if __name__ == \"\"\"__main__\"\"\":\n    print(plays)\n",
+		"try":           "try:\n    if __name__ == \"__main__\":\n        print(plays)\nfinally:\n    print(\"done\")\n",
+	}
+	files := map[string]string{
+		"tools/not/comment.py": head + "# if __name__ == \"__main__\":\n#     print(plays)\n",
+		"tools/not/other.py":   head + "if __name__ != \"__main__\":\n    print(plays)\n",
+		"tools/not/name.py":    head + "if __name__ == \"__mp_main__\":\n    print(plays)\n",
+	}
+	for name, block := range commands {
+		files["tools/"+name+".py"] = head + block
+	}
+	got := realRun(t, files)
+	if got.code != sttrules.ExitFailed || strings.Contains(got.stdout, "tools/not/") {
+		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+	for name := range commands {
+		if want := "tools/" + name + ".py:1: path-run-import-unbootstrapped\n"; !strings.Contains(got.stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, got.stdout)
+		}
+	}
+}
+
 // The rule edited into one its fixture disproves (the helpers package misnamed) fails its
 // fixture, rather than reporting a clean tree.
 func TestRealSemgrepFailsARuleItsFixtureDisproves(t *testing.T) {
