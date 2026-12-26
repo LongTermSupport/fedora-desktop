@@ -3,6 +3,7 @@ package sttrules
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -85,6 +86,49 @@ func TestAFileThatIsNotPythonIsAnErrorNotAPass(t *testing.T) {
 	}
 	_, err := judgeGate(t, root).runProcJudge(context.Background(), []string{"bad.py"})
 	if err == nil || !strings.Contains(err.Error(), "bad.py") {
+		t.Fatalf("error %v", err)
+	}
+}
+
+// planted runs the gate's judge as a script that is not the real one.
+func planted(t *testing.T, script string) error {
+	t.Helper()
+	saved := procJudge
+	procJudge = script
+	t.Cleanup(func() { procJudge = saved })
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "case.py"), []byte("pass\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := judgeGate(t, root).runProcJudge(context.Background(), []string{"case.py"})
+	return err
+}
+
+func TestALineThatIsNeitherAFindingNorAnErrorIsRefused(t *testing.T) {
+	err := planted(t, "print('all fine')\n")
+	if err == nil || !strings.Contains(err.Error(), "neither a finding nor an error") {
+		t.Fatalf("error %v", err)
+	}
+}
+
+func TestAJudgeThatExitsNonZeroIsAnErrorWithItsStderr(t *testing.T) {
+	err := planted(t, "import sys\nsys.stderr.write('boom')\nsys.exit(3)\n")
+	if err == nil || !strings.Contains(err.Error(), "exited 3") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("error %v", err)
+	}
+}
+
+type brokenRunner struct{}
+
+func (brokenRunner) Run(context.Context, proc.Cmd) (proc.Result, error) {
+	return proc.Result{}, errors.New("executable file not found")
+}
+
+func TestAMissingPythonIsAnErrorNotAPass(t *testing.T) {
+	g := judgeGate(t, t.TempDir())
+	g.env.Runner = brokenRunner{}
+	_, err := g.runProcJudge(context.Background(), []string{"case.py"})
+	if err == nil || !strings.Contains(err.Error(), "python3") {
 		t.Fatalf("error %v", err)
 	}
 }

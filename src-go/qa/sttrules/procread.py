@@ -86,6 +86,9 @@ class Judge:
         self.scope_of = {}
         self.module = Scope(tree, None)
         self.calls_of = {}
+        self.refs_of = {}
+        self.active = set()
+        self.overflow = False
         self.class_attrs = {}
         self.depth = 0
         self.index(tree, self.module, None)
@@ -140,6 +143,10 @@ class Judge:
             self.bind_target(node.target, "unknown", None, scope, cls)
         elif isinstance(node, ast.NamedExpr):
             self.bind_target(node.target, "assign", node.value, scope, cls)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            self.refs_of.setdefault(node.id, []).append(node)
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
+            self.refs_of.setdefault(node.attr, []).append(node)
         elif isinstance(node, ast.Call):
             name = None
             if isinstance(node.func, ast.Name):
@@ -180,6 +187,7 @@ class Judge:
         self.depth += 1
         try:
             if self.depth > 40:
+                self.overflow = True
                 return Tpl([DYN])
             return self.value(node, scope)
         finally:
@@ -212,6 +220,16 @@ class Judge:
 
     def name(self, node, scope):
         found, binds = self.lookup(node.id, scope)
+        key = (node.id, id(found))
+        if key in self.active:
+            return Tpl([DYN])
+        self.active.add(key)
+        try:
+            return self.name_from(node, found, binds)
+        finally:
+            self.active.discard(key)
+
+    def name_from(self, node, found, binds):
         values = []
         for kind, value in binds:
             if kind == "param":
@@ -243,13 +261,20 @@ class Judge:
         func, position = scope.params.get(name, (None, None))
         if func is None or isinstance(func, ast.Lambda) or not func.name.startswith("_"):
             return Tpl([DYN])
+        for ref in self.refs_of.get(func.name, []):
+            parent = self.parent.get(ref)
+            if not (isinstance(parent, ast.Call) and parent.func is ref):
+                return Tpl([DYN])
         given = []
         for call in self.calls_of.get(func.name, []):
             args = list(call.args)
-            if position is not None and isinstance(call.func, ast.Attribute):
-                position_here = position - 1
-            else:
-                position_here = position
+            position_here = position
+            if isinstance(call.func, ast.Attribute):
+                base = call.func.value
+                if not (isinstance(base, ast.Name) and base.id in {"self", "cls"}):
+                    return Tpl([DYN])
+                if position is not None:
+                    position_here = position - 1
             if position_here is not None and 0 <= position_here < len(args):
                 given.append(args[position_here])
                 continue
@@ -465,29 +490,57 @@ class Judge:
 
     def answers(self, handler):
         """Whether some path through a handler ends without raising the error again."""
-        return "other" in self.outcomes(handler.body, handler.name)
+        ends, through = self.flow(handler.body, handler.name)
+        return through or "other" in ends
 
-    def outcomes(self, body, name):
-        result = set()
+    def flow(self, body, name):
+        """How a list of statements can end: the ways it ends it ("raise" the same error again,
+        "other") and whether control can reach its end."""
+        ends = set()
         for stmt in body:
             if isinstance(stmt, ast.Raise):
                 again = stmt.exc is None or (isinstance(stmt.exc, ast.Name) and stmt.exc.id == name)
-                result.add("raise" if again else "other")
-                return result
+                ends.add("raise" if again else "other")
+                return ends, False
             if isinstance(stmt, (ast.Return, ast.Continue, ast.Break)):
-                result.add("other")
-                return result
-            if isinstance(stmt, ast.If):
-                then = self.outcomes(stmt.body, name)
-                other = self.outcomes(stmt.orelse, name) if stmt.orelse else {"through"}
-                result |= (then | other) - {"through"}
-                if "through" in then:
-                    continue
-                if "through" in other:
-                    continue
-                return result
-        result.add("other")
-        return result
+                ends.add("other")
+                return ends, False
+            if not self.statement(stmt, name, ends):
+                return ends, False
+        return ends, True
+
+    def statement(self, stmt, name, ends):
+        """Adds the ways a compound statement ends to `ends`; whether control can go on after it."""
+        if isinstance(stmt, ast.If):
+            here, through_here = self.flow(stmt.body, name)
+            other, through_other = self.flow(stmt.orelse, name)
+            ends |= here | other
+            return through_here or through_other
+        if isinstance(stmt, (ast.With, ast.AsyncWith)):
+            here, through = self.flow(stmt.body, name)
+            ends |= here
+            return through
+        if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
+            for part in (stmt.body, stmt.orelse):
+                here, _through = self.flow(part, name)
+                ends |= here
+            return True
+        if isinstance(stmt, (ast.Try, getattr(ast, "TryStar", ast.Try))):
+            here, through = self.flow(stmt.body, name)
+            ends |= here
+            if through and stmt.orelse:
+                here, through = self.flow(stmt.orelse, name)
+                ends |= here
+            for handler in stmt.handlers:
+                here, through_here = self.flow(handler.body, name)
+                ends |= here
+                through = through or through_here
+            if stmt.finalbody:
+                here, through_final = self.flow(stmt.finalbody, name)
+                ends |= here
+                through = through and through_final
+            return through
+        return True
 
     def settled(self, read, needs, scope):
         """Whether the errors in `needs` are answered around a read; the try blocks around it, inside out."""
@@ -573,8 +626,11 @@ class Judge:
                 anchor = item[2] if len(item) > 2 else expression
                 scope = self.scope_at(call)
                 self.depth = 0
+                self.overflow = False
                 value = self.ev(expression, scope)
-                if isinstance(value, Tpl) and self.of_a_process(value) and not self.settled(call, needs, scope):
+                if self.overflow and not self.settled(call, needs, scope):
+                    lines.add(anchor.lineno)
+                elif isinstance(value, Tpl) and self.of_a_process(value) and not self.settled(call, needs, scope):
                     lines.add(anchor.lineno)
         return sorted(lines)
 

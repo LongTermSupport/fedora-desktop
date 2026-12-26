@@ -1805,7 +1805,10 @@ an attribute (`self.pid = os.getpid()`); a tuple of errors held in a constant (`
 handler that raises the error again into an outer `try` that answers; an inner `try` that answers
 inside an outer one that raises again for another file; a handle opened before the read it is read
 in; a read in a generator, a `lambda` or a function made inside a `try`, which runs after the `try`
-ended; a path joined by `"/".join` of a list written out.
+ended; a path joined by `"/".join` of a list written out, and a thread of the reader joined to the root part by
+part. A raise inside a `with` or a `try` of a handler is followed, as one under an `if` is. A private function's
+parameter is known only when every use of the function in the file is a call, and a value too long to follow
+(more than forty steps) is reported, never passed over.
 
 **How to fix a finding.** Read the file once, inside `try`, and let `except (FileNotFoundError, ProcessLookupError)` give the answer "gone". Drop an `exists()` that stood in for it. Where any
 failure to read means the same, `except OSError` covers both.

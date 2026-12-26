@@ -320,7 +320,7 @@ def raised_when_gone(pid):
         return None
 
 
-# Not seen: the end between an open inside the try and a read after it.
+# The end between an open inside the try and a read after it: the read is judged on its own.
 def opened_inside_and_read_after(pid):
     try:
         handle = open(f"/proc/{pid}/stat", encoding="ascii")
@@ -574,7 +574,7 @@ def raised_again_beside_a_condition(pid, strict):
 GONE = (FileNotFoundError, ProcessLookupError)
 
 
-# Reported though it is sound: the value of a name after `except` is not followed.
+# A tuple of errors held in a name and named after `except`.
 def both_kinds_held_in_a_name(pid):
     try:
         # ok: proc-read-ends-with-process
@@ -862,7 +862,7 @@ def its_own_by_a_constant():
     return Path(f"/proc/{OWN}/stat").read_text()
 
 
-# Reported though it is sound: the reader's own number held in an attribute.
+# The reader's own number held in an attribute.
 class HoldsItsOwn:
     def __init__(self):
         self.pid = os.getpid()
@@ -883,7 +883,7 @@ def its_own_thread_by_number(tid):
     return Path(f"/proc/{os.getpid()}/task/{tid}/stat").read_text()
 
 
-# Not seen: the same thread, joined to the root part by part.
+# The same thread, joined to the root part by part.
 def its_own_thread_by_a_slash(tid):
     # ruleid: proc-read-ends-with-process
     return (Path("/proc") / str(os.getpid()) / "task" / tid / "stat").read_text()
@@ -988,7 +988,7 @@ def skipped_then_raised(pids, known):
             raise
 
 
-# Reported though it is sound: the outer handler raises for its other read alone.
+# The outer handler raises for its other read alone.
 def answered_inside_one_that_raises(pid, settings):
     try:
         wanted = Path(settings).read_text()
@@ -1001,7 +1001,7 @@ def answered_inside_one_that_raises(pid, settings):
         raise
 
 
-# Not seen: a generator made in the try and read after it.
+# A generator made in the try and read after it.
 def read_by_a_generator(pids):
     try:
         # ruleid: proc-read-ends-with-process
@@ -1022,7 +1022,7 @@ def under_a_path_from_a_function(proc_root):
     return (first / "environ").read_bytes()
 
 
-# Not seen: a path put together without naming /proc in one piece.
+# A path put together by a join of a list written out, without naming /proc in one piece.
 def by_joined_parts(pid):
     # ruleid: proc-read-ends-with-process
     return Path("/".join(["", "proc", str(pid), "stat"])).read_text()
@@ -1146,7 +1146,7 @@ def its_own_descriptor(fd, path):
     return os.path.samefile(f"/proc/self/fd/{fd}", path)
 
 
-# Not seen: a read written in the try and run after it.
+# A read written in the try and run after it.
 def read_later(pid):
     try:
         # ruleid: proc-read-ends-with-process

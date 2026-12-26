@@ -293,6 +293,10 @@ So the Python half is now a judge of its own, and the semgrep rule is gone from 
   `sorted_by_a_lambda` was added with the judge, not in the red commit, so it has no red run against the old gate.
 - **The judge's file set** is the files no rule of the language excludes, as for the other rules (`run.go`). The judge has
   no `paths.exclude` of its own, so a file excluded later for the other rules is also taken from the judge.
+- **Found by the seventh read, red at `1b7612f5c`**, and fixed after it: a handler whose raise sits inside a `with` or a
+  `try` (the handler was taken for an answer), a private function's name counted from its calls while a reference such as a
+  thread's target may hand it a number, a call through a module read as a bound method, and a value too long to follow that
+  was passed over without a word (now reported). The judge's three failure branches have tests with a planted script.
 - **Still not seen**, each with a case marked as such: a root under an unrelated name, the condition of a raise, and a
   path handed back by a function.
 
