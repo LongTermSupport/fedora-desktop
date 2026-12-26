@@ -1790,6 +1790,20 @@ fixture_curl_answer_no_fail() {
     page=$(curl --fail-early "$url")
     # ruleid: curl-answer-no-fail
     page=$(curl -sS "$url" | grep --fail x)
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS -o /dev/null.bak "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS --data '%{http_code}' "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS -H "X-Note: a -f b" "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl -sS -H "X-Note: (a); b | c" -H 'X-Two: (d)' -f "$url")
+    # ok: curl-answer-no-fail
+    if why="$(curl -sS --output=/dev/null "$url" 2>&1)"; then echo "it answers"; fi
+    # ok: curl-answer-no-fail
+    if why="$(curl -sSo "/dev/null" "$url" 2>&1)"; then echo "it answers"; fi
+    # ok: curl-answer-no-fail
+    status=$(curl -sSw '\n%{response_code}' --data "a;b" "$url")
     # ok: curl-answer-no-fail
     page=$(curl --fail -sS "$url")
     # ok: curl-answer-no-fail

@@ -28,6 +28,18 @@ func responseCode(url string) execx.Cmd {
 	return execx.Cmd{Name: "curl", Args: []string{"-w", "\n%{response_code}\n", url}}
 }
 
+func statusLong(url string) execx.Cmd {
+	return execx.Cmd{Name: "curl", Args: []string{"--write-out", "%{http_code}", url}}
+}
+
+func statusJoined(url string) execx.Cmd {
+	return execx.Cmd{Name: "curl", Args: []string{"-sSw%{http_code}", url}}
+}
+
+func statusEquals(url string) execx.Cmd {
+	return execx.Cmd{Name: "curl", Args: []string{"--write-out=%{http_code}", url}}
+}
+
 func held(url, dest string, have bool) execx.Cmd {
 	args := []string{"-fL", "-o", dest}
 	if have {

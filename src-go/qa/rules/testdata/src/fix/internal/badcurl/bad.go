@@ -37,6 +37,11 @@ func thrownAway(url string) execx.Cmd {
 	return execx.Cmd{Name: "curl", Args: []string{"-sS", "-o", "/dev/null", url}} // want `curl without --fail`
 }
 
+// sent hands the server the words of a status format, and prints none.
+func sent(url string) execx.Cmd {
+	return execx.Cmd{Name: "curl", Args: []string{"-s", "--data", "%{http_code}", url}} // want `curl without --fail`
+}
+
 func held(url string, quiet bool) execx.Cmd {
 	args := []string{"-L"}
 	if quiet {
