@@ -129,7 +129,9 @@ arise. It is a class of its own. The three places the search met were reported t
   and after each.
 
 **Planted faults:** a program changed one condition of the judge at a time, in a copy, and ran the
-package's tests.
+package's tests. The program and its 334 faults, those of every earlier round that still have their passage among them,
+are in `src-go/qa/internal/fetchfail/testdata/faults/`. To repeat the run: `python3 -I plant.py <new folder>`. Each
+passage stands in the judge exactly once; the run of the whole list on the final judge is due.
 
 | Run                                 | Faults | A test went red | No test noticed | Did not compile |
 | ----------------------------------- | ------ | --------------- | --------------- | --------------- |
