@@ -9,6 +9,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from plan_drift import Decision, PlanDriftHandler, advice
@@ -51,13 +53,29 @@ def test_a_missing_script_is_a_warning(tmp_path: Path) -> None:
     assert lines and lines[0].startswith("WARNING: plan drift could not be checked")
 
 
+def _ended(pid: int) -> bool:
+    try:
+        return "Z" in Path(f"/proc/{pid}/stat").read_text().split()[2]
+    except (FileNotFoundError, ProcessLookupError):
+        return True
+
+
+@pytest.mark.parametrize("gone", [FileNotFoundError, ProcessLookupError])
+def test_a_process_gone_at_the_read_has_ended(gone: type[OSError], monkeypatch) -> None:
+    def read_text(_path: Path) -> str:
+        raise gone
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    assert _ended(4242)
+
+
 def test_a_hung_script_is_a_warning_and_nothing_it_started_is_left(tmp_path: Path) -> None:
     pidfile = tmp_path / "child.pid"
     lines = advice(_script(tmp_path, f"sleep 30 & echo $! > {pidfile}; wait"), tmp_path, timeout=0.5)
     assert lines and "did not finish" in lines[0]
     child = int(pidfile.read_text())
     for _ in range(50):
-        if not Path(f"/proc/{child}").exists() or "Z" in Path(f"/proc/{child}/stat").read_text().split()[2]:
+        if _ended(child):
             break
         time.sleep(0.05)
     else:

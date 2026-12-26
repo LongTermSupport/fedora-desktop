@@ -426,6 +426,21 @@ class SessionsScriptTest(RunningContainer):
         self.assertTrue(any(abs(when - before) < 30 for when in started), (started, before))
         self.assertTrue(all(isinstance(when, int) for when in started), started)
 
+    def test_a_process_that_ends_while_it_is_read_is_passed_over(self) -> None:
+        # The kernel says it in two ways: the entry is gone, or the read finds no such process.
+        head = "def proc_text(procfs, name):\n"
+        self.assertEqual(derive.ROOT_READ_PY.count(head), 1)
+        for error in ("FileNotFoundError(2, 'gone')", "ProcessLookupError(3, 'gone')"):
+            for file in ("status", "cmdline", "stat"):
+                with self.subTest(error=error, file=file):
+                    ended = f"    if name == '{os.getpid()}/{file}':\n        raise {error}\n"
+                    self.store("overlayfs:/a:/b")
+                    run = run_script("sessions", str(self.lxc.lxcpath), CONTAINER, self.user, "-",
+                                     search_path=f"{self.bin}:{os.environ['PATH']}",
+                                     script=derive.ROOT_READ_PY.replace(head, head + ended))
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertIn("sessions", json.loads(run.stdout))
+
     def test_a_stopped_container_has_no_session(self) -> None:
         # A btrfs container's users are read while it is stopped; it has no session then.
         self.lxc_info("")
