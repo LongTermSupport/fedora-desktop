@@ -93,12 +93,12 @@ arise. It is a class of its own. The three places the search met were reported t
   in 7 files, the originating instance among them, and exited 1.
 - **On every run** the gate first proves the rule against
   `tests/fixtures/download-without-fail/flagged.bash` and `clean.bash`, and fails if either differs.
-- **Unit tests** hold 427 cases that are reported and 232 that are not, in five files, and 22 names of
+- **Unit tests** hold 431 cases that are reported and 243 that are not, in five files, and 22 names of
   files, each written in three ways.
 - **The behaviour itself:** a test in `src-go/qa/cmd/qa-download-fail` runs the real curl and bash
   against a local server that answers 404 with a page. In 93 cases the page runs exactly where the
   rule reports the command.
-- **Nine later changes.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
+- **Ten later changes.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
   Commit `bf8c99ab0`: `--fail-with-body` in a pipe or a substitution, and an output given as a shell's
   input, through a group or a subshell, to a shell with a cluster of options, to a keyring, or saved
   under the name in its address. Commit `41ccccfc7`: `--fail-with-body` everywhere, line
@@ -133,11 +133,16 @@ arise. It is a class of its own. The three places the search met were reported t
   start another, and reads `pipefail` and a trap on `ERR`. Its cases are a commit of their own before it,
   `522aa870f`: all 65 to be reported, 16 of the 17 scripts that stop, and 4 of the nine with the real curl
   were seen red there; the other 28 and 27 beside them hold what must not change.
+  Commit `cc078a0ab` reads a name in angle brackets in a document's block as one word, and fails the run
+  on a block that names curl and still cannot be parsed. Both tests were seen red first. It also gives a case to
+  twelve places of the judge no test had reached; those cases passed at once.
   Over the whole tree the gate reported the same one place before
-  and after each of the nine.
+  and after each of the ten; the last run was made before one condition of `cc078a0ab` was made simpler.
+- **How much of the judge the tests reach:** 99.3% of its statements at `cc078a0ab`. Of the six left, five are
+  ends that, by reading, no script leads to, and one is the bound on how deep a text in a text is followed.
 
 **Planted faults:** a program changed one condition of the judge at a time, in a copy, and ran the
-package's tests. The program and its 393 faults, those of every earlier round that still have their passage among them,
+package's tests. The program and its 406 faults, those of every earlier round that still have their passage among them,
 are in `src-go/qa/internal/fetchfail/testdata/faults/`. To repeat the run: `python3 -I plant.py <new folder>`. Each
 passage stands in the judge exactly once. The program runs the tests once with nothing planted, counts a fault as
 caught only when a test says it failed or the judge calls itself without end, and runs the judge's own package
@@ -151,7 +156,9 @@ not tell the two apart, which the table shows as "not told". The first run of th
 `81205e148`, was made in parts by a program that calls this one's own judging for each fault. No test noticed 13
 of them, and three did not compile. The judge was right in all 13, so each was given a case, which passed at once,
 and the three were reworded. The 16 were then tried again alone and caught, and the whole
-list, run again at `3bb131684` by the same program, had no miss.
+list, run again at `3bb131684` by the same program, had no miss. Thirteen faults were added for the places
+`cc078a0ab` gave a case, and each was tried alone: one was missed and got a case, one showed a condition wider than it
+had to be, which was made simpler. All 13 are caught; the whole list of 406 is still to be run, by another reader.
 
 | Run                                 | Faults | A test went red | The judge did not end | No test noticed | Did not compile |
 | ----------------------------------- | ------ | --------------- | --------------------- | --------------- | --------------- |
@@ -262,8 +269,8 @@ fourth review, found no command in such a block.
 | the defence alone, `764a761d0`   | 922                | 7                    | 9        |
 | with the fixes and all widenings | 928                | 1                    | 1        |
 
-Two document blocks cannot be parsed as bash; every run prints them as not judged. Both were read:
-one is a list of example values and one a command log. Neither runs a download.
+Every document block that names curl is judged. Two could not be parsed before `cc078a0ab`, because they hold
+names in angle brackets; both are judged now, and neither is a finding.
 
 ## Fixes
 
@@ -306,13 +313,15 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
     judge's sight: what is run there is not shown, and to take it for the download reports runs of
     other files;
   - a Markdown block not marked as shell: to read it as shell reports text of other languages.
+- The choice for unknown names: as built, a name in no list is not reported; or the other way round, every
+  consumer is reported unless it is a known reader, which needs a list of readers and reports each new one.
 - To try next: an analyzer for Go argument lists, then one for Python's.
 - Default: stated in the rule's limits, not built.
 
 **2. The one known place.** "Accepting a known [Instance] as unfixed for any reason."
 
-- What: `candidate-chromium-headless-shell-playwright.md:63`, a research note of the finished Plan
-  00097\. Fixed: 8. Remaining: this one.
+- What: one line in a research note of a finished plan, which each run of the gate prints. Fixed: 8.
+  Remaining: this one.
 - What stopped it: finished plans are not edited without the owner's word.
 - The choice: add `-f` to that one line, or keep archived documents out of the rule. The second would
   be a suppression, since that text carries the hazard.
@@ -323,9 +332,8 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
 permitted to change is reported the same way, as a blocked decision with its count, and is never a
 reason to narrow the [Rule] so that it stops seeing it."
 
-- What: three in files the hooks daemon owns and replaces whole on each upgrade; two in an example
-  document of ccy. A copy of that document is still in this tree, but the image is built with the one
-  from ccy's release, so a change here would reach nobody; the copy goes when Plan 00270 deletes it.
+- What: three in files another project owns and replaces whole on each upgrade; two in a document of a
+  second project, whose own release is what is used, so a change here would reach nobody.
 - Fixed: none here. Remaining: 5.
 - What stopped it: both are other projects' files.
 - To try next: nothing here. Both owners have the places and have said they will take them up.
