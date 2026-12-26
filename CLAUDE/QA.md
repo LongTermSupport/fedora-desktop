@@ -1394,19 +1394,25 @@ the count of misses that output shows, `min(misses, 254)`. Or ask about one subj
 0 and 1 are the only answers. `CLAUDE/Plan/00286-machine-only-command-prefix/path_probe.py`
 (`rpm_owned`) is the model. **Never** add an exclude to clear a finding.
 
-**What it sees.** The argv may start with the rpm literal or splice in a variable bound earlier
+**What it sees.** The argv's first item names rpm in any text it holds, an f-string that ends in
+`/rpm` included. The argv may start with it or splice in a variable bound earlier
 in the same function to a list that does (`argv = ["rpm", "-qf"] if ... else [...]; run([*argv, *chunk])`), and the status may be read where the call is or in a function of the same file the
-result is handed to (`rpm_owned(chunk, done)`, the probe's own shape).
+result is handed to (`rpm_owned(chunk, done)`, the probe's own shape). A status read in a header of
+a function that stands before its caller (a default, an annotation, a type parameter, a decorator, a
+class's bases, a lambda's default, an `except` clause, a `type` statement, the `else` of a loop) is
+reported as `exit-count-read-as-code-in-a-header`: the same defect with the same fix, in a rule of
+its own only so that the search stays quick.
 
 **What it does not see.** The rule covers rpm in **Python only**. Shell and Ansible (an `rc`
 test after `rpm -q`) have no detector: they were swept by hand when the rule was written, and
 every rpm call in shell and Ansible names one subject, where the count is 0 or 1. In Python it
-misses an argv passed whole (`cmd = [...]; run(cmd)`), a call behind a wrapper function, and a
-result handed across files or through more than one function.
+misses an argv passed whole (`cmd = [...]; run(cmd)`), a call behind a wrapper function, a
+result handed across files or through more than one function, and a status read in the guard of a
+`case`, which semgrep does not search.
 
 ### path-run-import-unbootstrapped
 
-**What it is.** A Python file with a top-level `if __name__ == "__main__":` block that imports
+**What it is.** A Python file with an `if __name__ == "__main__":` block that imports
 this repository's own `helpers` or `tests` package (bare, dotted, from-import or aliased, at module
 level or in a function) before putting the checkout root on `sys.path`.
 `.semgrep/path-run-import.yml`, proven against `.semgrep/path-run-import.py` on every run; the
@@ -1449,6 +1455,13 @@ or anywhere else, does not count.
   `tests/` and `CLAUDE/Plan/` must name the root. An insert of another form (a `REPO_ROOT`
   variable, or a `dirname(__file__)/..` chain) is checked by neither, so a new file should use
   the `parents[N]` form.
+- **How the `__main__` block is found.** By its text, wherever it stands in the file: an `if` or
+  `elif` that starts with `__name__ ==`, brackets and comments between allowed. What it is compared
+  with is not judged, so a constant, joined or added strings, any quote or prefix, and a second
+  condition after it all count. The one comparison passed over is with a single plain string that is another name. A block
+  written inside a string counts too, so a library that shows one in a docstring is judged as a
+  command. Not seen: the comparison the other way round (`"__main__" == __name__`), after another
+  condition, or made with `in` or `!=`.
 - **Files left out on purpose.** A file with no `__main__` block is a library. It is imported by
   name, so `sys.path` belongs to whatever imported it. A file that imports neither `helpers` nor
   `tests` needs nothing on `sys.path`.
@@ -2500,7 +2513,7 @@ variable before the call (the rule cannot see that it was).
 `scripts/` but not test suites or `entrypoint.sh` (which runs in the container): `.claude/ccy` or
 `$PWD/` at the start of a word, quoted or not, on a line that is not a comment. Not judged: a
 message (`echo`, `printf`, `print_*` up to a redirection, pipe or the end of the logical line; a
-string appended with `+=`), a heredoc, an existence test (`[ -f X ]`), a comparison (`== X`), a
+string appended with `+=`), a heredoc of up to 300 lines (a longer one is judged as code), an existence test (`[ -f X ]`), a comparison (`== X`), a
 `git ls-files` or `check-ignore` pathspec, a line asking the front (`--checkout-file`,
 `--checkout-files`, `--env-local-copy`, `checkout-pin`), and the container's own
 `/workspace/.claude/ccy`. A second shape is judged on its own: a line whose whole output is one
