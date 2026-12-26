@@ -358,8 +358,8 @@ The tests cite these numbers.
   needles are the two secrets with their trailing newlines removed, one per line. They are
   written over SSH on stdin to `needles` under umask 077.
 
-- E45. A host-only run that gave its guest a secret has its transcript and `console.log` scrubbed
-  once, however the run ends: after the guest is destroyed and undefined, and before the run is
+- E45. A host-only run that gave its guest a secret, or began to, has its transcript and
+  `console.log` scrubbed once, however the run ends: after the guest is destroyed and undefined, and before the run is
   judged or reported. A run that ends early is scrubbed by its teardown, once that has tried to
   remove the guest. An interrupt does not stop the scrub; its own bound of 600 s does, and that
   fails it like any other failed step. The scrub is `redact` for the token
