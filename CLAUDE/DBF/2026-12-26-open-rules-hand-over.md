@@ -47,5 +47,5 @@ its own branch. Nothing here replaces them.
 
 - One gate at a time on a machine, and none while its load is high: semgrep then gives no verdict.
 - A run that gives no verdict is not a pass. Run it again when the machine is quiet.
-- Whichever of #797 and issue #762's branch merges second raises the count in
-  `src-go/qa/rules/rules_test.go` by one more.
+- Issue #801's rule takes the count in `src-go/qa/rules/rules_test.go` to 102 when it lands. The branches
+  of #797 and issue #762 each say 102 too: the first to merge after it makes the count 103, the second 104.
