@@ -1297,7 +1297,7 @@ def raised_again_in_a_loop_with_no_end(pid):
             raise
 
 
-# Every call counts, not the first: a later call may give a glob or a number held as text.
+# Every call counts: a later call may give a glob that matches every process.
 def _file_given_a_glob_later(name):
     # ruleid: proc-read-ends-with-process
     return Path(f"/proc/{name}").read_text()

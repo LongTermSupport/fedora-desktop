@@ -134,3 +134,53 @@ Of the fourth review's seven it found 1, 3, 4, 5 and 7 resolved, 2 with the owne
 with the record's counts.
 
 **Not verified by the reviewer:** the sweep; the original symptom; any test; the Go and shell places; the whole-tree gate.
+
+## Sixth review, of commit c14b0272c
+
+**Verdict: does not conform yet.** No finding needed a change of the rule from the reviewer's own probes; the findings
+were about the record and two routes. Its findings, shortened:
+
+1. Work (3.1, 3.2). The Python part is a judge over Python's own `ast`, run from Go, though the project's tooling is Go:
+   the choice between that and Go with a parser dependency is not stated as a decision of the owner.
+2. Work (3.1, 3.4). The Go analyzer reports three of the five known places and the other two are not reported; the
+   record gives no reason a detector cannot, nor which of its limits each falls under.
+3. Record (4). Referral 5 says an exclusion was added where none was; it should say what the rule as built counts as an
+   answer, and that the branch must not merge before the owner answers.
+4. Record. The review line names no review of the commit that holds it.
+5. Record (7). The command that gives the first red is not given, and the list of 46 files it names cannot be rebuilt.
+
+**Reproduced:** the whole-tree gate at `ebdf50df4` (three rules proved, 459 passed, none failed); `go test
+./cmd/qa-walk-open/`; the shell gate (five findings in three files of finished plans, matching referral 4); the first red
+at `7f10fd788` (six findings in three files); fixes on F44; a probe of eighteen reads written by the reviewer, fourteen
+unsound and all reported, the sound ones not reported.
+
+**Not verified by the reviewer:** the Go analyzer over both modules, and CI.
+
+## Seventh review, of commits `00ded28d6` and `bc46e80fe`
+
+**Verdict: the work shows no defect by reading; the review does not yet conform.** This reviewer first said the work
+conforms on a static read, then withdrew it as a conformance verdict (clause 7 rests a verdict on reproduction) once it
+had read clauses 3.6 and 7: it stands as "no defect found by reading". Its findings, shortened:
+
+1. Work (3.1, 3.4), open from the sixth review. Two of the five Go places are not reported by the analyzer and the record
+   says which limit each falls under "was not recorded": naming the gap answers nothing; say the limit of each, or
+   widen the analyzer red first, or put it to the owner as a counted decision with its cost.
+2. Record. The sixth review is not in this file.
+3. Record (3.5). The green run in the record is on `ebdf50df4` and the old rule; the runs of the final judge are only in
+   chat, and a line about the rule file's blobs is stale.
+4. Record. "Every call is judged, not the first; red at `d6b2bf2c3`" is wrong history: the code already judged every call;
+   what it missed was a glob given by a later call. The fixture comment says the same wrongly.
+5. Record. The closing paragraph says the review of the final commit is not yet made.
+
+Clause 3.6 is met: a finding prints one line with the rule's identifier and one line that points at QA.md, which has the
+section of that name with its five parts. Clause 3.1 is met for the change of `00ded28d6`.
+
+**Reproduced by the reviewer:** the judge's own red-then-green history, case for case, in a throwaway harness that applies
+the fixture marks as `proveProcJudge` does: each fix commit's judge over each red commit's fixture (`6a6c07d08` exact
+over its own fixture; red over the fixture of `1b7612f5c` by exactly its five new cases, green at `5949e3f3f`; red over
+that of `80843c5a9` by exactly three, green at `f967d31fe`; red over that of `d6b2bf2c3` by exactly one, green at
+`00ded28d6`; the final fixture exact).
+
+**Not verified by the reviewer:** red against the old Semgrep gate at `6899c51ca`; green through
+`scripts/qa-walk-open.bash` on `00ded28d6`; the originating symptom (the plan-drift test). The record's own runs for
+these are under "Green through the entry point" and in the table of the first red.

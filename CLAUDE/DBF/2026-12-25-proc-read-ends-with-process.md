@@ -105,12 +105,20 @@ if "\n  - id:" in old:
 target.write_text(before + HEAD + rule.split(HEAD)[1], encoding="utf-8")
 ```
 
-The rule file is blob `53adbe224` before the first of the two rounds, `d3cb8dc3e` after it and `a9a06046e` after the
-second.
+The Semgrep rule file held this rule only until the judge replaced it: its blobs were `53adbe224` before the first of the
+two rounds, `d3cb8dc3e` after it and `a9a06046e` after the second, and the rule's present home is
+`src-go/qa/sttrules/procread.py`.
 
-**Green through the entry point,** on `ebdf50df4`, the last change to the rule: `scripts/qa-walk-open.bash`, given no
+**Green through the entry point,** on `ebdf50df4`, the last change to the Semgrep rule: `scripts/qa-walk-open.bash`, given no
 file, proves all three rules of the file on the fixture and judges the whole tree: 459 passed, none failed. It gave the
 same on `d288cd629`.
+
+**Green through the entry point, for the judge,** on the final work commit `00ded28d6` (the record changes after it):
+`scripts/qa-walk-open.bash` with no path proves the three rules and passes 460 files, none failed (the same on
+`5949e3f3f` and `f967d31fe`); `go test ./cmd/qa-walk-open ./sttrules` is ok in both packages; and `scripts/qa-changed.bash --base origin/F44` fails only on the two gates referral 2 holds, `project_process_end` (three reads, one moved tree) and
+`proc-read-shell` (five reads of finished plans), with every other gate green. The judge over every tracked Python
+file outside `.semgrep/` gives no finding. The three runs were made by the author, one after another, under the team's
+one-slot rule, and are repeated by the next reviewer who reproduces.
 
 **The run on `d288cd629` was the first whole one of this rule.** The earlier rounds judged named files, and the sweep's 57, and left the
 whole tree to CI, because the file's oldest rule passed the engine's time limit here (issue #771, since fixed). The
@@ -286,8 +294,8 @@ So the Python half is now a judge of its own, and the semgrep rule is gone from 
   a kernel file's name handed in as a value. The fifth, one end raised again into an outer `try` that answers
   (`raised_again_into_an_answer`), was already marked `ok` before the red commit and the old gate read it right; the
   earlier lists named it in error. The first three are read correctly now. The kernel name is read correctly when the
-  function is private and every call of it in the file gives a name whose first part is not a number or a glob that matches numbers (every call is judged, not the first; red at
-  `d6b2bf2c3`); for any other function the name
+  function is private and every call of it in the file gives a name whose first part is not a number or a glob that matches numbers (every call was already judged; what the earlier
+  test did not refuse was a glob that matches numbers given by a later call, red at `d6b2bf2c3`); for any other function the name
   is unknown, and it stays a known report in the fixture and in QA.md.
 - **The misses it clears:** a handle opened before the read, a read in a generator or a `lambda`, a path joined by
   `"/".join` of a list, and a thread of the reader joined to the root part by part (`its_own_thread_by_a_slash`). The case
@@ -409,7 +417,17 @@ The reads since the sixth review, each a static reading of the commits named, no
 | second read                     | `5949e3f3f`       | conforms; five items, answered by red `80843c5a9` and `f967d31fe`                                                  |
 | third read, of the whole branch | `f967d31fe`       | yes for the Python judge and its driver; one item (a later caller's glob unseen), red `d6b2bf2c3`, fix `00ded28d6` |
 
-The review of the final commit, `00ded28d6`, is not yet made: the third read covers the commits before it, and the change
-since (one helper of the judge, its red case, two lines of this record and of `CLAUDE/QA.md`) is with that reviewer to
-read. The conformance reviewer's own review of the final commit, as the method asks, is still to be made; this
-record does not claim it.
+The seventh review, of `00ded28d6` and this record's tip before it, is in the review file with its verdict: the work shows
+no defect by reading, and the review does not yet conform, because clause 7 rests a verdict on reproduction. It
+reproduced the judge's red-then-green history case for case. What answers its findings:
+
+| Finding                                           | Answered by                                                                                  |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 1. which limit the two Go places fall under       | open: the two places are read and each limit named, or the analyzer widened, in a later commit |
+| 2. the sixth review is not in the review file     | the review file, "Sixth review"                                                              |
+| 3. the runs of the final judge are only in chat   | "Green through the entry point, for the judge", above; the stale blob line corrected         |
+| 4. wrong history for the later caller's glob      | this record's sentence and the fixture's comment, corrected                                  |
+| 5. the closing paragraph                          | this paragraph                                                                               |
+
+Still to show for the conformance review: the red against the old Semgrep gate at `6899c51ca` and the originating
+symptom, each reproduced from a checkout of its own by the commands of the table of the first red.
