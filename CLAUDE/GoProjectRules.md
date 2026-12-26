@@ -150,6 +150,7 @@ to narrow or retire them is the owner's call (Plan 00270 Task 4.4).
 | `project_semgrep_exit_judged`       | a function that runs semgrep in JSON mode and judges the run's exit status itself, so an abnormal exit is reported by its status and stderr while the cause, which semgrep wrote into the report's `errors`, is dropped                                                                                                     | `qa-changed`'s argv-leak gate (`ghscopes`) printed only `semgrep failed (exit 2)` (issue #706), and the `patterns`, `readywait`, `sttrules` and `changed` semgrep runs                                                                                                       |
 | `project_qa_git_tree`               | a git command built in the qa module outside `qa/internal/gittree` (an argv headed by a constant git, git handed as a runner's program), so a gate asks git about a root that is not its work tree's top level and is answered for another tree                                                                             | 32 in 29 files of the qa module at the defence commit; the instance: a copy of a commit inside another checkout, where qa-bash-limits named the enclosing HEAD and qa-ansible found no playbook (issue #752)                                                                 |
 | `project_error_folded_to_absence`   | a failure branch that says a thing is not there for every error of the call, though the call can fail in other ways                                                                                                                                                                                                         | `transcript.For`'s unreadable transcript reported as an absent one (Plan 00266)                                                                                                                                                                                              |
+| `project_curl_no_fail`              | a curl command that neither fails on an HTTP error nor prints the HTTP status, so an error page is taken for the answer                                                                                                                                                                                                     | the speech-to-text recorder's request to a whisper.cpp server (issue #801)                                                                                                                                                                                                   |
 | `project_runner_verdict_dropped`    | a qa runner `proc.Result`'s `Code` read without its `TimedOut` and `Leftover` verdicts, so a run the runner cut short is taken for the command's own exit status                                                                                                                                                            | govulncheck's run judged on `Code` alone (issue #718), and 39 more reads across `src-go/qa`                                                                                                                                                                                  |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
@@ -5350,6 +5351,33 @@ callers still take the boolean), and Plan 00266 lists it for the owner as a poss
   `261203-stat2-group-A.md` to `-E.md` in Plan 00266. Two sites have no test because only a race
   reaches them (`registry.SetRestore`, `exporttoken`'s second stat) and one is fixed by reading the
   file info the entry's own `Lstat` already gave.
+
+### project_curl_no_fail
+
+**What it is about.** curl exits 0 when a server answers with an HTTP error, unless it is told to
+fail. A caller that judges only the exit status then takes the error page for the answer.
+
+**Why it exists.** Issue #801: the speech-to-text recorder's request to a whisper.cpp server
+(`speechToText`, `internal/wsi`) had no `--fail`.
+
+**What it flags**, tests included: an `execx.Cmd` literal whose `Name` is the constant `curl`, or a
+path ending in it, and whose words hold neither `--fail`, `--fail-with-body` or a short `f` (alone or
+in a group such as `-fsSL`), nor a `--write-out` format that prints the HTTP status
+(`%{http_code}`, `%{response_code}`). `Args` held in a variable are read from every value the file
+gives it. Words the rule cannot see (a parameter, a function's result) are flagged.
+
+**Known limits**: a program name built at run time or kept in a table (`internal/open`'s handlers,
+whose curl has `-fsSL`), a flag added on one path only, and a printed status that nothing reads.
+curl in a shell script is not this rule's.
+
+**How to fix a violation.** Add `--fail`, so an HTTP error is curl's exit 22, or print the status
+with `-w '%{http_code}'` and judge it.
+
+- Red, fixture: `testdata/src/fix/internal/badcurl` (the originating request, a named program, a
+  path, an `f` that is `-o`'s value, `--fail-early`, words in a variable, words handed in, no words).
+  Green: `testdata/src/fix/internal/goodcurl`.
+- Red on this module at the defence commit: 1, the originating request. The module's other curl
+  requests (`nord`, `vmtest` twice, `wsi`'s server check) pass.
 
 ### project_error_folded_to_absence
 
