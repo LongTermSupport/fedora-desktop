@@ -358,14 +358,19 @@ The tests cite these numbers.
   needles are the two secrets with their trailing newlines removed, one per line. They are
   written over SSH on stdin to `needles` under umask 077.
 
-- E45. For a host-only run, the transcript and `console.log` are scrubbed before the run is
-  judged: `redact` for the token and for the passphrase, then `verify` (D2). A missing scrubber
-  front or library fails the run, naming `play-vm-test-lab.yml`. A failed redact or verify fails
-  the run with
-  `a supplied secret survived redaction in <file> (<redact|verify>: <error>); the run's artefacts are NOT safe to share (they remain under <dir>)`.
-  The transcript must exist. A missing `console.log` is logged and skipped.
+- E45. A host-only run that gave its guest a secret has its transcript and `console.log` scrubbed
+  once, however the run ends: after the guest is destroyed and undefined, and before the run is
+  judged or reported. A run that ends early is scrubbed by its teardown, once that has tried to
+  remove the guest. An interrupt does not stop the scrub; its own bound of 600 s does, and that
+  fails it like any other failed step. The scrub is `redact` for the token
+  and for the passphrase, then `verify` (D2). A missing scrubber front or library fails the run,
+  naming `play-vm-test-lab.yml`. A failed redact or verify fails the run with
+  `a supplied secret survived redaction in <file> (<redact|verify>: <error>); the run's artefacts are NOT safe to share (they remain under <dir>)`,
+  beside the error the run had already ended with, if any. The transcript must exist. A missing
+  `console.log` is logged and skipped. A run that gave its guest no secret is not scrubbed.
 
-- E46. The follower is stopped, then the domain is destroyed and undefined. `judge_run` writes
+- E46. The follower is stopped, then the domain is destroyed and undefined, then a host-only run
+  is scrubbed (E45). `judge_run` writes
   `runs/<id>/response.json` from its full argument set (as the bash passes it). Its divergences
   are `throwaway-vault-password,lab-ssh-key-baked`, and a desktop adds
   `luks-unlock-automated,plymouth-disabled,gdm-autologin-enabled-by-harness,session-runner-autostart`.

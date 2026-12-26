@@ -310,6 +310,7 @@ func TestE44HostOnlyRun(t *testing.T) {
 		"rm -f /dev/shm/vmtest-secrets/gh-token /dev/shm/vmtest-secrets/ssh-passphrase",
 		"umask 077 && cat > /dev/shm/vmtest-secrets/needles",
 		"env VMTEST_GITHUB_USER='throwaway-lab-user' VMTEST_NEEDLES_FILE=/dev/shm/vmtest-secrets/needles VMTEST_COMMIT=",
+		"undefine --nvram vmtest-run-" + id,
 		"bash " + k.path(scrubFront) + " redact " + runDir + "/transcript.log " + token + " github-token",
 		"bash " + k.path(scrubFront) + " redact " + runDir + "/transcript.log " + pp + " ssh-passphrase",
 		"bash " + k.path(scrubFront) + " verify " + runDir + "/transcript.log " + token + " " + pp,
@@ -353,7 +354,7 @@ func TestE45ScrubReopensTheTranscript(t *testing.T) {
 	k.write(scrubLibrary, "lib\n")
 	k.write(scrubFront, "front\n")
 	r := newRunning(t, k, profileServer)
-	r.s.HostOnly = true
+	r.s.HostOnly, r.delivered = true, true
 	r.cr = credentials{account: "a", tokenFile: "/host/token", ppFile: "/host/pp"}
 	r.note("before\n")
 	k.fake.OnFunc([]string{"bash"}, func(c execx.Cmd) (execx.Result, error) {
