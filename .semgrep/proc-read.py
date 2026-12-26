@@ -1268,3 +1268,30 @@ def through_a_long_chain(pid):
     link_45 = link_44
     # ruleid: proc-read-ends-with-process
     return Path(link_45).read_text()
+
+
+# A name is judged by any value it holds: a path built up in steps, or chosen by a branch.
+def path_built_up_in_steps(pid):
+    path = f"/proc/{pid}"
+    path = path + "/stat"
+    # ruleid: proc-read-ends-with-process
+    return Path(path).read_text()
+
+
+def path_chosen_by_a_branch(pid, other):
+    if pid:
+        path = f"/proc/{pid}/stat"
+    else:
+        path = other
+    # ruleid: proc-read-ends-with-process
+    return Path(path).read_text()
+
+
+# A loop that never ends by itself does not fall through to the end of the handler.
+def raised_again_in_a_loop_with_no_end(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        while True:
+            raise
