@@ -1358,10 +1358,115 @@ def a_kernel_file(name):
     return Path(f"/proc/{name}").read_text()
 
 
+# A look at what a path names reads nothing, so it meets only the missing path.
+def its_owner(pid):
+    # ruleid: proc-read-ends-with-process
+    return os.stat(f"/proc/{pid}").st_uid
+
+
+def its_owner_without_following(pid):
+    # ruleid: proc-read-ends-with-process
+    return os.lstat(f"/proc/{pid}/exe").st_uid
+
+
+def its_owner_by_a_method(proc_root, pid):
+    # ruleid: proc-read-ends-with-process
+    return (proc_root / str(pid)).stat().st_uid
+
+
+def its_link_by_a_method(pid):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"/proc/{pid}/exe").lstat()
+
+
+def its_start_by_the_folder(pid):
+    # ruleid: proc-read-ends-with-process
+    return os.path.getmtime(f"/proc/{pid}")
+
+
+def its_program_compared(pid, program):
+    # ruleid: proc-read-ends-with-process
+    return os.path.samefile(f"/proc/{pid}/exe", program)
+
+
+def its_program_compared_the_other_way(pid, program):
+    # ruleid: proc-read-ends-with-process
+    return os.path.samefile(program, f"/proc/{pid}/exe")
+
+
+def its_owner_by_name(pid):
+    # ruleid: proc-read-ends-with-process
+    return Path(f"/proc/{pid}").owner()
+
+
+def its_owner_with_the_wrong_end(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return os.stat(f"/proc/{pid}").st_uid
+    except ProcessLookupError:
+        return None
+
+
+def its_owner_raised_again(pid):
+    try:
+        # ruleid: proc-read-ends-with-process
+        return os.stat(f"/proc/{pid}").st_uid
+    except FileNotFoundError:
+        raise
+    except OSError:
+        return None
+
+
+def its_owner_or_nothing(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return os.stat(f"/proc/{pid}").st_uid
+    except FileNotFoundError:
+        return None
+
+
+def its_owner_or_nothing_by_a_method(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return Path(f"/proc/{pid}").stat().st_uid
+    except FileNotFoundError:
+        return None
+
+
+def its_owner_or_any_failure(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return os.stat(f"/proc/{pid}").st_uid
+    except OSError:
+        return None
+
+
+# An answer in itself: these say no where the path is missing.
+def whether_it_is_there(pid):
+    # ok: proc-read-ends-with-process
+    return os.path.exists(f"/proc/{pid}") and Path(f"/proc/{pid}").is_dir()
+
+
+def its_own_descriptor(fd, path):
+    # ok: proc-read-ends-with-process
+    return os.path.samefile(f"/proc/self/fd/{fd}", path)
+
+
 # Not seen: a read written in the try and run after it.
 def read_later(pid):
     try:
         # todoruleid: proc-read-ends-with-process
         return lambda: Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
+
+
+# A handler for the end that a look does not meet changes nothing.
+def its_owner_raised_for_the_ended_process(pid):
+    try:
+        # ok: proc-read-ends-with-process
+        return os.stat(f"/proc/{pid}").st_uid
+    except ProcessLookupError:
+        raise
     except OSError:
         return None
