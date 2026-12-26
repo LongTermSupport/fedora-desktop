@@ -75,7 +75,7 @@ func (s *script) judge(file *syntax.File) []int {
 }
 
 // namesOnly are commands that are given a path and do not read what it names.
-var namesOnly = []string{"[", "test", "echo", "printf", ":"}
+var namesOnly = []string{"[", "test", "echo", "printf", "rm", ":"}
 
 // reads reports whether a statement itself reads a process's file, by an argument or as its input.
 func (s *script) reads(stmt *syntax.Stmt) bool {

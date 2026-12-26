@@ -65,6 +65,7 @@ var silent = map[string]string{
 	"a name that is only printed":   `echo "/proc/$pid/stat"`,
 	"a name that is only held":      `file="/proc/$pid/stat"`,
 	"a write":                       `echo 0 > "/proc/$pid/oom_score_adj"`,
+	"a name that is only removed":   "for f in /proc/[0-9]*/fd/*; do echo \"$f\"; done\nfor f in /run/x/*; do rm -f \"$f\"; done",
 	"another variable":              "file=/srv/x\ncat \"$file\"",
 	"a folder that is only entered": `for dir in /proc/[0-9]*; do echo "$dir"; done`,
 }
