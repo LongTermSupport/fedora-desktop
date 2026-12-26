@@ -150,8 +150,8 @@ end, so no test could say it failed; it counts as caught, in a column of its own
 not tell the two apart, which the table shows as "not told". The first run of the 393, on the judge of
 `81205e148`, was made in parts by a program that calls this one's own judging for each fault. No test noticed 13
 of them, and three did not compile. The judge was right in all 13, so each was given a case, which passed at once,
-and the three were reworded. The 16 were then tried again alone and caught; the whole list is still to be run
-again.
+and the three were reworded. The 16 were then tried again alone and caught, and the whole
+list, run again at `3bb131684` by the same program, had no miss.
 
 | Run                                 | Faults | A test went red | The judge did not end | No test noticed | Did not compile |
 | ----------------------------------- | ------ | --------------- | --------------------- | --------------- | --------------- |
@@ -174,6 +174,7 @@ again.
 | Seventh change, cases added         | 334    | 332             | not told              | 2               | 0               |
 | Eighth change, at `48520f6b9`       | 333    | 332             | 1                     | 0               | 0               |
 | Ninth change, at `81205e148`        | 393    | 376             | 1                     | 13              | 3               |
+| Ninth change, cases added           | 393    | 392             | 1                     | 0               | 0               |
 
 The fifth list first had 247 faults, of which 20 did not match the judge's text and were rewritten or
 dropped; two of its next 238 did not and were rewritten. Two conditions that altered no result were
