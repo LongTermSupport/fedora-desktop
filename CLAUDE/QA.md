@@ -2679,6 +2679,22 @@ scratch repository the suite made is not this class and is not flagged. One file
 left out, by its exact path: `CLAUDE/Plan/mkplan.bash`, which the hooks daemon writes and whose fix it
 owns (hooks-daemon #1148). The exclusion goes when that fix lands.
 
+### curl-answer-no-fail
+
+**What it is.** A curl in a command substitution (`page=$(curl …)`) that has neither `--fail`,
+`--fail-with-body` or a short `f`, nor a `-w` format that prints the HTTP status, nor
+`-o /dev/null`, which leaves no answer to read. The Go half is
+[project_curl_no_fail](GoProjectRules.md#project_curl_no_fail).
+
+**Why it is banned.** curl exits 0 when the server answers with an HTTP error, so the error page is
+taken for the answer (issue #801).
+
+**How to fix a finding.** Add `--fail`, or print the status with `-w '%{http_code}'` and judge it.
+
+**What it does not see.** A curl that is not the first command of the substitution, or that writes
+its answer to a file read later, options held in a variable or an array (such a curl is a finding),
+and a printed status that nothing reads.
+
 ### qa-suite-cd-then-git
 
 **What it is.** A suite that changes to `$REPO_ROOT` on one line and runs a plain git on a later one,

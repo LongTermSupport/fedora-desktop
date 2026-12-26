@@ -1419,6 +1419,24 @@ rules:
       confidence: HIGH
       dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
 
+  # Rule: a captured curl answer that may be an HTTP error's page (Defence Before Fix; CLAUDE/QA.md
+  # "curl-answer-no-fail"; issue #801). The Go half is project_curl_no_fail. Clean: a fail flag, a
+  # printed HTTP status, and an answer thrown away.
+  #
+  # WRONG: page=$(curl -sS "$url")
+  # RIGHT: page=$(curl --fail -sS "$url")
+  - id: curl-answer-no-fail
+    pattern-regex: '\$\([ \t]*curl\b(?!(?:\\\n|[^\n|;)])*?(?:[ \t]--fail(?:-with-body)?(?![\w-])|[ \t]-[#0-9aBgGiIjJklLMnNOpqRsSvVZ]*f|%\{(?:http_code|response_code)\}|(?:-o|--output)[ \t]+/dev/null\b))'
+    message: >
+      curl-answer-no-fail: curl exits 0 on an HTTP error, so the error page is taken for the answer.
+      Add --fail, or print the status with -w and judge it. See CLAUDE/QA.md "curl-answer-no-fail".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a request whose HTTP error is taken for its answer
+
   # Rule: a suite that changes to its own checkout and then runs a plain git asks the same unchecked
   # question on two lines (Defence Before Fix; CLAUDE/QA.md "qa-suite-cd-then-git"; issue #791). A
   # second cd in between moves it elsewhere, and is clean.

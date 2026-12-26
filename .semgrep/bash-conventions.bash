@@ -1777,6 +1777,33 @@ fixture_plan_kept_repo_by_directory() {
     git -C "${keptThreeOther}" fetch --quiet
 }
 
+# --- curl-answer-no-fail ---
+fixture_curl_answer_no_fail() {
+    # ruleid: curl-answer-no-fail
+    if html=$(curl -sS --max-time 3 "http://${ip}:8080/" 2>&1); then echo "$html"; fi
+    # ruleid: curl-answer-no-fail
+    page="$(curl -sSL \
+        --max-time 3 "$url" | jq -r .name)"
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sSof "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl --fail-early "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS "$url" | grep --fail x)
+    # ok: curl-answer-no-fail
+    page=$(curl --fail -sS "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl --silent \
+        --fail-with-body "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl -fsSL "$url" | jq -r .name)
+    # ok: curl-answer-no-fail
+    status=$(curl -sS --max-time 3 \
+        -o "$body" -w "%{http_code}" "$url")
+    # ok: curl-answer-no-fail
+    if why="$(curl -sS -o /dev/null "$url" 2>&1)"; then echo "it answers"; fi
+}
+
 # --- qa-suite-cd-then-git ---
 fixture_suite_cd_then_git() {
     # ruleid: qa-suite-cd-then-git
