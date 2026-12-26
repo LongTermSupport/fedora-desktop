@@ -68,7 +68,7 @@ Each red run is a commit of its own, and `scripts/qa-walk-open.bash` exits 1 on 
 
 | Red commit  | What it holds                                                | What the gate says there                   |
 | ----------- | ------------------------------------------------------------ | ------------------------------------------ |
-| `7f10fd788` | the first rule, nothing fixed                                | six findings in three files                |
+| `7f10fd788` | the first rule, nothing fixed                                | six findings in three files, command below |
 | `1367ac7e3` | the wider fixture, the rule as it was after a first review   | 13 cases missed, five sound cases reported |
 | `f9ee2347d` | the fixture widened again, the rule as the second review saw | ten cases missed, ten sound cases reported |
 | `104c18a66` | the fixture widened after the third review, the rule it saw  | 13 cases missed, seven sound ones reported |
@@ -281,12 +281,18 @@ So the Python half is now a judge of its own, and the semgrep rule is gone from 
   `.semgrep/proc-read.py`, moved out of `walk-open.py`, which keeps the cases of the other two rules) and passes 460 files
   with no finding, as the semgrep rule did. A fixture that marks a read the judge cannot report fails the run, never a
   clean tree; a file that is not Python is an error naming it.
-- **What the five known reports are now.** The reader's own number held in an attribute, a tuple of errors held in a
-  constant, one end raised again into an outer `try` that answers, and an inner `try` that answers inside an outer one that
-  raises for another file are read correctly. A kernel file's name handed in as a value is read correctly when the
+- **What the five known reports are now.** Four of the five had a red line: the reader's own number held in an attribute,
+  a tuple of errors held in a constant, an inner `try` that answers inside an outer one that raises for another file, and
+  a kernel file's name handed in as a value. The fifth, one end raised again into an outer `try` that answers
+  (`raised_again_into_an_answer`), was already marked `ok` before the red commit and the old gate read it right; the
+  earlier lists named it in error. The first three are read correctly now. The kernel name is read correctly when the
   function is private and every call of it in the file gives a name that is not a number; for any other function the name
-  is unknown, and it stays a known report in the fixture and in QA.md. The misses it clears: a handle opened before the
-  read, a read in a generator or a `lambda`, a path joined by `"/".join` of a list.
+  is unknown, and it stays a known report in the fixture and in QA.md.
+- **The misses it clears:** a handle opened before the read, a read in a generator or a `lambda`, a path joined by
+  `"/".join` of a list, and a thread of the reader joined to the root part by part (`its_own_thread_by_a_slash`). The case
+  `sorted_by_a_lambda` was added with the judge, not in the red commit, so it has no red run against the old gate.
+- **The judge's file set** is the files no rule of the language excludes, as for the other rules (`run.go`). The judge has
+  no `paths.exclude` of its own, so a file excluded later for the other rules is also taken from the judge.
 - **Still not seen**, each with a case marked as such: a root under an unrelated name, the condition of a raise, and a
   path handed back by a function.
 
@@ -381,4 +387,10 @@ And of the fifth:
 | 6       | fixed, remaining and cost in referrals 1 and 3; the sentence on exclusions says what referral 5 is        |
 | 7       | cannot be repaired; stated under Proof and under the search                                               |
 
-A review of the final commit is pending.
+The command that gives the first red: check out `7f10fd788` and run `./scripts/qa-walk-open.bash` with no path, over the
+whole tree. It proves the three rules, reports six findings in three files (one plan-drift test, `helpers/containerwatch/core.py`
+four times, `helpers/ssh_agent_filter/ssh_agent_filter.py` once), passes 456 files, fails 3, and exits 1. An earlier
+version of this table gave a list of 46 files that cannot be rebuilt from git; the whole-tree run needs none.
+
+A review of the final commit is pending: the sixth review answered by `6899c51ca`, `6a6c07d08` and this record; a seventh
+read is asked of the reviewer on the commit that holds this line.
