@@ -354,7 +354,7 @@ func TestE45ScrubReopensTheTranscript(t *testing.T) {
 	k.write(scrubLibrary, "lib\n")
 	k.write(scrubFront, "front\n")
 	r := newRunning(t, k, profileServer)
-	r.s.HostOnly = true
+	r.s.HostOnly, r.delivered = true, true
 	r.cr = credentials{account: "a", tokenFile: "/host/token", ppFile: "/host/pp"}
 	r.note("before\n")
 	k.fake.OnFunc([]string{"bash"}, func(c execx.Cmd) (execx.Result, error) {

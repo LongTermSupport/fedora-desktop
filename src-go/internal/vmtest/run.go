@@ -203,7 +203,7 @@ func (c *cli) runScenario(ctx context.Context, l *lab, ra runArgs) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, release()) }()
-	defer r.teardown(context.WithoutCancel(ctx))
+	defer func() { err = errors.Join(err, r.teardown(context.WithoutCancel(ctx))) }()
 	if err = r.boot(ctx); err != nil {
 		return err
 	}
@@ -263,7 +263,7 @@ func (r *running) boot(ctx context.Context) error {
 }
 
 // provisionAndCheck runs run.bash, the fixture and reboot the scenario asks for, and the
-// checker, all into the transcript; then a desktop's evidence and a host-only run's scrub.
+// checker, all into the transcript; then a desktop's evidence.
 func (r *running) provisionAndCheck(ctx context.Context, check string) error {
 	c := r.c
 	f, err := os.OpenFile(filepath.Join(r.dir, "transcript.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
@@ -281,6 +281,7 @@ func (r *running) provisionAndCheck(ctx context.Context, check string) error {
 		return err
 	}
 	if r.s.HostOnly {
+		r.delivered = true
 		if err = r.g.pushSecrets(ctx, r.cr); err != nil {
 			return err
 		}
@@ -315,26 +316,30 @@ func (r *running) provisionAndCheck(ctx context.Context, check string) error {
 	if r.b.Profile == profileDesktop {
 		r.evidence(ctx)
 	}
-	if r.s.HostOnly {
-		// BEFORE the run is judged or reported: run.bash echoes plenty and the serial console
-		// captures everything the guest printed.
-		return r.scrubArtefacts(ctx)
-	}
 	return nil
 }
 
-// scrubArtefacts redacts and verifies the run's artefacts (E45). The redaction writes the
-// transcript anew (a new inode), so the open transcript is closed first and reopened for
-// appending after, or a later line would land in the unlinked old file.
+// scrubArtefacts redacts and verifies the artefacts of a run whose guest was given a secret,
+// once, after the guest is gone and can print no more (E45). An interrupt does not stop it, its
+// own bound does. The redaction writes the transcript anew (a new inode), so the open transcript
+// is closed first and reopened for appending after, or a later line would land in the unlinked
+// old file.
 func (r *running) scrubArtefacts(ctx context.Context) error {
+	if !r.delivered || r.scrubbed {
+		return nil
+	}
+	r.scrubbed = true
 	c := r.c
 	c.logf("scrubbing the run's artefacts and verifying no supplied secret survives")
 	name := r.transcript.Name()
+	var closeErr error
 	if err := r.transcript.Close(); err != nil {
-		return failf("cannot close the transcript before the scrub: %v", err)
+		closeErr = failf("cannot close the transcript before the scrub: %v", err)
 	}
 	r.transcript = nil
-	scrubErr := c.scrub(ctx, r.l, r.cr, r.dir, name, filepath.Join(r.dir, "console.log"))
+	bounded, cancel := c.bound(context.WithoutCancel(ctx), scrubLimit)
+	defer cancel()
+	scrubErr := errors.Join(closeErr, c.scrub(bounded, r.l, r.cr, r.dir, name, filepath.Join(r.dir, "console.log")))
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		return errors.Join(scrubErr, failf("cannot reopen the transcript after the scrub: %v", err))
@@ -400,6 +405,11 @@ func (r *running) judge(ctx context.Context, v verdict, probeRev string) error {
 		return err
 	}
 	r.g.domain = ""
+	// Before the run is judged or reported: run.bash echoes plenty, and the serial console
+	// captures everything the guest printed.
+	if err := r.scrubArtefacts(ctx); err != nil {
+		return err
+	}
 	response := filepath.Join(r.dir, "response.json")
 	baseJSON := filepath.Join(r.baseDir, "base.json")
 	verdictText, err := r.runJudge(ctx, v, probeRev, response, baseJSON)
@@ -476,12 +486,14 @@ func verdictIn(response string) (string, error) {
 	return doc.Verdict, nil
 }
 
-// teardown runs on every exit path of a run (E47).
-func (r *running) teardown(ctx context.Context) {
+// teardown runs on every exit path of a run (E47). Its error is that of the scrub, where the run
+// ended before its own (E45).
+func (r *running) teardown(ctx context.Context) error {
 	r.follower.stop()
 	if r.g != nil {
 		r.c.dropDomain(ctx, r.g.domain)
 	}
+	scrubErr := r.scrubArtefacts(ctx)
 	if r.transcript != nil {
 		if err := r.transcript.Close(); err != nil {
 			r.c.logf("could not close the transcript: %v", err)
@@ -491,9 +503,10 @@ func (r *running) teardown(ctx context.Context) {
 		if err := removeIfPresent(filepath.Join(r.dir, "overlay.qcow2")); err != nil {
 			r.c.logf("%v", err)
 		}
-		return
+		return scrubErr
 	}
 	r.c.logf("%s", r.kept())
+	return scrubErr
 }
 
 // kept says what a run that did not pass leaves behind, and how its overlay goes.

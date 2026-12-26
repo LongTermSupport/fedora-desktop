@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -182,6 +183,32 @@ func TestE45ScrubOnEveryEnd(t *testing.T) {
 	}
 	if n := k.count(" redact "); n != 1 {
 		t.Errorf("a scrub that failed was tried %d times", n)
+	}
+}
+
+// An interrupt does not stop the scrub, so it has a bound of its own; a scrub that ran into it
+// says that the artefacts are not safe to share (E45).
+func TestE45ScrubIsBounded(t *testing.T) {
+	k, args := faultScenarios["server-host-only"](t)
+	bounded := false
+	k.tweak = func(c *cli) {
+		c.bound = func(parent context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+			if d != scrubLimit {
+				return context.WithTimeout(parent, d)
+			}
+			bounded = true
+			return expiredBound(parent, d)
+		}
+	}
+	k.fake.OnFunc([]string{"bash"}, func(execx.Cmd) (execx.Result, error) {
+		if bounded {
+			return execx.Result{}, context.DeadlineExceeded
+		}
+		return execx.Result{}, nil
+	})
+	k.wantCode(k.run(args...), term.ExitFailure)
+	if !strings.Contains(k.err.String(), "(redact: context deadline exceeded); the run's artefacts are NOT safe to share") {
+		t.Fatalf("a scrub past its bound is not told:\n%s", k.err.String())
 	}
 }
 
