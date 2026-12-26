@@ -1,8 +1,8 @@
 # Defence Before Fix: a download that is run or installed is told to fail on an HTTP error (issue #798)
 
 State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: one
-known place is left, and what happens to it is the owner's decision (below). The planted-fault run
-and the conformance review are still to come.
+known place is left, and what happens to it is the owner's decision (below). The conformance review is
+still to come.
 
 ## Specification followed
 
@@ -66,7 +66,18 @@ its own. The three places the search met were reported to their owner.
   name behind a backslash is the same command. Four cases were red before the change. Over the whole
   tree the gate reported the same one place before and after.
 
-**Planted faults:** to be run, one for each branch of the judge, each expected to turn a test red.
+**Planted faults:** a program changed one condition of the judge at a time, in a copy, and ran the
+package's tests.
+
+| Run    | Faults | A test went red | No test noticed | Did not compile |
+| ------ | ------ | --------------- | --------------- | --------------- |
+| First  | 53     | 41              | 11              | 1               |
+| Second | 55     | 55              | 0               | 0               |
+
+Between the two, 14 cases were added. Two of them were red on the judge as it stood: a download given
+to an interpreter as its text (`python3 -c "$(curl …)"`, `perl -e "$(curl …)"`) is now a finding. The
+faults cover how the option is read (8), how the command's name is found (5), and what the output is
+followed through and used for (42).
 
 ## Independent search
 
@@ -158,11 +169,30 @@ hold a download. CI runs those two, as read from `.github/workflows/qa.yml`; thi
 the workflow. The gate is red on the branch for the one known place, so there is no green run through
 the entry point yet.
 
-**Edits made by a program:** the 62 recorded scenarios of `qa-changed` that now name the new check. One
-program, run once on a copy and once on the files, added deviation B86 with one reason to each
-scenario the replay test named; the replay's own update flag wrote the expected outputs. A second
-program compared all 62 with their earlier form: no line was gone, and the only lines added were the
-new check's name (62), its pass line (21) and its log line (21).
+**Edits made by a program:** the 62 recorded scenarios of `qa-changed` that now name the new check. The
+program below was run once on a copy and once on `src-go/qa/changed/testdata/deviations.json`; it added
+deviation B86 with one reason to each scenario the replay test named. The replay's own update flag
+wrote the expected outputs. A second program compared each of the 62 with its earlier form: no line
+was gone, and the only lines added were the new check's name (one in each of the 62), and its pass
+line and log line (one of each in 21 of them).
+
+```python
+held = json.loads(text)
+if written(held) != text:
+    sys.exit("the file is not in the form this writes: nothing changed")
+names = re.findall(
+    r"^    --- FAIL: TestGoldenReplayMatchesTheBashExceptForNumberedDeviations/(\S+)", log, re.MULTILINE)
+for name in names:
+    if name not in held:
+        held[name] = {"bugs": ["B86"], "reason": WHY}
+        continue
+    held[name]["bugs"].append("B86")
+    held[name]["reason"] += "; " + WHY
+path.write_text(written(dict(sorted(held.items()))), encoding="utf-8")
+```
+
+`text` is the file, `log` the output of the replay test, `WHY` the one reason, and `written` the JSON
+form the file is kept in (two spaces, one newline at the end).
 
 ## Toolchain and detector gaps
 

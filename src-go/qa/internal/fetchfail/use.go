@@ -192,8 +192,8 @@ func (s script) at(call *syntax.CallExpr) (command, bool) {
 	return command{}, false
 }
 
-// runsText is a command that runs a text it is given as a word: eval, or a shell's -c. With a
-// name, the text must be that variable.
+// runsText is a command that runs a text it is given as a word: eval, or a shell's or an
+// interpreter's -c or -e. With a name, the text must be that variable.
 func runsText(c command, name string) bool {
 	holds := func(arg string) bool {
 		if name == "" {
@@ -204,8 +204,11 @@ func runsText(c command, name string) bool {
 	if c.name == "eval" {
 		return slices.ContainsFunc(c.args, holds)
 	}
-	at := slices.Index(c.args, "-c")
-	return slices.Contains(shells, c.name) && at >= 0 && at+1 < len(c.args) && holds(c.args[at+1])
+	if !slices.Contains(shells, c.name) && !slices.Contains(interpreters, c.name) {
+		return false
+	}
+	at := slices.IndexFunc(c.args, func(arg string) bool { return arg == "-c" || arg == "-e" })
+	return at >= 0 && at+1 < len(c.args) && holds(c.args[at+1])
 }
 
 var wordStart = regexp.MustCompile(`^\w`)

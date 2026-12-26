@@ -3075,8 +3075,8 @@ instructions hung such a batch on a question nobody knew was owed.
 
 **What it is.** A `curl` whose output is run, sourced, unpacked or installed, and which is not
 told to fail on an HTTP error: no `--fail` (`-f`) and no `--fail-with-body`. The output counts
-whether it goes down a pipe, into a shell's text or into a file a later line runs, unpacks or puts
-in a command directory. Run by `qa-download-fail.bash`, blocking, with no allowlist. Judged: shell
+whether it goes down a pipe, into the text given to a shell or an interpreter (`-c`, `-e`), or into a
+file a later line runs, unpacks or puts in a command directory. Run by `qa-download-fail.bash`, blocking, with no allowlist. Judged: shell
 files, shell templates (`.j2`), the scripts plays run and write, Dockerfiles, and the `bash`,
 `sh`, `shell` and `dockerfile` blocks of Markdown files, because people copy those.
 

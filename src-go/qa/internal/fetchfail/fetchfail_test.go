@@ -45,6 +45,11 @@ var reported = map[string]string{
 	"options nobody here can read": `curl "${opts[@]}" ` + url + `| bash`,
 	"options the caller gives":     `curl "$@" ` + url + `| bash`,
 	"name behind a backslash":      `\curl -sL ` + url + `| bash`,
+	"file, run from its folder":    "curl -L -o x " + url + "\n./x",
+	"filtered into a file":         "curl -L " + url + "| gunzip > x\nbash x",
+	"pipe to a shell with a word":  `curl -sSL ` + url + `| bash -s stable`,
+	"text of another interpreter":  `python3 -c "$(curl -sS ` + url + `)"`,
+	"text given with -e":           `perl -e "$(curl -sS ` + url + `)"`,
 	"under timeout":                `timeout -k 5 30 curl -sSL ` + url + `| bash`,
 	"full path":                    `/usr/bin/curl -sSL ` + url + `| bash`,
 	"in a function":                "get() {\n  curl -so \"$1\" " + url + "\n  bash \"$1\"\n}",
@@ -74,6 +79,15 @@ var silent = map[string]string{
 	"flag in a joined array":        "opts=(-f)\ncurl ${opts[*]} " + url + `| bash`,
 	"flag in a defaulted array":     "opts=(-f)\ncurl \"${opts[@]:-}\" " + url + `| bash`,
 	"another program with the name": `echo curl ` + url + `| bash`,
+	"only its messages are kept":    "curl -s " + url + "2> x.log\nbash x.log",
+	"a field of an answer is run":   `curl -s ` + url + `| jq -r .command | bash`,
+	"a count of its lines":          `grep -c "$(curl -s ` + url + `)" list`,
+	"a longer variable's name":      "text=$(curl -s " + url + ")\nbash -c \"$textual\"",
+	"variable run before":           "bash -c \"$text\"\ntext=$(curl -s " + url + ")",
+	"a sourced file's own words":    `source lib.bash <(curl -s ` + url + `)`,
+	"a script's own words":          `bash report.sh <(curl -s ` + url + `)`,
+	"thrown away":                   "curl -s -o /dev/null " + url + "\ncp /dev/null x.log",
+	"file run before":               "bash x.sh\ncurl -s -o x.sh " + url,
 }
 
 func TestFindings(t *testing.T) {
