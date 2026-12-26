@@ -72,11 +72,6 @@ func FindingsInTemplate(text string) ([]Finding, error) {
 	return Findings(JinjaAsWords(text))
 }
 
-// SitesInTemplate is Sites over a script that holds Jinja.
-func SitesInTemplate(text string) ([]Site, error) {
-	return Sites(JinjaAsWords(text))
-}
-
 // Sites are every place of a bash script where the rule judged a probe, each with its verdict.
 func Sites(text string) ([]Site, error) {
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(text), "")

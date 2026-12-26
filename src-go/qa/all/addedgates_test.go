@@ -39,6 +39,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"git-prompt-hardened", "Plan 00266 review 4: the shell prompt's git runs no program a checkout names, and its own suite proves it"},
 	{"host-prompt-git-unhardened", "Plan 00266 review 4, Defence Before Fix: no shell prompt is given a git that is not hardened"},
 	{"path-run-import-unbootstrapped", "issue #708, Defence Before Fix: no Python file with a __main__ block imports this repository's helpers or tests package before putting the checkout root on sys.path"},
+	{"download-without-fail", "issue #798, Defence Before Fix: no script, play, document or image build runs, pipes or unpacks what a curl without --fail brought"},
 	{"statvfs-block-size", "Plan 00290, issue #657, Defence Before Fix: no Python sizes a statvfs block count by anything but the fragment size f_frsize"},
 	{"exit-count-read-as-code", "Plan 00286 Task 3.2, Defence Before Fix: no Python hands rpm a list of arguments and reads its exit status, a count of the failures, as a fixed code"},
 	{"repeated-notice-stacks", "issue #565, Defence Before Fix: no unit started again and again sends a new desktop notice each run instead of replacing the last"},

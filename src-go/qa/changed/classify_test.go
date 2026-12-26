@@ -694,6 +694,37 @@ func TestAPauseGateEditRunsTheGate(t *testing.T) {
 	}
 }
 
+// A change to a file whose scripts the download gate judges (a shell script, a play, a document, a
+// template, an image's build file), or to the gate itself, runs the gate whole; its fixtures run
+// the go check too.
+func TestTheDownloadGateRunsForTheFilesItJudges(t *testing.T) {
+	for f, text := range map[string]string{
+		"scripts/x.bash": "#!/usr/bin/bash", "files/x/tool": "#!/usr/bin/env bash",
+		"playbooks/imports/play-x.yml": "- name: x", "tasks/t.yaml": "- name: x", "roles/r/tasks/main.yml": "- name: x",
+		"docs/x.md": "# x", "CLAUDE/Plan/00001-x/notes.md": "# x", "files/x/tool.bash.j2": "#!/usr/bin/bash",
+		"files/x/Dockerfile": "FROM x", "files/x/Containerfile.build": "FROM x",
+		"scripts/qa-download-fail.bash": "#!/usr/bin/bash", "src-go/qa/downloadfail/run.go": "// x",
+		"src-go/qa/cmd/qa-download-fail/main.go": "// x", "src-go/qa/internal/fetchfail/use.go": "// x",
+		"src-go/qa/internal/playscripts/playscripts.go": "// x", "src-go/qa/internal/probeexit/jinja.go": "// x",
+		"tests/fixtures/download-without-fail/flagged.bash": "#!/usr/bin/bash",
+	} {
+		w := newWorld(t)
+		w.touch(f, text)
+		if p := w.classify([]string{f}); !p.has("download-fail") {
+			t.Errorf("%s does not run download-fail: %v", f, keys(p))
+		}
+	}
+	w := newWorld(t)
+	w.touch("tests/fixtures/download-without-fail/clean.bash", "#!/usr/bin/bash")
+	if p := w.classify([]string{"tests/fixtures/download-without-fail/clean.bash"}); !p.has("go") {
+		t.Errorf("a fixture does not run the go check: %v", keys(p))
+	}
+	w.touch("vars/v.yml", "a: 1")
+	if p := w.classify([]string{"vars/v.yml"}); p.has("download-fail") {
+		t.Errorf("a vars file runs the download gate: %v", keys(p))
+	}
+}
+
 // An edit to the VM-test manifest, the Fedora version, the host's validator, a guest script, the
 // gate's wrapper, Go package or command, the shared discovery or the trees table runs the whole
 // vmtest-manifest gate (SPEC-qa-changed B46); the manifest counts as covered by it; the wrapper
@@ -1408,7 +1439,7 @@ func TestAChangeOfTheKitsVersionRunsTheGatesBuiltOnIt(t *testing.T) {
 		p := w.classify([]string{file})
 		for _, check := range []string{
 			"ansible-patterns", "ansible-pause", "ansible-syntax-gate", "arch-pin", "argv-leak", "bash",
-			"bash-limits", "boot-hold", "command-class", "deployed-drift", "docs", "exit-count",
+			"bash-limits", "boot-hold", "command-class", "deployed-drift", "docs", "download-fail", "exit-count",
 			"extracted-trees", "find-race", "gh-scopes", "go-deps", "go-vuln", "hidden-bindings",
 			"hook-handler-rules", "hook-handlers", "js", "notice-stack", "path-run-import", "patterns",
 			"place-issued-token", "plan-coherence", "plan-script-logging", "plan-tests", "prompt-git",
