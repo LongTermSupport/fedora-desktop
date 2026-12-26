@@ -38,9 +38,10 @@ rules:
       # The block is looked for once in the file's text. As a code pattern it is matched against
       # every statement before it, whose time grows with the square of the file. Text cannot tell
       # a block written inside a string from a real one, so that file counts as a command too.
-      # (?&j) is where the name may be split into joined strings: "__ma" "in__".
+      # A comparison with anything is taken for the block, a constant or joined strings included; only
+      # one plain string that is another name ("__mp_main__") is not.
       - pattern-inside:
-          pattern-regex: '(?s)\A.*^[ \t]*(?:el)?if\b[\s\\(]*__name__[\s\\)]*==[\s\\(]*[rbufRBUF]*["'']{1,3}_(?<j>(?:["'']{1,3}[\s\\]*[rbufRBUF]*["'']{1,3})?)_(?&j)m(?&j)a(?&j)i(?&j)n(?&j)_(?&j)_["'']{1,3}[\s\\)]*:.*\Z'
+          pattern-regex: '(?s)\A.*^[ \t]*(?:el)?if\b[\s\\(]*__name__[\s\\)]*==(?![\s\\(]*[rbufRBUF]*(["''])(?!__main__\1)[^"''\n]+\1[\s\\)]*:).*\Z'
       - pattern-not-inside: |
           sys.path.insert(...)
           ...
