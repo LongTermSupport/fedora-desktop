@@ -478,7 +478,7 @@ func readsFile(c command, file string) bool {
 
 func (s script) usesFile(c command, file string) bool {
 	is := func(word string) bool { return sameFile(word, file) }
-	if is(c.path) || is(c.input) && runsStdin(c) {
+	if files, _ := orders(c); is(c.path) || is(c.input) && runsStdin(c) || slices.ContainsFunc(files, is) {
 		return true
 	}
 	at := slices.IndexFunc(c.args, is)

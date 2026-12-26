@@ -90,7 +90,7 @@ def main():
     verdict = tested(unplanted)
     if verdict != "passed":
         sys.exit(f"the package's tests do not pass before any fault is planted: {verdict}")
-    seen =collections.Counter()
+    seen = collections.Counter()
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         waiting = [pool.submit(judge, texts, out, n, fault) for n, fault in enumerate(faults, 1)]
         for done in waiting:

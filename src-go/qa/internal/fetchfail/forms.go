@@ -15,6 +15,11 @@ type carrier struct {
 	words  int      // its own words before the command
 	shell  bool     // with no command it starts a shell
 	user   bool     // it takes the command as su does
+	text   string   // its short option that gives the command as a text, --command being the long one
+	line   bool     // a word with a space in it is a command line
+	marks  []string // the words that only part its command from what it is run on
+	feeds  bool     // the command does not get its stdin
+	hands  []string // the options with which it does after all
 }
 
 var container = carrier{verb: "exec", valued: "eudw", long: []string{"--env", "--user", "--workdir"}, words: 1}
@@ -30,9 +35,23 @@ var carriers = map[string]carrier{
 	"command": {}, "builtin": {}, "nohup": {}, "time": {}, "setsid": {}, "retry": {},
 	"RUN":    {}, // a Dockerfile's step
 	"chroot": {words: 1, shell: true},
-	"xargs":  {valued: "adEILnPs", long: []string{"--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-lines", "--max-chars", "--replace"}},
+	"xargs":  {feeds: true, valued: "adEILnPs", long: []string{"--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-lines", "--max-chars", "--replace"}},
 	"ssh":    {valued: "BbcDEeFIiJLlmOoPpQRSWw", words: 1, shell: true},
 	"podman": container, "docker": container,
+	"flock":      {valued: "wE", long: []string{"--timeout", "--wait", "--conflict-exit-code"}, words: 1, text: "c"},
+	"script":     {valued: "BEIOTmo", words: 1, text: "c", shell: true},
+	"watch":      {valued: "nq", long: []string{"--interval", "--equexit"}, line: true},
+	"lxc-attach": {valued: "nPsguvfola", long: []string{"--name", "--uid", "--gid"}, shell: true},
+	"pkexec":     {long: []string{"--user"}, shell: true},
+	"busybox":    {},
+	"systemd-run": {
+		valued: "puHMCE", feeds: true, hands: []string{"-P", "-t", "--pipe", "--pty", "--scope"},
+		long: []string{"--property", "--unit", "--description", "--slice", "--setenv", "--uid", "--gid", "--nice", "--working-directory", "--host", "--machine"},
+	},
+	"parallel": {
+		valued: "jnNLaISdC", feeds: true, hands: []string{"--pipe", "--pipepart"}, line: true, shell: true, marks: []string{":::", "::::", ":::+"},
+		long: []string{"--jobs", "--max-args", "--arg-file", "--sshlogin", "--delimiter", "--colsep", "--timeout", "--retries", "--joblog"},
+	},
 }
 
 var (
@@ -40,24 +59,44 @@ var (
 	duration   = regexp.MustCompile(`^[0-9.]+[smhd]?$`)
 )
 
-// carried is a command's words from the program that does the work.
-func carried(words []string) []string {
+// carrierOf is the carrier a word names, by its name alone or in a directory of programs.
+func carrierOf(word string) (carrier, bool) {
+	dir, name := path.Split(word)
+	k, ok := carriers[name]
+	return k, ok && (dir == "" || strings.HasSuffix(dir, "bin/"))
+}
+
+// carried is a command's words from the program that does the work, and whether that is run
+// without the stdin the command is given.
+func carried(words []string) (work []string, fed bool) {
 	for len(words) > 0 {
-		k, ok := carriers[path.Base(words[0])]
+		k, ok := carrierOf(words[0])
 		if !ok || k.verb != "" && (len(words) < 2 || words[1] != k.verb) {
-			return words
+			return words, fed
 		}
 		if k.verb != "" {
 			words = words[1:]
 		}
 		if k.user {
 			if as, ok := asUser(words[1:]); ok {
-				return as
+				return as, fed
 			}
 		}
-		words = k.commandIn(words[1:])
+		given := slices.DeleteFunc(slices.Clone(words[1:]), func(w string) bool { return slices.Contains(k.marks, w) })
+		words = k.commandIn(given)
+		if len(words) == 0 && k.shell {
+			return []string{"sh"}, fed
+		}
+		fed = fed || k.feeds && !slices.ContainsFunc(given[:max(0, len(given)-len(words))], k.handsStdin)
 	}
-	return words
+	return words, fed
+}
+
+// handsStdin is an option with which a carrier gives its command its own stdin.
+func (k carrier) handsStdin(word string) bool {
+	return slices.ContainsFunc(k.hands, func(option string) bool {
+		return word == option || len(option) == 2 && ofCluster(word, option[1:])
+	})
 }
 
 // asUser is the command su runs, as runuser does without --user: the text of its option, or a shell.
@@ -88,6 +127,8 @@ func (k carrier) commandIn(words []string) []string {
 	own := k.words
 	for len(words) > 0 {
 		switch w := words[0]; {
+		case k.text != "" && (ofCluster(w, k.text) || w == "--command") && len(words) > 1:
+			return []string{"sh", "-c", words[1]}
 		case takesNext(w, k.valued, k.long):
 			words = words[min(2, len(words)):]
 		case strings.HasPrefix(w, "-") || assignment.MatchString(w) || k.words == 0 && duration.MatchString(w):
@@ -95,14 +136,11 @@ func (k carrier) commandIn(words []string) []string {
 		case own > 0:
 			own--
 			words = words[1:]
-		case k.words > 0 && len(words) == 1:
+		case k.words > 0 && k.text == "" && len(words) == 1, k.line && strings.Contains(w, " "):
 			return []string{"sh", "-c", w} // a command line in quotes, as ssh takes one
 		default:
 			return words
 		}
-	}
-	if k.shell {
-		return []string{"sh"}
 	}
 	return nil
 }
@@ -134,6 +172,8 @@ var (
 	shell     = language{shell: true, text: "c", valued: "oO", long: []string{"--rcfile", "--init-file"}}
 	languages = map[string]language{
 		"sh": shell, "bash": shell, "dash": shell, "ksh": shell, "zsh": shell,
+		"fish":   {text: "c", longText: []string{"--command"}, valued: "C", long: []string{"--init-command"}},
+		"lua":    {text: "e", valued: "l"},
 		"python": {text: "c", valued: "WX", module: "m"},
 		"perl":   {text: "eE"},
 		"ruby":   {text: "e", valued: "Ir"},
@@ -292,6 +332,9 @@ func runsStdin(c command) bool {
 	if l, ok := languageOf(c.name); ok {
 		return l.program(c.args).from == fromStdin
 	}
+	if _, stdin := orders(c); stdin {
+		return true
+	}
 	at := slices.IndexFunc(c.args, func(arg string) bool { return slices.Contains(stdinPaths, arg) })
 	switch c.name {
 	case "source", ".":
@@ -335,5 +378,6 @@ func runsArgument(c command, at int) bool {
 	if c.name == "gpg" || c.name == "gpg2" {
 		return slices.Contains(c.args[:at], "--import")
 	}
-	return (c.name == "source" || c.name == ".") && at == 0 || slices.Contains(unpackers, c.name)
+	files, _ := orders(c)
+	return slices.Contains(files, c.args[at]) || (c.name == "source" || c.name == ".") && at == 0 || slices.Contains(unpackers, c.name)
 }

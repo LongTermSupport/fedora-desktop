@@ -94,7 +94,7 @@ type command struct {
 	in     *syntax.FuncDecl
 	texts  []string // what here-strings and here-documents give it
 	input  string   // the file its stdin is read from
-	fed    bool     // xargs gives it words, and no stdin
+	fed    bool     // what runs it, such as xargs, keeps the stdin from it
 }
 
 func (c command) place() place { return place{int(c.call.Pos().Offset()), c.around} }
@@ -165,8 +165,7 @@ func commandOf(call *syntax.CallExpr, around []syntax.Node) (command, bool) {
 	for _, w := range call.Args {
 		words = append(words, plain(w))
 	}
-	fed := slices.ContainsFunc(words, func(w string) bool { return path.Base(w) == "xargs" })
-	words = carried(words)
+	words, fed := carried(words)
 	if len(words) == 0 {
 		return command{}, false
 	}

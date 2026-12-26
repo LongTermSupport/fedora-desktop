@@ -102,13 +102,14 @@ func (s script) stops(c, use command) bool {
 
 // failure is what is known of a failed command's status on its way out through the script.
 type failure struct {
-	inverted bool // a ! has made a success of it
-	excused  bool // it is a list's first half, which set -e passes over
-	ended    bool // it is a statement of its own, so only set -e acts on it
+	inverted bool          // a ! has made a success of it
+	excused  bool          // it is a list's first half, which set -e passes over
+	ended    bool          // it is a statement of its own, so only set -e or a trap acts on it
+	at       []syntax.Node // what stands around that statement
 }
 
 func (s script) stopsRun(failed, use run) bool {
-	around := lastOfPipe(failed.around)
+	around := s.outOfPipe(failed, use)
 	var f failure
 	for i := len(around) - 1; i >= 0; i-- {
 		_, inherits := around[i].(*syntax.Subshell)
@@ -122,7 +123,7 @@ func (s script) stopsRun(failed, use run) bool {
 			return v == stopped && !inOwnShell(around[:i+1], use.around)
 		}
 	}
-	return s.strict(failed, use)
+	return s.strict(failed, use) || s.trapped(f, failed, use)
 }
 
 // startsShell is a node whose commands run in a shell of their own.
@@ -215,7 +216,9 @@ func (s script) outward(f *failure, around []syntax.Node, i int, failed, use run
 	if !f.ended && (f.inverted || f.excused) {
 		return passedOver
 	}
-	*f = failure{ended: true}
+	if !f.ended {
+		*f = failure{ended: true, at: around[:i+1]}
+	}
 	return undecided
 }
 
@@ -248,14 +251,17 @@ func holdsNode(stmts []*syntax.Stmt, n syntax.Node) bool {
 	return slices.ContainsFunc(stmts, func(stmt *syntax.Stmt) bool { return syntax.Node(stmt) == n })
 }
 
-// lastOfPipe is what stands around the pipe a command ends, whose status is the pipe's. A command
-// before the end of a pipe keeps the pipe around it, where outOfList passes over its failure.
-func lastOfPipe(around []syntax.Node) []syntax.Node {
+// outOfPipe is what stands around the pipe a command is part of, where its failure is the pipe's: it
+// ends the pipe, or pipefail is on and the later run is not in the pipe itself. Any other command
+// keeps the pipe around it, where outOfList passes over its failure.
+func (s script) outOfPipe(failed, use run) []syntax.Node {
+	around := failed.around
 	for i := len(around) - 1; i >= 0; i-- {
 		switch n := around[i].(type) {
 		case *syntax.Stmt:
 		case *syntax.BinaryCmd:
-			if !isPipe(n) || childOf(around, i) != syntax.Node(n.Y) {
+			last := childOf(around, i) == syntax.Node(n.Y)
+			if !isPipe(n) || !last && (slices.Contains(use.around, syntax.Node(n)) || !s.lastSays(pipefail.set, failed, nil)) {
 				return around
 			}
 			around = around[:i]
@@ -362,19 +368,92 @@ func inheritsStrict(set, at []syntax.Node) bool {
 // strict is whether a failure ends the shell the later run is in: set -e has surely been run there,
 // and nothing that may have been run since takes it back.
 func (s script) strict(at, use run) bool {
+	return s.lastSays(errexit.set, at, func(set run) bool {
+		return !inOwnShell(set.around, use.around) && inheritsStrict(set.around, use.around)
+	})
+}
+
+// trapped is whether a trap on ERR ends the shell the later run is in. A function and a shell inside
+// do not have the trap of the script around them unless errtrace is on.
+func (s script) trapped(f failure, at, use run) bool {
+	return s.lastSays(s.trapsFailure, at, func(set run) bool {
+		if inOwnShell(set.around, use.around) {
+			return false
+		}
+		call := set.path[:len(set.path)-1]
+		sameCall := len(at.path) > len(call) && slices.Equal(call, at.path[:len(call)])
+		inside := slices.ContainsFunc(f.at, func(n syntax.Node) bool {
+			own := sameCall && slices.Contains(set.around, n)
+			return !own && (startsShell(n) || s.isBody(n))
+		})
+		return !inside || s.lastSays(errtrace.set, at, func(set run) bool { return len(set.path) == 1 })
+	})
+}
+
+// isBody is a function's body, which stands around what a call of the function runs.
+func (s script) isBody(n syntax.Node) bool {
+	for _, made := range s.functions {
+		if slices.ContainsFunc(made, func(fn *syntax.FuncDecl) bool { return syntax.Node(fn.Body) == n }) {
+			return true
+		}
+	}
+	return false
+}
+
+// trapsFailure is whether a command sets or takes back the trap on ERR, and whether the one it sets
+// surely ends the script.
+func (s script) trapsFailure(c command) (on, says bool) {
+	words := c.args
+	if len(words) > 0 && words[0] == "--" {
+		words = words[1:]
+	}
+	if c.name != "trap" || !slices.ContainsFunc(words, func(w string) bool { return strings.EqualFold(w, "ERR") }) {
+		return false, false
+	}
+	if len(words) == 1 || len(words) >= len(c.call.Args) {
+		return false, true
+	}
+	_, file, err := parse(s.unquoted(c.call.Args[len(c.call.Args)-len(words)]))
+	if err != nil {
+		return false, true
+	}
+	for _, stmt := range file.Stmts {
+		if s.exits([]*syntax.Stmt{stmt}) || s.callsExit(stmt) {
+			return true, true
+		}
+		if holdsCall(stmt, "return") {
+			break
+		}
+	}
+	return false, true
+}
+
+// callsExit is a call of a function made here that surely ends the script.
+func (s script) callsExit(stmt *syntax.Stmt) bool {
+	call, ok := stmt.Cmd.(*syntax.CallExpr)
+	if !ok || stmt.Background || len(call.Args) == 0 {
+		return false
+	}
+	name := plain(call.Args[0])
+	return len(s.functions[name]) > 0 && s.ends(name, run{}, run{})
+}
+
+// lastSays is whether the last command run before a place that turns something on or off surely
+// turned it on there. One that turns it on counts only where it lasts.
+func (s script) lastSays(sets func(command) (on, says bool), at run, lasts func(set run) bool) bool {
 	type made struct {
 		on bool
 		run
 	}
 	var before []made
 	for _, c := range s.commands {
-		on, says := setsStrict(c)
+		on, says := sets(c)
 		if !says {
 			continue
 		}
 		for _, r := range s.runsOf(c.place(), 0) {
-			lasts := !inOwnShell(r.around, use.around) && surely(r.around, at.around) && inheritsStrict(r.around, use.around)
-			if slices.Compare(r.path, at.path) < 0 && !inOwnShell(r.around, at.around) && (!on || lasts) {
+			holds := surely(r.around, at.around) && (lasts == nil || lasts(r))
+			if slices.Compare(r.path, at.path) < 0 && !inOwnShell(r.around, at.around) && (!on || holds) {
 				before = append(before, made{on, r})
 			}
 		}
@@ -385,11 +464,20 @@ func (s script) strict(at, use run) bool {
 	return slices.MaxFunc(before, func(a, b made) int { return slices.Compare(a.path, b.path) }).on
 }
 
-// setsStrict is whether a command turns set -e on or off, and which. A shopt that names it is taken
-// to turn it off.
-func setsStrict(c command) (on, says bool) {
+// shellOption is an option of bash by its long name and its letter, if it has one.
+type shellOption struct{ name, letter string }
+
+var (
+	errexit  = shellOption{"errexit", "e"}
+	errtrace = shellOption{"errtrace", "E"}
+	pipefail = shellOption{name: "pipefail"}
+)
+
+// set is whether a command turns the option on or off, and which. A shopt that names it is taken to
+// turn it off.
+func (o shellOption) set(c command) (on, says bool) {
 	if c.name == "shopt" {
-		return false, slices.Contains(c.args, "errexit")
+		return false, slices.Contains(c.args, o.name)
 	}
 	if c.name != "set" {
 		return false, false
@@ -398,11 +486,11 @@ func setsStrict(c command) (on, says bool) {
 		if arg == "--" {
 			break
 		}
-		named := i > 0 && arg == "errexit"
+		named, lettered := i > 0 && arg == o.name, o.letter != "" && strings.Contains(arg, o.letter)
 		switch {
-		case ofCluster(arg, "e"), named && strings.HasPrefix(c.args[i-1], "-"):
+		case lettered && ofCluster(arg, o.letter), named && strings.HasPrefix(c.args[i-1], "-"):
 			on, says = true, true
-		case strings.HasPrefix(arg, "+") && strings.Contains(arg, "e"), named:
+		case lettered && strings.HasPrefix(arg, "+"), named:
 			on, says = false, true
 		}
 	}
