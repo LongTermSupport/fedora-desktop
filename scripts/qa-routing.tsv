@@ -239,7 +239,7 @@ also	CLAUDE/Watchlist.tsv,CLAUDE/WatchlistRuns/*/manifest.tsv	go	covered	interna
 # rule gates' real-semgrep tests read their own rule and fixture.
 also	.semgrep/arch-pin.yml,.semgrep/arch-pin.fixture	go	-	qa/cmd/qa-arch-pin
 also	.semgrep/argv-leak.yml,.semgrep/argv-leak.fixture.yml	go	-	qa/cmd/qa-argv-leak
-also	.semgrep/bash-conventions.yml,.semgrep/bash-conventions.bash	go	-	qa/cmd/qa-patterns
+also	.semgrep/bash-conventions.yml,.semgrep/bash-conventions.bash	go	-	qa/cmd/qa-patterns,qa/sttrules
 also	.semgrep/boot-hold.yml,.semgrep/boot-hold.fixture	go	-	qa/cmd/qa-boot-hold
 also	.semgrep/exit-count.yml,.semgrep/exit-count.py	go	-	qa/cmd/qa-exit-count,qa/sttrules
 also	.semgrep/find-race.yml,.semgrep/find-race.fixture	go	-	qa/cmd/qa-find-race
@@ -259,8 +259,8 @@ also	.semgrep/probe-exit.yml,.semgrep/probe-exit.py	go	covered	qa/cmd/qa-probe-e
 also	.semgrep/secret-screen.*	go	-	qa/cmd/qa-secret-screen
 also	.semgrep/temp-exclusive.*	go	-	qa/cmd/qa-temp-exclusive
 also	.semgrep/ready-wait.yml,.semgrep/ready-wait.py,.semgrep/ready-wait.bash	go	-	qa/cmd/qa-ready-wait-rules,qa/readywait
-also	.semgrep/speech-to-text.yml,.semgrep/speech-to-text.js,.semgrep/speech-to-text.py	go	-	qa/cmd/qa-speech-to-text-rules
-also	.semgrep/statvfs-size.yml,.semgrep/statvfs-size.py	go	-	qa/cmd/qa-statvfs-size
+also	.semgrep/speech-to-text.yml,.semgrep/speech-to-text.js,.semgrep/speech-to-text.py	go	-	qa/cmd/qa-speech-to-text-rules,qa/sttrules
+also	.semgrep/statvfs-size.yml,.semgrep/statvfs-size.py	go	-	qa/cmd/qa-statvfs-size,qa/sttrules
 also	.semgrep/stdin-wait.yml,.semgrep/stdin-wait.py	go	-	qa/cmd/qa-stdin-wait
 also	.semgrep/walk-open.yml,.semgrep/walk-open.py	go	-	qa/cmd/qa-walk-open,qa/sttrules
 # The qa/ansible slice test reads this play to hold its check_mode: false (issue 693).

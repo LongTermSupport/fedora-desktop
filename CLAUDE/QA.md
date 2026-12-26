@@ -1405,7 +1405,7 @@ result handed across files or through more than one function.
 
 ### path-run-import-unbootstrapped
 
-**What it is.** A Python file with a top-level `if __name__ == "__main__":` block that imports
+**What it is.** A Python file with an `if __name__ == "__main__":` block that imports
 this repository's own `helpers` or `tests` package (bare, dotted, from-import or aliased, at module
 level or in a function) before putting the checkout root on `sys.path`.
 `.semgrep/path-run-import.yml`, proven against `.semgrep/path-run-import.py` on every run; the
@@ -1448,6 +1448,10 @@ or anywhere else, does not count.
   `tests/` and `CLAUDE/Plan/` must name the root. An insert of another form (a `REPO_ROOT`
   variable, or a `dirname(__file__)/..` chain) is checked by neither, so a new file should use
   the `parents[N]` form.
+- **How the `__main__` block is found.** By its text, wherever it stands in the file and with
+  either quote. A block written inside a string counts too, so a library that shows one in a
+  docstring is judged as a command. A test joined to another (`and`) or written the other way
+  round (`"__main__" == __name__`) is not seen.
 - **Files left out on purpose.** A file with no `__main__` block is a library. It is imported by
   name, so `sys.path` belongs to whatever imported it. A file that imports neither `helpers` nor
   `tests` needs nothing on `sys.path`.
@@ -5627,6 +5631,17 @@ proves nothing on its own. Build a fixture and check that the gate
 near-miss cases (annotated, or with an unrelated trailing comment) each behave
 correctly. A uniform failure across unrelated assertions means you broke the
 fixture, not that the checks work.
+
+**A semgrep rule's time must grow in step with the file.** A rule that pairs every part of a file
+with every other is quick on its fixture and gives no verdict on a long file, because each file has
+a time limit. `TestARuleTakesTimeInStepWithTheFile` (`src-go/qa/sttrules`) runs a rule on a
+generated file and on one eight times as long, and allows 24 times the time. Two shapes to avoid: a
+condition on a metavariable written beside its `pattern-inside` where it can stand within it, and a
+`pattern-inside` that spans two definitions and asks nothing of the first. A new rule that joins
+two distant parts of a file takes a row there, with a body made of what the rule must read and
+pass over: the rule's own fixture, written out many times, does not show the cost. Nothing finds a
+rule that lacks a row, which is a toolchain gap for the owner
+([record](DBF/2026-12-26-rule-time-out-of-step.md#toolchain-and-detector-gaps)).
 
 **Most gates have no tests of their own**; their fixes were proven with
 hand-built fixtures that were then discarded. If you are changing one, consider

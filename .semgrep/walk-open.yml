@@ -59,69 +59,79 @@ rules:
       - pattern: $S.extend($X)
         from: $X
         to: $S
+    # Each check's condition is judged inside its pattern-inside, before the variable is looked for:
+    # judged after it, every expression of the file is paired with every `if` that checks nothing.
     pattern-sanitizers:
       # The open sits in the branch the check guards: `if p.is_file(): open(p)`, also with more
       # terms joined by `and`. An `or` means the branch is not guarded, so it does not count.
       - patterns:
-          - pattern-inside: |
-              if $COND:
-                $...BODY
-          - metavariable-regex:
-              metavariable: $COND
-              regex: '^(?![\s\S]*\bor\b)'
-          - metavariable-pattern:
-              metavariable: $COND
+          - pattern-inside:
               patterns:
-                - pattern-either: &regular-file-check
-                    - pattern: os.path.isfile($X)
-                    - pattern: $X.is_file(...)
-                    - pattern: stat.S_ISREG(os.stat($X).st_mode)
-                    - pattern: stat.S_ISREG(os.lstat($X).st_mode)
-                    - pattern: stat.S_ISREG($X.stat().st_mode)
-                    - pattern: stat.S_ISREG($X.lstat().st_mode)
-                - pattern-not-inside: not $NEGATED
+                - pattern: |
+                    if $COND:
+                      $...BODY
+                - metavariable-regex:
+                    metavariable: $COND
+                    regex: '^(?![\s\S]*\bor\b)'
+                - metavariable-pattern:
+                    metavariable: $COND
+                    patterns:
+                      - pattern-either: &regular-file-check
+                          - pattern: os.path.isfile($X)
+                          - pattern: $X.is_file(...)
+                          - pattern: stat.S_ISREG(os.stat($X).st_mode)
+                          - pattern: stat.S_ISREG(os.lstat($X).st_mode)
+                          - pattern: stat.S_ISREG($X.stat().st_mode)
+                          - pattern: stat.S_ISREG($X.lstat().st_mode)
+                      - pattern-not-inside: not $NEGATED
           - focus-metavariable: $...BODY
           - pattern: $X
       # The same in a comprehension's filter: `[p.read_text() for p in d.iterdir() if p.is_file()]`.
       - patterns:
-          - pattern-either:
-              - pattern-inside: '[$E for $V in $I if $COND]'
-              - pattern-inside: '($E for $V in $I if $COND)'
-              - pattern-inside: '{$E for $V in $I if $COND}'
-          - metavariable-regex:
-              metavariable: $COND
-              regex: '^(?![\s\S]*\bor\b)'
-          - metavariable-pattern:
-              metavariable: $COND
+          - pattern-inside:
               patterns:
-                - pattern-either: *regular-file-check
-                - pattern-not-inside: not $NEGATED
+                - pattern-either:
+                    - pattern: '[$E for $V in $I if $COND]'
+                    - pattern: '($E for $V in $I if $COND)'
+                    - pattern: '{$E for $V in $I if $COND}'
+                - metavariable-regex:
+                    metavariable: $COND
+                    regex: '^(?![\s\S]*\bor\b)'
+                - metavariable-pattern:
+                    metavariable: $COND
+                    patterns:
+                      - pattern-either: *regular-file-check
+                      - pattern-not-inside: not $NEGATED
           - focus-metavariable: $E
           - pattern: $X
       # Within one condition, after the check by short circuit: `p.is_file() and read(p)`,
       # `not p.is_file() or read(p)`.
       - patterns:
-          - pattern-inside: $GUARD and $REST
-          - metavariable-regex:
-              metavariable: $GUARD
-              regex: '^(?![\s\S]*\bor\b)'
-          - metavariable-pattern:
-              metavariable: $GUARD
+          - pattern-inside:
               patterns:
-                - pattern-either: *regular-file-check
-                - pattern-not-inside: not $NEGATED
+                - pattern: $GUARD and $REST
+                - metavariable-regex:
+                    metavariable: $GUARD
+                    regex: '^(?![\s\S]*\bor\b)'
+                - metavariable-pattern:
+                    metavariable: $GUARD
+                    patterns:
+                      - pattern-either: *regular-file-check
+                      - pattern-not-inside: not $NEGATED
           - focus-metavariable: $REST
           - pattern: $X
       - patterns:
-          - pattern-inside: $GUARD or $REST
-          - metavariable-regex:
-              metavariable: $GUARD
-              regex: '^(?:not\s*\([\s\S]*\)$|(?![\s\S]*\band\b))'
-          - metavariable-pattern:
-              metavariable: $GUARD
+          - pattern-inside:
               patterns:
-                - pattern-either: *regular-file-check
-                - pattern-inside: not $NEGATED
+                - pattern: $GUARD or $REST
+                - metavariable-regex:
+                    metavariable: $GUARD
+                    regex: '^(?:not\s*\([\s\S]*\)$|(?![\s\S]*\band\b))'
+                - metavariable-pattern:
+                    metavariable: $GUARD
+                    patterns:
+                      - pattern-either: *regular-file-check
+                      - pattern-inside: not $NEGATED
           - focus-metavariable: $REST
           - pattern: $X
       # A check asserted, which raises when it fails: `assert p.is_file()`,
@@ -145,40 +155,42 @@ rules:
       # break, return, raise), also with more terms joined by `or`. A branch that only warns and
       # falls through to the open does not count, and an `and` means it may not leave.
       - patterns:
-          - pattern-either:
-              - pattern-inside: |
-                  if $COND:
-                    ...
-                    continue
-                  ...
-              - pattern-inside: |
-                  if $COND:
-                    ...
-                    break
-                  ...
-              - pattern-inside: |
-                  if $COND:
-                    ...
-                    return
-                  ...
-              - pattern-inside: |
-                  if $COND:
-                    ...
-                    return $RESULT
-                  ...
-              - pattern-inside: |
-                  if $COND:
-                    ...
-                    raise $ERROR
-                  ...
-          - metavariable-regex:
-              metavariable: $COND
-              regex: '^(?:not\s*\([\s\S]*\)$|(?![\s\S]*\band\b))'
-          - metavariable-pattern:
-              metavariable: $COND
+          - pattern-inside:
               patterns:
-                - pattern-either: *regular-file-check
-                - pattern-inside: not $NEGATED
+                - pattern-either:
+                    - pattern: |
+                        if $COND:
+                          ...
+                          continue
+                        ...
+                    - pattern: |
+                        if $COND:
+                          ...
+                          break
+                        ...
+                    - pattern: |
+                        if $COND:
+                          ...
+                          return
+                        ...
+                    - pattern: |
+                        if $COND:
+                          ...
+                          return $RESULT
+                        ...
+                    - pattern: |
+                        if $COND:
+                          ...
+                          raise $ERROR
+                        ...
+                - metavariable-regex:
+                    metavariable: $COND
+                    regex: '^(?:not\s*\([\s\S]*\)$|(?![\s\S]*\band\b))'
+                - metavariable-pattern:
+                    metavariable: $COND
+                    patterns:
+                      - pattern-either: *regular-file-check
+                      - pattern-inside: not $NEGATED
           - pattern: $X
     pattern-sinks:
       - pattern: open(...)

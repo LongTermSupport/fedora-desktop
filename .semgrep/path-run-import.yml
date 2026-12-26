@@ -21,7 +21,7 @@ rules:
   #        from helpers.play_ledger import plays
   #
   # An import of helpers or tests (bare, dotted, from-import, aliased), at module level or in a
-  # function, in a file with a top-level `if __name__ == "__main__":` block, is a finding unless a
+  # function, in a file with an `if __name__ == "__main__":` block, is a finding unless a
   # sys.path call (insert, append) comes before it in the same block or an enclosing one.
   - id: path-run-import-unbootstrapped
     languages: [python]
@@ -35,10 +35,11 @@ rules:
       - metavariable-regex:
           metavariable: $MOD
           regex: '^(helpers|tests)(\.|$)'
-      - pattern-inside: |
-          ...
-          if __name__ == "__main__":
-            ...
+      # The block is looked for once in the file's text. As a code pattern it is matched against
+      # every statement before it, whose time grows with the square of the file. Text cannot tell
+      # a block written inside a string from a real one, so that file counts as a command too.
+      - pattern-inside:
+          pattern-regex: '(?s)\A.*^[ \t]*(?:el)?if[ \t(]*__name__\s*==\s*["'']__main__["''][ \t)]*:.*\Z'
       - pattern-not-inside: |
           sys.path.insert(...)
           ...
