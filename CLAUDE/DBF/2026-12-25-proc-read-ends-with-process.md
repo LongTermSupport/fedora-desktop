@@ -203,15 +203,16 @@ and is required by clause 3.1's upper bound." For what stays narrower, section 4
   `reap-stuck-triage.bash`. It is sound: that read is the last command of its function, and the function's one caller
   tests the status. The gate does not report it.
 - **Go:** read by hand, tests included. The ssh commands, the media helper and the rclone client take any failure of the
-  read as "gone" or "not a parent"; the QA lock is above. One moved tree has five places that take only the first end.
-  The analyzer, run over both modules, reports three of the five and nothing else; the other two are known from reading.
+  read as "gone" or "not a parent"; the QA lock is above. One moved tree has four places that take only the first end.
+  The analyzer, run over both modules, reports three of the four and nothing else; the fourth is known from reading. (An earlier
+  count said five: its fifth asks whether a launcher file exists, not about a process, and was taken in without a check.)
 - **Vendored code** is outside the sweep's scope: it is another repository's, and is changed there. The third search
   read it too and found one place, which its file names.
 
 | Language | Instances | Fixed | Remaining |
 | -------- | --------- | ----- | --------- |
 | Python   | 11        | 11    | 0         |
-| Go       | 5         | 0     | 5         |
+| Go       | 4         | 0     | 4         |
 | Shell    | 6         | 1     | 5         |
 
 The five in shell, none of which runs again:
@@ -219,7 +220,7 @@ The five in shell, none of which runs again:
 - Plan 00157, `reap-stuck-triage.bash`, lines 118, 119 and 144.
 - Plan 00111, `probe-mass-terminal-death.bash`, line 340, and `insulation-steps.bash`, line 177.
 
-The five in Go are in code this repository no longer owns. Their files and lines are in the team's private tracker, which
+The four in Go are in code this repository no longer owns. Their files and lines are in the team's private tracker, which
 the coordinator keeps and the owner reads, and are not repeated in this public file.
 
 ## Fixes
@@ -250,17 +251,20 @@ The rule waits for all five.
    which belongs to no process and must fail when it is missing. The
    others need a name that says nothing, or the time at which a line runs, to be known. Fixed: every read the searches
    found in these forms, two. Remaining: none. Cost of going further: an engine that follows a value between functions.
-2. "Accepting a known [Instance] as unfixed for any reason." Five places in Go, in a tree that has moved to its own
+2. "Accepting a known [Instance] as unfixed for any reason." Four places in Go, in a tree that has moved to its own
    repository. The gate on moved trees refuses a change there, so they go when the tree is deleted (issue #783). The same
    bullet, for the five shell reads named above, which the shell gate reports. The project's
    [documentation strategy](../core/DocumentationStrategy.core.md) says of an archived file that "it is never
    retro-edited", and to fix them would be a small edit to each.
-3. The Go part is built: the analyzer `project_process_end`, proved on its fixtures. Fixed: none. Remaining: the five of
-   referral 2, of which it reports three. The other two are what its known limits (GoProjectRules.md,
-   `project_process_end`) leave unread; which limit each falls under was not recorded when they were read by hand, and
-   that is a gap of this record. Reason it was not widened: the two are in a tree that issue #783 deletes, so a wider
-   analyzer would be built for code that is about to go, and a bespoke detector is the last resort of clause 3.2. Route:
-   referral 2, with the three reported ones. Cost: none beyond issue #783. Until then it cannot be green, so it waits
+3. The Go part is built: the analyzer `project_process_end`, proved on its fixtures. Fixed: none. Remaining: the four of
+   referral 2, of which it reports three. The fourth is a place that asks for the missing path alone of an error that came
+   back from a read of a process's file through an interface (the process is signalled through one, and the read is behind
+   it): the analyzer's known limit "an error returned ... through ... an interface" leaves it unread. Reason it was not
+   widened: the four are in a tree that issue #783 deletes, so a wider analyzer would be built for code that is about to
+   go, and a bespoke detector is the last resort of clause 3.2. Counted for the owner under the same bullet as referral 2:
+   fixed 0, remaining 4 of 4, three reported and one named by its limit. Cost of widening: an analyzer that follows an
+   error through an interface's implementations, for code that issue #783 deletes; cost of leaving it: that one place
+   stays unreported until then. Route: referral 2, with the three reported ones. Until then it cannot be green, so it waits
    with the rest. Pending.
 4. The shell part is built: `scripts/qa-proc-read-shell.bash`, a judge on the syntax tree. Over the whole tree it reports
    the five reads of finished plans and nothing else, and no exclusion was added. While referral 2 is open it cannot be
@@ -410,8 +414,7 @@ four times, `helpers/ssh_agent_filter/ssh_agent_filter.py` once), passes 456 fil
 version of this table gave a list of 46 files that cannot be rebuilt from git; the whole-tree run needs none.
 
 Two more reproductions, each from a checkout of its own at the commit named, run by the author after the seventh
-review. The originating symptom: at `7f10fd788`, `./scripts/qa-walk-open.bash
-.claude/hooks/handlers/session_start/tests/test_plan_drift.py` proves the three rules and reports the plan-drift test's read
+review. The originating symptom: at `7f10fd788`, `./scripts/qa-walk-open.bash .claude/hooks/handlers/session_start/tests/test_plan_drift.py` proves the three rules and reports the plan-drift test's read
 at line 60, one finding in one file, exit 1. The red against the Semgrep gate that was before the judge: at `6899c51ca`,
 `./scripts/qa-walk-open.bash .semgrep/walk-open.py` fails the fixture, naming the lines that rule missed (five) and the
 ones it reported though sound (four), exit 1.
@@ -424,17 +427,27 @@ The reads since the sixth review, each a static reading of the commits named, no
 | second read                     | `5949e3f3f`       | conforms; five items, answered by red `80843c5a9` and `f967d31fe`                                                  |
 | third read, of the whole branch | `f967d31fe`       | yes for the Python judge and its driver; one item (a later caller's glob unseen), red `d6b2bf2c3`, fix `00ded28d6` |
 
+And of the sixth review, whose findings are in the review file:
+
+| Finding                                            | Answered by                                                                                                                  |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1. the judge's language is not named as a decision | the record says Python's `ast` run from Go was chosen, and Go with a parser dependency is the other; the owner's call        |
+| 2. two Go places not reported, no reason, no limit | the two were read again: one is no place at all (a launcher file lookup), the other falls under the limit through an interface; referral 3 counts four places |
+| 3. referral 5 says an exclusion was added          | referral 5 now says what the rule counts as an answer, and that the branch must not merge before the owner answers           |
+| 4. the review line names no review                 | the review line names the reads, and the review file holds all seven                                                         |
+| 5. the first-red command and the 46 files          | the command, run over the whole tree at `7f10fd788`, is under the table of the first red; no list of files is needed         |
+
 The seventh review, of `00ded28d6` and this record's tip before it, is in the review file with its verdict: the work shows
 no defect by reading, and the review does not yet conform, because clause 7 rests a verdict on reproduction. It
 reproduced the judge's red-then-green history case for case. What answers its findings:
 
-| Finding                                           | Answered by                                                                                  |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| 1. which limit the two Go places fall under       | open: the two places are read and each limit named, or the analyzer widened, in a later commit |
-| 2. the sixth review is not in the review file     | the review file, "Sixth review"                                                              |
-| 3. the runs of the final judge are only in chat   | "Green through the entry point, for the judge", above; the stale blob line corrected         |
-| 4. wrong history for the later caller's glob      | this record's sentence and the fixture's comment, corrected                                  |
-| 5. the closing paragraph                          | this paragraph                                                                               |
+| Finding                                         | Answered by                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1. which limit the two Go places fall under     | answered: one of the two is not a place (a file lookup), the other is named by its limit; counted in referral 3 |
+| 2. the sixth review is not in the review file   | the review file, "Sixth review"                                                                   |
+| 3. the runs of the final judge are only in chat | "Green through the entry point, for the judge", above; the stale blob line corrected              |
+| 4. wrong history for the later caller's glob    | this record's sentence and the fixture's comment, corrected                                       |
+| 5. the closing paragraph                        | this paragraph                                                                                    |
 
 The red against the old Semgrep gate at `6899c51ca` and the originating symptom are shown under the table of the first red.
 What remains of the seventh review's findings is its first, the two Go places.
