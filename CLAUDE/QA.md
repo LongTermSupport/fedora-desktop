@@ -5637,11 +5637,13 @@ with every other is quick on its fixture and gives no verdict on a long file, be
 a time limit. `TestARuleTakesTimeInStepWithTheFile` (`src-go/qa/sttrules`) runs a rule on a
 generated file and on one eight times as long, and allows 24 times the time. Three shapes to avoid: a
 condition on a metavariable written beside its `pattern-inside` where it can stand within it, a
-`pattern-inside` that spans two definitions and asks nothing of the first, and an expression that
-looks through the rest of the file for an end that may never come. A new rule that joins
-two distant parts of a file takes a row there, with a body made of what the rule must read and
-pass over: the rule's own fixture, written out many times, does not show the cost. Nothing finds a
-rule that lacks a row, which is a toolchain gap for the owner
+`pattern-inside` that spans two definitions, and an expression that looks through the rest of the file
+for an end that may never come. A rule that cannot do without the second asks for a text the file must
+hold, so that other files are passed over. A new rule that joins two distant parts of a file takes a
+row there, with a body made of what the rule must read and pass over: the rule's own fixture, written
+out many times, does not show the cost. When a rule is made quicker, first compare what the old and
+the new one find, over the tracked files and over made files with each spelling. Seven rules of 84
+have a row; nothing finds a rule that lacks one, which is a toolchain gap for the owner
 ([record](DBF/2026-12-26-rule-time-out-of-step.md#toolchain-and-detector-gaps)).
 
 **Most gates have no tests of their own**; their fixes were proven with
