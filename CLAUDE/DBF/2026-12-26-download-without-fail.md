@@ -2,7 +2,8 @@
 
 State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: one
 known place is left that the rule sees, and what happens to it is the owner's decision (below). The
-findings of the first five conformance reviews are answered here; the sixth review is still to come.
+findings of six conformance reviews are answered here; a seventh, of the commits that answer the sixth, is
+still to come.
 
 ## Specification followed
 
@@ -60,8 +61,10 @@ the time the curl runs and nothing may have taken it away since.
   names the file, which the error page does not have, in a script that makes no sum of that file itself.
   The failure stops the script when the run stands after `&&` or in the branch taken on success, when the
   other branch or `||` surely leaves, when the download is tried again until it works, or when `set -e` is
-  surely on and nothing around the command makes it pass over the failure. `set -e` is not on inside a
-  `$(…)` that does not set it, and a `return` leaves a function only. Then the page is on the disk and
+  surely on, or a trap on `ERR` that surely exits is surely set, and nothing around the command makes it
+  pass over the failure. `set -e` is not on inside a `$(…)` that does not set it, the trap is not in a
+  function or a shell inside without `set -E`, and a `return` leaves a function only. A curl before the
+  end of a pipe has the pipe's status only where `pipefail` is surely on. Then the page is on the disk and
   nothing runs it.
 - A saved file a shell only reads for its syntax (`bash -n`).
 
@@ -73,8 +76,8 @@ for the fixture's own two files, reported the same one place over the same 929 f
 **Known to be reported although a person might judge it sound:** a script that compares the HTTP status
 itself, or tests curl's exit status from a variable; a signature checked, or sums from a file that was
 downloaded too; a script made
-strict by its first line only, which `bash file` does not read; one that `pipefail`, a `trap … ERR` or
-`bash -e` on the call's own line stops; a download given to a program that fails on a page of text, such as
+strict by its first line only, which `bash file` does not read, or only by `bash -e` on the call's own
+line; a download given to a program that fails on a page of text, such as
 `tar` or `gpg` (fourth referral for each); a saved file
 moved or copied to a place the script does not write out; a text whose curl takes its options from a
 variable of the script around it; a file written on another host and one of the same name run here. A curl whose options come from the caller or
@@ -90,12 +93,12 @@ arise. It is a class of its own. The three places the search met were reported t
   in 7 files, the originating instance among them, and exited 1.
 - **On every run** the gate first proves the rule against
   `tests/fixtures/download-without-fail/flagged.bash` and `clean.bash`, and fails if either differs.
-- **Unit tests** hold 328 cases that are reported and 181 that are not, in four files, and 22 names of
+- **Unit tests** hold 420 cases that are reported and 226 that are not, in five files, and 22 names of
   files, each written in three ways.
 - **The behaviour itself:** a test in `src-go/qa/cmd/qa-download-fail` runs the real curl and bash
-  against a local server that answers 404 with a page. In 84 cases the page runs exactly where the
+  against a local server that answers 404 with a page. In 93 cases the page runs exactly where the
   rule reports the command.
-- **Seven later changes.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
+- **Nine later changes.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
   Commit `bf8c99ab0`: `--fail-with-body` in a pipe or a substitution, and an output given as a shell's
   input, through a group or a subshell, to a shell with a cluster of options, to a keyring, or saved
   under the name in its address. Commit `41ccccfc7`: `--fail-with-body` everywhere, line
@@ -125,40 +128,48 @@ arise. It is a class of its own. The three places the search met were reported t
   of its own, at its own lines, and a file that a login, a shell or the session reads by itself is in use once it
   is written. Of the first 45 cases of texts in `shelltext_test.go`, 27 of the 28 to be reported were seen red
   first, as were the files; ten more cases were asked for by the planted faults and passed at once.
+  Commit `48520f6b9` judges a text a shell is given with a count of its own; one case was seen red first.
+  Commit `81205e148` widens the judge to tools that do what a file tells them to and to more programs that
+  start another, and reads `pipefail` and a trap on `ERR`. Its cases are a commit of their own before it,
+  `522aa870f`: all 65 to be reported, 16 of the 17 scripts that stop, and 4 of the nine with the real curl
+  were seen red there; the other 28 and 27 beside them hold what must not change.
   Over the whole tree the gate reported the same one place before
-  and after each.
+  and after each of the first eight; for `81205e148` that run is still to be made.
 
 **Planted faults:** a program changed one condition of the judge at a time, in a copy, and ran the
-package's tests. The program and its 333 faults, those of every earlier round that still have their passage among them,
+package's tests. The program and its 393 faults, those of every earlier round that still have their passage among them,
 are in `src-go/qa/internal/fetchfail/testdata/faults/`. To repeat the run: `python3 -I plant.py <new folder>`. Each
 passage stands in the judge exactly once. The program runs the tests once with nothing planted, counts a fault as
 caught only when a test says it failed or the judge calls itself without end, and runs the judge's own package
 only, on purpose: the tests in `cmd/qa-download-fail` that run the real curl check curl's facts, not the judge's
 conditions. The run of 334 faults was made by another reader, in a checkout of its own. Of its two misses one was
 given a case. The other was a line that only made the judge follow a text less far: it was removed, after a case
-that was red with it, and its fault with it. In the last run one fault made the judge call itself without end, which the
-program then named apart; it counts as caught, and was tried again alone.
+that was red with it, and its fault with it. The run of 333 faults is a different one: the whole list at
+`48520f6b9`, also made by a reader in a checkout of its own. One of its 333 made the judge call itself without
+end, so no test could say it failed; it counts as caught, in a column of its own. The runs before it did
+not tell the two apart, which the table shows as "not told". The list of 393, for `81205e148`, has each passage in
+the judge once; its run is still to be made.
 
-| Run                                 | Faults | A test went red | No test noticed | Did not compile |
-| ----------------------------------- | ------ | --------------- | --------------- | --------------- |
-| First judge                         | 53     | 41              | 11              | 1               |
-| First judge, cases added            | 55     | 55              | 0               | 0               |
-| Widened judge                       | 103    | 86              | 15              | 2               |
-| Widened judge, cases added          | 103    | 101             | 2               | 0               |
-| Judge of `bf8c99ab0`, one more case | 102    | 102             | 0               | 0               |
-| Third widening                      | 123    | 121             | 2               | 0               |
-| Third widening, cases added         | 123    | 123             | 0               | 0               |
-| Fourth widening                     | 161    | 152             | 7               | 2               |
-| Fourth widening, cases added        | 165    | 162             | 3               | 0               |
-| Fourth widening, more cases added   | 164    | 164             | 0               | 0               |
-| Fifth change                        | 227    | 204             | 16              | 7               |
-| Fifth change, cases added           | 236    | 234             | 2               | 0               |
-| Fifth change, more cases added      | 240    | 240             | 0               | 0               |
-| Sixth change                        | 286    | 269             | 11              | 1               |
-| Sixth change, cases added, stopped  | 252    | 250             | 2               | 0               |
-| Seventh change, stopped             | 260    | 247             | 13              | 0               |
-| Seventh change, cases added         | 334    | 332             | 2               | 0               |
-| Eighth change                       | 333    | 333             | 0               | 0               |
+| Run                                 | Faults | A test went red | The judge did not end | No test noticed | Did not compile |
+| ----------------------------------- | ------ | --------------- | --------------------- | --------------- | --------------- |
+| First judge                         | 53     | 41              | not told              | 11              | 1               |
+| First judge, cases added            | 55     | 55              | not told              | 0               | 0               |
+| Widened judge                       | 103    | 86              | not told              | 15              | 2               |
+| Widened judge, cases added          | 103    | 101             | not told              | 2               | 0               |
+| Judge of `bf8c99ab0`, one more case | 102    | 102             | not told              | 0               | 0               |
+| Third widening                      | 123    | 121             | not told              | 2               | 0               |
+| Third widening, cases added         | 123    | 123             | not told              | 0               | 0               |
+| Fourth widening                     | 161    | 152             | not told              | 7               | 2               |
+| Fourth widening, cases added        | 165    | 162             | not told              | 3               | 0               |
+| Fourth widening, more cases added   | 164    | 164             | not told              | 0               | 0               |
+| Fifth change                        | 227    | 204             | not told              | 16              | 7               |
+| Fifth change, cases added           | 236    | 234             | not told              | 2               | 0               |
+| Fifth change, more cases added      | 240    | 240             | not told              | 0               | 0               |
+| Sixth change                        | 286    | 269             | not told              | 11              | 1               |
+| Sixth change, cases added, stopped  | 252    | 250             | not told              | 2               | 0               |
+| Seventh change, stopped             | 260    | 247             | not told              | 13              | 0               |
+| Seventh change, cases added         | 334    | 332             | not told              | 2               | 0               |
+| Eighth change, at `48520f6b9`       | 333    | 332             | 1                     | 0               | 0               |
 
 The fifth list first had 247 faults, of which 20 did not match the judge's text and were rewritten or
 dropped; two of its next 238 did not and were rewritten. Two conditions that altered no result were
@@ -267,10 +278,8 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
 - What: a plain text document has no marks around its shell, so prose would be judged as commands. A
   curl inside a Go or Python program needs a judge for each language. A curl named by a variable, or
   written in a quoted string that no shell here is seen to run, shows no command to judge. A pipe through a
-  program that is not known to pass its text on ends there. A tool that runs or installs and is not in the
-  judge's lists is not known to it (`crontab`, `patch`, `make -f`, `ansible-playbook` and more), and neither
-  is a program that starts another (`flock`, `systemd-run`, `parallel` and more): the lists can grow by a
-  name at a time, and no list is ever whole. A download that crosses a function (printed by it, wrapped in it, or named in its
+  program that is not known to pass its text on ends there. The tools and the programs that start another
+  that the reviews named are in the judge's lists; one that is in no list is not known to it. A download that crosses a function (printed by it, wrapped in it, or named in its
   arguments), two tasks or a new container needs the script followed beyond one command. A download
   saved under the name in an address the script does not show has no name to look for, and neither has
   one run through a pattern, by `find`, or after `cd`. An array emptied by `unset`, filled by `read`, or
@@ -281,7 +290,17 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
 - Found there: two examples, counted in the third referral. Fixed there: none. Of the
   curls in Go and Python, those whose output is run or installed carry the option; two in Go do not
   carry it, and their output is read or thrown away, never run.
-- What stopped it: a text rule over prose reports sentences that only mention a command.
+- What stopped it, item by item:
+  - prose: a text rule over it reports sentences that only mention a command;
+  - Go and Python: an argument list there does not show what is done with the output, so a rule over the
+    list alone reports downloads that are only read, as the two in Go are;
+  - an unknown tool, or an unknown program in a pipe: to report every unknown name would report
+    each program that only reads its input. A name that is known to run it is added with a case;
+  - a name the script does not write out (a variable, a pattern, `find`, a loop, `cd`, `#1`), a download
+    that crosses a function, two tasks or a container, a trap's file, and an array changed out of the
+    judge's sight: what is run there is not shown, and to take it for the download reports runs of
+    other files;
+  - a Markdown block not marked as shell: to read it as shell reports text of other languages.
 - To try next: an analyzer for Go argument lists, then one for Python's.
 - Default: stated in the rule's limits, not built.
 
@@ -314,14 +333,16 @@ exclusion is a [Suppression] and belongs to the [Owner], whatever it is called."
 
 - What: an HTTP status compared by the script, curl's exit status kept in a variable and tested later, a
   signature checked, or sums read from a file that was downloaded too. Also a script made strict by
-  its first line only, or stopped by `pipefail`, a `trap … ERR` or `bash -e` on the call's own line; and a
+  its first line only, or only by `bash -e` on the call's own line; and a
   download given to `tar`, `unzip`, `gpg` or `rpm`, which fail on a page of text but are named in the class
   ("unpacked or installed"), so they are reported by design. A checksum the script holds, and the exit status of a curl given `--fail-with-body`, are
   followed in the forms "Kept outside" lists and in no other.
 - Found there: none in the tree. Fixed: none. Remaining: none.
-- What stopped it: whether the error page is kept from running rests on the values compared, on what
-  the server sent for the sums or the signature, or on how the script is started. The text of the script
-  does not show these, and a check wrongly taken for a sound one would clear a curl whose page is run.
+- What stopped it, item by item. A status compared, or an exit status kept: it rests on the values
+  compared. A signature, or sums downloaded too: it rests on what the server sent for them. A first line
+  or `bash -e`: it rests on how the script is started. The text of the script does not show these, and a
+  check wrongly taken for a sound one would clear a curl whose page is run. `tar`, `unzip`, `gpg` and
+  `rpm`: the class names them, so to leave them out is to narrow it.
 - To try next: accept one written form, a comparison of the status with `200` that leaves otherwise.
 - Cost of leaving it: such a script has to add `-f`, which is right for it too.
 - Default: reported, as built.
@@ -459,4 +480,15 @@ one remaining finding again.
 Of finding 2, only `#!/bin/bash -e` is still reported: `bash file` does not read that line, so the script's
 text does not show that it is strict.
 
-Sixth review: pending.
+**Sixth review**, of `764a761d0` and `48520f6b9`: does not conform yet. It reproduced the red run, the one
+remaining finding, the unit tests and all the planted faults.
+
+| Finding                                                 | About      | Resolved by                                          |
+| ------------------------------------------------------- | ---------- | ---------------------------------------------------- |
+| W1. tools and programs left out for the wrong reason    | the work   | `81205e148`: each it names is followed               |
+| W2. `pipefail` and a trap on `ERR` are in the script    | the work   | `81205e148`: both are read                           |
+| R1. the last row of the fault table says too much       | the record | a column of its own, and the run is named            |
+| R2. "What stopped it" does not fit every item           | the record | given item by item in the first and fourth referrals |
+| R3. the state and the review table name no sixth review | the record | both changed, and this table added                   |
+
+Seventh review: pending.

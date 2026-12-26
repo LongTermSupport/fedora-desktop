@@ -237,3 +237,34 @@ F44; 62 scenarios carry B86; the planted-fault table adds up.
 
 **Not verified by it:** the planted-fault runs, which cases were red first, the 21 scenarios, the search's
 line counts, the curls in Go, the editing programs, the reports to owners.
+
+## Sixth review: does not conform yet
+
+A reader who had read the rule twice before judged `764a761d0` and `48520f6b9`, with the report as it then
+was: two findings about the work and three about the record, nothing blocking beyond them. As returned, but
+for names.
+
+**Reproduction:** `764a761d0` exit 1, 9 findings in 7 files, 922 passed and 7 failed; `48520f6b9` exit 1, 1
+finding (the finished plan's note), 928 passed. The three Go test packages pass. The fixes, `e80182110`, are
+inside `a731fb0f8`, which is on F44. Of the planted faults 333 of 333 were caught, exit 0. Not run: `qa-all`,
+`qa-changed`, CI.
+
+- **W1, the work.** In-class tools and carriers are left out, filed under the wrong reason. The limits name
+  `crontab`, `patch`, `git apply`, `dconf load`, `sysctl -p`, `awk -f`, `make -f`, `ansible-playbook`, `lua`,
+  `7z`, `flock`, `systemd-run`, `parallel`, `watch`, `script -c`. Referral 1 sends them to the owner as harder
+  to build without false positives, but none arises from a name. Add them with a red case each, or move them
+  to the next wider rule left unbuilt. No instance is in the tree today.
+- **W2, the work.** Sound scripts are reported where the text shows the stop: `set -e` with
+  `set -o pipefail`, and `trap … ERR`, are written in the script. Referral 4 gives how the script is started
+  as the reason, which fits `#!/bin/bash -e` and `bash -e` only. Follow both, or say what leaves doubt; keep
+  the other two reported.
+- **R1, the record.** The fault table's last row sits under "A test went red", but one of the 333 was the
+  judge calling itself without end. Two columns, and name the run: the whole list at `48520f6b9`, made by a
+  reader in a checkout of its own, a different run from the one of 334.
+- **R2, the record.** Referrals 1 and 4 quote the right bullet, but "What stopped it" does not match every
+  item under them.
+- **R3, the record.** The state line and the end of the review table change with this review.
+
+**Checked and holding:** clauses 3.1 to 3.6 but for the above; the quotation in the second
+referral is verbatim; no name of any one install is in the
+diff. In the new code it found no script that is cleared though its page runs, by reading.
