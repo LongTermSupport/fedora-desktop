@@ -186,9 +186,42 @@ func TestE45ScrubOnEveryEnd(t *testing.T) {
 	}
 }
 
+// An interrupt that comes while the scrub runs does not stop it (E45).
+func TestE45ScrubOutlivesAnInterrupt(t *testing.T) {
+	k, args := faultScenarios["server-host-only"](t)
+	ctx, interrupt := context.WithCancel(context.Background())
+	defer interrupt()
+	var scrub context.Context
+	k.tweak = func(c *cli) {
+		c.bound = func(parent context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+			bounded, cancel := context.WithTimeout(parent, d)
+			if d == scrubLimit {
+				scrub = bounded
+			}
+			return bounded, cancel
+		}
+	}
+	steps := 0
+	k.fake.OnFunc([]string{"bash"}, func(execx.Cmd) (execx.Result, error) {
+		if scrub == nil {
+			return execx.Result{}, nil
+		}
+		interrupt()
+		steps++
+		return execx.Result{}, scrub.Err()
+	})
+	k.runCtx(ctx, args...)
+	if steps < 3 || strings.Contains(k.err.String(), "NOT safe to share") {
+		t.Fatalf("the interrupt stopped the scrub after %d steps:\n%s", steps, k.err.String())
+	}
+}
+
 // An interrupt does not stop the scrub, so it has a bound of its own; a scrub that ran into it
 // says that the artefacts are not safe to share (E45).
 func TestE45ScrubIsBounded(t *testing.T) {
+	if scrubLimit != 600*time.Second {
+		t.Errorf("the scrub's bound is %v, and E45 says 600 s", scrubLimit)
+	}
 	k, args := faultScenarios["server-host-only"](t)
 	bounded := false
 	k.tweak = func(c *cli) {

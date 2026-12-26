@@ -31,7 +31,8 @@ was removed. A step added to the run later is covered without a new case, and th
 fewer than five of the faults fall in the part it is about.
 
 `TestE45ScrubOnEveryEnd` adds an interrupted run, and a scrub that fails after the run has already
-failed. `TestE45ScrubIsBounded` holds the scrub's own bound, and `TestE44HostOnlyRun` its order.
+failed. `TestE45ScrubOutlivesAnInterrupt` interrupts the scrub itself, `TestE45ScrubIsBounded` holds
+its own bound, and `TestE44HostOnlyRun` its order. A new kind of end needs a case of its own.
 
 - Red: the tests alone, in the commit before the change, `go test ./internal/vmtest/`.
 - Green: the same command on the commit after it.
