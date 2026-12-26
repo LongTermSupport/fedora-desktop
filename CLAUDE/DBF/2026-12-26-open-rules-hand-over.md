@@ -25,11 +25,14 @@ its own branch. Nothing here replaces them.
 - **Shown:** `scripts/qa-walk-open.bash` over the whole tree, 460 files passed and none failed, and the
   tests of `cmd/qa-walk-open` and `sttrules`. `qa-changed.bash` against F44 is red only for the known
   places of the record's second referral, in its Go part and its shell part.
-- **Left, in order:** the record's last lines still call the review of the final commit pending: its
-  verdict goes there. Then the independent read of the last change, F44 merged in if it has moved, and
-  the whole gates and CI on the landing merge.
-- **The owner's:** the five referrals of the record. The second and the fifth must be answered before a
-  merge.
+- **Read:** the seventh review shows no defect in the work by reading. It does not yet conform, because
+  clause 7 rests a verdict on runs repeated by a reader who wrote none of the branch. The branch's
+  authors made the three runs, and the record holds their output; only the judge's own history was
+  repeated by an independent reader.
+- **Left, in order:** the owner's answers. Then F44 merged in if it has moved, and the whole gates and CI
+  on the landing merge.
+- **The owner's:** the five referrals of the record, and whether the authors' runs are enough for
+  clause 7. The second and the fifth referral must be answered before a merge.
 
 ## #771, `fix-771-rules-in-step`
 
