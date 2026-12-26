@@ -230,15 +230,15 @@ which is not told to fail on an HTTP error.
 
 **Each finding of the search:**
 
-| Finding                                      | Verdict                                                      |
-| -------------------------------------------- | ------------------------------------------------------------ |
-| the two plays                                | caught                                                       |
-| the six commands in documents                | caught                                                       |
-| two examples in a plain text document        | in the class, not seen: the format marks no shell (referral) |
-| three places in the hooks daemon's own files | in the class; those files are judged by no gate here         |
-| one place whose output is only parsed        | outside: no program is taken from it                         |
-| three pipes without `pipefail`               | outside: with `--fail` no error page is written              |
-| the Plan 00097 note (third technique)        | caught; left as it is until the second referral is answered  |
+| Finding                                    | Verdict                                                      |
+| ------------------------------------------ | ------------------------------------------------------------ |
+| the two plays                              | caught                                                       |
+| the six commands in documents              | caught                                                       |
+| two examples in a plain text document      | in the class, not seen: the format marks no shell (referral) |
+| three places in files another project owns | in the class; those files are judged by no gate here         |
+| one place whose output is only parsed      | outside: no program is taken from it                         |
+| three pipes without `pipefail`             | outside: with `--fail` no error page is written              |
+| the Plan 00097 note (third technique)      | caught; left as it is until the second referral is answered  |
 
 How the two "outside" verdicts were confirmed: the parsed file was followed to each command that reads
 it, and none runs it; the third technique read every other curl whose output is only read. That
