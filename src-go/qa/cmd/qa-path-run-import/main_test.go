@@ -118,6 +118,10 @@ func TestRealSemgrepReportsAnUnbootstrappedImport(t *testing.T) {
 func TestRealSemgrepKnowsEverySpellingOfTheMainBlock(t *testing.T) {
 	const head = "from helpers.play_ledger import plays\n\n\n"
 	commands := map[string]string{
+		"added":         "if __name__ == \"__ma\" + \"in__\":\n    print(plays)\n",
+		"and":           "if __name__ == \"__main__\" and plays:\n    print(plays)\n",
+		"comment":       "if (__name__ ==  # by path\n        \"__main__\"):\n    print(plays)\n",
+		"constant":      "MAIN = \"__main__\"\n\nif __name__ == MAIN:\n    print(plays)\n",
 		"bracket":       "if (__name__ == \"__main__\"):\n    print(plays)\n",
 		"bracket-lines": "if (\n    __name__ == \"__main__\"\n):\n    print(plays)\n",
 		"bracket-value": "if __name__ == (\"__main__\"):\n    print(plays)\n",
