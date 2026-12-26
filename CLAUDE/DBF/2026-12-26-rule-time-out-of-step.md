@@ -143,7 +143,8 @@ keyword beside loops. That is within the limit.
    a constant included.
 3. `bash-conventions.yml`, the checkout-path rule: a here-string is not taken for the start of a
    here-document, and the end of one is looked for over at most 300 lines. The longest here-document
-   in the repository is 221 lines; the lines of a longer one would be judged as code, never hidden.
+   in a file the gate judges is 221 lines, and in any other shell file here 294; the lines of a longer
+   one would be judged as code, never hidden.
 4. `exit-count.yml`: **quick except for one shape.** The program is named inside each pattern, and a
    file whose text names no rpm is passed over. A function defined before its caller has its own body
    asked for the status before it is tried with every later function. A status read in a header of such
@@ -160,7 +161,7 @@ code:
 
 - `ccy-host-checkout-path-by-name`: the lines between a here-string and a later line that holds its
   word, the first line of a here-document that holds no line, and the lines of one longer than 300
-  lines, of which the repository has none. 84 findings before and 87 after, over 791 files; the three
+  lines. No shell file here holds one that long. 84 findings before and 87 after, over 791 files; the three
   more are the new cases in its fixture.
 
 - `exit-count-read-as-code`: a status read as the subject of a `match`, and rpm named by any text inside
@@ -238,6 +239,9 @@ too.
 - **Measuring every rule does not work either.** The file has to be made of what the rule reads and
   passes over. A rule's own fixture written out many times did not separate the old `walk-open` rule
   from the new one.
+- **semgrep does not look into the condition of a `case`** (`case x if …`), so neither the old rule nor
+  the new one finds a status read there. The rule for headers does look at an `except` clause's class
+  and at a `type` statement, where sixteen places in all are named.
 - **A rule that is out of step on a shape its row does not hold stays green.**
 - **semgrep's own cost for each match.** For a rule in semgrep's `generic` language, one expression
   that stays on a single line took 9 times as long on a file 4 times as long, when the number of
