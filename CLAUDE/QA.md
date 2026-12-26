@@ -3154,7 +3154,8 @@ shell is given, a `$'…'`, a text bash cannot parse), or in another language
 turn; a play task's `argv` list, a cron job, a systemd unit or a desktop file; a
 Dockerfile's list form of `RUN` and its `HEALTHCHECK`; plain text documents, and the blocks of a
 Markdown file marked `yaml`, marked as another language or not marked at all; a second here-document
-on one Dockerfile line. A document block bash cannot parse is not judged and is printed as such.
+on one Dockerfile line. In a document's block a name in angle brackets (`<url>`) is read as one word. A block that names curl and
+still cannot be parsed as bash fails the run, by its place: write it as bash, or mark it as the language it is.
 `wget` and Ansible's `get_url` fail on an HTTP error by default, and `uri` has `status_code`, so
 they are outside the class.
 

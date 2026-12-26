@@ -131,19 +131,48 @@ func TestAnExcludedTreeIsNotJudged(t *testing.T) {
 	w.want(t, ExitOK, w.run(), "passed: 1 failed: 0\n")
 }
 
-// A document's block need not be a whole script, so one that names curl and does not parse is named
-// and counted, and one without curl has nothing to judge. A script or a play that does not parse
+// A document's block that names curl and does not parse fails the run by its name, beside what the
+// other files hold; one without curl has nothing to judge. A script or a play that does not parse
 // stops the run.
 func TestWhatDoesNotParse(t *testing.T) {
 	t.Parallel()
-	w := newWorld(map[string]string{"docs/a.md": "x\n\n```bash\ncurl <url> <file>)\n```\n\n```bash\nif then\n```\n"})
-	w.want(t, ExitOK, w.run(), "not judged, no bash: docs/a.md:4", "1 block(s) not judged")
+	w := newWorld(map[string]string{
+		"docs/a.md":        "x\n\n```bash\ncurl url file)\n```\n\n```bash\nif then\n```\n",
+		"scripts/bad.bash": "#!/usr/bin/env bash\n" + bad + "\n",
+	})
+	w.want(t, ExitCannotRun, w.run(), "ERROR: docs/a.md:4: ", "scripts/bad.bash:2: download-without-fail", "1 block(s) not judged")
+	w = newWorld(map[string]string{"docs/a.md": "```bash\nif then\n```\n"})
+	w.want(t, ExitOK, w.run(), "passed: 2 failed: 0\n")
 	for rel, text := range map[string]string{
 		"scripts/broken.bash": "if then\n", "playbooks/broken.yml": "- a: [\n", "tasks/broken.yml": "- shell: if then\n",
 	} {
 		w = newWorld(map[string]string{rel: text})
 		w.want(t, ExitCannotRun, w.run(), "ERROR: "+rel)
 	}
+}
+
+// A name in angle brackets stands for a word in a document, though bash reads it as redirections.
+func TestAPlaceholderInADocumentIsAWord(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]ExitCode{
+		"curl -sSL <url> | bash":                                  ExitFailed,
+		"curl -sSL <the url> | bash":                              ExitFailed,
+		"curl -sSL https://<host>/x | bash":                       ExitFailed,
+		"curl <url> -o x\nbash x":                                 ExitFailed,
+		"curl -o <file> " + "https://example.test/x\nbash <file>": ExitFailed,
+		"curl -f <url> | bash":                                    ExitOK,
+		"curl <url> -o x\ncat x":                                  ExitOK,
+		"ssh a@<host>\ncurl <url>":                                ExitOK,
+		"cat <<END>y\n" + bad + "\nEND":                           ExitOK,
+		"curl https://example.test/x >x\nbash <x >y":              ExitFailed,
+	} {
+		w := newWorld(map[string]string{"docs/a.md": "```bash\n" + text + "\n```\n"})
+		if got := w.run(); got != want {
+			t.Errorf("exit %d, want %d, for:\n%s\n%s", got, want, text, w.err.String())
+		}
+	}
+	w := newWorld(map[string]string{"scripts/a.bash": "curl <url> -o x\n"})
+	w.want(t, ExitOK, w.run(), "passed: 2 failed: 0\n")
 }
 
 func TestARuleThatFailsItsFixtureIsExitOne(t *testing.T) {

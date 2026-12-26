@@ -291,7 +291,7 @@ func variablesRead(c command) []string {
 // placed are the names a copied, moved or linked file has: the target, and its own name in it.
 func placed(c command) []string {
 	words := slices.DeleteFunc(slices.Clone(c.args), func(w string) bool { return strings.HasPrefix(w, "-") })
-	if len(words) < 2 {
+	if len(words) == 0 {
 		return nil
 	}
 	dir := words[len(words)-1]

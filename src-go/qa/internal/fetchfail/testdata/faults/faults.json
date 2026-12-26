@@ -391,5 +391,18 @@
   ["a carrier's --command is not known", "(ofCluster(w, k.text) || w == \"--command\") && len", "ofCluster(w, k.text) && len"],
   ["the one word after flock's file is a line", "k.words > 0 && k.text == \"\" && len(words) == 1", "k.words > 0 && len(words) == 1"],
   ["watch's line is a name", ", k.line && strings.Contains(w, \" \"):", ":"],
-  ["any one word is a line", "k.line && strings.Contains(w, \" \")", "k.line"]
+  ["any one word is a line", "k.line && strings.Contains(w, \" \")", "k.line"],
+  ["a trap no one can read stops the script", "len(words)]))\n\tif err != nil {\n\t\treturn false, true", "len(words)]))\n\tif err != nil {\n\t\treturn true, true"],
+  ["a break outside a loop leaves", "\t\treturn false\n\t}\n\treturn false\n}\n\n// exits is", "\t\treturn true\n\t}\n\treturn false\n}\n\n// exits is"],
+  ["a shell with no text reads its stdin", "return given{fromText, len(args)}", "return given{fromStdin, len(args)}"],
+  ["no long option gives a text", "return slices.Contains(l.longText, arg)", "return false"],
+  ["any long option gives a text", "return slices.Contains(l.longText, arg)", "return true"],
+  ["an export empties the name", "if n.Naked && !declared {", "if n.Naked && !declared && n == nil {"],
+  ["read's option takes no word", "if takesNext(c.args[i], valued, nil) {", "if takesNext(c.args[i], valued[:0], nil) {"],
+  ["a copy of nothing has a target", "if len(words) == 0 {\n\t\treturn nil", "if len(words) < 0 {\n\t\treturn nil"],
+  ["an environment alone is a use", "if at < 0 {\n\t\t\t\treturn \"\"", "if at < 0 {\n\t\t\t\treturn \"env\""],
+  ["an export is a use", "if n.Name == nil {\n\t\t\t\treturn \"\"", "if n.Name == nil {\n\t\t\t\treturn \"export\""],
+  ["a comparison is a use", "case *syntax.Stmt:\n\t\t\treturn \"\"", "case *syntax.Stmt:\n\t\t\treturn \"test\""],
+  ["a function's download is its text's", "case *syntax.FuncDecl:\n\t\t\treturn \"\"", "case *syntax.FuncDecl:"],
+  ["an export is read as an assignment", "if n.Name == nil {\n\t\treturn\n", "if n.Name == nil && n.Value == nil {\n\t\treturn\n"]
 ]

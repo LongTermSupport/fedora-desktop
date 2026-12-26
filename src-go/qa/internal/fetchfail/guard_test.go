@@ -96,6 +96,8 @@ var passed = map[string]string{
 	"a trap that calls a weak function": "die() { echo no; }\ntrap die ERR\n" + saved + "\nbash x",
 	"a trap that returns":               "trap 'return 1' ERR\n" + saved + "\nbash x",
 	"a trap taken back":                 "trap 'exit 1' ERR\ntrap - ERR\n" + saved + "\nbash x",
+	"a break outside a loop":            saved + "|| break\nbash x",
+	"a trap whose text is no bash":      "trap 'if' ERR\n" + saved + "\nbash x",
 	"a trap of an earlier call":         "get() { " + saved + "; a; trap 'exit 1' ERR; }\nget\nget\nbash x",
 	"another command's word for it":     "echo 'exit 1' ERR\n" + saved + "\nbash x",
 	"a trap that may return first":      "get() { trap 'a && return 0; exit 1' ERR; " + saved + "; }\nget\nbash x",

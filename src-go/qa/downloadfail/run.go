@@ -138,7 +138,8 @@ func prove(fsys fs.FS) error {
 	return nil
 }
 
-// judge reports on every text: the findings, the blocks nobody could judge, and the count line.
+// judge reports on every text: the findings, the blocks nobody could judge, and the count line. A
+// block that names curl and cannot be read is no pass: the run could not complete.
 func judge(texts []script, files int, out, errOut *emit.Emitter) ExitCode {
 	var lines []string
 	bad := map[string]bool{}
@@ -153,7 +154,7 @@ func judge(texts []script, files int, out, errOut *emit.Emitter) ExitCode {
 		case err != nil && s.excerpt && !strings.Contains(s.text, "curl"):
 			continue
 		case err != nil && s.excerpt:
-			errOut.Line(fmt.Sprintf("not judged, no bash: %s:%d", s.path, s.lineOf(1)))
+			errOut.Line(fmt.Sprintf("ERROR: %s:%d: this block names curl and cannot be read as bash: %v", s.path, s.lineOf(1), err))
 			unread++
 		case err != nil:
 			errOut.Line(fmt.Sprintf("ERROR: %s:%d: %v", s.path, s.lineOf(1), err))
@@ -168,13 +169,16 @@ func judge(texts []script, files int, out, errOut *emit.Emitter) ExitCode {
 	for _, line := range lines {
 		errOut.Line(line)
 	}
-	if unread > 0 {
-		errOut.Line(fmt.Sprintf("%d block(s) not judged: the bash parser cannot read them", unread))
-	}
 	out.Line(fmt.Sprintf("passed: %d failed: %d", files-len(bad), len(bad)))
-	if len(lines) == 0 {
-		return ExitOK
+	if len(lines) > 0 {
+		errOut.Line(fmt.Sprintf("%s: %d finding(s) in %d file(s). Add --fail (-f) to the curl. See CLAUDE/QA.md %q.", ruleID, len(lines), len(bad), ruleID))
 	}
-	errOut.Line(fmt.Sprintf("%s: %d finding(s) in %d file(s). Add --fail (-f) to the curl. See CLAUDE/QA.md %q.", ruleID, len(lines), len(bad), ruleID))
-	return ExitFailed
+	switch {
+	case unread > 0:
+		errOut.Line(fmt.Sprintf("%d block(s) not judged: write them as bash, or mark them as another language", unread))
+		return ExitCannotRun
+	case len(lines) > 0:
+		return ExitFailed
+	}
+	return ExitOK
 }

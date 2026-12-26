@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -118,6 +119,16 @@ func ofPlay(rel string, data []byte) ([]script, error) {
 	return scripts, nil
 }
 
+// placeholder is a name in angle brackets that a document's reader fills in. The start of a
+// here-document (<<END>file) is none.
+var placeholder = regexp.MustCompile(`(^|[^<])<[A-Za-z0-9]([\w ./:@-]*\w)?>`)
+
+// asWord is a placeholder as one plain word, where bash would read two redirections.
+func asWord(held string) string {
+	before, name, _ := strings.Cut(held, "<")
+	return before + strings.ReplaceAll(strings.TrimSuffix(name, ">"), " ", "_")
+}
+
 // ofDocument is a document's fenced blocks in a language that is judged.
 func ofDocument(rel string, data []byte) ([]script, error) {
 	var scripts []script
@@ -136,7 +147,7 @@ func ofDocument(rel string, data []byte) ([]script, error) {
 		}
 		first := bytes.Count(data[:block.Lines().At(0).Start], []byte("\n")) + 1
 		scripts = append(scripts, script{
-			path: rel, text: code, excerpt: true,
+			path: rel, text: placeholder.ReplaceAllStringFunc(code, asWord), excerpt: true,
 			lineOf: func(n int) int { return first + n - 1 },
 		})
 		return ast.WalkContinue, nil
