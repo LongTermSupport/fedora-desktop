@@ -42,6 +42,9 @@ var reported = map[string]string{
 	"options that look like fail":  `curl -sS --fail-early -o- ` + url + `| bash`,
 	"a value that holds an f":      `curl -sSHf ` + url + `| bash`,
 	"options in an array":          "opts=(-sS -L)\ncurl \"${opts[@]}\" " + url + "| bash",
+	"options nobody here can read": `curl "${opts[@]}" ` + url + `| bash`,
+	"options the caller gives":     `curl "$@" ` + url + `| bash`,
+	"name behind a backslash":      `\curl -sL ` + url + `| bash`,
 	"under timeout":                `timeout -k 5 30 curl -sSL ` + url + `| bash`,
 	"full path":                    `/usr/bin/curl -sSL ` + url + `| bash`,
 	"in a function":                "get() {\n  curl -so \"$1\" " + url + "\n  bash \"$1\"\n}",
@@ -67,7 +70,9 @@ var silent = map[string]string{
 	"another function's parameter":  "get() { curl -so \"$1\" " + url + "; }\nrun() { bash \"$1\"; }",
 	"printed text":                  `echo "curl -sSL https://example.test/x | bash"`,
 	"a comment":                     `# curl -sSL https://example.test/x | bash`,
-	"options nobody here can read":  `curl "${opts[@]}" ` + url + `| bash`,
+	"flag beside unread options":    `curl -f "${opts[@]}" ` + url + `| bash`,
+	"flag in a joined array":        "opts=(-f)\ncurl ${opts[*]} " + url + `| bash`,
+	"flag in a defaulted array":     "opts=(-f)\ncurl \"${opts[@]:-}\" " + url + `| bash`,
 	"another program with the name": `echo curl ` + url + `| bash`,
 }
 

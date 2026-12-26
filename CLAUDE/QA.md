@@ -3087,11 +3087,18 @@ error page is the download, and the next command is given a page instead of a pr
 do it: curl has to fail first. An answer that is read and not run (`curl -s "$url" | jq …`) is not
 a finding.
 
-**What it does not see.** Options from an array the script does not fill in an assignment (one it
-does fill is read); a function that prints a download its caller runs; a file one task downloads
-and another uses; a curl named inside a quoted string, in shell or another language; `wget` and Ansible's `get_url`, which fail on an HTTP error by default, and
-`uri`, which has `status_code`; plain text documents; a second here-document on one Dockerfile
-line. A document block bash cannot parse is not judged and is printed as such.
+**Options it cannot read.** An array the script fills is read, by its name in the whole file. Options
+from an array it does not fill, from a plain variable or from `"$@"` do not show the option, so the
+curl is a finding: write `-f` on the curl itself.
+
+**What it does not see.** A function that prints a download its caller runs, or that wraps curl for
+its callers; a file one task downloads and another uses; a file run under another name than the one
+it was saved as; a curl named by a variable or inside a quoted string, in shell or another language
+(Go, Python); a play task's `argv` list, a cron job, a systemd unit or a desktop file; a
+Dockerfile's list form of `RUN` and its `HEALTHCHECK`; plain text documents; a second here-document
+on one Dockerfile line. A document block bash cannot parse is not judged and is printed as such.
+`wget` and Ansible's `get_url` fail on an HTTP error by default, and `uri` has `status_code`, so
+they are outside the class.
 
 ### homeserver-list-narrow-grammar
 

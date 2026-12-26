@@ -2,8 +2,8 @@
 // curl whose output is run or installed must be told to fail on an HTTP error, since without
 // --fail the server's error page is a download like any other.
 //
-// Not seen: a file one play task downloads and another uses, a function that prints a download,
-// options in an array the text does not fill, and a curl inside a quoted string.
+// Not seen: a file one play task downloads and another uses, a function that prints a download or
+// wraps curl for its callers, a curl named by a variable, and a curl inside a quoted string.
 package fetchfail
 
 import (
@@ -108,7 +108,7 @@ func commandOf(call *syntax.CallExpr, around []syntax.Node) (command, bool) {
 	if len(words) == 0 {
 		return command{}, false
 	}
-	c := command{call: call, name: words[0], args: words[1:], line: int(call.Pos().Line()), around: slices.Clone(around)}
+	c := command{call: call, name: strings.TrimPrefix(words[0], `\`), args: words[1:], line: int(call.Pos().Line()), around: slices.Clone(around)}
 	if strings.HasPrefix(c.name, "/") {
 		c.name = path.Base(c.name)
 	}
@@ -179,14 +179,16 @@ func carried(words []string) []string {
 // valueLetters are curl's short options that take a value, which ends a cluster.
 const valueLetters = "AbcCdDeEFhHKmoPQrtTuUwxXyYz"
 
-// saysNothingOfFailure is a curl with no --fail. Options from an array the script does not fill
-// could hold one, so such a curl is passed.
+// allOf is every element of an array: ${name[@]} or ${name[*]}, with a default or without.
+var allOf = regexp.MustCompile(`^\$\{(\w+)\[[@*]\](?::?[-+].*)?\}$`)
+
+// saysNothingOfFailure is a curl that nothing in the script shows to have --fail. An array the
+// script does not fill shows nothing, so it does not clear the curl.
 func (s script) saysNothingOfFailure(args []string) bool {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if name, ok := strings.CutSuffix(strings.TrimPrefix(arg, "${"), "[@]}"); ok {
-			held, filled := s.arrays[name]
-			if !filled || !s.saysNothingOfFailure(held) {
+		if array := allOf.FindStringSubmatch(arg); array != nil {
+			if !s.saysNothingOfFailure(s.arrays[array[1]]) {
 				return false
 			}
 			continue
