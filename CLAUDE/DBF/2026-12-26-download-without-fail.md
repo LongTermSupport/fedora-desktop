@@ -238,7 +238,7 @@ which is not told to fail on an HTTP error.
 | three places in files another project owns | in the class; those files are judged by no gate here         |
 | one place whose output is only parsed      | outside: no program is taken from it                         |
 | three pipes without `pipefail`             | outside: with `--fail` no error page is written              |
-| the Plan 00097 note (third technique)      | caught; left as it is until the second referral is answered  |
+| a finished plan's note (third technique)   | caught; left as it is until the second referral is answered  |
 
 How the two "outside" verdicts were confirmed: the parsed file was followed to each command that reads
 it, and none runs it; the third technique read every other curl whose output is only read. That
