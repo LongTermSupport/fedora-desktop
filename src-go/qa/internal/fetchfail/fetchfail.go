@@ -4,8 +4,8 @@
 // writes the page all the same, and only curl's exit status tells of the error.
 //
 // Not seen: a file one play task downloads and another uses, a function that prints a download or
-// wraps curl for its callers, a curl named by a variable, a curl inside a quoted string, and a
-// shell started in a new container.
+// wraps curl for its callers, a curl named by a variable, a curl inside a quoted string that no
+// shell here is seen to run, and a shell started in a new container.
 package fetchfail
 
 import (
@@ -34,6 +34,14 @@ func Findings(text string) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
+	found := s.findings()
+	slices.SortStableFunc(found, func(a, b Finding) int { return cmp.Compare(a.Line, b.Line) })
+	return found, nil
+}
+
+// findings are those of the script's own commands, then those in the texts they run. A
+// substitution in such a text stands in both and is told of once.
+func (s script) findings() []Finding {
 	var found []Finding
 	for _, c := range s.commands {
 		if c.name != "curl" || s.told(c) {
@@ -44,8 +52,13 @@ func Findings(text string) ([]Finding, error) {
 			found = append(found, Finding{Line: c.line, Use: use})
 		}
 	}
-	slices.SortFunc(found, func(a, b Finding) int { return cmp.Compare(a.Line, b.Line) })
-	return found, nil
+	own := len(found)
+	for _, f := range s.findingsInTexts() {
+		if !slices.Contains(found[:own], f) {
+			found = append(found, f)
+		}
+	}
+	return found
 }
 
 // parse reads a text as bash.
@@ -55,6 +68,7 @@ func parse(text string) (script, *syntax.File, error) {
 		return script{}, nil, fmt.Errorf("cannot parse as bash: %w", err)
 	}
 	s := script{
+		source: text,
 		values: map[string][]string{}, fillings: map[string][]filling{},
 		locals: map[localName]bool{}, sinks: map[string]*syntax.ProcSubst{},
 		functions: map[string][]*syntax.FuncDecl{},
@@ -99,7 +113,11 @@ type script struct {
 	sinks    map[string]*syntax.ProcSubst // the words >(...), which are commands to write to
 	curl     command                      // the download being judged
 	hops     int                          // how many files and filters the output has passed through
-	outer    func(file string) string     // the use of a file by the script this one is a text of
+	source   string
+
+	// The use of a file, and of what this script prints, by the script this one is a text of.
+	outer       func(file string) string
+	outerStdout func() string
 
 	functions map[string][]*syntax.FuncDecl
 }

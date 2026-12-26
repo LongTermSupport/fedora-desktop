@@ -62,7 +62,7 @@ func checksSum(c command) bool {
 // sumsItself is whether the script makes a sum of the file, which a check of it would then pass.
 func (s script) sumsItself(file string) bool {
 	return slices.ContainsFunc(s.commands, func(c command) bool {
-		return sumProgram.MatchString(c.name) && !checksSum(c) && readsFile(c, file)
+		return sumProgram.MatchString(c.name) && readsFile(c, file)
 	})
 }
 
@@ -108,13 +108,11 @@ type failure struct {
 }
 
 func (s script) stopsRun(failed, use run) bool {
-	around, ok := lastOfPipe(failed.around)
-	if !ok {
-		return false
-	}
+	around := lastOfPipe(failed.around)
 	var f failure
 	for i := len(around) - 1; i >= 0; i-- {
-		if startsShell(around[i]) && !slices.Contains(use.around, around[i]) {
+		_, inherits := around[i].(*syntax.Subshell)
+		if !inherits && startsShell(around[i]) && !slices.Contains(use.around, around[i]) {
 			if f.ended || !handsOn(around, i) {
 				return false
 			}
@@ -138,12 +136,9 @@ func startsShell(n syntax.Node) bool {
 	return false
 }
 
-// handsOn is whether a failure at the end of a shell of its own, which the later run is not in, is
-// the status of the command that started it: a subshell's, or an assignment's of nothing else.
+// handsOn is whether a failure at the end of a substitution is the status of the command it stands
+// in: an assignment of nothing else.
 func handsOn(around []syntax.Node, at int) bool {
-	if sub, ok := around[at].(*syntax.Subshell); ok {
-		return childOf(around, at) == syntax.Node(sub.Stmts[len(sub.Stmts)-1])
-	}
 	sub, ok := around[at].(*syntax.CmdSubst)
 	if !ok || childOf(around, at) != syntax.Node(sub.Stmts[len(sub.Stmts)-1]) {
 		return false
@@ -188,6 +183,9 @@ func (s script) outward(f *failure, around []syntax.Node, i int, failed, use run
 	child := childOf(around, i)
 	switch n := around[i].(type) {
 	case *syntax.Stmt:
+		if n.Negated && f.ended {
+			return passedOver // set -e does nothing inside what a ! turns round
+		}
 		f.inverted = f.inverted != n.Negated
 		return undecided
 	case *syntax.DblQuoted, *syntax.Word, *syntax.Assign, *syntax.CallExpr:
@@ -208,6 +206,10 @@ func (s script) outward(f *failure, around []syntax.Node, i int, failed, use run
 	case *syntax.Block:
 		if child == syntax.Node(n.Stmts[len(n.Stmts)-1]) {
 			return undecided // its status is the group's, or the function's
+		}
+	case *syntax.Subshell:
+		if child == syntax.Node(n.Stmts[len(n.Stmts)-1]) {
+			return undecided // its status is the subshell's
 		}
 	}
 	if !f.ended && (f.inverted || f.excused) {
@@ -246,25 +248,22 @@ func holdsNode(stmts []*syntax.Stmt, n syntax.Node) bool {
 	return slices.ContainsFunc(stmts, func(stmt *syntax.Stmt) bool { return syntax.Node(stmt) == n })
 }
 
-// lastOfPipe is what stands around the pipe a command ends, whose status is the pipe's; a command
-// before the end of a pipe has no status anyone sees.
-func lastOfPipe(around []syntax.Node) ([]syntax.Node, bool) {
+// lastOfPipe is what stands around the pipe a command ends, whose status is the pipe's. A command
+// before the end of a pipe keeps the pipe around it, where outOfList passes over its failure.
+func lastOfPipe(around []syntax.Node) []syntax.Node {
 	for i := len(around) - 1; i >= 0; i-- {
 		switch n := around[i].(type) {
 		case *syntax.Stmt:
 		case *syntax.BinaryCmd:
-			if !isPipe(n) {
-				return around, true
-			}
-			if childOf(around, i) != syntax.Node(n.Y) {
-				return nil, false
+			if !isPipe(n) || childOf(around, i) != syntax.Node(n.Y) {
+				return around
 			}
 			around = around[:i]
 		default:
-			return around, true
+			return around
 		}
 	}
-	return around, true
+	return around
 }
 
 // leaves is whether these statements, run after a failure, end what the later run is in.

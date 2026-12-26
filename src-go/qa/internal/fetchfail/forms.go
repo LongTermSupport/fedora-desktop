@@ -73,10 +73,7 @@ func asUser(words []string) ([]string, bool) {
 		default:
 			continue
 		}
-		if strings.ContainsAny(text, "|;&$") {
-			return []string{"sh", "-c", text}, true
-		}
-		return carried(strings.Fields(text)), true
+		return []string{"sh", "-c", text}, true
 	}
 	return []string{"sh"}, true
 }
@@ -98,8 +95,8 @@ func (k carrier) commandIn(words []string) []string {
 		case own > 0:
 			own--
 			words = words[1:]
-		case k.words > 0 && len(words) == 1 && !strings.ContainsAny(w, "|;&$"):
-			return strings.Fields(w) // a command line in quotes, as ssh takes one
+		case k.words > 0 && len(words) == 1:
+			return []string{"sh", "-c", w} // a command line in quotes, as ssh takes one
 		default:
 			return words
 		}

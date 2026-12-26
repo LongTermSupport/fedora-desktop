@@ -3077,7 +3077,10 @@ instructions hung such a batch on a question nobody knew was owed.
 told to fail on an HTTP error with `--fail` (`-f`). The output counts whether it goes down a pipe
 (through a filter, into a subshell or group, to another host or a container), into the text or the
 input given to a shell or an interpreter (`-c`, `-e`, a here-string, a substitution), into a file a
-later line runs, unpacks, prints to a shell or puts in a command directory, or into a keyring.
+later line runs, unpacks, prints to a shell or puts in a command directory, into a keyring, or into a
+file a login, a shell or the session reads by itself (`.bashrc`, `authorized_keys`, a user unit). A curl
+in a text that a shell here is given to run is judged in that text: a `-c` text, also behind `sudo`,
+`su`, `ssh` and a container's `exec`, the words of `eval`, a here-document or a here-string.
 `--fail-with-body` does not do by itself: it writes the error page and tells of the error only by curl's
 exit status. Run by `qa-download-fail.bash`, blocking, with no allowlist. Judged: shell files, shell templates (`.j2`),
 the scripts plays run and write, Dockerfiles, and the `bash`, `sh`, `shell` and `dockerfile` blocks
@@ -3111,19 +3114,26 @@ whatever is checked.
 **Reported though a person may judge it sound.** A script that compares the HTTP status itself, or keeps
 curl's exit status in a variable and tests that; a script strict only by its first line (`#!/bin/bash -e`), which `bash file` does not
 read; one that checks a signature, or sums from a file it downloaded too; a saved file moved or copied to a
-place the script does not write out. A file moved to a place that is written out is followed there. In
+place the script does not write out; one that `pipefail`, a `trap … ERR` or `bash -e` on the call's own
+line stops; a download given to a program that fails on a page of text (`tar`, `unzip`, `gpg`, `rpm`); a
+text whose curl takes its options from a variable of the script around it; a file written on another host
+and one of the same name run here. A file moved to a place that is written out is followed there. In
 each, `-f` on the curl is right too.
 
 **What it does not see.** A function that prints a download its caller runs, that wraps curl for
 its callers, or that is given the file's name and runs it; a tool that runs, unpacks or installs and is
-not in the judge's lists (`src-go/qa/internal/fetchfail/forms.go`); a pipe through a program it does not
+not in the judge's lists (`src-go/qa/internal/fetchfail/forms.go`), such as `crontab`, `patch`,
+`git apply`, `dconf load`, `sysctl -p`, `awk -f`, `make -f`, `ansible-playbook`, `lua` or `7z`; a command
+started by `flock`, `systemd-run`, `parallel`, `watch`, `script -c` and the like; a pipe through a program it does not
 know as a filter of text (it knows the archive
 tools and the common line filters, `grep`, `awk`, `sed`, `cut` and their like); a shell started in a
 new container (`podman run -i`); a file one task downloads and another uses; a file run by a name
-the script does not write out (after `cd`, through a pattern or `find`, by a loop's name, by the
+the script does not write out (after `cd`, through a pattern or `find`, by its directory as `run-parts`
+takes one, by a loop's name, by the
 plain name where the curl has a variable, saved by `-O` from an
 address in a variable, or by a `#1` in the output's name); a file a `trap` runs; a curl
-named by a variable or inside a quoted string, in shell or another language
+named by a variable, or in a quoted string that no shell here is seen to run (a variable's text that a
+shell is given, a `$'…'`, a text bash cannot parse), or in another language
 (Go, Python); an array emptied by `unset`, filled by `read`, or changed at the end of a loop for its next
 turn; a play task's `argv` list, a cron job, a systemd unit or a desktop file; a
 Dockerfile's list form of `RUN` and its `HEALTHCHECK`; plain text documents, and the blocks of a

@@ -10,7 +10,11 @@ import (
 )
 
 // commandDir is a directory whose files are run or read as the system's own.
-var commandDir = regexp.MustCompile(`^/(usr|etc|opt)/|/s?bin/|/\.(bashrc|bash_profile|profile|zshrc|zshenv)$`)
+// So is a file of the user's that a login, a shell or the session reads by itself.
+var commandDir = regexp.MustCompile(`^/(usr|etc|opt)/|/s?bin/` +
+	`|/\.(bashrc|bash_profile|bash_login|bash_logout|bash_aliases|profile|xprofile|xinitrc|xsession)$` +
+	`|/\.(zshrc|zshenv|zprofile|zlogin|zlogout)$|/\.ssh/(authorized_keys2?|rc)$` +
+	`|/\.config/(fish|systemd/user|autostart|environment\.d)/|/\.local/share/systemd/user/`)
 
 // useOf is what runs or installs the output of a curl, or nothing.
 func (s script) useOf(curl command) string {
@@ -111,6 +115,9 @@ func (s script) useOfStdout(c command) string {
 			return ""
 		}
 	}
+	if s.outerStdout != nil {
+		return s.outerStdout()
+	}
 	return ""
 }
 
@@ -159,24 +166,15 @@ func (s script) readBy(stmt *syntax.Stmt) string {
 	return ""
 }
 
-// useInText is the use a shell's own text makes of the shell's stdin. A text that is no bash as it
-// stands here has none that can be seen.
+// useInText is the use a shell's own text makes of the shell's stdin.
 func (s script) useInText(c command) string {
-	l, ok := languageOf(c.name)
-	if !ok || !l.shell || s.hops > maxDepth {
+	if s.hops++; s.hops > maxDepth {
 		return ""
 	}
-	program := l.program(c.args)
-	if program.from != fromText || program.at >= len(c.args) {
+	inner, file, _, ok := s.inside(c)
+	if !ok {
 		return ""
 	}
-	inner, file, err := parse(c.args[program.at])
-	if err != nil {
-		return ""
-	}
-	s.hops++
-	inner.hops = s.hops
-	inner.outer = func(file string) string { return s.useOfFile(file, c) }
 	return inner.readByAny(file.Stmts)
 }
 

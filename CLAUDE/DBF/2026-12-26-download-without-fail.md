@@ -73,8 +73,11 @@ for the fixture's own two files, reported the same one place over the same 929 f
 **Known to be reported although a person might judge it sound:** a script that compares the HTTP status
 itself, or tests curl's exit status from a variable; a signature checked, or sums from a file that was
 downloaded too; a script made
-strict by its first line only, which `bash file` does not read (fourth referral for each); a saved file
-moved or copied to a place the script does not write out. A curl whose options come from the caller or
+strict by its first line only, which `bash file` does not read; one that `pipefail`, a `trap … ERR` or
+`bash -e` on the call's own line stops; a download given to a program that fails on a page of text, such as
+`tar` or `gpg` (fourth referral for each); a saved file
+moved or copied to a place the script does not write out; a text whose curl takes its options from a
+variable of the script around it; a file written on another host and one of the same name run here. A curl whose options come from the caller or
 from `"$@"` is reported because the script does not show them. None is in the tree.
 
 **Next wider rule:** a curl with `--fail` in a pipe whose shell has no `pipefail`. Not built: curl
@@ -87,11 +90,12 @@ arise. It is a class of its own. The three places the search met were reported t
   in 7 files, the originating instance among them, and exited 1.
 - **On every run** the gate first proves the rule against
   `tests/fixtures/download-without-fail/flagged.bash` and `clean.bash`, and fails if either differs.
-- **Unit tests** hold 279 cases that are reported and 155 that are not, in three files.
+- **Unit tests** hold 328 cases that are reported and 181 that are not, in four files, and 22 names of
+  files, each written in three ways.
 - **The behaviour itself:** a test in `src-go/qa/cmd/qa-download-fail` runs the real curl and bash
-  against a local server that answers 404 with a page. In 69 cases the page runs exactly where the
+  against a local server that answers 404 with a page. In 84 cases the page runs exactly where the
   rule reports the command.
-- **Six later changes.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
+- **Seven later changes.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
   Commit `bf8c99ab0`: `--fail-with-body` in a pipe or a substitution, and an output given as a shell's
   input, through a group or a subshell, to a shell with a cluster of options, to a keyring, or saved
   under the name in its address. Commit `41ccccfc7`: `--fail-with-body` everywhere, line
@@ -110,11 +114,17 @@ arise. It is a class of its own. The three places the search met were reported t
   `175390202`; the others hold what must not change. The cases of `guard_test.go` were written before the
   judge they test and first run with it. The cases added to the test with the real curl showed one form
   still passed, a file a shell's own text writes and the script then runs; it was seen red and is followed.
-  The commit that carries this text makes the judge stricter about a script that stops first: one address,
+  Commit `afc022652` makes the judge stricter about a script that stops first: one address,
   `set -e` as `$(…)` keeps it, a `return` outside a function, a function that may not end the script, and a
   sum the script makes itself. It stops reporting a download tried again until it works, a status a group,
   a subshell, an assignment or a function hands on, and a file only read for its syntax. Of its 65 cases in
   `guard_test.go`, 31 were seen red before the change they test; the others hold what must not change.
+  The commit that carries this text follows `set -e` into a subshell, and out of a group or a function
+  that a `!` turns round. Four of its 21 cases in `guard_test.go` were seen red first; the planted faults below
+  asked for most of the rest. It also widens the judge twice: a text a shell here is given to run is judged as a script
+  of its own, at its own lines, and a file that a login, a shell or the session reads by itself is in use once it
+  is written. Of the first 45 cases of texts in `shelltext_test.go`, 27 of the 28 to be reported were seen red
+  first, as were the files; ten more cases were asked for by the planted faults and passed at once.
   Over the whole tree the gate reported the same one place before
   and after each.
 
@@ -239,9 +249,11 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
 
 - What: a plain text document has no marks around its shell, so prose would be judged as commands. A
   curl inside a Go or Python program needs a judge for each language. A curl named by a variable, or
-  written inside a quoted string, shows no command to judge. A pipe through a program that is not
-  known to pass its text on ends there, and a tool that installs and is not in the judge's lists is not
-  known to it. A download that crosses a function (printed by it, wrapped in it, or named in its
+  written in a quoted string that no shell here is seen to run, shows no command to judge. A pipe through a
+  program that is not known to pass its text on ends there. A tool that runs or installs and is not in the
+  judge's lists is not known to it (`crontab`, `patch`, `make -f`, `ansible-playbook` and more), and neither
+  is a program that starts another (`flock`, `systemd-run`, `parallel` and more): the lists can grow by a
+  name at a time, and no list is ever whole. A download that crosses a function (printed by it, wrapped in it, or named in its
   arguments), two tasks or a new container needs the script followed beyond one command. A download
   saved under the name in an address the script does not show has no name to look for, and neither has
   one run through a pattern, by `find`, or after `cd`. An array emptied by `unset`, filled by `read`, or
@@ -285,7 +297,9 @@ exclusion is a [Suppression] and belongs to the [Owner], whatever it is called."
 
 - What: an HTTP status compared by the script, curl's exit status kept in a variable and tested later, a
   signature checked, or sums read from a file that was downloaded too. Also a script made strict by
-  its first line only. A checksum the script holds, and the exit status of a curl given `--fail-with-body`, are
+  its first line only, or stopped by `pipefail`, a `trap … ERR` or `bash -e` on the call's own line; and a
+  download given to `tar`, `unzip`, `gpg` or `rpm`, which fail on a page of text but are named in the class
+  ("unpacked or installed"), so they are reported by design. A checksum the script holds, and the exit status of a curl given `--fail-with-body`, are
   followed in the forms "Kept outside" lists and in no other.
 - Found there: none in the tree. Fixed: none. Remaining: none.
 - What stopped it: whether the error page is kept from running rests on the values compared, on what

@@ -48,6 +48,12 @@ var kept = map[string]string{
 	"only read for its syntax":         "curl -o x " + url + "\nbash -n x",
 	"strict outside a written command": "set -e\na > >(" + saved + "; bash x)",
 	"a function's status, or stop":     "get() { a; " + saved + "; }\nget || exit 1\nbash x",
+	"an address with a default in it":  "set -e\ncurl --fail-with-body -o x \"https://example.test/${v:-1}\"\nbash x",
+	"a sum made of another file":       "set -e\ncurl -o x " + url + "\nsha256sum y\n" + summed + "\nbash x",
+	"another shopt":                    "set -e\nshopt -s nullglob\n" + saved + "\nbash x",
+	"strict, a subshell and then more": "set -e\n(" + saved + "; a)\nbash x",
+	"strict, a subshell's group":       "set -e\n({ " + saved + "; a; })\nbash x",
+	"strict no longer in a subshell":   "set -e\n(set +e; a)\n" + saved + "\nbash x",
 }
 
 // passed are scripts beside them that go on after the failure.
@@ -89,8 +95,9 @@ var passed = map[string]string{
 	"two addresses by their option":    "set -e\n" + saved + "--url=" + url + "\nbash x",
 	"strict in a subshell only":        "(set -e; " + saved + ")\nbash x",
 	"strict in an assignment only":     "code=$(set -e; " + saved + ")\nbash x",
+	// Sound, and reported all the same: the judge does not read which status an exit gives.
+	"strict, a subshell's own exit":    "set -e\n(" + saved + "|| exit 1)\nbash x",
 	"a stop in a subshell only":        "(" + saved + "|| exit 1)\nbash x",
-	"a subshell, and then more":        "set -e\n(" + saved + "; a)\nbash x",
 	"a subshell in the background":     "set -e\n(" + saved + ") &\nbash x",
 	"a subshell at a pipe's end":       "a | (" + saved + ") || exit 1\nbash x",
 	"an assignment, and then more":     "code=$(" + saved + "; a) || exit 1\nbash x",
@@ -135,6 +142,20 @@ var passed = map[string]string{
 	"one address that is a range":      "set -e\ncurl --fail-with-body -o x 'https://example.test/[1-3]'\nbash x",
 	"a syntax check, and then run":     "curl -o x " + url + "\nbash -n x && bash x",
 	"sourced by builtin":               "curl -o x " + url + "\nbuiltin source x",
+	"a second operation from a file":   "set -e\n" + saved + "--next -K more\nbash x",
+	"a group in a subshell, and more":  "({ " + saved + "; a; }) || exit 1\nbash x",
+	"tried until another works":        "until " + saved + "; a; do b; done\nbash x",
+	"tried until its group works":      "until { " + saved + "; a; }; do b; done\nbash x",
+	"strict, a group turned round":     "set -e\n! { " + saved + "; a; }\nbash x",
+	"strict, a function turned round":  "set -e\nget() { " + saved + "; a; }\n! get\nbash x",
+	"strict, a subshell turned round":  "set -e\n! (" + saved + "; a)\nbash x",
+	"strict, a subshell in a list":     "set -e\n(" + saved + "; a) || b\nbash x",
+	"a list inside a strict subshell":  "set -e\n(" + saved + "&& a; b)\nbash x",
+	"a function whose exit is made":    "exit() { echo no; }\ndie() { exit 1; }\n" + saved + "|| die\nbash x",
+	"strict, a group in a substitute":  "set -e\nout=$({ " + saved + "; a; })\nbash x",
+	"a subshell's other status":        "(" + saved + "; a) || exit 1\nbash x",
+	"strict, a function as a test":     "set -e\nget() { " + saved + "; bash x; }\nif get; then a; fi",
+	"strict, a function, or something": "set -e\nget() { " + saved + "; bash x; }\nget || a",
 }
 
 func TestAFailureThatKeepsTheFileFromBeingRun(t *testing.T) {
