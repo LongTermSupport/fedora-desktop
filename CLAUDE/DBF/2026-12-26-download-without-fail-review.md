@@ -109,3 +109,45 @@ unchanged.
 
 **Not verified by it:** the planted-fault table, the search's timing, the reports to owners, the toolchain
 specification's version.
+
+## Third review: does not conform yet
+
+A separate agent judged `764a761d0` and `41ccccfc7`, with the report as it then was. Its findings, as
+returned; the forms were traced in the code, not run.
+
+**Reproduction** (the rule's script only): `764a761d0` exit 1, 9 findings in 7 files, 922 and 7;
+`41ccccfc7` exit 1, 1 finding (the Plan 00097 note), 928 and 1. No green run through an entry point
+(3.5), as recorded. The three Go test packages pass.
+
+1. **Work, 3.3 B.** An option that is not in effect counts as given, so these pass:
+   - `opts=(-f); opts=(-sS); curl "${opts[@]}" U | bash`
+   - `curl $opts U | bash` with `opts=-f` only later, in an uncalled function, in `( )`, or as
+     `opts=-f true`
+2. **Work, 3.1.** Also passed:
+   - `curl U | while read -r l; do eval "$l"; done`
+   - `echo U | xargs curl | bash`
+   - `curl U | $SHELL`
+   - `curl -o a U1 -o b U2; bash b`
+   - `curl --output-dir d -o x U; bash d/x`
+3. **Work, 3.1 upper bound.** Reported with no hazard:
+   - `curl -o d.tmp U; mv d.tmp d.json` (data only)
+   - a checksum under `set -e` before `bash x`
+   - the report's own "might judge it sound" cases: "One report on code that does not carry the
+     [Hazard] is enough"
+   - minor: `curl -f --fail-with-body` exits 2 here (8.14.1) and writes nothing, so the code comment on
+     keeping the later option is wrong
+4. **Record, 3.1 and section 4.** Findings 1 and 2 are not in referral 1 or clearly in `QA.md`'s limits.
+   The scope table's "Yes" overstates.
+5. **Record, 3.4.** "Not judged" omits `yaml`, untagged and other fenced blocks. The two curl-into-bash
+   `yaml` examples it saw carry `-f`.
+
+**Earlier findings:** W1, W2, W4 and R1 to R4 resolved; W3 partly (finding 1).
+
+**The known place** is stated as section 4 asks.
+
+**Checked and holding:** the run counts; 129 and 71 cases, twelve with the real curl; 8 fixes in 6 files;
+62 and 21 scenarios; the two Go curls; the two unparsed blocks; the four quotations; the fixes on F44.
+
+**Not verified by it:** the planted-fault table, which cases were red first, the intermediate "same one
+place", the editing program, the reports to owners. Its search for live places of finding 2's forms
+did not run.

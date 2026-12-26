@@ -3091,20 +3091,28 @@ error page is the download, and the next command is given a page instead of a pr
 do it: curl has to fail first. An answer that is read and not run (`curl -s "$url" | jq …`) is not
 a finding.
 
-**Options it cannot read.** An array the script fills is read, and a plain variable the script gives
-one value, each by its name in the whole file. Options from an array it does not fill, from a
-variable set twice or by the caller, from `"$@"`, or set only when some test holds (in an `if`, a
-`case`, a loop, or after `&&`) do not show the option, so the curl is a finding: write `-f` on the
-curl itself.
+**Options in an array or a variable.** They count when the script surely gives `-f` there before the
+curl runs and nothing may take it away again: assignments are followed in the order they are made,
+through the functions the script calls. One made in a subshell, for a single command, in a function
+nothing calls, or only when some test holds (in an `if`, a `case`, a loop, or after `&&`) gives
+nothing, and neither do options from the caller or from `"$@"`. The curl is then a finding: write
+`-f` on the curl itself.
+
+**Reported though the script may stop by itself.** A script that checks a checksum, compares the
+HTTP status or stops on the exit status of a curl given `--fail-with-body` before it runs the file
+is still a finding: the rule does not judge whether such a check surely stops the script.
 
 **What it does not see.** A function that prints a download its caller runs, or that wraps curl for
 its callers; a pipe through a program it does not know as a filter of text (it knows the archive
 tools and the common line filters, `grep`, `awk`, `sed`, `cut` and their like); a shell started in a
-new container (`podman run -i`); a file one task downloads and another uses; a file run under
-another name than the one it was saved as, or saved by `-O` from an address in a variable; a curl
+new container (`podman run -i`); a file one task downloads and another uses; a file run by a name
+the script does not write out (after `cd`, through a pattern or `find`, or saved by `-O` from an
+address in a variable); a curl
 named by a variable or inside a quoted string, in shell or another language
-(Go, Python); a play task's `argv` list, a cron job, a systemd unit or a desktop file; a
-Dockerfile's list form of `RUN` and its `HEALTHCHECK`; plain text documents; a second here-document
+(Go, Python); an array emptied by `unset`, filled by `read`, or changed at the end of a loop for its next
+turn; a play task's `argv` list, a cron job, a systemd unit or a desktop file; a
+Dockerfile's list form of `RUN` and its `HEALTHCHECK`; plain text documents, and the blocks of a
+Markdown file marked `yaml`, marked as another language or not marked at all; a second here-document
 on one Dockerfile line. A document block bash cannot parse is not judged and is printed as such.
 `wget` and Ansible's `get_url` fail on an HTTP error by default, and `uri` has `status_code`, so
 they are outside the class.

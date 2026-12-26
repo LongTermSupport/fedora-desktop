@@ -34,11 +34,11 @@ func Findings(text string) ([]Finding, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot parse as bash: %w", err)
 	}
-	s := script{arrays: map[string][]assigned{}, values: map[string][]assigned{}}
+	s := script{values: map[string][]string{}, fillings: map[string][]filling{}, locals: map[localName]bool{}}
 	s.read(file)
 	var found []Finding
 	for _, c := range s.commands {
-		if c.name != "curl" || s.told(c.args, c, 0) {
+		if c.name != "curl" || s.told(c) {
 			continue
 		}
 		if use := s.useOf(c); use != "" {
@@ -66,7 +66,10 @@ type command struct {
 	in     *syntax.FuncDecl
 	texts  []string // what here-strings and here-documents give it
 	input  string   // the file its stdin is read from
+	fed    bool     // xargs gives it words, and no stdin
 }
+
+func (c command) place() place { return place{int(c.call.Pos().Offset()), c.around} }
 
 // String is the command by its name and first word.
 func (c command) String() string {
@@ -76,43 +79,10 @@ func (c command) String() string {
 // script is a parsed script's commands, in source order, and what it assigns.
 type script struct {
 	commands []command
-	arrays   map[string][]assigned // every element an array is given
-	values   map[string][]assigned // every value a plain variable is given
-	hops     int                   // how many files and filters the output has passed through
-}
-
-// assigned is one value the script gives a name, with the nodes around the assignment.
-type assigned struct {
-	value  string
-	around []syntax.Node
-}
-
-// surelyBefore is an assignment that has been made wherever this command runs: nothing the command
-// does not share decides whether it is made.
-func (a assigned) surelyBefore(c command) bool {
-	for i, n := range a.around {
-		inner := i+1 < len(a.around)
-		switch n := n.(type) {
-		case *syntax.IfClause:
-			at := slices.Index(c.around, syntax.Node(n))
-			if at < 0 || inner && inElse(n, a.around[i+1]) != inElse(n, c.around[at+1]) {
-				return false
-			}
-		case *syntax.BinaryCmd:
-			if inner && a.around[i+1] == syntax.Node(n.Y) && !slices.Contains(c.around, syntax.Node(n.Y)) {
-				return false
-			}
-		case *syntax.CaseItem, *syntax.WhileClause, *syntax.ForClause:
-			if !slices.Contains(c.around, n) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func inElse(n *syntax.IfClause, child syntax.Node) bool {
-	return n.Else != nil && child == syntax.Node(n.Else)
+	values   map[string][]string  // every value a plain variable is given
+	fillings map[string][]filling // every assignment that lasts
+	locals   map[localName]bool
+	hops     int // how many files and filters the output has passed through
 }
 
 func (s *script) read(file *syntax.File) {
@@ -136,15 +106,13 @@ func (s *script) read(file *syntax.File) {
 }
 
 func (s *script) assign(n *syntax.Assign, around []syntax.Node) {
-	switch {
-	case n.Name == nil:
-	case n.Array != nil:
-		for _, e := range n.Array.Elems {
-			s.arrays[n.Name.Value] = append(s.arrays[n.Name.Value], assigned{plain(e.Value), around})
-		}
-	case n.Value != nil:
-		s.values[n.Name.Value] = append(s.values[n.Name.Value], assigned{plain(n.Value), around})
+	if n.Name == nil {
+		return
 	}
+	if n.Value != nil {
+		s.values[n.Name.Value] = append(s.values[n.Name.Value], plain(n.Value))
+	}
+	s.fill(n, around)
 }
 
 func commandOf(call *syntax.CallExpr, around []syntax.Node) (command, bool) {
@@ -152,11 +120,12 @@ func commandOf(call *syntax.CallExpr, around []syntax.Node) (command, bool) {
 	for _, w := range call.Args {
 		words = append(words, plain(w))
 	}
+	fed := slices.ContainsFunc(words, func(w string) bool { return path.Base(w) == "xargs" })
 	words = carried(words)
 	if len(words) == 0 {
 		return command{}, false
 	}
-	c := command{call: call, path: words[0], name: strings.TrimPrefix(words[0], `\`), args: words[1:], line: int(call.Pos().Line()), around: slices.Clone(around)}
+	c := command{call: call, path: words[0], name: strings.TrimPrefix(words[0], `\`), args: words[1:], line: int(call.Pos().Line()), around: slices.Clone(around), fed: fed}
 	if strings.HasPrefix(c.name, "/") {
 		c.name = path.Base(c.name)
 	}
@@ -208,15 +177,10 @@ var variable = regexp.MustCompile(`\$[A-Za-z_]\w*`)
 
 // expand is a word with each variable replaced that the script gives one value only.
 func (s script) expand(word string) string {
-	return s.expandWhere(word, func(assigned) bool { return true })
-}
-
-// expandWhere is expand with only the values that count.
-func (s script) expandWhere(word string, counts func(assigned) bool) string {
 	for range maxDepth {
 		next := variable.ReplaceAllStringFunc(word, func(name string) string {
-			if values := s.values[name[1:]]; len(values) == 1 && counts(values[0]) {
-				return values[0].value
+			if values := s.values[name[1:]]; len(values) == 1 {
+				return values[0]
 			}
 			return name
 		})
@@ -226,57 +190,4 @@ func (s script) expandWhere(word string, counts func(assigned) bool) string {
 		word = next
 	}
 	return word
-}
-
-// valueLetters are curl's short options that take a value, which ends a cluster.
-const valueLetters = "AbcCdDeEFhHKmoPQrtTuUwxXyYz"
-
-// allOf is every element of an array: ${name[@]} or ${name[*]}, with a default or without.
-var allOf = regexp.MustCompile(`^\$\{(\w+)\[[@*]\](?::?[-+].*)?\}$`)
-
-// told is whether the script shows this curl told to write no error page. An array or a variable
-// the script does not surely fill shows nothing, so it does not clear the curl.
-func (s script) told(args []string, curl command, depth int) bool {
-	told := false
-	for i := 0; i < len(args) && depth < maxDepth; i++ {
-		arg := args[i]
-		switch {
-		case arg == "--fail-with-body":
-			told = false // of the two options curl may keep the later one
-		case arg == "--fail" || hasFlag(arg, "f"):
-			told = true
-		case allOf.MatchString(arg):
-			told = told || s.told(s.elements(allOf.FindStringSubmatch(arg)[1], curl), curl, depth+1)
-		case strings.HasPrefix(arg, "$"):
-			value := s.expandWhere(arg, func(a assigned) bool { return a.surelyBefore(curl) })
-			told = told || s.told(strings.Fields(value), curl, depth+1)
-		}
-		if takesNext(arg, valueLetters, nil) {
-			i++
-		}
-	}
-	return told
-}
-
-// elements are what an array surely holds where the command runs.
-func (s script) elements(name string, c command) []string {
-	var held []string
-	for _, a := range s.arrays[name] {
-		if a.surelyBefore(c) {
-			held = append(held, a.value)
-		}
-	}
-	return held
-}
-
-// hasFlag is a cluster of curl's short options that holds this one, and not in an option's value.
-func hasFlag(arg, flag string) bool {
-	if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
-		return false
-	}
-	flags := arg[1:]
-	if at := strings.IndexAny(flags, valueLetters); at >= 0 {
-		flags = flags[:at]
-	}
-	return strings.Contains(flags, flag)
 }

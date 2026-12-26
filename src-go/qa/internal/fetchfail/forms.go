@@ -30,6 +30,7 @@ var carriers = map[string]carrier{
 	"command": {}, "nohup": {}, "time": {}, "setsid": {}, "retry": {},
 	"RUN":    {}, // a Dockerfile's step
 	"chroot": {words: 1, shell: true},
+	"xargs":  {valued: "adEILnPs", long: []string{"--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-lines", "--max-chars", "--replace"}},
 	"ssh":    {valued: "BbcDEeFIiJLlmOoPpQRSWw", words: 1, shell: true},
 	"podman": container, "docker": container,
 }
@@ -143,8 +144,14 @@ var (
 	}
 )
 
+// ownShell is the variable that names the user's shell, or the one that runs the script.
+var ownShell = regexp.MustCompile(`^\$\{?(SHELL|BASH)\b`)
+
 // languageOf is the language a program runs, whatever version its name ends with.
 func languageOf(name string) (language, bool) {
+	if ownShell.MatchString(name) {
+		return shell, true
+	}
 	l, ok := languages[strings.TrimRight(name, "0123456789.")]
 	return l, ok
 }
@@ -215,7 +222,9 @@ var (
 		"unzip", "rpm", "dpkg", "dnf", "yum", "apt", "apt-get", "apt-key",
 		"pip", "pip3", "pipx", "flatpak", "ansible-galaxy",
 	}, streamers...)
+	// placers give a file another name; install also makes it a command.
 	placers = []string{"install", "mv", "cp", "ln"}
+	readers = []string{"read", "mapfile", "readarray"}
 	filters = []string{
 		"cat", "gunzip", "gzip", "zcat", "xz", "unxz", "xzcat", "zstd", "unzstd", "zstdcat", "bzip2", "bunzip2", "bzcat",
 		"base64", "gpg", "gpg2", "sed", "tr", "pv",
@@ -230,12 +239,12 @@ func runsStdin(c command) bool {
 		return l.program(c.args).from == fromStdin
 	}
 	at := slices.IndexFunc(c.args, func(arg string) bool { return slices.Contains(stdinPaths, arg) })
-	switch {
-	case c.name == "source" || c.name == ".":
+	switch c.name {
+	case "source", ".":
 		return at == 0
-	case slices.Contains(placers, c.name):
+	case "install":
 		return at >= 0 && at < len(c.args)-1
-	case c.name == "gpg" || c.name == "gpg2":
+	case "gpg", "gpg2":
 		return slices.Contains(c.args, "--import")
 	}
 	return slices.Contains(streamers, c.name) || slices.Contains(unpackers, c.name) && (at >= 0 || slices.Contains(c.args, "-"))

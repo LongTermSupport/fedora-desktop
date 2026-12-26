@@ -10,54 +10,74 @@ import (
 )
 
 // commandDir is a directory whose files are run or read as the system's own.
-var commandDir = regexp.MustCompile(`^/(usr|etc|opt)/|/s?bin/`)
+var commandDir = regexp.MustCompile(`^/(usr|etc|opt)/|/s?bin/|/\.(bashrc|bash_profile|profile|zshrc|zshenv)$`)
 
 // useOf is what runs or installs the output of a curl, or nothing.
 func (s script) useOf(curl command) string {
 	files := s.outputFiles(curl.args)
-	if len(files) == 0 || files[0] == "-" {
-		return s.useOfStdout(curl)
+	if len(files) == 0 || slices.Contains(files, "-") {
+		if use := s.useOfStdout(curl); use != "" {
+			return use
+		}
 	}
 	return s.useOfFiles(files, curl)
 }
 
-// outputFiles are the names the file has that curl's own options write.
+// outputFiles are the names the files have that curl's own options write.
 func (s script) outputFiles(args []string) []string {
-	for i, arg := range args {
-		if name, ok := strings.CutPrefix(arg, "--output="); ok {
-			return []string{name}
+	dir := ""
+	if at := slices.Index(args, "--output-dir"); at >= 0 && at+1 < len(args) {
+		dir = args[at+1]
+	}
+	var files []string
+	saved := func(name string) {
+		if name != "-" && dir != "" {
+			name = path.Join(dir, name)
 		}
-		if arg == "--remote-name" {
-			return s.remoteNames(args)
-		}
-		if arg == "--output" && i+1 < len(args) {
-			return args[i+1 : i+2]
-		}
-		if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
-			continue
-		}
-		at := strings.IndexAny(arg, valueLetters+"O")
+		files = append(files, name)
+	}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		option, value := outputOption(arg)
 		switch {
-		case at < 0:
-		case arg[at] == 'O':
-			return s.remoteNames(args)
-		case arg[at] == 'o' && at+1 < len(arg):
-			return []string{arg[at+1:]}
-		case arg[at] == 'o' && i+1 < len(args):
-			return args[i+1 : i+2]
+		case option == 'O':
+			files = append(files, s.remoteNames(args, dir)...)
+		case option == 'o' && value != "":
+			saved(value)
+		case option == 'o' && i+1 < len(args):
+			saved(args[i+1])
+		}
+		if takesNext(arg, valueLetters, []string{"--output"}) {
+			i++
 		}
 	}
-	return nil
+	return files
+}
+
+// outputOption is the option in a word that names curl's output, o or O, and the name joined to it.
+func outputOption(arg string) (byte, string) {
+	if joined, ok := strings.CutPrefix(arg, "--output="); ok {
+		return 'o', joined
+	}
+	switch {
+	case arg == "--output":
+		return 'o', ""
+	case arg == "--remote-name" || arg == "--remote-name-all":
+		return 'O', ""
+	case len(arg) < 2 || arg[0] != '-' || arg[1] == '-':
+		return 0, ""
+	}
+	at := strings.IndexAny(arg, valueLetters+"O")
+	if at < 0 {
+		return 0, ""
+	}
+	return arg[at], arg[at+1:]
 }
 
 // remoteNames are the names a script can give the file curl -O writes: the last part of the
 // address, and what cuts it from the variable that holds the address. The first stands for a name
 // nothing here can read, so the list is never empty.
-func (s script) remoteNames(args []string) []string {
-	dir := ""
-	if at := slices.Index(args, "--output-dir"); at >= 0 && at+1 < len(args) {
-		dir = args[at+1]
-	}
+func (s script) remoteNames(args []string, dir string) []string {
 	names := []string{path.Join(dir, "(the remote name)")}
 	for _, arg := range args {
 		if address := s.expand(arg); strings.Contains(address, "://") {
@@ -123,7 +143,7 @@ func givesStdin(r *syntax.Redirect) bool {
 // readBy is what a statement does with what it reads on its stdin.
 func (s script) readBy(stmt *syntax.Stmt) string {
 	for _, c := range s.commands {
-		if !readsStdinOf(stmt, c) || c.name == "cat" && readsOnlyFiles(c.args) {
+		if c.fed || !readsStdinOf(stmt, c) || c.name == "cat" && readsOnlyFiles(c.args) {
 			continue
 		}
 		if runsStdin(c) {
@@ -179,8 +199,17 @@ func (s script) usePassedOn(c command) string {
 	}
 	var files []string
 	switch {
+	case slices.Contains(readers, c.name):
+		for _, name := range variablesRead(c) {
+			if use := s.useOfVariable("$"+name, c); use != "" {
+				return use
+			}
+		}
+		return ""
 	case c.name == "tee":
 		files = c.args
+	case slices.Contains(placers, c.name):
+		return s.useOfFiles(placed(c), c)
 	case slices.Contains(filters, c.name):
 		files = writtenBy(c.args)
 	default:
@@ -190,6 +219,42 @@ func (s script) usePassedOn(c command) string {
 		return use
 	}
 	return s.useOfStdout(c)
+}
+
+// variablesRead are the variables read or mapfile fills.
+func variablesRead(c command) []string {
+	names := []string{"REPLY", "MAPFILE"}
+	valued := "dinNptu"
+	if c.name != "read" {
+		valued = "CcdnOsu"
+	}
+	for i := 0; i < len(c.args); i++ {
+		if takesNext(c.args[i], valued, nil) {
+			i++
+		} else if !strings.HasPrefix(c.args[i], "-") {
+			names = append(names, c.args[i])
+		}
+	}
+	return names
+}
+
+// placed are the names a copied, moved or linked file has: the target, and its own name in it.
+func placed(c command) []string {
+	words := slices.DeleteFunc(slices.Clone(c.args), func(w string) bool { return strings.HasPrefix(w, "-") })
+	if len(words) < 2 {
+		return nil
+	}
+	dir := words[len(words)-1]
+	if at := slices.IndexFunc(c.args, func(w string) bool { return w == "-t" || w == "--target-directory" }); at >= 0 && at+1 < len(c.args) {
+		dir = c.args[at+1]
+	}
+	names := []string{dir}
+	for _, w := range words {
+		if w != dir {
+			names = append(names, path.Join(dir, path.Base(w)))
+		}
+	}
+	return names
 }
 
 // writtenBy is the file a filter's own option names for its output.
@@ -220,6 +285,8 @@ func (s script) useOfSubstitution(sub syntax.Node, around []syntax.Node, from co
 			if n.Name == nil {
 				return ""
 			}
+			return s.useOfVariable("$"+n.Name.Value, from)
+		case *syntax.WordIter:
 			return s.useOfVariable("$"+n.Name.Value, from)
 		case *syntax.Redirect:
 			if stmt, ok := around[i-1].(*syntax.Stmt); ok && givesStdin(n) {
@@ -255,6 +322,10 @@ var wordStart = regexp.MustCompile(`^\w`)
 
 // mentions is a word that holds the variable, and not only a longer name.
 func mentions(word, name string) bool {
+	return holdsName(word, name) || strings.HasPrefix(name, "$") && holdsName(word, "${"+name[1:])
+}
+
+func holdsName(word, name string) bool {
 	for rest := word; ; {
 		at := strings.Index(rest, name)
 		if at < 0 {
@@ -273,7 +344,7 @@ func (s script) useOfVariable(name string, from command) string {
 		if c.line < from.line {
 			continue
 		}
-		if runsText(c, name) || slices.ContainsFunc(c.texts, holds) && runsStdin(c) {
+		if c.path == name || runsText(c, name) || slices.ContainsFunc(c.texts, holds) && runsStdin(c) {
 			return c.String()
 		}
 		if slices.Contains(printers, c.name) && slices.ContainsFunc(c.args, holds) {
@@ -351,8 +422,11 @@ func usesFile(c command, file string) bool {
 	switch {
 	case c.name == "chmod":
 		return executable.MatchString(c.args[0])
-	case slices.Contains(placers, c.name):
+	case c.name == "install":
 		return at < len(c.args)-1
+	case slices.Contains(placers, c.name):
+		// Another name beside the first is followed as the file itself is.
+		return at < len(c.args)-1 && path.Dir(file) != path.Dir(c.args[len(c.args)-1])
 	}
 	return runsArgument(c, at)
 }
