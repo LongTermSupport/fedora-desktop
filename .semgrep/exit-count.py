@@ -126,7 +126,7 @@ def read_nested(done, quiet):
 
 
 def read_in_a_default(done):
-    # ruleid: exit-count-read-as-code
+    # ruleid: exit-count-read-as-code-in-a-header
     def absent(answer=done.returncode == 1):
         return answer
 
@@ -134,12 +134,20 @@ def read_in_a_default(done):
 
 
 def read_in_a_decorator(done, mark):
-    # ruleid: exit-count-read-as-code
+    # ruleid: exit-count-read-as-code-in-a-header
     @mark(done.returncode == 1)
     def absent():
         return True
 
     return absent
+
+
+def read_in_a_loop_else(done, names):
+    for name in names:
+        print(name)
+    else:
+        # ruleid: exit-count-read-as-code-in-a-header
+        return done.returncode == 1
 
 
 def hand_back_and_on(paths, root):
@@ -149,6 +157,8 @@ def hand_back_and_on(paths, root):
     read_in_a_default(third)
     fourth = subprocess.run([f"{root:>9}/rpm", "-q", *paths], check=False)
     read_in_a_decorator(fourth, print)
+    fifth = subprocess.run(["rpm", "-q", "--quiet", *paths], check=False)
+    read_in_a_loop_else(fifth, paths)
     second = subprocess.run(["rpm", "-V", *paths], check=False)
     return read_later(second)
 

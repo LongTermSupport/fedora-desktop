@@ -17,3 +17,20 @@ ran no whole gate.
 
 On the search file: it says the searcher was kept out of the new test. The test existed when the search
 ran. The searcher had not seen it.
+
+## Second review
+
+Another separate agent judged `51cd963d5`. **Verdict: does not conform**, over and above the recorded
+gap that a test holds the class. It saw the red commits `c92b544c5` and `383db756c` red and the
+reviewed commit green on the tests it ran, and it did not run the whole gate.
+
+| Finding                                                                                            | Kind   | What resolved it                                                                                  |
+| -------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------- |
+| 1. `exit-count` had become slower on results handed on, and that row had been taken out (3.4, 3.5) | work   | the row back and red in `f9fd7088c`; the rule split in two, so the row passes; the text corrected |
+| 2. "Leave the four" is no default of the practitioner's, and three had no next step (section 4)    | both   | the tests stay unmerged until the owner decides; count, reason and next step for each             |
+| 3. `path-run-import` missed three more spellings: two comments and a form feed (3.3)               | work   | cases red in `f9fd7088c`, then the rule's text condition widened                                  |
+| 4. The search was not shown to be saturated, and one technique was not named (3.1)                 | record | the fourth technique named; the report says that the search is not shown to be saturated          |
+| 5. QA.md said that a joined test is not seen (3.6)                                                 | record | rewritten                                                                                         |
+| 6. The longest here-document is 221 lines, not 209                                                 | record | corrected                                                                                         |
+| 7. What `exit-count` newly sees was described wrongly                                              | record | corrected                                                                                         |
+| 8. An empty here-document hid the lines after it                                                   | work   | a case red in `f9fd7088c`, then the rule changed                                                  |

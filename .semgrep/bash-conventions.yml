@@ -838,8 +838,9 @@ rules:
           - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*(?:--checkout-files?[ \t]|--env-local-copy[ \t]|\bcheckout-pin[ \t]))(?![^\n]*\bgit[ \t][^\n]*[ \t](?:ls-files|check-ignore)\b)(?:[^\n#"'']|\$\{?#|"[^\n"]*"|''[^\n'']*'')*?(?:"(?:[^\n"]*[^\s"])?|''(?:[^\n'']*[^\s''])?)?(?<!\[ -[a-zA-Z] )(?<!\[ -[a-zA-Z] ")(?<!\[ ! -[a-zA-Z] )(?<!\[ ! -[a-zA-Z] ")\K(?<![\w.$}-])(?<!/workspace/)(?:\.claude/ccy\b|\$(?:PWD|\{PWD\})"?/)'
           # A heredoc of up to 300 lines; the lines of a longer one are judged as code. The bound is
           # for a << nothing closes (a shift, a comment), whose end would be looked for in the rest of
-          # the file, once for each. A here-string (<<<word) is never one.
-          - pattern-not-regex: '(?<!<)<<-?[ \t]*[''"]?(\w+)[''"]?[^\n]*\n(?:[^\n]*+\n){0,300}?[ \t]*\1[ \t]*\n'
+          # the file, once for each. A here-string (<<<word) is never one, and one with no line hides
+          # nothing: its end is not looked for further down.
+          - pattern-not-regex: '(?<!<)<<-?[ \t]*[''"]?(\w+)[''"]?[^\n]*\n(?![ \t]*\1[ \t]*\n)(?:[^\n]*+\n){1,300}?[ \t]*\1[ \t]*\n'
           - pattern-not-regex: '\b(?:echo|printf|print_\w+)\b(?:[^\n>|;&\\"'']|"[^"\n]*"|''[^''\n]*''|\\[^\n]|\\\n)*'
           - pattern-not-regex: '\+="[^"]*"'
           - pattern-not-regex: '\[\[?[ \t]+(?:![ \t]+)?-[a-zA-Z][ \t]+(?:"[^"\n]*"|[^\s\]]+)'

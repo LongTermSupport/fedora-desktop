@@ -41,7 +41,7 @@ rules:
       # A comparison with anything is taken for the block, a constant or joined strings included; only
       # one plain string that is another name ("__mp_main__") is not.
       - pattern-inside:
-          pattern-regex: '(?s)\A.*^[ \t]*(?:el)?if\b[\s\\(]*__name__[\s\\)]*==(?![\s\\(]*[rbufRBUF]*(["''])(?!__main__\1)[^"''\n]+\1[\s\\)]*:).*\Z'
+          pattern-regex: '(?s)\A.*^[ \t\f]*(?:el)?if\b(?:[\s\\(]|#[^\n]*)*+__name__(?:[\s\\)]|#[^\n]*)*+==(?![\s\\(]*[rbufRBUF]*(["''])(?!__main__\1)[^"''\n]+\1[\s\\)]*:).*\Z'
       - pattern-not-inside: |
           sys.path.insert(...)
           ...

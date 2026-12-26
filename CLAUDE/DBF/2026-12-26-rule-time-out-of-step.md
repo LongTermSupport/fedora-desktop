@@ -37,39 +37,45 @@ judged.
 
 - **The limit is 24 times the time for 8 times the length.** Growth up to about the power of 1.5
   passes. The limit stands where the changed rules pass on a busy machine, not where step ends.
-- **Eight rows, seven rules of 84, in five of the 21 rule files.**
+- **Nine rows, eight rules of 85, in six of the 21 rule files.** The 85th rule is the half that
+  `exit-count` was split into.
 - **Message:** the rule, what its file is made of, the growth measured, the limit, and
   `See CLAUDE/QA.md "Changing a Gate"` ([QA.md](../QA.md#changing-a-gate)).
-- **A second test**, `TestExitCountPassesOverAFileThatNamesNoRPM`, holds that `exit-count` takes no
-  matching time on a file that names no rpm. That is all it shows.
+- **A second test**, `TestExitCountPassesOverAFileThatNamesNoRPM`, holds that `exit-count` takes under
+  a tenth of the matching time on a file that names no rpm that it takes on the same file with rpm in
+  it. That is all it shows.
 
 **Next wider rule, not built:** the same measure for every rule. See the gaps below.
 
 ## Proof
 
-| Commit      | What it holds                                                        | Red on                                                                                |
-| ----------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `8bfb620e1` | the test, with new cases in the exit-count fixture and spelling test | `walk-open` 51 times, `exit-count` 66, `path-run-import` 47                           |
-| `06f683536` | the row for `ccy-host-checkout-path-by-name` on here-strings         | 73 times                                                                              |
-| `c92b544c5` | the rule measured alone, two more rows, more shapes a rule must keep | `exit-count` on statuses read 35 times, checkout path on shifts 70; eight lost shapes |
-| `f4a197514` | the changes to three rules, and the test for a scan's time-out       | nothing: green                                                                        |
-| `383db756c` | four more ways to write a main block                                 | all four                                                                              |
-| `0185df36d` | the last change to `path-run-import`                                 | nothing: green                                                                        |
+| Commit      | What it holds                                                           | Red on                                                                                |
+| ----------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `8bfb620e1` | the test, with new cases in the exit-count fixture and spelling test    | `walk-open` 51 times, `exit-count` 66, `path-run-import` 47                           |
+| `06f683536` | the row for `ccy-host-checkout-path-by-name` on here-strings            | 73 times                                                                              |
+| `c92b544c5` | the rule measured alone, two more rows, more shapes a rule must keep    | `exit-count` on statuses read 35 times, checkout path on shifts 70; eight lost shapes |
+| `f4a197514` | the changes to three rules, and the test for a scan's time-out          | nothing: green                                                                        |
+| `383db756c` | four more ways to write a main block                                    | all four                                                                              |
+| `0185df36d` | a change to `path-run-import` for those four                            | nothing: green                                                                        |
+| `f9fd7088c` | the results-handed-on row back, three spellings, an empty here-document | the row 61 times, the spellings, the here-document                                    |
+| its child   | `exit-count` split in two, and the text conditions for those shapes     | nothing: green                                                                        |
 
 The growth on the final rules, for a file 8 times as long:
 
 | Rule                                  | File made of       | Small    | Large    | Growth | Seen red |
 | ------------------------------------- | ------------------ | -------- | -------- | ------ | -------- |
-| `walk-opens-non-regular-file`         | plain ifs          | 0.0504 s | 0.3624 s | 7.2    | yes      |
-| `path-run-import-unbootstrapped`      | functions          | 0.0126 s | 0.0821 s | 6.5    | yes      |
-| `ccy-host-checkout-path-by-name`      | here-strings       | 0.0047 s | 0.0517 s | 11.0   | yes      |
-| `ccy-host-checkout-path-by-name`      | shifts             | 0.2330 s | 3.8916 s | 16.7   | yes      |
-| `statvfs-block-size`                  | attributes read    | 0.0286 s | 0.2596 s | 9.1    | no       |
-| `completion-published-before-cleanup` | locked writes      | 0.0293 s | 0.1312 s | 4.5    | no       |
-| `test-deadline-under-ten-steps`       | plain statements   | 0.0080 s | 0.0391 s | 4.9    | no       |
+| `walk-opens-non-regular-file`         | plain ifs          | 0.0807 s | 0.6473 s | 8.0    | yes      |
+| `path-run-import-unbootstrapped`      | functions          | 0.0125 s | 0.1779 s | 14.3   | yes      |
+| `exit-count-read-as-code`             | results handed on  | 0.0280 s | 0.0867 s | 3.1    | yes      |
+| `ccy-host-checkout-path-by-name`      | here-strings       | 0.0049 s | 0.0415 s | 8.5    | yes      |
+| `ccy-host-checkout-path-by-name`      | shifts             | 0.2307 s | 3.8994 s | 16.9   | yes      |
+| `statvfs-block-size`                  | attributes read    | 0.0578 s | 0.2699 s | 4.7    | no       |
+| `completion-published-before-cleanup` | locked writes      | 0.0304 s | 0.1682 s | 5.5    | no       |
+| `test-deadline-under-ten-steps`       | plain statements   | 0.0149 s | 0.0300 s | 2.0    | no       |
 | `loop-stdin-swallowed-by-ssh`         | functions with ssh | 0.0047 s | 0.0370 s | 7.8    | no       |
 
-The four rows never seen red are not shown able to fail. Their rules were in step when first measured.
+The figures are from one run, with the machine at a load of 19. The four rows never seen red are not
+shown able to fail. Their rules were in step when first measured.
 
 `(cd src-go/qa && go test -count=1 -run 'TakesTimeInStep|PassesOver|TimeoutOnOneFile' ./sttrules/)`
 
@@ -82,9 +88,15 @@ nothing, and it did not read `secret-screen.yml`.
 **Third technique, by measurement, made by the author of the fix:** every rule of all 21 rule files,
 `secret-screen.yml` included, over its own fixture repeated to at least 200 lines and over one eight
 times as long. 90 measures. Apart from `exit-count` (78 times, 21.8 s), none grew more than 23 times
-or took more than 3.4 s. It found no rule the first two techniques had not named, so the search ends
-there. What only it could show: `secret-on-normal-screen`, which nobody had searched, is in step on its
-fixture. What it cannot show: a cost that comes from code the fixture does not hold.
+or took more than 3.4 s on its own fixture.
+
+**Fourth technique, also by its author:** a file made of a rule's own subject, two distant parts of it
+many times over. It found what the third could not, because a fixture holds few such pairs:
+`secret-on-normal-screen`, in step on its fixture, grows 58 times on its subject.
+
+**The search is not shown to be saturated.** The fourth technique was used on the rules the first two
+had named and on `secret-on-normal-screen`, not on all 84, and it found an instance the others had
+not. A rule nobody named may have the same growth on its own subject.
 
 ## Scope decision
 
@@ -120,7 +132,7 @@ keyword beside loops. That is within the limit.
 
 ## Sweep and count
 
-- **Scope:** all 84 rules in `.semgrep/`.
+- **Scope:** all 84 rules that `.semgrep/` held when the work began.
 - **Count:** seven rules in the class. Three fixed, one fixed in part, three not fixed.
 
 ## Fixes
@@ -131,36 +143,44 @@ keyword beside loops. That is within the limit.
    a constant included.
 3. `bash-conventions.yml`, the checkout-path rule: a here-string is not taken for the start of a
    here-document, and the end of one is looked for over at most 300 lines. The longest here-document
-   in the repository is 209 lines; the lines of a longer one would be judged as code, never hidden.
+   in the repository is 221 lines; the lines of a longer one would be judged as code, never hidden.
 4. `exit-count.yml`: **quick except for one shape.** The program is named inside each pattern, and a
-   file whose text names no rpm is passed over. In a file that does name rpm, a function defined before
-   its caller is still tried with every later function, so the time grows with the square of their
-   number: about 10 s for 160 such pairs. The dearest tracked file that names rpm takes 0.46 s.
+   file whose text names no rpm is passed over. A function defined before its caller has its own body
+   asked for the status before it is tried with every later function. A status read in a header of such
+   a function is asked for by a second rule, `exit-count-read-as-code-in-a-header`, which passes over a
+   file whose text has no such place. What still grows with the square of the number is a file of many
+   functions that do read a status before their callers: about 3 s for 160 of them.
 
-**Two rules see more than before.** Each is a widening, with no new finding in the repository's own
+**Three rules see more than before.** Each is a widening, with no new finding in the repository's own
 code:
 
 - `path-run-import-unbootstrapped`: a main block after which the import comes, and a comparison of
   `__name__` with anything but one plain string that is another name. 8 findings before and 8 after,
   over 465 Python files.
-- `ccy-host-checkout-path-by-name`: the lines between a here-string and a later line that holds its
-  word. 84 findings before and 85 after, over 791 files; the one more is the new case in its fixture.
 
-`exit-count-read-as-code` also sees rpm named by a longer expression, such as an f-string with a format:
-11 findings before and 11 after, over 465 files.
+- `ccy-host-checkout-path-by-name`: the lines between a here-string and a later line that holds its
+  word, the first line of a here-document that holds no line, and the lines of one longer than 300
+  lines, of which the repository has none. 84 findings before and 87 after, over 791 files; the three
+  more are the new cases in its fixture.
+
+- `exit-count-read-as-code`: a status read as the subject of a `match`, and rpm named by any text inside
+  the first item, where one plain text was asked for before: added strings, brackets, a conditional, a
+  call such as `str("rpm")`, or a module constant. 12 findings before and 12 after, over 465 files; three of them
+  are now reported by the rule for headers.
 
 **What was compared to say no finding is lost.** First, old and new rules over every tracked file, with
-the rules' own exclusions taken out so that fixtures are judged too: the same places, but for the one
+the rules' own exclusions taken out so that fixtures are judged too: the same places, but for the three
 above. Second, 332 made files, each a different way to write what a rule looks for (73 for the main
 block, 259 for the call, the program's name and the place the status is read): the old rules find 188
 of them, the new ones 272, and none that the old ones find is missing. A shape in neither set is not
-covered by this. `walk-open` was compared over the tracked files only, 29 findings and 29.
+covered by this. For `walk-open`, 5520 made files: 4680 findings from the old rule and from the new, the
+same places; and 29 and 29 over the tracked files.
 
 | Rule file         | Matching time over 465 files, old | New    |
 | ----------------- | --------------------------------- | ------ |
-| `walk-open`       | 425.3 s                           | 57.6 s |
-| `exit-count`      | 118.0 s                           | 1.7 s  |
-| `path-run-import` | 46.9 s                            | 3.0 s  |
+| `walk-open`       | 367.1 s                           | 50.9 s |
+| `exit-count`      | 103.9 s                           | 3.2 s  |
+| `path-run-import` | 42.2 s                            | 2.3 s  |
 
 The time limit is unchanged, and no file was excluded or split.
 
@@ -169,29 +189,39 @@ The time limit is unchanged, and no file was excluded or split.
 **1. Four instances stay.** "Accepting a known [Instance] as unfixed for any reason." Each joins two
 places of the rule's own subject, so only a file full of that subject is slow:
 
-| Rule                                                               | Measured           | Most in one tracked file |
-| ------------------------------------------------------------------ | ------------------ | ------------------------ |
-| `exit-count-read-as-code`: a reader before its caller              | 10 s for 160 pairs | dearest file 0.46 s      |
-| `plan-kept-repo-by-directory`: a kept repository, a later use      | 1.9 s for 800      | 13                       |
-| `stream-stand-in-not-a-text-stream`: a stand-in class, a later use | 1.0 s for 800      | 6                        |
-| `secret-on-normal-screen`: a value taken, a later print            | 0.98 s for 800     | 3                        |
+| Rule                                                               | Measured       | Most in one tracked file |
+| ------------------------------------------------------------------ | -------------- | ------------------------ |
+| `exit-count-read-as-code`: a reader before its caller              | 2.7 s for 160  | dearest file 1.0 s       |
+| `plan-kept-repo-by-directory`: a kept repository, a later use      | 1.9 s for 800  | 13                       |
+| `stream-stand-in-not-a-text-stream`: a stand-in class, a later use | 1.0 s for 800  | 6                        |
+| `secret-on-normal-screen`: a value taken, a later print            | 0.98 s for 800 | 3                        |
 
 - Fixed: three rules. Remaining: these four, one of them fixed in part.
-- What stops it: a bound on the distance between the two places would leave findings unseen, which is
-  a narrowing. For `exit-count`, two forms that start at the top of the file grow the same way, and one
-  that takes the function's name from the text holds one name for each file.
-- What to try next: a Go check on the syntax tree for `exit-count`. Cost of leaving it: no gate sees a
-  new file that names rpm and grows; the sign is that file's own time in `semgrep scan --time`.
-- **Two rows for `exit-count` were red in `c92b544c5` and were then replaced by the test that a file
-  without rpm is passed over.** They were never on the protected line.
-- Default: leave the four.
+- What stops all four: a bound on the distance between the two places would leave findings unseen,
+  which is a narrowing.
+- Cost of leaving them: no gate sees a new file that is full of one of these subjects. The sign is that
+  file's own time in `semgrep scan --time`.
+- To try next, for each:
+  - `exit-count-read-as-code`: two forms that start at the top of the file were tried and grow the same
+    way, and one that takes the function's name from the text holds one name for each file. Next is a Go
+    check on the syntax tree.
+  - `plan-kept-repo-by-directory` and `stream-stand-in-not-a-text-stream`: ask the first place's own
+    text for what makes it a subject before it is paired, as was done for `exit-count`.
+  - `secret-on-normal-screen`: a rule in semgrep's taint mode, which follows a value from where it is
+    taken to where it is printed, compared with this one over the same made files.
+- **One row for `exit-count`, on statuses read, was red in `c92b544c5` and was then replaced by the
+  test that a file without rpm is passed over.** A second row, on results handed on, passed there, was
+  taken out with it, and was red when it came back in `f9fd7088c`. Neither was ever on the protected
+  line.
+- Default, until the owner decides: the test and this record stay unmerged. The changes to the rules
+  land by themselves, and the class is not called defended.
 
 **2. The class has no detector.** "Deciding that a [Class] will not be defended at all, where a [Rule]
 for it is achievable", if the static form below counts as achievable. A new rule of this shape takes a
 row, by the text in QA.md only. Default: the tests stay as they are.
 
-**State:** not merged when this was written. The rules and the tests land together, with both decisions
-open at their defaults.
+**State:** the changes to the rules land on a branch of their own. The tests and this record stay on
+theirs, unmerged, until the owner has decided.
 
 ## Permanence
 
@@ -223,4 +253,5 @@ takes no matching time, for a limit of 120 s.
 
 The first review judged `1273287f5` and found that the work did not conform:
 [2026-12-26-rule-time-out-of-step-review.md](2026-12-26-rule-time-out-of-step-review.md) holds it, with
-what resolved each finding.
+what resolved each finding. The second judged `51cd963d5`, found the same, and is in that file too. A
+third review of the final commit is still to come.
