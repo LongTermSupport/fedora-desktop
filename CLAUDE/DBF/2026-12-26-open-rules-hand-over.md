@@ -9,18 +9,15 @@ its own branch. Nothing here replaces them.
 
 ## #798, `fix-798-download-fails-loudly`
 
-- **Work commit:** `81205e148`, which answers the sixth conformance review. Its record is
-  `2026-12-26-download-without-fail.md`.
-- **Shown:** the package's tests and the test with the real curl, on that commit. On the one before it,
-  `48520f6b9`, 333 planted faults, all caught, and one place left in the whole tree, a note in a finished
-  plan.
-- **Left, in order:**
-  1. The whole-tree run and the 393 planted faults on `81205e148`. The record on that branch says whether
-     they have been made.
-  2. A seventh review. A finding about the work needs a commit and a new review; one about the record
-     needs a new text.
-  3. One independent read of the final commit.
-- **The owner's:** that one note, to be changed or left out of the rule. Until then no exclusion.
+- **Work commit:** `cc078a0ab`; the commits after it change only the catalogue's text and the record. Its
+  record is `2026-12-26-download-without-fail.md`.
+- **Shown:** 406 planted faults, all caught, run by another reader. One place left in the whole tree, a note
+  in a finished plan. The tests of the packages it touches, and the project rules over both Go modules.
+- **Read:** the seventh conformance review found that it conforms, and an independent reader of the work
+  found nothing that blocks.
+- **Left:** F44 merged in again if it has moved, the whole gates and CI on the landing merge.
+- **The owner's:** that one note, to be changed or left out of the rule; until then no exclusion. The
+  record's other referrals stand as built.
 
 ## #797, `fix-797-proc-read`
 
