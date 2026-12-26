@@ -17,16 +17,39 @@ func (s script) guarded(file string, from, use command) bool {
 	if tellsByStatus(s.curl.args) && s.stops(s.curl, use) {
 		return true
 	}
-	return slices.ContainsFunc(s.commands, func(c command) bool {
+	return !s.sumsItself(file) && slices.ContainsFunc(s.commands, func(c command) bool {
 		return checksSum(c) && s.namesInSum(c, file) && s.ranAfter(c, from) && s.stops(c, use)
 	})
 }
 
-// tellsByStatus is a curl of one operation whose exit status tells of an HTTP error, though it
-// writes the error page.
+// longValued are curl's long options that take the next word. After one that is not here the word
+// counts as an address, which clears less.
+var longValued = []string{
+	"--output", "--output-dir", "--header", "--user", "--user-agent", "--retry", "--retry-delay", "--retry-max-time",
+	"--connect-timeout", "--max-time", "--proto", "--proto-redir", "--cacert", "--write-out", "--data", "--request", "--max-redirs",
+}
+
+// tellsByStatus is a curl whose exit status tells of an HTTP error, though it writes the error
+// page. The status of a curl given several addresses is the last one's only.
 func tellsByStatus(args []string) bool {
-	return slices.Contains(args, "--fail-with-body") &&
-		!slices.ContainsFunc(args, func(arg string) bool { return arg == "--no-fail" || endsOperation(arg) })
+	addresses := 0
+	for i := 0; i < len(args); i++ {
+		switch arg := args[i]; {
+		case arg == "--no-fail" || endsOperation(arg):
+			return false
+		case takesNext(arg, valueLetters, longValued):
+			i++
+		case arg == "--url":
+			addresses++
+			i++
+		case !strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "--url="):
+			addresses++
+		}
+	}
+	several := slices.ContainsFunc(args, func(arg string) bool {
+		return strings.Contains(arg, "://") && strings.ContainsAny(strings.ReplaceAll(arg, "${", ""), "{[")
+	})
+	return addresses == 1 && !several && slices.Contains(args, "--fail-with-body")
 }
 
 var sumProgram = regexp.MustCompile(`^(sha(1|224|256|384|512)|b2)sum$|^shasum$`)
@@ -34,6 +57,13 @@ var sumProgram = regexp.MustCompile(`^(sha(1|224|256|384|512)|b2)sum$|^shasum$`)
 func checksSum(c command) bool {
 	return sumProgram.MatchString(c.name) &&
 		slices.ContainsFunc(c.args, func(arg string) bool { return arg == "--check" || ofCluster(arg, "c") })
+}
+
+// sumsItself is whether the script makes a sum of the file, which a check of it would then pass.
+func (s script) sumsItself(file string) bool {
+	return slices.ContainsFunc(s.commands, func(c command) bool {
+		return sumProgram.MatchString(c.name) && !checksSum(c) && readsFile(c, file)
+	})
 }
 
 // namesInSum is whether the sums a check reads, as this script writes them, name the file.
@@ -79,16 +109,62 @@ type failure struct {
 
 func (s script) stopsRun(failed, use run) bool {
 	around, ok := lastOfPipe(failed.around)
-	if !ok || inOwnShell(around, use.around) {
+	if !ok {
 		return false
 	}
 	var f failure
 	for i := len(around) - 1; i >= 0; i-- {
+		if startsShell(around[i]) && !slices.Contains(use.around, around[i]) {
+			if f.ended || !handsOn(around, i) {
+				return false
+			}
+			continue
+		}
 		if v := s.outward(&f, around, i, failed, use); v != undecided {
-			return v == stopped
+			return v == stopped && !inOwnShell(around[:i+1], use.around)
 		}
 	}
-	return s.strict(failed)
+	return s.strict(failed, use)
+}
+
+// startsShell is a node whose commands run in a shell of their own.
+func startsShell(n syntax.Node) bool {
+	switch n := n.(type) {
+	case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst, *syntax.CoprocClause:
+		return true
+	case *syntax.Stmt:
+		return n.Background
+	}
+	return false
+}
+
+// handsOn is whether a failure at the end of a shell of its own, which the later run is not in, is
+// the status of the command that started it: a subshell's, or an assignment's of nothing else.
+func handsOn(around []syntax.Node, at int) bool {
+	if sub, ok := around[at].(*syntax.Subshell); ok {
+		return childOf(around, at) == syntax.Node(sub.Stmts[len(sub.Stmts)-1])
+	}
+	sub, ok := around[at].(*syntax.CmdSubst)
+	if !ok || childOf(around, at) != syntax.Node(sub.Stmts[len(sub.Stmts)-1]) {
+		return false
+	}
+	for _, n := range slices.Backward(around[:at]) {
+		switch n := n.(type) {
+		case *syntax.DblQuoted:
+			ok = len(n.Parts) == 1
+		case *syntax.Word:
+			ok = len(n.Parts) == 1
+		case *syntax.Assign:
+		case *syntax.CallExpr:
+			return len(n.Args) == 0 && len(n.Assigns) == 1
+		default:
+			return false
+		}
+		if !ok {
+			return false
+		}
+	}
+	return false
 }
 
 // verdict is what one step out from a failed command settles.
@@ -114,6 +190,8 @@ func (s script) outward(f *failure, around []syntax.Node, i int, failed, use run
 	case *syntax.Stmt:
 		f.inverted = f.inverted != n.Negated
 		return undecided
+	case *syntax.DblQuoted, *syntax.Word, *syntax.Assign, *syntax.CallExpr:
+		return undecided
 	case *syntax.BinaryCmd:
 		return s.outOfList(f, n, child, failed, use)
 	case *syntax.IfClause:
@@ -123,7 +201,13 @@ func (s script) outward(f *failure, around []syntax.Node, i int, failed, use run
 		}
 	case *syntax.WhileClause:
 		if holdsNode(n.Cond, child) {
-			return passedOver
+			last := child == syntax.Node(n.Cond[len(n.Cond)-1])
+			again := n.Until != f.inverted && last && !f.ended && !holdsCall(n, "break")
+			return settled(again && !slices.ContainsFunc(use.around, func(u syntax.Node) bool { return holdsNode(n.Do, u) }))
+		}
+	case *syntax.Block:
+		if child == syntax.Node(n.Stmts[len(n.Stmts)-1]) {
+			return undecided // its status is the group's, or the function's
 		}
 	}
 	if !f.ended && (f.inverted || f.excused) {
@@ -189,6 +273,9 @@ func (s script) leaves(stmts []*syntax.Stmt, failed, use run) bool {
 		if slices.Contains(use.around, syntax.Node(stmt)) {
 			return false
 		}
+		if stmt.Background {
+			continue
+		}
 		switch n := stmt.Cmd.(type) {
 		case *syntax.Block:
 			if s.leaves(n.Stmts, failed, use) {
@@ -206,12 +293,17 @@ func (s script) leaves(stmts []*syntax.Stmt, failed, use run) bool {
 // ends is whether a command by this name ends what the later run is in: the script, the function
 // call or the turn of a loop that both are in, or a function made here that ends the script.
 func (s script) ends(name string, failed, use run) bool {
+	if made := s.functions[name]; len(made) > 0 {
+		return !slices.ContainsFunc(made, func(fn *syntax.FuncDecl) bool { return !s.exits([]*syntax.Stmt{fn.Body}) })
+	}
 	switch name {
 	case "exit":
 		return true
 	case "return":
 		call := failed.path[:len(failed.path)-1]
-		return len(use.path) > len(call) && slices.Equal(call, use.path[:len(call)])
+		inner := lastFunction(failed.around)
+		return len(call) > 0 && len(use.path) > len(call) && slices.Equal(call, use.path[:len(call)]) &&
+			(inner < 0 || slices.Contains(use.around, failed.around[inner]))
 	case "continue", "break":
 		for _, n := range slices.Backward(failed.around) {
 			switch n.(type) {
@@ -221,19 +313,56 @@ func (s script) ends(name string, failed, use run) bool {
 		}
 		return false
 	}
-	return slices.ContainsFunc(s.commands, func(c command) bool {
-		return c.name == "exit" && c.in != nil && c.in.Name.Value == name && !inBranch(c)
+	return false
+}
+
+// exits is whether these statements of a function surely end the script: an exit in the function's
+// own shell that no return may come before.
+func (s script) exits(stmts []*syntax.Stmt) bool {
+	for _, stmt := range stmts {
+		if stmt.Background {
+			continue
+		}
+		switch n := stmt.Cmd.(type) {
+		case *syntax.Block:
+			if s.exits(n.Stmts) {
+				return true
+			}
+		case *syntax.CallExpr:
+			if len(n.Args) > 0 && plain(n.Args[0]) == "exit" && len(s.functions["exit"]) == 0 {
+				return true
+			}
+		}
+		if holdsCall(stmt, "return") {
+			return false
+		}
+	}
+	return false
+}
+
+// holdsCall is whether a command by this name stands anywhere inside.
+func holdsCall(in syntax.Node, name string) bool {
+	found := false
+	syntax.Walk(in, func(n syntax.Node) bool {
+		if call, ok := n.(*syntax.CallExpr); ok && len(call.Args) > 0 && plain(call.Args[0]) == name {
+			found = true
+		}
+		return true
+	})
+	return found
+}
+
+// inheritsStrict is whether a set -e run in one place holds in another: bash drops it in $(...).
+func inheritsStrict(set, at []syntax.Node) bool {
+	return !slices.ContainsFunc(at, func(n syntax.Node) bool {
+		_, ok := n.(*syntax.CmdSubst)
+		return ok && !slices.Contains(set, n)
 	})
 }
 
-// inBranch is a command that something inside its function decides on.
-func inBranch(c command) bool {
-	return !surely(c.around[slices.Index(c.around, syntax.Node(c.in))+1:], nil)
-}
-
-// strict is whether a failure ends the script where a run stands: set -e has surely been run, and
-// nothing that may have been run since takes it back.
-func (s script) strict(at run) bool {
+// strict is whether a failure ends the shell the later run is in: set -e has surely been run there,
+// and nothing that may have been run since takes it back.
+func (s script) strict(at, use run) bool {
 	type made struct {
 		on bool
 		run
@@ -245,7 +374,8 @@ func (s script) strict(at run) bool {
 			continue
 		}
 		for _, r := range s.runsOf(c.place(), 0) {
-			if slices.Compare(r.path, at.path) < 0 && !inOwnShell(r.around, at.around) && (!on || surely(r.around, at.around)) {
+			lasts := !inOwnShell(r.around, use.around) && surely(r.around, at.around) && inheritsStrict(r.around, use.around)
+			if slices.Compare(r.path, at.path) < 0 && !inOwnShell(r.around, at.around) && (!on || lasts) {
 				before = append(before, made{on, r})
 			}
 		}
@@ -256,8 +386,12 @@ func (s script) strict(at run) bool {
 	return slices.MaxFunc(before, func(a, b made) int { return slices.Compare(a.path, b.path) }).on
 }
 
-// setsStrict is whether a command turns set -e on or off, and which.
+// setsStrict is whether a command turns set -e on or off, and which. A shopt that names it is taken
+// to turn it off.
 func setsStrict(c command) (on, says bool) {
+	if c.name == "shopt" {
+		return false, slices.Contains(c.args, "errexit")
+	}
 	if c.name != "set" {
 		return false, false
 	}

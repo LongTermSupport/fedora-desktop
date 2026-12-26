@@ -22,16 +22,25 @@ const (
 	sum = "echo 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  page' | sha256sum -c -"
 )
 
-// The hazard itself, with the real curl and bash: a server answers 404 with a page that is a
-// script. The page must run exactly where the rule reports the command, so the rule and the
-// behaviour it stands for cannot part.
-func TestRealAnErrorPageRunsOnlyWhereTheRuleReports(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+// errorPages answers 404 with a page that is a script, but for the one address that is there.
+func errorPages(t *testing.T) http.HandlerFunc {
+	t.Helper()
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/there" {
+			return
+		}
 		w.WriteHeader(http.StatusNotFound)
 		if _, err := w.Write([]byte("touch ran\n")); err != nil {
 			t.Error(err)
 		}
-	}))
+	}
+}
+
+// The hazard itself, with the real curl and bash: a server answers 404 with a page that is a
+// script. The page must run exactly where the rule reports the command, so the rule and the
+// behaviour it stands for cannot part.
+func TestRealAnErrorPageRunsOnlyWhereTheRuleReports(t *testing.T) {
+	server := httptest.NewServer(errorPages(t))
 	defer server.Close()
 	for name, c := range map[string]struct {
 		script string
@@ -81,6 +90,29 @@ func TestRealAnErrorPageRunsOnlyWhereTheRuleReports(t *testing.T) {
 		"with body, left the function": {"get() { " + body + " || return 1; }\nget\nbash page", true},
 		"with body, its own subshell":  {"(" + body + " || exit 1)\nbash page", true},
 		"with body, the loop's rest":   {"for a in 1; do " + body + " || continue; bash page; done", false},
+		"with body, a second address":  {"set -e\n" + body + " -o other URL/there\nbash page", true},
+		"with body, strict outside":    {"set -e\nout=$(" + body + "; bash page)", true},
+		"with body, strict inside":     {"out=$(set -e; " + body + "; bash page)", false},
+		"with body, strict, written":   {"set -e\necho a > >(" + body + "; bash page)\nwait $!", false},
+		"with body, subshell, or stop": {"(" + body + ") || exit 1\nbash page", false},
+		"with body, strict subshell":   {"(set -e; " + body + ")\nbash page", true},
+		"with body, held, or stop":     {"code=$(" + body + ") || exit 1\nbash page", false},
+		"with body, held, strict":      {"set -e\ncode=$(" + body + ")\nbash page", false},
+		"with body, held with another": {"set -e\ncode=$(" + body + ")$(true)\nbash page", true},
+		"with body, a command's word":  {"set -e\necho $(" + body + ")\nbash page", true},
+		"with body, a coprocess":       {"set -e\ncoproc " + body + "\nwait $! || true\nbash page", true},
+		"with body, || return":         {body + " || return 1\nbash page", true},
+		"with body, || a subshell":     {"die() { (exit 1); }\n" + body + " || die\nbash page", true},
+		"with body, || a return":       {"die() { return 0; exit 1; }\n" + body + " || die\nbash page", true},
+		"with body, || an own exit":    {"exit() { echo no; }\n" + body + " || exit 1\nbash page", true},
+		"with body, strict, shopt":     {"set -e\nshopt -uo errexit\n" + body + "\nbash page", true},
+		"with body, a group, or stop":  {"{ true; " + body + "; } || exit 1\nbash page", false},
+		"with body, called, or stop":   {"get() { " + body + "; }\nget || exit 1\nbash page", false},
+		"with body, called, another's": {"get() { " + body + "; true; }\nget || exit 1\nbash page", true},
+		"with body, given up":          {"until " + body + "; do break; done\nbash page", true},
+		"with body, sourced":           {body + "\nbuiltin source ./page", true},
+		"only read for its syntax":     {"curl -sS -o page URL\nbash -n page", false},
+		"summed by itself":             {"set -e\ncurl -sS -o page URL\necho \"$(sha256sum page)\" | sha256sum -c -\nbash page", true},
 
 		"summed, && run":       {"curl -sS -o page URL\n" + sum + " && bash page", false},
 		"summed, strict":       {"set -e\ncurl -sS -o page URL\n" + sum + "\nbash page", false},

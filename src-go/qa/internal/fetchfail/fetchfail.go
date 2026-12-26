@@ -57,6 +57,7 @@ func parse(text string) (script, *syntax.File, error) {
 	s := script{
 		values: map[string][]string{}, fillings: map[string][]filling{},
 		locals: map[localName]bool{}, sinks: map[string]*syntax.ProcSubst{},
+		functions: map[string][]*syntax.FuncDecl{},
 	}
 	s.read(file)
 	return s, file, nil
@@ -99,6 +100,8 @@ type script struct {
 	curl     command                      // the download being judged
 	hops     int                          // how many files and filters the output has passed through
 	outer    func(file string) string     // the use of a file by the script this one is a text of
+
+	functions map[string][]*syntax.FuncDecl
 }
 
 func (s *script) read(file *syntax.File) {
@@ -113,6 +116,8 @@ func (s *script) read(file *syntax.File) {
 			if c, ok := commandOf(n, around); ok {
 				s.commands = append(s.commands, c)
 			}
+		case *syntax.FuncDecl:
+			s.functions[n.Name.Value] = append(s.functions[n.Name.Value], n)
 		case *syntax.Assign:
 			s.assign(n, slices.Clone(around))
 		case *syntax.Word:

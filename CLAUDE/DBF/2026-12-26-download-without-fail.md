@@ -2,7 +2,7 @@
 
 State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: one
 known place is left that the rule sees, and what happens to it is the owner's decision (below). The
-findings of the first four conformance reviews are answered here; the fifth review is still to come.
+findings of the first five conformance reviews are answered here; the sixth review is still to come.
 
 ## Specification followed
 
@@ -55,17 +55,27 @@ the time the curl runs and nothing may have taken it away since.
 - A download moved or copied to a place the script writes out, or to another name beside the first: it is
   followed there, and is a finding once something runs it there or the place is a command directory.
 - An archive or a package that is only listed or asked about (`tar -t`, `unzip -l`, `rpm -q`).
-- A saved file that a failure keeps from being run. Either curl was given `--fail-with-body`, so its exit
-  status tells of the error, or a checksum tool in check mode is given a sum that names the file, which the
-  error page does not have. The failure stops the script when the run stands after `&&` or in the branch
-  taken on success, when the other branch or `||` leaves, or when `set -e` is surely on and nothing around
-  the command makes it pass over the failure. Then the page is on the disk and nothing runs it.
+- A saved file that a failure keeps from being run. Either curl was given `--fail-with-body` and one
+  address, so its exit status tells of the error, or a checksum tool in check mode is given a sum that
+  names the file, which the error page does not have, in a script that makes no sum of that file itself.
+  The failure stops the script when the run stands after `&&` or in the branch taken on success, when the
+  other branch or `||` surely leaves, when the download is tried again until it works, or when `set -e` is
+  surely on and nothing around the command makes it pass over the failure. `set -e` is not on inside a
+  `$(…)` that does not set it, and a `return` leaves a function only. Then the page is on the disk and
+  nothing runs it.
+- A saved file a shell only reads for its syntax (`bash -n`).
+
+How this was confirmed: each way to stop is a pair of cases, one where it holds and at least one beside it
+where it does not, and the test with the real curl and bash holds that the page runs in the second only.
+No script in the tree is cleared by any of them: a build of the gate with the clearing switched off, but
+for the fixture's own two files, reported the same one place over the same 929 files.
 
 **Known to be reported although a person might judge it sound:** a script that compares the HTTP status
 itself, or tests curl's exit status from a variable; a signature checked, or sums from a file that was
-downloaded too (fourth referral); a saved file moved or copied to a place the script does not write out. A
-curl whose options come from the caller or from `"$@"` is reported because the script does not show them.
-None is in the tree.
+downloaded too; a script made
+strict by its first line only, which `bash file` does not read (fourth referral for each); a saved file
+moved or copied to a place the script does not write out. A curl whose options come from the caller or
+from `"$@"` is reported because the script does not show them. None is in the tree.
 
 **Next wider rule:** a curl with `--fail` in a pipe whose shell has no `pipefail`. Not built: curl
 then writes no error page, so the next command is given nothing and the hazard named above does not
@@ -77,11 +87,11 @@ arise. It is a class of its own. The three places the search met were reported t
   in 7 files, the originating instance among them, and exited 1.
 - **On every run** the gate first proves the rule against
   `tests/fixtures/download-without-fail/flagged.bash` and `clean.bash`, and fails if either differs.
-- **Unit tests** hold 229 cases that are reported and 140 that are not, in three files.
+- **Unit tests** hold 279 cases that are reported and 155 that are not, in three files.
 - **The behaviour itself:** a test in `src-go/qa/cmd/qa-download-fail` runs the real curl and bash
-  against a local server that answers 404 with a page. In 46 cases the page runs exactly where the
+  against a local server that answers 404 with a page. In 69 cases the page runs exactly where the
   rule reports the command.
-- **Five later changes.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
+- **Six later changes.** Commit `7081563f6`: a curl whose options cannot be read is a finding.
   Commit `bf8c99ab0`: `--fail-with-body` in a pipe or a substitution, and an output given as a shell's
   input, through a group or a subshell, to a shell with a cluster of options, to a keyring, or saved
   under the name in its address. Commit `41ccccfc7`: `--fail-with-body` everywhere, line
@@ -92,7 +102,7 @@ arise. It is a class of its own. The three places the search met were reported t
   made, through called functions; lines read by `read`, `mapfile` or a `for`; a held text run as a command;
   a curl under `xargs`; `$SHELL`; every file one curl writes, in the directory it names; and a download
   given another name beside the first is followed instead of reported. The first 21 cases written for it
-  were seen red on the judge of `41ccccfc7`. The commit that carries this text widens the judge: a file
+  were seen red on the judge of `41ccccfc7`. Commit `467a71ca6` widens the judge: a file
   written by `dd` or `sponge`; an output given to `>(…)` or to a shell's own text; a run by a function made
   earlier and called later; and an option taken back by `--no-fail`, written over in its array, standing
   only in another word's place, or given for another address. It also stops reporting what "Kept outside"
@@ -100,6 +110,11 @@ arise. It is a class of its own. The three places the search met were reported t
   `175390202`; the others hold what must not change. The cases of `guard_test.go` were written before the
   judge they test and first run with it. The cases added to the test with the real curl showed one form
   still passed, a file a shell's own text writes and the script then runs; it was seen red and is followed.
+  The commit that carries this text makes the judge stricter about a script that stops first: one address,
+  `set -e` as `$(…)` keeps it, a `return` outside a function, a function that may not end the script, and a
+  sum the script makes itself. It stops reporting a download tried again until it works, a status a group,
+  a subshell, an assignment or a function hands on, and a file only read for its syntax. Of its 65 cases in
+  `guard_test.go`, 31 were seen red before the change they test; the others hold what must not change.
   Over the whole tree the gate reported the same one place before
   and after each.
 
@@ -230,7 +245,9 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
   arguments), two tasks or a new container needs the script followed beyond one command. A download
   saved under the name in an address the script does not show has no name to look for, and neither has
   one run through a pattern, by `find`, or after `cd`. An array emptied by `unset`, filled by `read`, or
-  changed at the end of a loop for its next turn is read as if it were not. A Markdown block that is not
+  changed at the end of a loop for its next turn is read as if it were not. A file run by a `trap`, by a
+  loop's name, by its plain name where the curl has a variable, or saved under a name curl fills in (`#1`)
+  is not followed. A Markdown block that is not
   marked as shell may hold any language. The full list is in `CLAUDE/QA.md`.
 - Found there: two examples, counted in the third referral. Fixed there: none. Of the
   curls in Go and Python, those whose output is run or installed carry the option; two in Go do not
@@ -267,12 +284,13 @@ reason to narrow the [Rule] so that it stops seeing it."
 exclusion is a [Suppression] and belongs to the [Owner], whatever it is called."
 
 - What: an HTTP status compared by the script, curl's exit status kept in a variable and tested later, a
-  signature checked, or sums read from a file that was downloaded too. A checksum the script holds, and the
-  exit status of a curl given `--fail-with-body`, are no longer among them: the judge follows both.
+  signature checked, or sums read from a file that was downloaded too. Also a script made strict by
+  its first line only. A checksum the script holds, and the exit status of a curl given `--fail-with-body`, are
+  followed in the forms "Kept outside" lists and in no other.
 - Found there: none in the tree. Fixed: none. Remaining: none.
-- What stopped it: whether the error page is kept from running rests on the values compared, or on what
-  the server sent for the sums or the signature. The text of the script does not show either, and a check
-  wrongly taken for a sound one would clear a curl whose page is run.
+- What stopped it: whether the error page is kept from running rests on the values compared, on what
+  the server sent for the sums or the signature, or on how the script is started. The text of the script
+  does not show these, and a check wrongly taken for a sound one would clear a curl whose page is run.
 - To try next: accept one written form, a comparison of the status with `200` that leaves otherwise.
 - Cost of leaving it: such a script has to add `-f`, which is right for it too.
 - Default: reported, as built.
@@ -389,12 +407,25 @@ one remaining finding again.
 
 | Finding                                                   | About      | Resolved by                                         |
 | --------------------------------------------------------- | ---------- | --------------------------------------------------- |
-| 1. a file written by `dd` is not followed                 | the work   | this commit: followed, by its own operands          |
-| 2. `>(…)`, a shell's own text, a function made earlier    | the work   | this commit: each is reported                       |
-| 3. four more ways an option is not in effect              | the work   | this commit: each is reported                       |
-| 4. an archive listed, data moved elsewhere, a joined `-m` | the work   | this commit: no longer reported                     |
-| 5. the known false reports are for this work to settle    | the work   | this commit: a checksum and an exit status followed |
+| 1. a file written by `dd` is not followed                 | the work   | `467a71ca6`: followed, by its own operands          |
+| 2. `>(…)`, a shell's own text, a function made earlier    | the work   | `467a71ca6`: each is reported                       |
+| 3. four more ways an option is not in effect              | the work   | `467a71ca6`: each is reported                       |
+| 4. an archive listed, data moved elsewhere, a joined `-m` | the work   | `467a71ca6`: no longer reported                     |
+| 5. the known false reports are for this work to settle    | the work   | `467a71ca6`: a checksum and an exit status followed |
 | 5. a status comparison may be doubtful                    | the work   | fourth referral, which now holds what is left       |
 | 6. a move, a function and unlisted tools not stated       | the record | stated here, in the first referral and in `QA.md`   |
 
-Fifth review: pending.
+**Fifth review**, of `764a761d0` and `467a71ca6`: does not conform yet. It reproduced the red run and the
+one remaining finding again.
+
+| Finding                                             | About      | Resolved by                                         |
+| --------------------------------------------------- | ---------- | --------------------------------------------------- |
+| 1. scripts cleared though the page runs             | the work   | this commit: each is reported                       |
+| 2. sound scripts still reported                     | the work   | in part by this commit; the rest: fourth referral   |
+| 3. "Kept outside" and the fourth referral overstate | the record | both rewritten, with how each was confirmed         |
+| 4. four forms not seen and not in the limits        | both       | `builtin` followed; three in `QA.md` and referral 1 |
+
+Of finding 2, only `#!/bin/bash -e` is still reported: `bash file` does not read that line, so the script's
+text does not show that it is strict.
+
+Sixth review: pending.

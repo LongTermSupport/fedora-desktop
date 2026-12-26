@@ -3100,16 +3100,19 @@ nothing, and neither do options from the caller or from `"$@"`. The curl is then
 plainly another element. Each address after `--next` needs its own `-f`.
 
 **A script that stops first is no finding.** Two checks count when the file is saved and run later: the
-exit status of a curl given `--fail-with-body`, and `sha256sum -c` (or another `sha…sum`, `b2sum`,
-`shasum`) of sums that name the file in the script itself. A failure has to keep the file from being
-run: the run stands after `&&` or in the branch taken on success, the other branch or `||` leaves by
-`exit`, `return`, `break` or `continue`, or `set -e` is surely on there. A file saved straight into a
-command directory is a finding whatever is checked.
+exit status of a curl given `--fail-with-body` and one address, and `sha256sum -c` (or another
+`sha…sum`, `b2sum`, `shasum`) of sums that name the file in the script itself, where the script makes no
+sum of the file. A failure has to keep the file from being run: the run stands after `&&` or in the
+branch taken on success, the other branch or `||` leaves by `exit`, `return`, `break` or `continue`, the
+download is tried again until it works, or `set -e` is surely on there. Bash does not keep `set -e` in a
+`$(…)`, and a `return` leaves only a function. A file saved straight into a command directory is a finding
+whatever is checked.
 
 **Reported though a person may judge it sound.** A script that compares the HTTP status itself, or keeps
-curl's exit status in a variable and tests that; one that checks a signature, or sums from a file it
-downloaded too; a saved file moved or copied to a place the script does not write out. A file moved to a
-place that is written out is followed there.
+curl's exit status in a variable and tests that; a script strict only by its first line (`#!/bin/bash -e`), which `bash file` does not
+read; one that checks a signature, or sums from a file it downloaded too; a saved file moved or copied to a
+place the script does not write out. A file moved to a place that is written out is followed there. In
+each, `-f` on the curl is right too.
 
 **What it does not see.** A function that prints a download its caller runs, that wraps curl for
 its callers, or that is given the file's name and runs it; a tool that runs, unpacks or installs and is
@@ -3117,8 +3120,9 @@ not in the judge's lists (`src-go/qa/internal/fetchfail/forms.go`); a pipe throu
 know as a filter of text (it knows the archive
 tools and the common line filters, `grep`, `awk`, `sed`, `cut` and their like); a shell started in a
 new container (`podman run -i`); a file one task downloads and another uses; a file run by a name
-the script does not write out (after `cd`, through a pattern or `find`, or saved by `-O` from an
-address in a variable); a curl
+the script does not write out (after `cd`, through a pattern or `find`, by a loop's name, by the
+plain name where the curl has a variable, saved by `-O` from an
+address in a variable, or by a `#1` in the output's name); a file a `trap` runs; a curl
 named by a variable or inside a quoted string, in shell or another language
 (Go, Python); an array emptied by `unset`, filled by `read`, or changed at the end of a loop for its next
 turn; a play task's `argv` list, a cron job, a systemd unit or a desktop file; a

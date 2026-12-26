@@ -27,7 +27,7 @@ var carriers = map[string]carrier{
 	"env":     {valued: "Cu", long: []string{"--unset", "--chdir"}},
 	"timeout": {valued: "ks", long: []string{"--kill-after", "--signal"}},
 	"nice":    {valued: "n"}, "ionice": {valued: "cn"}, "stdbuf": {valued: "eio"}, "exec": {valued: "a"},
-	"command": {}, "nohup": {}, "time": {}, "setsid": {}, "retry": {},
+	"command": {}, "builtin": {}, "nohup": {}, "time": {}, "setsid": {}, "retry": {},
 	"RUN":    {}, // a Dockerfile's step
 	"chroot": {words: 1, shell: true},
 	"xargs":  {valued: "adEILnPs", long: []string{"--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-lines", "--max-chars", "--replace"}},
@@ -244,8 +244,12 @@ var (
 	printers = []string{"echo", "printf"}
 )
 
-// lists is a command of an unpacker that only shows what a file holds.
+// lists is a command of an unpacker that only shows what a file holds, or a shell that only reads
+// a script for its syntax.
 func lists(c command) bool {
+	if l, ok := languageOf(c.name); ok && l.shell {
+		return slices.ContainsFunc(c.args[:l.program(c.args).at], func(arg string) bool { return ofCluster(arg, "n") })
+	}
 	has := func(options ...string) bool {
 		return slices.ContainsFunc(c.args, func(arg string) bool { return slices.Contains(options, arg) })
 	}

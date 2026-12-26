@@ -194,3 +194,46 @@ unchanged; the fixes on F44.
 **Not verified by it:** the planted-fault table, which cases were red first, the intermediate "same one
 place", the editing programs, the 62 and 21 scenarios, the reports to owners, the search's timing, the
 number of cases with the real curl. It ran none of `qa-all`, `qa-changed` and `go-qa`.
+
+## Fifth review: does not conform yet
+
+A separate agent judged `764a761d0` and `467a71ca6`, with the report as it then was. Its findings, as
+returned; the judge's answers were traced in the code, the behaviour of bash and curl was run.
+
+**Reproduction** (the rule's script only): `764a761d0` exit 1, 9 findings in 7 files, 922 and 7;
+`467a71ca6` exit 1, 1 finding (the Plan 00097 note), 928 and 1. No green run (3.5), as recorded. The three
+Go test packages pass.
+
+1. **Work, 3.3 B, 3.1 and section 4.** Scripts are cleared whose error page runs:
+   - `curl --fail-with-body -o x BAD -o y GOOD || exit 1; bash x`: curl exits 0 when only the first address
+     is a 404
+   - `set -e; out=$(curl --fail-with-body -o x U; bash x)`, also through a function called in `$(…)`
+   - at the top level, `… || return 1`, then `bash x`
+   - `die() { (exit 1); }` or `die() { return 0; exit 1; }` with `|| die`
+   - contrived: a sum made from the file itself, `shopt -uo errexit`, `ssh box exit` in the function
+2. **Work, 3.1 upper bound.** Sound scripts still reported:
+   - `get || exit 1; bash x`, where `get` is the curl
+   - `until curl …; do sleep 1; done; bash x`
+   - `(curl …) || exit 1` and `{ curl …; } || exit 1`
+   - `code=$(curl … -o x U) || exit 1`
+   - `#!/bin/bash -e`
+   - `bash -n x` after a plain curl
+3. **Record, 3.3 B and 3.1.** "Kept outside", and "A script that stops first" in `QA.md`, are false for
+   finding 1. The fourth referral's "the judge follows both" overstates. "Known to be reported" omits
+   finding 2. No search confirming the new narrowing is recorded.
+4. **Work and record, 3.1, minor.** Not seen, and not clearly in the limits:
+   - `trap 'bash x' EXIT`
+   - `for f in x; do bash "$f"`
+   - `f=x; curl -o "$f" U; bash x`
+   - `builtin source x`
+
+**Fourth review's findings:** 1, 2, 3, 4 and 6 resolved; 5 partly (findings 1 and 2), the status comparison
+being referred.
+
+**The known place** is stated as section 4 asks.
+
+**Checked and holding:** the six quotations; 229 and 140 cases, 46 with the real curl; 8 fixes in 6 files on
+F44; 62 scenarios carry B86; the planted-fault table adds up.
+
+**Not verified by it:** the planted-fault runs, which cases were red first, the 21 scenarios, the search's
+line counts, the curls in Go, the editing programs, the reports to owners.
