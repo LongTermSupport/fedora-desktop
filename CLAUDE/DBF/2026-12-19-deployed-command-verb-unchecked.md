@@ -227,6 +227,14 @@ above, and 5 new same-play ones a `--tags` run reaches without the install. T1 a
 them safe); T3 added none, so the search stopped. It also lists the wider class (deployed
 programs calling another play's command with a verb): 6 callers, 13 call sites.
 
+`CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-search-3.md`: a third search, asked for by
+the eleventh review (N40), over the fixed tree at `6638d17a7`, by a searcher given the class, the
+hazard and the scope, not the rule or its widening. Two techniques, chosen first: every deployed
+name followed to its calls, and every command task read on its own. It read the 131 files of the
+scope, about 398 command lines, and lists 49 calls in the class. It names 4 for a decision, taken in
+the Scope decision: none is a call the rule missed. The file is as returned; it does not state in so
+many words why the searcher stopped after the second technique.
+
 ## Scope decision
 
 The class sentence, unchanged: "an Ansible task that runs a command this repository deploys to
@@ -288,6 +296,26 @@ The independent search's findings (search-2, lines at `828c9eb47^`):
   repository deploys is called with a verb. Confirmed by the search's reading of each. Outside
   the class.
 - Its wider-class list (6 deployed programs, 13 call sites): the next wider rule, below.
+
+The third search's four entries (search-3, lines at `6638d17a7`):
+
+- Entries 1 and 2 (`play-teamchat-element.yml:451` and `play-agent-bus-element.yml:390`, the
+  Lightning commands' `copy-look`): **in class and already checked**, by the tolerated-call route.
+  They are two of the instances this remediation fixed (Fixes): the call's failure is tolerated,
+  and the assert after it says that exit 64 is an older copy's usage error and names the play to
+  run. The hazard is a failure that does not say that, so it cannot arise there. The searcher
+  notes the same assert, and reads the class sentence's "before the call" strictly.
+- Entry 3 (`play-nvidia.yml:74`, `update-only --boot-floor`): **in class and already checked**, the
+  same route, as the first two searches found. The searcher left one question open: whether an
+  older `update-only` could answer with exit 1, which the play reads as an answer. It cannot: in
+  every commit that changed its argument handling, from the first (`ec23aa534`), an argument it does
+  not know returns the usage exit, 64, and the assert takes only 0 and 1. Read in the source of
+  each commit, not run.
+- Entry 4 (`tasks/claude-yolo-image.yml:567`): **outside this rule's class**. The task gives
+  `container-images` no verb; the deployed build library it sources does. That is a deployed program
+  calling a command, the next wider class (referral 1, where it is added). In the play itself the
+  library and the command are installed under the same tags, so a run that skips one skips both;
+  but `play-podman.yml` installs the command too, so the two can come from different runs.
 
 In-class misses (parts the rule does not check), each with its route:
 
@@ -537,7 +565,10 @@ violation of the 38 checks").
    it is the owner's: "Deciding that a [Class] will not be defended at all, where a [Rule] for it
    is achievable." The 13 calls are outside this rule's class (a deployed program, not an Ansible
    task), and fixing them belongs with that decision: "Accepting a known [Instance] as unfixed for
-   any reason." Fixed 0, remaining 13. What it would take: link each deployed program to its
+   any reason." Fixed 0, remaining 13. The third search adds one more program: the ccy release's
+   image-build library, which the untagged build task of `tasks/claude-yolo-image.yml` sources and
+   which calls `container-images`, a command `play-podman.yml` also installs. The library is in
+   another repository, so its calls are not counted in the 13. What it would take: link each deployed program to its
    installing play, judge its calls in bash (`mvdan.cc/sh`), Python and Go, and give each of the
    13 a version check that names the play.
 
@@ -840,8 +871,9 @@ tree:
 - N38, two readings that can report a call without the hazard, not recorded as decisions: stated in
   the Scope decision and referred (referral 5).
 - N39, the round's fixtures in the green commit, not listed as a departure: listed (Proof).
-- N40, no independent count after the round's widening: open. One more search, by techniques that do
-  not run the rule, is owed.
+- N40, no independent count after the round's widening: the third search was run and recorded
+  (Independent search), and its four entries decided (Scope decision): no call the rule missed, so
+  the count over the merged tree stays at none.
 - N41, `75236c49d` called green: corrected (`6638d17a7`), and the count of failing test functions at
   `c9f29c14c` given as the run shows it (Proof).
 
