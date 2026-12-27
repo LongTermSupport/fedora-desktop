@@ -232,8 +232,15 @@ the eleventh review (N40), over the fixed tree at `6638d17a7`, by a searcher giv
 hazard and the scope, not the rule or its widening. Two techniques, chosen first: every deployed
 name followed to its calls, and every command task read on its own. It read the 131 files of the
 scope, about 398 command lines, and lists 49 calls in the class. It names 4 for a decision, taken in
-the Scope decision: none is a call the rule missed. The file is as returned; it does not state in so
-many words why the searcher stopped after the second technique.
+the Scope decision: none is a call the rule missed. The file is as returned and does not say why the
+searcher stopped after the second technique. Asked, the searcher answered that the second found
+calls the first had missed (the two `copy-look` calls and those of the versioned release binaries),
+because the first one's list of names was incomplete; that the first alone found nothing the second
+had not; and that no third technique was run, so it cannot say a third would add nothing. Clause
+3.1 owes a third where "A second technique [...] turns up new [Instances]". The calls the second
+added are not instances: the `copy-look` calls are checked, and the release binaries are run by the
+play that just placed them. So by that clause none is owed. That is this report's reading, not the
+searcher's.
 
 ## Scope decision
 
