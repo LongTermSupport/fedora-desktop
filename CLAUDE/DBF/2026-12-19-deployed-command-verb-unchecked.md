@@ -146,9 +146,18 @@ of them, reproduced the red and green runs up to `e2fb32930` (Conformance review
 After the tenth review the branch was merged with F44 (`442555fe4`, `425417108`), and one more round
 took its findings N34 to N36, tests first: `c9f29c14c` red (33 failing checks in 5 test functions)
 and `75236c49d` green (`go test ./ansible/`). The retained fixtures of these forms, and the wider
-expectations of two existing tests of the template reader, are in the green commit, so they were
-not seen red on their own; the red is the unit tests'. `583ae87c6` classifies the registers this
-branch adds or changes in the census another rule keeps. No review has reproduced this round yet.
+expectations of two existing tests of the template reader, are in the green commit; the red is the
+unit tests'. `583ae87c6` classifies the registers this branch adds or changes in the census another
+rule keeps.
+
+Two readers then asked how the rule reads a call with many choices. `c6ebcdb68` red (two tests, 11
+rows) and `25093ef29` green: every choice is judged with every other, up to 1024, and a call or an
+install past that is a finding. A third test, of a command a template names, is green on both, and
+was seen red with a fault planted in a copy. The round's three fixture files were seen red the same
+way, one fault each: a loop's own variable name ignored (fixture `loop-nested.yml`), a conditional
+read as one value (fixture `play-loop-calls.yml`), a class handed to the regular expression as
+written (fixture `clean.yml`). The unit tests catch those three faults as well. No review has
+reproduced this round yet.
 
 Two departures in these rounds. `0eb9f3622` (the copy-look assert change) left the entry point
 red: the rule reported both copy-look calls, a false report its next pair `c163acfed`/`407288e9b`
@@ -427,7 +436,7 @@ rule found **23 instances**: 21 calls with an unchecked verb, and 2 calls (`old-
 `remove`) with an unchecked flag; all fixed. `e8ad78983` then made that `--yes` assert name its
 verbs (`old-range reown --plan FILE [--yes]`), as `prune`'s usage also prints `[--yes]` (the
 standing reviewer's finding; see referral 3 for why the rule cannot require it). Over the fixed
-tree at `e2fb32930`: none; the sweep with the rule as `75236c49d` widened it, over the tree merged
+tree at `e2fb32930`: none; the sweep with the rule as `25093ef29` widened it, over the tree merged
 with F44, is still to run. No narrowing was applied to reduce the count.
 
 ## Fixes
@@ -570,7 +579,7 @@ The rule will merge at the width above with no known instance of its class unfix
 `deployed-command-verb-unchecked` is one of the 38 checks of `scripts/qa-ansible.bash` (in its
 catalogue and pass line), which fails on a finding. Green through that entry point at
 `0786add5d`, at `58701545c` and at `e2fb32930` ("no violation of the 38
-checks", the rule named among them); at `75236c49d`, the last change to the rule, the entry point
+checks", the rule named among them); at `25093ef29`, the last change to the rule, the entry point
 is still to run. CI runs it: the
 `qa-ansible` gate of `scripts/qa-gates.tsv`, run by `qa-changed.bash` on a change under its
 scope and by `qa-all.bash`; this remediation did not change CI.
@@ -781,6 +790,13 @@ miss); an argument still a template after the run's variables is a value, so a v
 variable no scanned file sets is no longer reported (a lost report, the trade for N31's false
 reports); task `vars` rank above `set_fact`, the reverse of Ansible's order; and the variable
 lookup runs before the module check.
+
+Two readers' notes on the round after the tenth, and their resolution:
+
+- (work) past 64 choices the rule read each choice once but not every pair of them: every pair is
+  judged, up to 1024, and more is a finding (`c6ebcdb68`/`25093ef29`), so nothing is left out.
+- (work) no test held what the rule does with a command name that stays a template: added.
+- (work) the round's fixtures had not been seen red: seen red with planted faults (Proof).
 
 Until a review of the round after the tenth confirms it, this remediation is **not in conformance**
 under section 7; partial conformance is not described as conformance. The four referrals (Decisions
