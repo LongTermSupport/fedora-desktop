@@ -3708,8 +3708,9 @@ joined. So `argv: [tool, "{{ verb }}"]` with `vars: {verb: scan}` is `tool scan`
 `"{{ 'apply' if go | bool else 'check' }}"` is two calls, `tool apply` and `tool check`. Every
 choice is judged with every choice of the call's other words; a call, or an install's dest and
 src, that can be more than 1024 different texts is a finding that says so, never read in part.
-An `argv` whose command nothing installs is not reported for it; a command line is, whatever it
-runs, since its command is then not read either. A word that names a
+An `argv` whose command nothing installs is not reported for its arguments; a command line, or a
+command's own name, past 1024 is reported whatever it runs, since the command is then not read.
+A word that names a
 loop's item (`{{ item }}`, `{{ item.<key> }}`, `{{ item | basename }}`, or the name its
 `loop_control.loop_var` gives it) is read once per item of the loop that gives that name: the
 task's own, then that of each `include_tasks` that brings its file in, the nearest first, so

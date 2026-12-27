@@ -72,7 +72,9 @@ func TestDeployedCommandVerbUncheckedJudgesEveryPairOfChoices(t *testing.T) {
 }
 
 // A call or an install that can be more than maxAlternatives texts is a finding that says so,
-// never read in part; a command nothing installs is no finding, however many words it can have.
+// never read in part. An argv's command nothing installs is no finding, however many texts its
+// arguments can be; a command line, or a command's own name, past the bound is a finding whatever
+// it runs, since the command is then not read.
 func TestDeployedCommandVerbUncheckedReportsMoreChoicesThanItReads(t *testing.T) {
 	many := strings.Repeat("{{ 'a' if c else 'b' }}", 11)
 	flags := strings.Repeat(" + (['--a'] if c else [])", 11)
@@ -88,6 +90,8 @@ func TestDeployedCommandVerbUncheckedReportsMoreChoicesThanItReads(t *testing.T)
 		{"an install's dest", "- name: Install\n  ansible.builtin.copy:\n    src: x\n    dest: \"/usr/local/bin/" + many + "\"\n", 1},
 		{"a command nothing installs", argv(`[/usr/bin/printf, "` + many + `"]`), 0},
 		{"a command nothing installs, by an argv template", argv(`"{{ ['/usr/bin/printf']` + flags + ` }}"`), 0},
+		{"a command line of a command nothing installs", "- name: Call it\n  ansible.builtin.command: /usr/bin/printf " + many + "\n", 1},
+		{"a command nothing installs, its name with too many choices", argv(`["/usr/bin/` + many + `", scan]`), 1},
 	} {
 		got := deployedCommandVerbUnchecked(fstest.MapFS{}, []yamlSource{
 			{rel: "playbooks/play-b.yml", data: []byte(installsIt)},
@@ -111,6 +115,7 @@ func TestDeployedCommandVerbUncheckedReadsACommandATemplateNames(t *testing.T) {
 		{"another variable", argv(`["{{ other_name }}", scan]`), nil},
 		{"another variable in an argv template", argv(`"{{ [other_name, 'scan'] }}"`), nil},
 		{"another variable in a commands directory", argv(`["/usr/local/bin/{{ other_name }}", scan]`), nil},
+		{"the install's variable through a filter", argv(`["/usr/local/bin/{{ tool_name | lower }}", scan]`), nil},
 		{"the install's variable", argv(`["/usr/local/bin/{{ tool_name }}", scan]`), []string{"{{tool_name}} scan"}},
 	} {
 		got := verbsReported(t, importsInc, map[string]string{"tasks/inc.yml": c.task, "playbooks/play-d.yml": installs})
