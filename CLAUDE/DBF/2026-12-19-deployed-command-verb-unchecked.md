@@ -156,8 +156,10 @@ install past that is a finding. A third test, of a command a template names, is 
 was seen red with a fault planted in a copy. The round's three fixture files were seen red the same
 way, one fault each: a loop's own variable name ignored (fixture `loop-nested.yml`), a conditional
 read as one value (fixture `play-loop-calls.yml`), a class handed to the regular expression as
-written (fixture `clean.yml`). The unit tests catch those three faults as well. No review has
-reproduced this round yet.
+written (fixture `clean.yml`). The unit tests catch those three faults as well. `a6e4efafb` adds three
+rows on what the rule already did, each seen red with its own planted fault: a command line past the
+bound dropped, a command's name past it dropped, and a filter ignored in a command's name. No
+review has reproduced this round yet.
 
 Two departures in these rounds. `0eb9f3622` (the copy-look assert change) left the entry point
 red: the rule reported both copy-look calls, a false report its next pair `c163acfed`/`407288e9b`
@@ -437,7 +439,7 @@ rule found **23 instances**: 21 calls with an unchecked verb, and 2 calls (`old-
 verbs (`old-range reown --plan FILE [--yes]`), as `prune`'s usage also prints `[--yes]` (the
 standing reviewer's finding; see referral 3 for why the rule cannot require it). Over the fixed
 tree at `e2fb32930`: none; the sweep with the rule as `25093ef29` widened it, over the tree merged
-with F44, is still to run. No narrowing was applied to reduce the count.
+with F44, at `a6e4efafb`: none. No narrowing was applied to reduce the count.
 
 ## Fixes
 
@@ -576,11 +578,12 @@ The rule will merge at the width above with no known instance of its class unfix
 
 ## Permanence
 
-`deployed-command-verb-unchecked` is one of the 38 checks of `scripts/qa-ansible.bash` (in its
+`deployed-command-verb-unchecked` is one of the 40 checks of `scripts/qa-ansible.bash` (in its
 catalogue and pass line), which fails on a finding. Green through that entry point at
 `0786add5d`, at `58701545c` and at `e2fb32930` ("no violation of the 38
-checks", the rule named among them); at `25093ef29`, the last change to the rule, the entry point
-is still to run. CI runs it: the
+checks", the rule named among them), and over the tree merged with F44 at `a6e4efafb` ("no
+violation of the 40 checks", the rule named among them), whose rule files are those of
+`25093ef29`, the last change to the rule. CI runs it: the
 `qa-ansible` gate of `scripts/qa-gates.tsv`, run by `qa-changed.bash` on a change under its
 scope and by `qa-all.bash`; this remediation did not change CI.
 
