@@ -178,6 +178,15 @@ type commandCall struct {
 	verbs      []string
 	// unchecked are the verbs and flags nothing before the call checks (uncheckedVerbs).
 	unchecked []string
+	// tooMany is whether its words can be more than maxAlternatives texts: they are not read,
+	// and with no keys the command itself is one of them.
+	tooMany bool
+}
+
+// takesVerb is whether a call gives, or can give, its command a verb: a first argument that is
+// not one of probeArgs.
+func (c commandCall) takesVerb() bool {
+	return c.tooMany || c.verb != "" && !probeArgs[c.verb]
 }
 
 // deployedCommandVerbUnchecked returns the rule's findings over a set of files, "<rel>:<line>:
@@ -197,22 +206,45 @@ func deployedCommandVerbUnchecked(fsys fs.FS, sources []yamlSource) []string {
 			scopes = append(scopes, scope)
 		}
 		for i, t := range f.tasks {
+			at := f.rel + ":" + t.line() + ": " + ruleDeployedVerb + ": "
 			if err, ok := unknown[taskKey{f.rel, i}]; ok {
-				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": the directory this task copies or globs "+
-					"could not be read or found, so the commands it installs, or the items its loop runs, are not known: "+err.Error())
+				findings = append(findings, at+unknownInstall(err))
 			}
 			if c, ok := uncheckedCall(files, installed, runs[f.rel], scopes, f, i, search); ok {
-				missing := strings.Join(c.unchecked, " and ")
-				findings = append(findings, f.rel+":"+t.line()+": "+ruleDeployedVerb+": this task runs "+c.name+" "+c.verb+
-					", and "+c.name+" is installed by "+installers(installsOf(installed, c))+
-					", not earlier in this run (imports followed "+strconv.Itoa(maxImportDepth)+
-					" deep; an install further away is not seen), with nothing before the call checking the installed copy has "+missing+": a host whose "+c.name+" predates "+missing+
-					" fails with the command's usage error; read "+c.name+" --help first, assert "+missing+" is in it and fail "+
-					"naming the play that installs it, as tasks/nvidia-boot-image.yml does")
+				findings = append(findings, at+callFinding(c, installsOf(installed, c)))
 			}
 		}
 	}
 	return findings
+}
+
+// unknownInstall is what a finding says of a task whose installs, or whose loop's items, are not
+// known, for err.
+func unknownInstall(err error) string {
+	if errors.Is(err, errTooManyChoices) {
+		return "the commands this task installs are not known: " + err.Error()
+	}
+	return "the directory this task copies or globs could not be read or found, so the commands it installs, " +
+		"or the items its loop runs, are not known: " + err.Error()
+}
+
+// callFinding is what a finding says of a call (uncheckedCall) of a command ins installs.
+func callFinding(c commandCall, ins []install) string {
+	if c.tooMany {
+		called := "a command"
+		if len(c.keys) > 0 {
+			called = c.name + " (installed by " + installers(ins) + ")"
+		}
+		return "this task runs " + called + " with words that can be more than " + strconv.Itoa(maxAlternatives) +
+			" different commands, which the gate does not read, so no verb of it is judged: use fewer conditionals"
+	}
+	missing := strings.Join(c.unchecked, " and ")
+	return "this task runs " + c.name + " " + c.verb +
+		", and " + c.name + " is installed by " + installers(ins) +
+		", not earlier in this run (imports followed " + strconv.Itoa(maxImportDepth) +
+		" deep; an install further away is not seen), with nothing before the call checking the installed copy has " + missing + ": a host whose " + c.name + " predates " + missing +
+		" fails with the command's usage error; read " + c.name + " --help first, assert " + missing + " is in it and fail " +
+		"naming the play that installs it, as tasks/nvidia-boot-image.yml does"
 }
 
 // taskKey is one task: its file and its place in that file's tasks.
@@ -472,19 +504,21 @@ func runInstalls(fsys fs.FS, t uxTask, files []verbFile, fi int, dirs []string, 
 // variables: scopes), that runs an installed command with a verb, meets a copy another run may
 // have installed, and is not checked. Each run reads the command, its flags and the check
 // through its own variables, so a call is judged once per run; search is where f's fileglob
-// loops look (callLoop).
+// loops look (callLoop). A call that can be more commands than are read (tooMany) is returned
+// where one of them may be such a call.
 func uncheckedCall(files []verbFile, installed map[string][]install, runs [][]importStep, scopes []runScope, f verbFile, i int, search fileSearch) (commandCall, bool) {
 	tags := tagsOf(f.tasks[i])
 	for r, run := range runs {
 		for _, c := range taskCalls(f.tasks[i], scopes[r], search) {
+			if c.tooMany && len(c.keys) == 0 {
+				return c, true
+			}
 			ins := installsOf(installed, c)
-			if len(ins) == 0 || c.verb == "" || probeArgs[c.verb] {
+			if len(ins) == 0 || !c.takesVerb() || installedInRun(files, ins, run, f, i, [][]string{tags}) {
 				continue
 			}
-			if installedInRun(files, ins, run, f, i, [][]string{tags}) {
-				continue
-			}
-			if c.unchecked = uncheckedVerbs(f, i, c, scopes[r], search); len(c.unchecked) > 0 {
+			c.unchecked = uncheckedVerbs(f, i, c, scopes[r], search)
+			if c.tooMany || len(c.unchecked) > 0 {
 				return c, true
 			}
 		}
@@ -698,12 +732,12 @@ func installedNames(fsys fs.FS, t uxTask, f verbFile, importers []string, scope 
 			}
 		}
 		search := fileSearch{fsys: fsys, rel: f.rel, importers: importers}
-		items, err := installItems(t, scope, search)
+		ins, err := taskInstalls(t, dest, scope, search)
 		if err != nil {
 			return nil, err
 		}
 		var names []string
-		for _, in := range fileInstalls(squeezeTemplates(dest), squeezeTemplates(argText(t, "src")), items, vars) {
+		for _, in := range ins {
 			copied, err := directoryCopyNames(t, in, search, vars)
 			if err != nil {
 				return nil, err
@@ -730,6 +764,16 @@ type fileSearch struct {
 // fileInstall is one file a task installs: its dest and its src, a loop's item in place.
 type fileInstall struct{ dest, src string }
 
+// taskInstalls is the files a task installs at dest (fileInstalls), an item of its loops, or of
+// its run's includes', in place (installItems).
+func taskInstalls(t uxTask, dest string, scope runScope, search fileSearch) ([]fileInstall, error) {
+	items, err := installItems(t, scope, search)
+	if err != nil {
+		return nil, err
+	}
+	return fileInstalls(squeezeTemplates(dest), squeezeTemplates(argText(t, "src")), items, scope.vars)
+}
+
 // installItems is the loops an install's mentions of an item are read by, the nearest first: its
 // own (loopList), then those of the includes of its run that loop. The error is a directory a
 // fileglob could not read.
@@ -743,17 +787,21 @@ func installItems(t uxTask, scope runScope, search fileSearch) (callItems, error
 
 // fileInstalls is a dest and src, their templates squeezed, read through the run's variables
 // (vars, expandWords), once per item of the loops they name (argumentWords); a dest whose file
-// name is an item's the gate cannot read is no install, one whose directory is still is.
-func fileInstalls(dest, src string, items callItems, vars map[string]string) []fileInstall {
+// name is an item's the gate cannot read is no install, one whose directory is still is. The
+// error is a dest or src that can be more texts than are read (errTooManyChoices).
+func fileInstalls(dest, src string, items callItems, vars map[string]string) ([]fileInstall, error) {
 	var ins []fileInstall
 	for _, words := range expandWords([]string{dest, src}, vars, false) {
 		for _, row := range items.argumentWords(words, vars, false) {
+			if slices.ContainsFunc(row, holdsTooMany) {
+				return nil, errTooManyChoices
+			}
 			if !strings.Contains(path.Base(row[0]), unreadMark) {
 				ins = append(ins, fileInstall{dest: row[0], src: row[1]})
 			}
 		}
 	}
-	return ins
+	return ins, nil
 }
 
 // commandDirOnly is a dest that is a directory of commands itself, its last part bin, sbin or
@@ -1163,6 +1211,11 @@ func taskCalls(t uxTask, scope runScope, search fileSearch) []commandCall {
 			line = line[:i]
 		}
 		for _, text := range templateChoices(squeezeTemplates(line)) {
+			if holdsTooMany(text) {
+				// The line's commands, installed ones or not, are among what is not read.
+				calls = append(calls, commandCall{tooMany: true})
+				continue
+			}
 			for _, command := range lineCommands(text) {
 				calls = append(calls, callsOf(strings.Fields(unquoted.Replace(command)), vars, items, true)...)
 			}
@@ -1375,6 +1428,10 @@ func callsOf(words []string, vars map[string]string, items callItems, split bool
 		if len(row) == 0 {
 			continue
 		}
+		if holdsTooMany(row[0]) {
+			calls = append(calls, commandCall{tooMany: true})
+			continue
+		}
 		keys := commandKeys(row[0])
 		for _, args := range items.argumentWords(row[1:], vars, split) {
 			calls = append(calls, commandCallOf(keys, args))
@@ -1423,7 +1480,7 @@ func taskVars(t uxTask, vars map[string]string) map[string]string {
 // task's variables and loop items are read (before any =) is a value, known only when the play
 // runs, and so is an empty one.
 func commandCallOf(keys, args []string) commandCall {
-	c := commandCall{name: path.Base(keys[0]), keys: keys}
+	c := commandCall{name: path.Base(keys[0]), keys: keys, tooMany: slices.ContainsFunc(args, holdsTooMany)}
 	for i, w := range args {
 		verb, _, _ := strings.Cut(w, "=")
 		if verb != "" && !strings.Contains(verb, "{{") && (i == 0 || isFlag(w)) {
@@ -1625,9 +1682,10 @@ func closingIndex(tokens []listToken) int {
 	return -1
 }
 
-// joinChoices is each of the choices a with each of b after it (crossed).
+// joinChoices is each of the choices a with each of b after it (joinLists).
 func joinChoices(a, b [][]jinjaElement) [][]jinjaElement {
-	return crossed(a, b, func(x, y []jinjaElement) []jinjaElement { return slices.Concat(x, y) })
+	mark := jinjaElement{tokens: []listToken{{kind: 's', text: tooManyMark}}}
+	return joinLists(a, b, mark, func(e jinjaElement) string { return strconv.FormatBool(e.spread) + templateOf(e.tokens) })
 }
 
 // depthZero is the index of the first token outside every bracket whose text is text (a name

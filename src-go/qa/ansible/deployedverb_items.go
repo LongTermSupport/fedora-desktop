@@ -1,9 +1,11 @@
 package ansible
 
 import (
+	"errors"
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -23,34 +25,69 @@ const unreadMark = "\x00"
 // unreadValue is a template whose value exists only when the play runs: a value, never a verb.
 const unreadValue = "{{" + unreadMark + "}}"
 
-// maxAlternatives bounds the choices one template or word list is multiplied out to (crossed).
-const maxAlternatives = 64
+// maxAlternatives bounds the choices one template or word list is multiplied out to. Past it the
+// choices are not read in part: a tooManyMark stands for them, and a call or an install that
+// holds one is a finding of its own (commandCall.tooMany, errTooManyChoices).
+const maxAlternatives = 1024
 
-// crossed is each of a joined to each of b; past maxAlternatives, each of a with the first of b
-// and the first of a with every other of b, so each choice is still read once.
-func crossed[T any](a, b []T, join func(x, y T) T) []T {
-	joined := make([]T, 0, len(a)+len(b))
-	if len(a)*len(b) <= maxAlternatives {
-		for _, x := range a {
-			for _, y := range b {
-				joined = append(joined, join(x, y))
-			}
-		}
-		return joined
+// tooManyMark is in a text that stands for more than maxAlternatives choices. It is no white
+// space and no template, so it stays in the word it is in.
+const tooManyMark = "\x01"
+
+// errTooManyChoices is an install whose dest or src holds a tooManyMark.
+var errTooManyChoices = errors.New("its templates can make more than " + strconv.Itoa(maxAlternatives) +
+	" different texts, which the gate does not read: use fewer conditionals")
+
+// joinTexts is each of the texts a with each of b after it, or, past maxAlternatives, the one
+// text tooManyMark.
+func joinTexts(a, b []string) []string {
+	if len(a)*len(b) > maxAlternatives {
+		return []string{tooManyMark}
 	}
+	joined := make([]string, 0, len(a)*len(b))
 	for _, x := range a {
-		joined = append(joined, join(x, b[0]))
-	}
-	for _, y := range b[1:] {
-		joined = append(joined, join(a[0], y))
+		for _, y := range b {
+			joined = append(joined, x+y)
+		}
 	}
 	return joined
 }
 
-// joinWords is each of the word lists a with each of b after it (crossed).
-func joinWords(a, b [][]string) [][]string {
-	return crossed(a, b, func(x, y []string) []string { return slices.Concat(x, y) })
+// joinLists is each of the lists a with each of b after it, or, past maxAlternatives, each
+// different first entry (by key) a joined list has, with mark after it: the first word is the
+// command, so a command nothing installs is still told from one that is installed.
+func joinLists[T any](a, b [][]T, mark T, key func(T) string) [][]T {
+	joined := make([][]T, 0, min(len(a)*len(b), maxAlternatives))
+	if len(a)*len(b) <= maxAlternatives {
+		for _, x := range a {
+			for _, y := range b {
+				joined = append(joined, slices.Concat(x, y))
+			}
+		}
+		return joined
+	}
+	firsts := a
+	if slices.ContainsFunc(a, func(x []T) bool { return len(x) == 0 }) {
+		firsts = slices.Concat(a, b)
+	}
+	seen := map[string]bool{}
+	for _, list := range firsts {
+		if len(list) == 0 || seen[key(list[0])] {
+			continue
+		}
+		seen[key(list[0])] = true
+		joined = append(joined, []T{list[0], mark})
+	}
+	return joined
 }
+
+// joinWords is each of the word lists a with each of b after it (joinLists).
+func joinWords(a, b [][]string) [][]string {
+	return joinLists(a, b, tooManyMark, func(word string) string { return word })
+}
+
+// holdsTooMany is whether a word stands for more choices than are read.
+func holdsTooMany(word string) bool { return strings.Contains(word, tooManyMark) }
 
 // isSpaceByte is whether a byte is white space in a template.
 func isSpaceByte(ch byte) bool {
@@ -149,16 +186,13 @@ func scalarChoices(tokens []listToken) []string {
 // expression as a template.
 func joinedChoices(tokens []listToken) []string {
 	if i := depthZero(tokens, "~"); i >= 0 {
-		return crossed(scalarChoices(tokens[:i]), scalarChoices(tokens[i+1:]), joinText)
+		return joinTexts(scalarChoices(tokens[:i]), scalarChoices(tokens[i+1:]))
 	}
 	if len(tokens) == 1 && tokens[0].kind == 's' {
 		return []string{tokens[0].text}
 	}
 	return []string{templateOf(tokens)}
 }
-
-// joinText is a text with another after it.
-func joinText(x, y string) string { return x + y }
 
 // templateOf is an expression's tokens written as a squeezed template.
 func templateOf(tokens []listToken) string {
@@ -190,15 +224,16 @@ func templateChoices(word string) []string {
 		if tokens, ok := listTokens(word[at[0]+2 : at[1]-2]); ok && len(tokens) > 0 {
 			alternatives = scalarChoices(tokens)
 		}
-		choices = crossed(choices, []string{word[last:at[0]]}, joinText)
-		choices = crossed(choices, alternatives, joinText)
+		choices = joinTexts(choices, []string{word[last:at[0]]})
+		choices = joinTexts(choices, alternatives)
 		last = at[1]
 	}
-	return crossed(choices, []string{word[last:]}, joinText)
+	return joinTexts(choices, []string{word[last:]})
 }
 
 // expandText is the texts a word can be, its templates read through the variables (resolve) and
-// each choice they make (templateChoices), a few levels deep, each once.
+// each choice they make (templateChoices), a few levels deep, each once; past maxAlternatives,
+// the one text tooManyMark.
 func expandText(word string, vars map[string]string) []string {
 	choices := []string{word}
 	for range 4 {
@@ -208,6 +243,9 @@ func expandText(word string, vars map[string]string) []string {
 				if !slices.Contains(next, text) {
 					next = append(next, text)
 				}
+			}
+			if len(next) > maxAlternatives {
+				return []string{tooManyMark}
 			}
 		}
 		if slices.Equal(next, choices) {
