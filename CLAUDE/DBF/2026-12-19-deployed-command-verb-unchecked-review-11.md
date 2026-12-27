@@ -77,6 +77,8 @@ I ran no code. I did not read the fixture files, the earlier reviews or the inde
 2. The report's closing paragraph changed to name this review as the one that confirmed the round, only once the review has returned YES.
 3. A reader's rerun of the head after those commits (the entry point, and the package at the commit that carries the correction).
 
+Done since, added by the report's author: item 1 at `6638d17a7` (N41), `78f0ceab5` (N38, N39, and N41's count of tests) and `bc4b0058f` (N40); item 2 at `3f1069bf1`. Item 3 was not run again: the commits after `5cf6e7ffa`, which the entry point was rerun at, change only the reports, and the final verdict below was given on that ground.
+
 ## Verdict (final, at bc4b0058f)
 
 **Partial conformance, not Conformance.** Every clause of section 3 was followed but for clause 3.1's ordering (the one search made before the rule was not independent) and clause 3.3 Part A in the three places the report lists. The record is accurate and the reproduction rests on a rerun by an agent that neither wrote the work nor this review. N38, N39, N40 and N41 are resolved: N38 stated and referred (referral 5), N39 listed, N40 by a third search recorded with what its searcher had seen, N41 corrected. The owner decides whether the codebase keeps the departures.
