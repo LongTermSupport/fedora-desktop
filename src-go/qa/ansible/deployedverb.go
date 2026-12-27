@@ -137,9 +137,6 @@ var namesPlay = regexp.MustCompile(`play-[A-Za-z0-9_-]+\.yml`)
 // binDir is a dest under a directory of commands.
 var binDir = regexp.MustCompile(`/(?:s?bin|libexec)/[^/]+$`)
 
-// plainVar is a template of one variable name.
-var plainVar = regexp.MustCompile(`\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}`)
-
 // verbFile is one scanned file's tasks in run order and the variables it sets.
 type verbFile struct {
 	rel   string
