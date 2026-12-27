@@ -56,6 +56,11 @@ to, and where its bounds sit (clause 3.1)."). The original sentence's narrower p
 later commit added") was a part no static rule can read, so the rule already judged the wider
 class.
 
+**What counts as the check.** "Before the call" is the usual form, not the only one: a call whose
+own failure is tolerated, followed by an assert on its result that names the play to run, is checked
+too. The hazard is a failure that does not say what to do, and that assert is what the run stops
+on, with the play named.
+
 ## Rule
 
 - **Detector and ID:** `src-go/qa/ansible/deployedverb.go`, rule **deployed-command-verb-unchecked**,
@@ -240,7 +245,9 @@ had not; and that no third technique was run, so it cannot say a third would add
 3.1 owes a third where "A second technique [...] turns up new [Instances]". The calls the second
 added are not instances: the `copy-look` calls are checked, and the release binaries are run by the
 play that just placed them. So by that clause none is owed. That is this report's reading, not the
-searcher's.
+searcher's. The search stops here because it added no instance to those the first two searches and
+the rule had found, and its one new item is outside the class; the claim that none is left rests on
+the three searches together, not on this one.
 
 ## Scope decision
 
@@ -884,6 +891,13 @@ tree:
 - N41, `75236c49d` called green: corrected (`6638d17a7`), and the count of failing test functions at
   `c9f29c14c` given as the run shows it (Proof).
 
-Until a review confirms these, this remediation is **not in conformance** under section 7; partial
-conformance is not described as conformance. The five referrals (Decisions referred to the owner)
-stay the owner's.
+Its final verdict, at `bc4b0058f`, with N38 to N41 resolved: **partial conformance, not
+conformance**. Section 7: "Partial [Conformance] MUST NOT be described as [Conformance]". What is
+missing, and cannot be repaired afterwards:
+
+- clause 3.1's ordering: the one search made before the rule was not independent (Independent
+  search);
+- clause 3.3 Part A, in the three places listed under Proof.
+
+Whether the codebase keeps this remediation with those departures is the owner's decision, as are
+the five referrals (Decisions referred to the owner).
