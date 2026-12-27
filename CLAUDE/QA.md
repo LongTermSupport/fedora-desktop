@@ -3707,7 +3707,9 @@ literal is its text, a conditional is each of its branches, and parts joined wit
 joined. So `argv: [tool, "{{ verb }}"]` with `vars: {verb: scan}` is `tool scan`, and
 `"{{ 'apply' if go | bool else 'check' }}"` is two calls, `tool apply` and `tool check`. Every
 choice is judged with every choice of the call's other words; a call, or an install's dest and
-src, that can be more than 1024 different texts is a finding that says so, never read in part. A word that names a
+src, that can be more than 1024 different texts is a finding that says so, never read in part.
+An `argv` whose command nothing installs is not reported for it; a command line is, whatever it
+runs, since its command is then not read either. A word that names a
 loop's item (`{{ item }}`, `{{ item.<key> }}`, `{{ item | basename }}`, or the name its
 `loop_control.loop_var` gives it) is read once per item of the loop that gives that name: the
 task's own, then that of each `include_tasks` that brings its file in, the nearest first, so
@@ -3807,7 +3809,8 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   literals (`"{{ cmd_line | split(' ') }}"`), an unbalanced or unterminated one, or one whose
   first element's file name is still a template once it is read as a word is (above). Its
   argv is made only when the play runs. A command written with the very template an install's
-  dest names it by is that install's command, and is judged.
+  dest names it by is that install's command, and is judged; the two are one command to the
+  rule even where the variable differs between their plays when they run.
 
 - An argument still a template once it is read as a word is (above) is a value, not a verb, so
   it is not judged: a variable no scanned file or importer sets, a registered fact, or the
