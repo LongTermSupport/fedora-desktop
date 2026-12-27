@@ -3696,29 +3696,29 @@ run leaves it unchecked. An `argv` may be a YAML list or a
 template of Jinja list literals, joined with `+` or picked by a conditional
 (`"{{ [tc_admin_link, 'units', 'print'] + ([] if x else ['--no-container-start']) }}"`): each
 argv a conditional can pick is judged as a call of its own (`[t, 'status'] if c else [t, 'list']`
-is two calls, `t status` and `t list`), whose first element names the command (a
-concatenation with `~` by its last part, a quoted path:
-`'/home/' ~ user_login ~ '/.local/bin/ccy-sessions'` is `ccy-sessions`), each quoted
-string is a word, and any other element is a value. A name that is a whole term of the sum
-is a list variable, read through the run's variables (a YAML list, or a template that opens
-with a list literal, `"{{ ['--yes'] if apply else [] }}"`): each list it can be is a call of
-its own, whose flags are judged and whose other items are values. An argument that names the
-task's loop item (`{{ item }}`, `{{ item.<key> }}`, `{{ item | basename }}`, or the name its
-`loop_control.loop_var` gives it) is read once per item of a loop the gate reads, the item put
-in as on the install side: `loop`, `with_items` or `with_list` over a literal list, a YAML
+is two calls, `t status` and `t list`), whose first element names the command
+(`'/home/' ~ user_login ~ '/.local/bin/ccy-sessions'` is `ccy-sessions`) and whose every
+element is a word. A name that is a whole term of the sum
+is a list variable, read through the run's variables (a YAML list, or a template that is a
+list, `"{{ ['--yes'] if apply else [] }}"`): each list it can be is a call of its own.
+A word that is or holds a template is judged as each text the template can be: a variable is
+read through the task's own `vars`, its blocks' and play's, and the run's variables, a string
+literal is its text, a conditional is each of its branches, and parts joined with `~` are
+joined. So `argv: [tool, "{{ verb }}"]` with `vars: {verb: scan}` is `tool scan`, and
+`"{{ 'apply' if go | bool else 'check' }}"` is two calls, `tool apply` and `tool check`. A word that names a
+loop's item (`{{ item }}`, `{{ item.<key> }}`, `{{ item | basename }}`, or the name its
+`loop_control.loop_var` gives it) is read once per item of the loop that gives that name: the
+task's own, then that of each `include_tasks` that brings its file in, the nearest first, so
+inside a loop with a `loop_var` of its own `{{ item }}` is the include's item. An install's
+dest and src are read the same way. A call's loop is read when it is `loop`, `with_items` or `with_list` over a literal list, a YAML
 list variable of the run's, a Jinja list literal (`"{{ ['scan', 'reap'] }}"`, each list a
 conditional can pick) or a variable of the run's holding one, or `dict2items` over a literal
-dict (`"{{ {'a': 'scan'} | dict2items }}"`, as `{{ item.key }}` and `{{ item.value }}`); a
+dict (`"{{ {'a': 'scan'} | dict2items }}"`, as `{{ item.key }}` and `{{ item.value }}`), or a
 `with_fileglob` or fileglob lookup loop, each file it finds as on the install side (a
-directory it cannot read is a finding); and, for a call with no loop of its own, the loop of
-the nearest `include_tasks` that brings its file in, read the same way.
+directory it cannot read is a finding).
 `argv: [tool, "{{ item }}"]` over `[scan, reap]` is two calls, `tool scan` and `tool reap`,
-each judged and checked on its own. An element of a list or dict literal that is no string
-literal is an item known only when the play runs, as is every item of any other loop (below).
-An argument that is a
-template is first read through the task's own `vars`, its blocks' and play's, and the run's
-variables, as a check is: `argv: [tool, "{{ verb }}"]` with `vars: {verb: scan}` is
-`tool scan`, and with `verb: "{{ item }}"` it is read once per item as above. An argument still
+each judged and checked on its own. An item's own text is read as a word's is, so
+`loop: ["{{ verb }}"]` and `loop: "{{ [verb] }}"` are judged through the variable. A word still
 a template after that is a value, not a verb (below). Not reported when the call is checked:
 the command's `--help` is read earlier into a register (naming the command as the call does or
 through one of the run's variables), and `assert` or `fail` tasks that test
@@ -3803,18 +3803,17 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
 
 - An argv template with no static command name gives no call: one that is not Jinja list
   literals (`"{{ cmd_line | split(' ') }}"`), an unbalanced or unterminated one, or one whose
-  first element is no quoted path, name or `~` concatenation ending in a quoted path. Its
+  first element's file name is still a template once it is read as a word is (above). Its
   argv is made only when the play runs.
 
-- An argument still a template once the task's, its blocks', its play's and the run's
-  variables and its loop's items are read (a variable no scanned file or importer sets, a
-  registered fact, a filter) is a value, not a verb, so it is not judged: its value exists
-  only when the play runs.
+- An argument still a template once it is read as a word is (above) is a value, not a verb, so
+  it is not judged: a variable no scanned file or importer sets, a registered fact, or the
+  result of a filter, a lookup or a test (`{{ verb | default('scan') }}`). Its text exists only
+  when the play runs.
 
-- An argument that names an item known only when the play runs is a value, not a verb, so it
-  is not judged: an item of a loop over a variable no scanned file or importer sets, a
-  registered fact or a filter's result, or an element of a list or dict literal that is no
-  string literal. The items, and so the verbs, exist only when the play runs.
+- An argument that names an item of a loop over such a value (a variable no scanned file or
+  importer sets, a registered fact, a filter's result) is a value too: the items, and so the
+  verbs, exist only when the play runs.
 
 - Four call forms are not read, left to the owner in issue #716 (the DBF report, referral 4): a command behind `sudo` or `env` with options (`sudo -u root tool verb`), behind
   a wrapper command (`timeout 30 tool verb`, `nice`, `setsid`, `flock`, `runuser`, `xargs`),

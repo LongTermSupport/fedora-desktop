@@ -325,6 +325,20 @@
     argv: [/usr/local/bin/bang-glob-tool, --scan]
   changed_when: false
 
+# A class whose range runs backwards holds no character for Python, so the pattern is one the
+# gate reads and finds nothing for (review 10, N36).
+- name: Print each file of a class that holds nothing
+  ansible.builtin.command: /usr/bin/printf {{ item }}
+  with_fileglob: "glob-bin/[z-a]*"
+  changed_when: false
+
+# What the rule leaves out (review 10, N35): a verb a filter makes is a value, its text known only
+# when the play runs, though its default is a string literal.
+- name: Trim with a verb a filter makes
+  ansible.builtin.command:  # LEFT-OUT: a verb a filter makes
+    argv: [/usr/local/bin/tool, "{{ fixture_unset_verb | default('trim') }}"]
+  changed_when: false
+
 # What the rule leaves out (review 9, N31): a verb given through a variable no scanned file
 # sets is a value once the run's variables are read, its value known only when the play runs.
 - name: Trim with a verb no scanned file sets

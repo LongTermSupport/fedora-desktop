@@ -232,24 +232,26 @@ func TestDeployedCommandVerbUncheckedReportsAnUnreadableFileglob(t *testing.T) {
 }
 
 func TestJinjaArgvs(t *testing.T) {
-	v := jinjaValue
+	split := "{{item.split('t')[0]}}"
 	for _, c := range []struct {
 		in   string
 		want [][]string
 	}{
-		{`{{ [cmd, 'a', '--b', x | join(',')] }}`, [][]string{{"{{cmd}}", "a", "--b", v}}},
+		{`{{ [cmd, 'a', '--b', x | join(',')] }}`, [][]string{{"{{cmd}}", "a", "--b", "{{x|join(',')}}"}}},
 		{`{{ ['/bin/c', "d\"e"] + ([] if f else ['--g']) + [item.split('\t')[0]] }}`, [][]string{
-			{"/bin/c", `d"e`, v}, {"/bin/c", `d"e`, "--g", v},
+			{"/bin/c", `d"e`, split}, {"/bin/c", `d"e`, "--g", split},
 		}},
 		{`{{ [t, 'status'] if c else [t, 'list'] }}`, [][]string{{"{{t}}", "status"}, {"{{t}}", "list"}}},
 		{`{{ [t, 'a'] if x in ['y'] else [t] + ['b'] }}`, [][]string{{"{{t}}", "a"}, {"{{t}}", "b"}}},
 		{`{{ [t] + (['a'] if c else ['b'] if d else []) }}`, [][]string{{"{{t}}", "a"}, {"{{t}}", "b"}, {"{{t}}"}}},
-		{`{{ [cmd, ['--nested'], y] }}`, [][]string{{"{{cmd}}", "--nested", v}}},
-		{`{{ [cmd, (a, 'b')] }}`, [][]string{{"{{cmd}}", v}}},
+		{`{{ [cmd, ['--nested'], y] }}`, [][]string{{"{{cmd}}", "--nested", "{{y}}"}}},
+		{`{{ [cmd, (a, 'b')] }}`, [][]string{{"{{cmd}}", "{{a,'b'}}"}}},
 		{`{{ [cmd.path, 'x'] }}`, [][]string{{"{{cmd.path}}", "x"}}},
-		{`{{ ['/home/' ~ u ~ '/.local/bin/c', 'x', '/a/' ~ b ~ '/d'] }}`, [][]string{{"/.local/bin/c", "x", v}}},
-		{`{{ ['/a/c' if d else '/b/c', 'x'] }}`, [][]string{{v, "x"}}},
-		{`{{ [u ~ '/c' ~ w, 'x'] }}`, [][]string{{v, "x"}}},
+		{`{{ ['/home/' ~ u ~ '/.local/bin/c', 'x', '/a/' ~ b ~ '/d'] }}`, [][]string{
+			{"/home/{{u}}/.local/bin/c", "x", "/a/{{b}}/d"},
+		}},
+		{`{{ ['/a/c' if d else '/b/c', 'x'] }}`, [][]string{{"/a/c", "x"}, {"/b/c", "x"}}},
+		{`{{ [u ~ '/c' ~ w, 'x'] }}`, [][]string{{"{{u}}/c{{w}}", "x"}}},
 		{`{{ [cmd, 'x'`, nil},
 		{`{{ [cmd, 'x }}`, nil},
 		{`{{ [cmd, 'x') }}`, nil},
@@ -264,9 +266,8 @@ func TestJinjaArgvs(t *testing.T) {
 }
 
 // A name that is a whole term of the sum is a list variable: each list it can be is an argv of
-// its own, its flags words and any other item a value (review 4, N10).
+// its own, its items the words (review 4, N10).
 func TestJinjaArgvsSpreadsAListVariable(t *testing.T) {
-	v := jinjaValue
 	scope := runScope{vars: map[string]string{}, exprs: map[string]string{}, lists: map[string]*yaml.Node{}}
 	scope.exprs["yes"] = "{{ ['--yes'] if c else [] }}"
 	scope.exprs["scalar"] = "{{ '--no' if c else '' }}"
@@ -275,15 +276,15 @@ func TestJinjaArgvsSpreadsAListVariable(t *testing.T) {
 		t.Fatal(err)
 	}
 	scope.lists["force"] = doc.Content[0]
-	lists := func(name string) [][]string { return listVariableWords(scope, name) }
+	lists := func(name string) [][]string { return listVariableWords(scope, name, 0) }
 	for _, c := range []struct {
 		in   string
 		want [][]string
 	}{
 		{`{{ [t, 'reap', '/dev/stdin'] + yes }}`, [][]string{{"{{t}}", "reap", "/dev/stdin", "--yes"}, {"{{t}}", "reap", "/dev/stdin"}}},
-		{`{{ [t, 'reap'] + force }}`, [][]string{{"{{t}}", "reap", "--force", v, v}}},
+		{`{{ [t, 'reap'] + force }}`, [][]string{{"{{t}}", "reap", "--force", "plain", "{{x}}"}}},
 		{`{{ [t, 'reap'] + scalar + unknown }}`, [][]string{{"{{t}}", "reap"}}},
-		{`{{ [t, 'reap', yes] }}`, [][]string{{"{{t}}", "reap", v}}},
+		{`{{ [t, 'reap', yes] }}`, [][]string{{"{{t}}", "reap", "{{yes}}"}}},
 	} {
 		if got := jinjaArgvs(c.in, lists); !slices.EqualFunc(got, c.want, slices.Equal) {
 			t.Errorf("jinjaArgvs(%q) = %q, want %q", c.in, got, c.want)
