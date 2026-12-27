@@ -144,11 +144,19 @@ gate reads judged again, restoring what `1367b4770` had dropped). `a04f8a92a`, `
 of them, reproduced the red and green runs up to `e2fb32930` (Conformance review, below).
 
 After the tenth review the branch was merged with F44 (`442555fe4`, `425417108`), and one more round
-took its findings N34 to N36, tests first: `c9f29c14c` red (33 failing checks in 5 test functions)
-and `75236c49d` green (`go test ./ansible/`). The retained fixtures of these forms, and the wider
-expectations of two existing tests of the template reader, are in the green commit; the red is the
-unit tests'. `583ae87c6` classifies the registers this branch adds or changes in the census another
-rule keeps.
+took its findings N34 to N36, tests first: `c9f29c14c` red (33 failing checks in this rule's 5 new
+test functions) and `75236c49d`, where those 5 pass. The retained fixtures of these forms, and the
+wider expectations of two existing tests of the template reader, are in that commit; the red is the
+unit tests'. The package as a whole (`go test ./ansible/`) is not green at `75236c49d`: another
+rule's census test, `TestProbeCensusClassifiesEveryRegisterAndReadOfTheTree`, fails at both commits
+until `583ae87c6` classifies the registers this branch adds or changes. An earlier text of this
+report called `75236c49d` green; the session's run had the census rows in its work tree, not yet
+committed. A run of each commit in a checkout of its own, by a seat that did not write them, found
+it. The package is green at `25093ef29`, in that run too.
+
+For a bisect of this branch with the package's tests: `442555fe4` does not build, and `c9f29c14c`,
+`75236c49d` and `c6ebcdb68` fail as said here, so they are to be skipped. A bisect of the protected
+line by its merge commits (`--first-parent`) does not meet them.
 
 Two readers then asked how the rule reads a call with many choices. `c6ebcdb68` red (two tests, 11
 rows) and `25093ef29` green: every choice is judged with every other, up to 1024, and a call or an
