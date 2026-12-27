@@ -144,8 +144,9 @@ gate reads judged again, restoring what `1367b4770` had dropped). `a04f8a92a`, `
 of them, reproduced the red and green runs up to `e2fb32930` (Conformance review, below).
 
 After the tenth review the branch was merged with F44 (`442555fe4`, `425417108`), and one more round
-took its findings N34 to N36, tests first: `c9f29c14c` red (33 failing checks in this rule's 5 new
-test functions) and `75236c49d`, where those 5 pass. The retained fixtures of these forms, and the
+took its findings N34 to N36, tests first: `c9f29c14c` red (6 failing test functions: this rule's 5
+new ones, with 33 failing checks, and the census test named below) and `75236c49d`, where those 5
+pass. The retained fixtures of these forms, and the
 wider expectations of two existing tests of the template reader, are in that commit; the red is the
 unit tests'. The package as a whole (`go test ./ansible/`) is not green at `75236c49d`: another
 rule's census test, `TestProbeCensusClassifiesEveryRegisterAndReadOfTheTree`, fails at both commits
@@ -166,10 +167,13 @@ way, one fault each: a loop's own variable name ignored (fixture `loop-nested.ym
 read as one value (fixture `play-loop-calls.yml`), a class handed to the regular expression as
 written (fixture `clean.yml`). The unit tests catch those three faults as well. `a6e4efafb` adds three
 rows on what the rule already did, each seen red with its own planted fault: a command line past the
-bound dropped, a command's name past it dropped, and a filter ignored in a command's name. No
-review has reproduced this round yet.
+bound dropped, a command's name past it dropped, and a filter ignored in a command's name. The
+eleventh review had this round's reds and its green rerun (Conformance review).
 
-Two departures in these rounds. `0eb9f3622` (the copy-look assert change) left the entry point
+Three departures in these rounds. The three fixtures of the round after the tenth review arrived in
+`75236c49d`, the commit that makes the rule read them, not in the red `c9f29c14c`, so their own red
+is only the planted faults above, which no commit holds. The unit tests carry the red: they are red
+in a commit of their own and catch the same three faults. `0eb9f3622` (the copy-look assert change) left the entry point
 red: the rule reported both copy-look calls, a false report its next pair `c163acfed`/`407288e9b`
 fixed. And `914af1246` holds both the `--tags untagged` widening and the fix of the 9 calls it
 found, so no commit carries the widened rule over the unfixed tree (clause 3.3 Part A: "Where the
@@ -399,6 +403,15 @@ widenings:
   doubt; that is gone.
 - `CLAUDE/QA.md` says none of the real-tree fixes was made for the `--tags never` selection
   (`44290fb7b`).
+- Two readings of the round after the tenth review can report a call that does not carry the
+  hazard. Neither has an instance in the tree, and both are referred (referral 5):
+  - **The same template.** A command written with the very template an install's `dest` names it by
+    is judged as that install's command. Where the two plays give the variable different values, it
+    is another command. The rule cannot exclude that: the value is not in a file it reads, or it
+    would have judged the value instead of the template.
+  - **More than 1024 texts.** A command line, or a command's own name, with more possible texts than
+    that is a finding whatever it runs, because the rule stops before it knows which command it is.
+    Reading part of the texts and staying silent on the rest would be a miss nobody sees.
 
 Twenty-seven `# LEFT-OUT:` records remain, and the harness requires all of them: the `when:`
 install and `--skip-tags` (miss 5), `import_playbook` tags (outside the class), the sub-verb
@@ -581,6 +594,14 @@ violation of the 38 checks").
    their option grammar; the word after a shell keyword; split backquotes as `$(...)` is split;
    read a `-c` string and `args.cmd`; judge each item of a command-line loop; treat `expect` and
    `pipe` as calls; handlers paired at their flush points.
+
+5. **Two readings that can report a call without the hazard** (the eleventh review's N38): the same
+   template, and more than 1024 texts, both described in the Scope decision. Clause 3.1 sets the
+   bound: "One report on code that does not carry the [Hazard] is enough; there is no tolerated
+   rate." No bullet of section 4's list names this case; it is referred because the review asks for
+   it and the practitioner cannot exclude the report. Reports in the tree 0, so nothing to fix. The
+   choice: keep both as built (a report an author can answer by writing the name plainly), or drop
+   either, which leaves such a call unjudged and unreported.
 
 The rule will merge at the width above with no known instance of its class unfixed.
 
@@ -809,6 +830,21 @@ Two readers' notes on the round after the tenth, and their resolution:
 - (work) no test held what the rule does with a command name that stays a template: added.
 - (work) the round's fixtures had not been seen red: seen red with planted faults (Proof).
 
-Until a review of the round after the tenth confirms it, this remediation is **not in conformance**
-under section 7; partial conformance is not described as conformance. The four referrals (Decisions
-referred to the owner) stay the owner's.
+**Eleventh review**, on the work to `a6e4efafb` and the record at `5cf6e7ffa`:
+`CLAUDE/DBF/2026-12-19-deployed-command-verb-unchecked-review-11.md`. Verdict: does not conform yet.
+N34 to N37 resolved; both reds and the green at `25093ef29` reproduced, each commit in a checkout of
+its own, by an agent that neither wrote the work nor the review; the entry point green at
+`5cf6e7ffa`. All four findings are of this report, none of the code, and none has an instance in the
+tree:
+
+- N38, two readings that can report a call without the hazard, not recorded as decisions: stated in
+  the Scope decision and referred (referral 5).
+- N39, the round's fixtures in the green commit, not listed as a departure: listed (Proof).
+- N40, no independent count after the round's widening: open. One more search, by techniques that do
+  not run the rule, is owed.
+- N41, `75236c49d` called green: corrected (`6638d17a7`), and the count of failing test functions at
+  `c9f29c14c` given as the run shows it (Proof).
+
+Until a review confirms these, this remediation is **not in conformance** under section 7; partial
+conformance is not described as conformance. The five referrals (Decisions referred to the owner)
+stay the owner's.
