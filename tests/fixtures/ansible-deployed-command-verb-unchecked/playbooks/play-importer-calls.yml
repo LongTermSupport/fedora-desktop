@@ -1,0 +1,12 @@
+---
+# Fixture for deployed-command-verb-unchecked (review 7, N21): a play that imports
+# tasks/importer-calls.yml and names, in the import's vars, the command, the flags and the
+# --help read its calls use. It installs none of them; playbooks/play-installs.yml does.
+- hosts: localhost
+  tasks:
+    - name: Calls named through this import's variables
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/importer-calls.yml"
+      vars:
+        fixture_call_dir: /usr/local/bin
+        fixture_call_flags: [--deep]
+        fixture_help_tool: /usr/local/bin/help-var-tool

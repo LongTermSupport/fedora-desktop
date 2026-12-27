@@ -15,7 +15,9 @@
 # sha256 are this release, so nothing is fetched, and every link is already the pinned one.
 #
 # Each task keeps its play-teamchat.yml tag: admin installs both programs and links
-# teamchat-admin, member installs both programs, the member kit and its link.
+# teamchat-admin, member installs both programs, the member kit and its link. units and teams run
+# admin's part too: play-teamchat.yml's steps of those tags call teamchat-admin with verbs a later
+# release added, so the pinned release is installed, checked and linked first (issue #709).
 
 # Refused before any change, naming the missing piece: this file makes none of them.
 - name: Check the teamchat Release Install's Inputs
@@ -31,7 +33,7 @@
       vars/teamchat-arch.yml, and teamchat_owner_group declared for the host, as
       playbooks/imports/play-teamchat.yml requires.
     quiet: true
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 - name: Look Up the teamchat Owner Group
   ansible.builtin.command:
@@ -40,7 +42,7 @@
   changed_when: false
   check_mode: false
   failed_when: false # FAIL-FAST-OK: probe; the next task fails with the reason when the group is missing
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 - name: Fail When the teamchat Owner Group Is Missing
   ansible.builtin.assert:
@@ -51,7 +53,7 @@
       exited {{ tc_install_owner_group.rc }}). playbooks/imports/play-teamchat.yml makes it: run that
       play first; the teamchat programs are not installed.
     quiet: true
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 - name: Read the Directories the teamchat Programs Go In
   ansible.builtin.stat:
@@ -60,7 +62,7 @@
     - "{{ tc_lib_dir }}"
     - "{{ tc_kit_root }}"
   register: tc_install_dirs
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 - name: Fail When a Directory the teamchat Programs Go In Is Missing
   ansible.builtin.assert:
@@ -73,7 +75,7 @@
   loop: "{{ tc_install_dirs.results }}"
   loop_control:
     label: "{{ item.item }}"
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 # The pinned release (step 1). The programs' homes are named by the release's source digest,
 # so two programs in place with their pinned sha256 are this release, and nothing is fetched.
@@ -85,13 +87,13 @@
   loop_control:
     label: "{{ item.home }}"
   register: tc_in_place
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 # Each binary is downloaded into a root-only scratch directory (removed however the block ends)
 # and refused unless its sha256 is the pinned one; only then is it placed. The reviewed
 # per-asset sha256 pins are the whole integrity proof, so no signature is checked here.
 - name: Download and Verify the Pinned Release
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
   when: >-
     tc_in_place.results | map(attribute='stat.checksum', default='') | list
     != tc_programs | map(attribute='asset') | map('extract', tc_release.teamchat_sha256) | list
@@ -144,7 +146,7 @@
   loop_control:
     label: "{{ item.home }}"
   register: tc_placed
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 - name: Check the Programs Against the Pinned Checksums
   ansible.builtin.assert:
@@ -156,7 +158,7 @@
   loop: "{{ tc_placed.results }}"
   loop_control:
     label: "{{ item.item.home }}"
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 - name: Read the Admin Program's Source Digest
   ansible.builtin.command:
@@ -164,7 +166,7 @@
   changed_when: false
   check_mode: false
   register: tc_admin_version
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 - name: Read the Member Program's Version
   ansible.builtin.command:
@@ -172,7 +174,7 @@
   changed_when: false
   check_mode: false
   register: tc_member_version
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 - name: Check Both Programs Name the Pinned Release
   ansible.builtin.assert:
@@ -185,7 +187,7 @@
       the pin says '{{ tc_release.teamchat_version }} {{ tc_digest }}'. Correct teamchat_source_digest
       in the pin; nothing is linked.
     quiet: true
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 # The kit is placed whole by its own program (binary, plugin, hooks, skill and
 # settings) at the directory named for the build, so a host `run --claude` finds the
@@ -268,7 +270,7 @@
     follow: true
   loop: [/usr/local/bin, /usr/local/sbin]
   register: tc_command_dirs
-  tags: [admin, member]
+  tags: [admin, member, units, teams]
 
 # A PATH may name either directory first (a login user's has /usr/local/bin first), so a copy of
 # a command in the directory that is not its own can shadow the managed link (issue #632).
@@ -278,7 +280,7 @@
     path: /usr/local/bin/teamchat-admin
     state: absent
   when: tc_command_dirs_differ
-  tags: [admin]
+  tags: [admin, units, teams]
 
 - name: Remove a Stray Member Command Shadowing the Link
   ansible.builtin.file:
@@ -293,7 +295,7 @@
     dest: "{{ tc_admin_link }}"
     state: link
     force: true
-  tags: [admin]
+  tags: [admin, units, teams]
 
 # A changed link is a new member program, which every team's TLS terminator runs; play-teamchat.yml's
 # teams step widens to every present team for it, as for a changed base unit.

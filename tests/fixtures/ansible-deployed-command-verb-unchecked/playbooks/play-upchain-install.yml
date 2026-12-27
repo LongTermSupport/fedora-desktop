@@ -1,0 +1,14 @@
+---
+# Fixture for deployed-command-verb-unchecked: a play that installs upchain-tool, then imports
+# tasks/upchain-middle.yml, which imports tasks/upchain-caller.yml, where the call is. The
+# call is two imports below the install and meets the copy this run installed.
+- hosts: localhost
+  tasks:
+    - name: Install upchain-tool
+      ansible.builtin.copy:
+        src: upchain-tool
+        dest: /usr/local/bin/upchain-tool
+        mode: "0755"
+
+    - name: Tasks that import the caller of upchain-tool
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/upchain-middle.yml"
