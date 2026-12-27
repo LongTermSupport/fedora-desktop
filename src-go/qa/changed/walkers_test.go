@@ -81,6 +81,9 @@ var treeWalkers = []treeWalker{
 		dir := path.Dir(rel)
 		return path.Ext(rel) == ".md" && (dir == "CLAUDE" || dir == "docs" || path.Dir(dir) == "docs")
 	}},
+	{"qa/ansible", "qa/ansible/deployedverb_test.go", func(rel string) bool {
+		return under(rel, "tests/fixtures/ansible-deployed-command-verb-unchecked") && path.Ext(rel) == ".yml"
+	}},
 	{"qa/toolchain", "qa/toolchain/pins_test.go", func(rel string) bool { return path.Dir(rel) == ".github/workflows" && isYAML(rel) }},
 	{"qa/toolchain", "qa/toolchain/releaseworkflow_test.go", func(rel string) bool {
 		return under(rel, ".github/actions") && path.Base(rel) == "action.yml"

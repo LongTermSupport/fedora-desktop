@@ -661,6 +661,30 @@ violation of the 40 checks", the rule named among them), whose rule files are th
 `qa-ansible` gate of `scripts/qa-gates.tsv`, run by `qa-changed.bash` on a change under its
 scope and by `qa-all.bash`; this remediation did not change CI.
 
+The whole diff-scoped run (`scripts/qa-changed.bash --base origin/F44`) had not been made since the
+merge with F44 until the head `f24b3bd6c`. It found one fault of this branch:
+`TestEveryTestThatListsFilesSaysWhatItLists` (package `qa/changed`), because the rule's own test
+walks its fixture tree and was not declared among the tests that walk files. The routing already ran
+the package on a fixture change; the declaration is added, in the list whose claim is tested against
+the routing. Of the run's 46 checks and suites, 44 passed. Red with it in the Go stage: four tests
+of the JavaScript gate that need a dependency this checkout does not have (issue #208). The
+playbook syntax check could not run here (issue #676). CI judges both. With the row added, all 311
+tests of the package pass.
+
+The run by stage (highest 5-minute load read: 11.2):
+
+- **Red:** `go` (the five tests above; its format, lint, analyzer, dead code, vulnerability, module
+  and build parts passed); `ansible-syntax` (could not run).
+- **Green, checks:** toolchain, ready-wait-files, stt-rules-files, hook-handler-rules-files,
+  walk-open-files, stdin-wait-files, ruff, unit-tests, ansible-patterns, docs,
+  teamchat-keeps-off-v1, command-class, ansible-pause, arch-pin, argv-leak, place-issued-token,
+  boot-hold, gh-poll, secret-screen, temp-exclusive, prompt-git, hidden-bindings, exit-count,
+  statvfs-size, path-run-import, version-pins, plan-tests, vmtest-manifest, gitleaks,
+  nested-scratch, ccy-version-bump, hooks-path.
+- **Green, suites:** planlib, meta-deploy, teamchat-play-jinja, agent-browser-session-guard,
+  ccy-container-version-hook, ccy-agent-bus, ccy-info-flags, ccy-container-limits,
+  ccy-token-failover-play, shutdown-with-update, ccy-restore-unlock-wiring, self-update-cycle.
+
 ## Toolchain and detector gaps
 
 - No Ansible toolchain guide in the skill; the contract was filled from the fallback guide.
