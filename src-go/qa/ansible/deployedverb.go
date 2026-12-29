@@ -638,6 +638,9 @@ func scalarItems(n *yaml.Node) []string {
 // place.
 func setVars(m *yaml.Node, f *verbFile) {
 	for j := 0; j+1 < len(m.Content); j += 2 {
+		if m.Content[j].Value == "root_dir" {
+			continue
+		}
 		switch v := m.Content[j+1]; v.Kind {
 		case yaml.ScalarNode:
 			f.vars[m.Content[j].Value] = squeezeTemplates(v.Value)
