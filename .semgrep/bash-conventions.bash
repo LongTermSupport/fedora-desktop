@@ -1855,6 +1855,19 @@ fixture_curl_answer_no_fail() {
     page=$(timeout 5 curl --fail -sS "$url")
     # ok: curl-answer-no-fail
     : # documented as `source <(curl ... run)` and `curl`
+    # Shell in single quotes is run by whatever takes it; documentation there is refused with it.
+    # ruleid: curl-answer-no-fail
+    bash -c 'x=$(curl -sS u)'
+    # ruleid: curl-answer-no-fail
+    ssh host 'x=$(curl -sS u)'
+    # ruleid: curl-answer-no-fail
+    echo 'run $(curl -sS u)'
+    # ruleid: curl-answer-no-fail
+    x=$(curl -sS "$url") # --fail
+    # ok: curl-answer-no-fail
+    echo ok # $(curl u)
+    # ok: curl-answer-no-fail
+    # x=$(curl -sS u)
 }
 
 # --- qa-suite-cd-then-git ---
