@@ -45,6 +45,7 @@
     # requirements.yml names a collection by its repository; this is the collection each
     # installs, and so the directory it is looked for in. A repository with no row fails the play.
     self_update_collection_names:
+      "https://github.com/ansible-collections/community.general.git": community.general
       "https://github.com/ansible-collections/ansible.posix.git": ansible.posix
       "https://github.com/ansible-collections/community.library_inventory_filtering.git": community.library_inventory_filtering_v1
     self_update_slack_webhook_file: /etc/fedora-desktop/self-update.slack-webhook
