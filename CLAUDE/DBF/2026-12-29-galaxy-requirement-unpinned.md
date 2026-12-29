@@ -42,7 +42,9 @@ The rule does not read, and each is stated in [QA.md](../QA.md#galaxy-requiremen
 
 1. a command built as a list in a playbook or in Go;
 2. a command handed to a shell as one quoted text;
-3. the collections the unpinned `ansible` Python package carries.
+3. the collections the unpinned `ansible` Python package carries;
+4. which flags of the command take a value, beyond a list it holds: the value of a flag not
+   listed is reported as a name, which refuses a harmless command and lets nothing through.
 
 The two list-built installs there are (the self-update play and `consumer-install`) both read
 `requirements.yml`, and no instance of 2 was found. The third stands: that package is unpinned, and

@@ -130,15 +130,18 @@ type galaxyInstall struct {
 	fromFile bool
 }
 
-// flagsWithValue take the next word, which is therefore not a requirement.
+// flagsWithValue take the next word, which is therefore not a requirement. The value of a flag
+// not listed here is read as a name, and so refused.
 var flagsWithValue = []string{
-	"-p", "--collections-path", "--roles-path", "-s", "--server", "--token", "--api-key", "--timeout", "--keyring",
+	"-p", "--collections-path", "--roles-path", "-s", "--server", "--token", "--api-key",
+	"--timeout", "--keyring",
 }
 
 // isReadRequirements says whether this rule reads the file an install names: a requirements file
 // by name, at a path within the tree.
 func isReadRequirements(file string) bool {
-	return isRequirementsFile(file) && !path.IsAbs(file) && !strings.Contains(file, "$") && !strings.HasPrefix(path.Clean(file), "..")
+	return isRequirementsFile(file) && !path.IsAbs(file) && !strings.Contains(file, "$") &&
+		!strings.HasPrefix(path.Clean(file), "..")
 }
 
 func unpinnedInstalls(script string) []string {
@@ -258,17 +261,37 @@ func TestGalaxyPinRuleOnMadeUpFiles(t *testing.T) {
 		"a quoted range":    {`ansible-galaxy collection install ">= 1"`, 1},
 		"a following chain": {"ansible-galaxy install -r requirements.yml && echo done", 0},
 
-		"a requirements file in a folder":     {"ansible-galaxy install --requirements-file=ci/requirements-ci.yaml", 0},
-		"a file the rule does not read":       {"ansible-galaxy collection install -r collections.yml", 1},
-		"a file outside the tree":             {"ansible-galaxy install -r /x/requirements.yml", 1},
-		"a file held in a variable":           {`ansible-galaxy install -r "$FILE"`, 1},
-		"an unread file in the long form":     {"ansible-galaxy install --role-file=roles.yml", 1},
-		"a collections path":                  {"ansible-galaxy collection install -r requirements.yml --collections-path /x", 0},
-		"a name beside a collections path":    {"ansible-galaxy collection install a.b --collections-path /x", 1},
-		"the other flags that take a value":   {"ansible-galaxy install -r requirements.yml --roles-path /x -s galaxy --server u --token t", 0},
-		"a name beside those flags":           {"ansible-galaxy install --roles-path /x -s galaxy --token t org.role", 1},
-		"a pinned repository without .git":    {"ansible-galaxy collection install git+https://example.com/org/repo," + sha, 0},
-		"a branch of a repository without it": {"ansible-galaxy collection install git+https://example.com/org/repo,main", 1},
+		"a requirements file in a folder": {
+			"ansible-galaxy install --requirements-file=ci/requirements-ci.yaml", 0,
+		},
+		"a file the rule does not read": {"ansible-galaxy install -r collections.yml", 1},
+		"a file outside the tree":       {"ansible-galaxy install -r /x/requirements.yml", 1},
+		"a file held in a variable":     {`ansible-galaxy install -r "$FILE"`, 1},
+		"an unread file, long form":     {"ansible-galaxy install --role-file=roles.yml", 1},
+		"a collections path": {
+			"ansible-galaxy install -r requirements.yml --collections-path /x", 0,
+		},
+		"a name beside a collections path": {
+			"ansible-galaxy collection install a.b --collections-path /x", 1,
+		},
+		"the other flags that take a value": {
+			"ansible-galaxy install -r requirements.yml --roles-path /x -s g --server u --token t", 0,
+		},
+		"a name beside those flags": {
+			"ansible-galaxy install --roles-path /x -s g --token t org.role", 1,
+		},
+		"a pinned repository without .git": {
+			"ansible-galaxy install git+https://example.com/org/repo," + sha, 0,
+		},
+		"a branch of a repository without it": {
+			"ansible-galaxy collection install git+https://example.com/org/repo,main", 1,
+		},
+		"a repository over http": {"ansible-galaxy install git+http://example.com/r.git," + sha, 1},
+		"a commit one short":     {"ansible-galaxy install git+" + url + "," + sha[:39], 1},
+		"a commit one long":      {"ansible-galaxy install git+" + url + "," + sha + "0", 1},
+		"a commit in upper case": {"ansible-galaxy install git+" + url + "," + strings.ToUpper(sha), 1},
+		"a branch":               {"ansible-galaxy install git+" + url + ",main", 1},
+		"a flag not listed":      {"ansible-galaxy install -r requirements.yml --unlisted /x", 1},
 	} {
 		if found := unpinnedInstalls(c.script); len(found) != c.want {
 			t.Errorf("%s: %d findings, want %d: %q", label, len(found), c.want, found)

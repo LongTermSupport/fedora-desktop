@@ -712,6 +712,11 @@ its place, could no longer read a path written under `{{ root_dir }}`, and left 
 unread. The proof had run on a tree unlike the real one. The rule now never substitutes
 `root_dir`. Red at `45e2293ec` (the fixtures), green after it; the real tree has no new finding.
 
+`root_dir` is the one variable taken by name, because it is the anchor every play writes its
+repository paths under ([AnsibleStyle.md](../AnsibleStyle.md)) and the rule reads those paths from
+the root of the tree it scans. A limit: a play that set `root_dir` to another folder would be read
+as if it named the root.
+
 ## The original defect
 
 `tasks/nvidia-boot-image.yml` now refuses an older `update-only` with the play to run, before

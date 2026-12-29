@@ -5670,8 +5670,9 @@ collection name complete. Run it alone with `go -C src-go/qa test ./toolchain -r
 in `requirements.yml` says. A collection's own dependencies are named too.
 
 **What it does not see.** A command built as a list in a playbook or in Go; a command handed to a
-shell as one quoted text; an argument held in a variable is reported, not read; the collections the
-`ansible` Python package carries, which follow its unpinned version.
+shell as one quoted text; an argument held in a variable is reported, not read; the value of a flag
+the rule does not list, which it reports as a name; the collections the `ansible` Python package
+carries, which follow its unpinned version.
 
 ### ccy-image-go-behind
 
