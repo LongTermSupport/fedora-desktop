@@ -48,7 +48,12 @@ What each found: the author's search found the three requests; the second found 
 repository's own code, and raised four forms the shell rule read wrongly, which the first had not
 tried. No search ran before the shell rule was written, so none was independent of it.
 
-A conformance review did not approve this work; its findings are being answered.
+A conformance review did not approve this work; its findings are being answered. From it the shell
+rule was widened to more ways a request is captured, and no longer takes a flag of a following
+command, of a comment or given as data for curl's. The cases were red before the change and pass
+after it by a run of the rule's pattern under Python, not semgrep; the same run found no match in the
+tracked scripts outside the third-party ones. A request piped on uncaptured, or written to a file
+read later, is a gap in the tooling: a pattern cannot follow the answer.
 
 ## Red and green
 

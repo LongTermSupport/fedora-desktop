@@ -2681,11 +2681,13 @@ owns (hooks-daemon #1148). The exclusion goes when that fix lands.
 
 ### curl-answer-no-fail
 
-**What it is.** A curl in a command substitution (`page=$(curl …)`) that has neither `--fail`,
-`--fail-with-body` or a short `f`, nor a `-w` or `--write-out` format that prints the HTTP status, nor
-an `-o` or `--output` of `/dev/null`. Quoted text gives no flag and ends nothing, so a bracket or a
-semicolon in a header is only text. Options held in a variable or an array are a finding. The Go half
-is [project_curl_no_fail](GoProjectRules.md#project_curl_no_fail).
+**What it is.** A captured curl (`$(curl …)`, backticks or `<(curl …)`, also spelled `\curl` or run
+after `cd … &&`, `timeout`, `sudo` or `command`) that has neither `--fail`, `--fail-with-body` or a
+short `f`, nor a `-w` or `--write-out` format that prints the HTTP status, nor an `-o` or `--output`
+of `/dev/null`. A flag of a following command or of a comment, or a word given as data, is not
+curl's. Quoted text gives no flag and ends nothing, so a bracket or a semicolon in a header is only
+text. Options held in a variable or an array are a finding. A line that is only a comment is not
+read. The Go half is [project_curl_no_fail](GoProjectRules.md#project_curl_no_fail).
 
 **An answer thrown away.** The two halves differ on `-o /dev/null` on purpose. This rule is about an
 answer that is read, and a script that throws it away asks only whether something answers, which an
@@ -2697,11 +2699,11 @@ taken for the answer (issue #801).
 
 **How to fix a finding.** Add `--fail`, or print the status with `-w '%{http_code}'` and judge it.
 
-**What it does not see.** A curl in backticks or in a process substitution (`< <(curl …)`), one piped
-on with no substitution round it, one that is not the first word of the substitution (after `timeout`,
-`sudo`, `command` or a `cd`), one spelled `\curl` or held in a variable, one that writes its answer to
-a file read later, and a printed status that nothing reads. It reads shell scripts only: a curl in a
-playbook task, a container file or Python is not read.
+**What it does not see.** A curl piped on with no substitution round it, one that writes its answer
+to a file read later, one held in a variable or run through any other command (`env`, `nice`,
+`xargs`), and a printed status that nothing reads. The first two need a parser that follows the
+answer, which a pattern is not. It reads shell scripts only: a curl in a playbook task, a container
+file or Python is not read.
 
 ### qa-suite-cd-then-git
 

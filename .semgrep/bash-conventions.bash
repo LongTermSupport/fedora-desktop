@@ -1853,6 +1853,8 @@ fixture_curl_answer_no_fail() {
     page=`curl -fsS "$url"`
     # ok: curl-answer-no-fail
     page=$(timeout 5 curl --fail -sS "$url")
+    # ok: curl-answer-no-fail
+    : # documented as `source <(curl ... run)` and `curl`
 }
 
 # --- qa-suite-cd-then-git ---
