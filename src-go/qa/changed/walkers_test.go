@@ -84,6 +84,8 @@ var treeWalkers = []treeWalker{
 	{"qa/ansible", "qa/ansible/deployedverb_test.go", func(rel string) bool {
 		return under(rel, "tests/fixtures/ansible-deployed-command-verb-unchecked") && path.Ext(rel) == ".yml"
 	}},
+	// pin: passes before and after. No test fails without this row; with it, the walk test
+	// holds the routing for these files.
 	{"qa/toolchain", "qa/toolchain/galaxypins_test.go", func(rel string) bool {
 		base := path.Base(rel)
 		switch {

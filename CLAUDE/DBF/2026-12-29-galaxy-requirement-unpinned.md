@@ -46,6 +46,11 @@ The rule does not read, and each is stated in [QA.md](../QA.md#galaxy-requiremen
 4. which flags of the command take a value, beyond a list it holds: the value of a flag not
    listed is reported as a name, which refuses a harmless command and lets nothing through.
 
+One limit is on the routing, not the rule: a walker row nothing fails without. The rule's row
+in the table of tree walks (`src-go/qa/changed/walkers_test.go`) is a pin (it passes before and
+after): no test fails when it is taken out. With it there, narrowing the routing row in
+`scripts/qa-routing.tsv` fails the walk test.
+
 The two list-built installs there are (the self-update play and `consumer-install`) both read
 `requirements.yml`, and no instance of 2 was found. The third stands: that package is unpinned, and
 pinning it is a separate decision.
