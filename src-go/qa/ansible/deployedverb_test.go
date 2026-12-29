@@ -457,6 +457,23 @@ func TestDeployedCommandVerbUncheckedCatchesTheIssue709Shape(t *testing.T) {
 	}
 }
 
+// A named limit: root_dir is never substituted, so a play that sets it to another folder is read
+// as if it named the root of the scanned tree.
+func TestDeployedCommandVerbUncheckedReadsAnyRootDirAsTheTreeRoot(t *testing.T) {
+	sources := []yamlSource{
+		{rel: "playbooks/play-a.yml", data: []byte("- hosts: localhost\n  vars:\n    root_dir: /elsewhere\n  tasks:\n" +
+			"    - name: Build and Install the update-only Command\n" +
+			"      ansible.builtin.import_tasks: \"{{ root_dir }}/tasks/build-go-command.yml\"\n" +
+			"      vars:\n        go_command_name: update-only\n        go_command_dest: /usr/local/bin/update-only\n")},
+		{rel: "tasks/nvidia-boot-image.yml", data: []byte("- name: Read the newest installed kernel\n" +
+			"  ansible.builtin.command:\n    argv: [/usr/local/bin/update-only, --newest-kernel]\n  changed_when: false\n")},
+	}
+	got := deployedCommandVerbUnchecked(fstest.MapFS{}, sources)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "tasks/nvidia-boot-image.yml:2: "+ruleDeployedVerb+": ") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 // A relative directory src of a task file is found beside the play that imports it, as Ansible
 // searches the importing play's directory and its files/ (review 3, N6).
 func TestDeployedCommandVerbUncheckedFindsARelativeDirectoryBesideItsImporter(t *testing.T) {

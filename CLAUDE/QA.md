@@ -3788,6 +3788,9 @@ Each form below is kept as a record in the fixture tree, marked `# LEFT-OUT:`.
   literal relative src, or one under `{{ root_dir }}`, that names no directory stays a finding,
   as Ansible fails on it too.
 
+- `root_dir` is never substituted: it is read as the root of the scanned tree, so a play that
+  set it to another folder would be read as if it named the root.
+
 - An `unarchive` with no `include`: the archive's members are not known.
 
 - A `get_url` into a commands directory whose url is still a template once the run's variables
