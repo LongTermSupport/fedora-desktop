@@ -231,6 +231,18 @@ func TestGalaxyPinRuleOnMadeUpFiles(t *testing.T) {
 		"a message inside":  {`echo "run: ansible-galaxy install -r requirements.yml" >&2`, 0},
 		"a quoted range":    {`ansible-galaxy collection install ">= 1"`, 1},
 		"a following chain": {"ansible-galaxy install -r requirements.yml && echo done", 0},
+
+		"a requirements file in a folder":     {"ansible-galaxy install --requirements-file=ci/requirements-ci.yaml", 0},
+		"a file the rule does not read":       {"ansible-galaxy collection install -r collections.yml", 1},
+		"a file outside the tree":             {"ansible-galaxy install -r /x/requirements.yml", 1},
+		"a file held in a variable":           {`ansible-galaxy install -r "$FILE"`, 1},
+		"an unread file in the long form":     {"ansible-galaxy install --role-file=roles.yml", 1},
+		"a collections path":                  {"ansible-galaxy collection install -r requirements.yml --collections-path /x", 0},
+		"a name beside a collections path":    {"ansible-galaxy collection install a.b --collections-path /x", 1},
+		"the other flags that take a value":   {"ansible-galaxy install -r requirements.yml --roles-path /x -s galaxy --server u --token t", 0},
+		"a name beside those flags":           {"ansible-galaxy install --roles-path /x -s galaxy --token t org.role", 1},
+		"a pinned repository without .git":    {"ansible-galaxy collection install git+https://example.com/org/repo," + sha, 0},
+		"a branch of a repository without it": {"ansible-galaxy collection install git+https://example.com/org/repo,main", 1},
 	} {
 		if found := unpinnedInstalls(c.script); len(found) != c.want {
 			t.Errorf("%s: %d findings, want %d: %q", label, len(found), c.want, found)
