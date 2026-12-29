@@ -88,7 +88,7 @@ func TestW21AServerTranscribesWithCurlAndNeedsNoModel(t *testing.T) {
 // says --fail, and exit 0 with the error page to one that does not.
 func TestW21AServerRequestThatFailsDeliversNothing(t *testing.T) {
 	for _, exit := range []int{7, 22} {
-		for _, mode := range []string{"-w", "-c", "-a"} {
+		for _, mode := range []string{"", "-w", "-c", "-a"} {
 			k := newKit(t)
 			k.desktop()
 			k.run.OnFunc([]string{"curl"}, func(c execx.Cmd) (execx.Result, error) {
@@ -100,7 +100,11 @@ func TestW21AServerRequestThatFailsDeliversNothing(t *testing.T) {
 				}
 				return execx.Result{ExitCode: exit}, nil
 			})
-			if code := k.exec(mode, "server:9"); code != 1 || k.out.Len() != 0 {
+			args := []string{"server:9"}
+			if mode != "" {
+				args = []string{mode, "server:9"}
+			}
+			if code := k.exec(args...); code != 1 || k.out.Len() != 0 {
 				t.Fatalf("curl exit %d, %s: exit %d, stdout %q", exit, mode, code, k.out.String())
 			}
 			k.wantStderr(fmt.Sprintf("[ERROR] The whisper.cpp server request failed (curl exit %d)", exit))
