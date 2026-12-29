@@ -252,7 +252,7 @@ RUN arch="$(dpkg --print-architecture)" \
 # They are requirements.yml's commits (a test holds them equal), repeated here because this
 # image is rebuilt only when this file changes. community.general needs the third.
 RUN ansible-galaxy collection install \
-    "git+https://github.com/ansible-collections/community.general.git,f48609fcd539cb4dbecddbaaec4f3e1bcca86226" \
+    "git+https://github.com/ansible-collections/community.general.git,f48609fcd539cb4dbecddbaaec4f3e1bcca86225" \
     "git+https://github.com/ansible-collections/ansible.posix.git,e98d9a0756458be1ac710988498000973889075c" \
     "git+https://github.com/ansible-collections/community.library_inventory_filtering.git,5f70dd8678885157cb186e8b64382a30cab3e12f"
 
