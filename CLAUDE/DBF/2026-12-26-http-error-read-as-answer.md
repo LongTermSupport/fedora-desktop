@@ -46,9 +46,9 @@ No conformance review is recorded here yet, and this record claims none.
 
 - Go rule: one finding at the commit that adds it, none after the fix.
 - Shell rule: two findings at the commit that adds it, none after the fix.
-- The cases added after the second search: one in Go and six in shell, red by a local run in the commit that
-  adds them (the shell cases with the rule's pattern run
-  by Python, not by semgrep) and as wanted after the rules were changed. The changed rules still find the same three requests, and
+- The cases added after the second search: one in Go and six in shell, red by a local run in the
+  commit that adds them (the shell cases with the rule's pattern run by Python, not by semgrep) and
+  as wanted after the rules were changed. The changed rules still find the same three requests, and
   nothing else in the files that capture curl.
 - The tests of all three requests answer with an HTTP error. They were red in the commit before the
   fix and pass after it.
