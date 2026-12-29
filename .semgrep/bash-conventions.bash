@@ -1816,6 +1816,43 @@ fixture_curl_answer_no_fail() {
         -o "$body" -w "%{http_code}" "$url")
     # ok: curl-answer-no-fail
     if why="$(curl -sS -o /dev/null "$url" 2>&1)"; then echo "it answers"; fi
+    # A flag of the next command, of a comment, or given as data, is not curl's.
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS "$url" && rm -f "$body")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS "$url" & wait -f)
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS "$url" # -f
+    )
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS -d -f "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS --data-raw --fail "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl -sS "$url" 2>&1 -f)
+    # ok: curl-answer-no-fail
+    page=$(curl -sS "$url#part" -f)
+    # ok: curl-answer-no-fail
+    page=$(curl -sS -d "a=b" -f "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl -sS -dname=x --fail "$url" && echo done)
+    # Other ways the same request is captured.
+    # ruleid: curl-answer-no-fail
+    page=`curl -sS "$url"`
+    # ruleid: curl-answer-no-fail
+    read -r page < <(curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(timeout 5 curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo -n curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(command curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(cd "$dir" && \curl -sS "$url")
+    # ok: curl-answer-no-fail
+    page=`curl -fsS "$url"`
+    # ok: curl-answer-no-fail
+    page=$(timeout 5 curl --fail -sS "$url")
 }
 
 # --- qa-suite-cd-then-git ---
