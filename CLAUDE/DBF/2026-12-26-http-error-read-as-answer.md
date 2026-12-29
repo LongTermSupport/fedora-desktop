@@ -55,6 +55,11 @@ after it by a run of the rule's pattern under Python, not semgrep; the same run 
 tracked scripts outside the third-party ones. A request piped on uncaptured, or written to a file
 read later, is a gap in the tooling: a pattern cannot follow the answer.
 
+Limits of that evidence: semgrep's regex engine is not Python's, so its first run on the forge is the
+first test of the pattern there; and that a long line cannot make the pattern backtrack without end is
+reasoned, not measured. Single-quoted shell is read as code; documentation quoted there is refused, a
+known false refusal.
+
 ## Red and green
 
 - Go rule: one finding at the commit that adds it, none after the fix.

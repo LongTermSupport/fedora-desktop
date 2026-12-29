@@ -2701,7 +2701,8 @@ taken for the answer (issue #801).
 
 **What it does not see.** A curl piped on with no substitution round it, one that writes its answer
 to a file read later, one held in a variable or run through any other command (`env`, `nice`,
-`xargs`), and a printed status that nothing reads. The first two need a parser that follows the
+`xargs`), one after `;` or `||` inside a substitution, one after an unpaired quote on its line, and a
+printed status that nothing reads. The first two need a parser that follows the
 answer, which a pattern is not. It reads shell scripts only: a curl in a playbook task, a container
 file or Python is not read.
 
