@@ -704,6 +704,14 @@ The run by stage (highest 5-minute load read: 11.2):
 - `qa-ansible-syntax` cannot run in this container (no vault password file for the checkout's
   `ansible.cfg`); CI's run on the merge covers the changed plays.
 
+## A miss found by the first CI syntax check
+
+The fixture plays did not define `root_dir`, which every real play does, so ansible could not
+load them. With it defined, the fixture test lost findings: the rule put the variable's value in
+its place, could no longer read a path written under `{{ root_dir }}`, and left that install
+unread. The proof had run on a tree unlike the real one. The rule now never substitutes
+`root_dir`. Red at `45e2293ec` (the fixtures), green after it; the real tree has no new finding.
+
 ## The original defect
 
 `tasks/nvidia-boot-image.yml` now refuses an older `update-only` with the play to run, before
