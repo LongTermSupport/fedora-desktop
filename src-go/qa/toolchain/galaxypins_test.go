@@ -6,10 +6,8 @@
 package toolchain
 
 import (
-	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -17,7 +15,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 )
 
 var (
@@ -175,13 +176,16 @@ func isInstallScript(rel string) bool {
 }
 
 func TestEveryGalaxyRequirementIsPinned(t *testing.T) {
-	root := repoRoot(t)
-	out, err := exec.CommandContext(context.Background(), "git", "-C", root, "ls-files", "-z").Output()
+	root, err := filepath.EvalSymlinks(repoRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracked, err := repofiles.List(proc.OS{}, root, "tracked-files")
 	if err != nil {
 		t.Fatal(err)
 	}
 	requirements, scripts := 0, 0
-	for _, rel := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
+	for _, rel := range tracked {
 		if !isRequirementsFile(rel) && !isInstallScript(rel) {
 			continue
 		}
