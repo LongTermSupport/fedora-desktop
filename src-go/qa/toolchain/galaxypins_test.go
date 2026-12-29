@@ -93,35 +93,45 @@ func galaxyInstalls(script string) []galaxyInstall {
 		if match == nil {
 			continue
 		}
-		var install galaxyInstall
-		fields := strings.Fields(match[1])
-		for i := 0; i < len(fields); i++ {
-			word := strings.Trim(fields[i], `"'`)
-			if word == "&&" || word == "||" || word == ";" || word == "|" || strings.HasPrefix(word, "2>") {
-				break
-			}
-			flag, value, joinedValue := strings.Cut(word, "=")
-			switch {
-			case flag == "-r" || flag == "--role-file" || flag == "--requirements-file":
-				if !joinedValue && i+1 < len(fields) {
-					i++
-					value = strings.Trim(fields[i], `"'`)
-				}
-				install.fromFile = true
-				if !isReadRequirements(value) {
-					install.unread = append(install.unread, "-r "+value)
-				}
-			case slices.Contains(flagsWithValue, flag):
-				if !joinedValue {
-					i++
-				}
-			case !strings.HasPrefix(word, "-"):
-				install.named = append(install.named, word)
-			}
-		}
-		installs = append(installs, install)
+		installs = append(installs, parseInstall(commandWords(match[1])))
 	}
 	return installs
+}
+
+// commandWords are the words of one command, unquoted, up to where the shell would end it.
+func commandWords(rest string) []string {
+	var words []string
+	for _, field := range strings.Fields(rest) {
+		word := strings.Trim(field, `"'`)
+		if slices.Contains([]string{"&&", "||", ";", "|"}, word) || strings.HasPrefix(word, "2>") {
+			break
+		}
+		words = append(words, word)
+	}
+	return words
+}
+
+func parseInstall(words []string) galaxyInstall {
+	var install galaxyInstall
+	for i := 0; i < len(words); i++ {
+		flag, value, joinedValue := strings.Cut(words[i], "=")
+		takesFile := slices.Contains([]string{"-r", "--role-file", "--requirements-file"}, flag)
+		takesValue := takesFile || slices.Contains(flagsWithValue, flag)
+		if takesValue && !joinedValue && i+1 < len(words) {
+			i++
+			value = words[i]
+		}
+		switch {
+		case takesFile:
+			install.fromFile = true
+			if !isReadRequirements(value) {
+				install.unread = append(install.unread, "-r "+value)
+			}
+		case !takesValue && !strings.HasPrefix(words[i], "-"):
+			install.named = append(install.named, words[i])
+		}
+	}
+	return install
 }
 
 type galaxyInstall struct {
