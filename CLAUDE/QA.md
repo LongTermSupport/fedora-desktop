@@ -5652,6 +5652,26 @@ names a new one.
 **What it does not see.** A teamchat no pin names: a hand-placed binary, or an older image that is
 still running.
 
+### galaxy-requirement-unpinned
+
+**What it is.** An Ansible role or collection installed from the Galaxy index, or at a name that
+can move: a requirements file entry without its own source repository and a full commit, or an
+`ansible-galaxy ... install` in a Dockerfile, workflow or shell script that names anything but
+`git+https://<repository>.git,<full commit>`. The rule is `TestEveryGalaxyRequirementIsPinned` in
+`src-go/qa/toolchain`, with its fixtures beside it, run by the Go gate. It also holds the project
+image's commits equal to `requirements.yml`'s, and the self-update play's map of repository to
+collection name complete. Run it alone with `go -C src-go/qa test ./toolchain -run Galaxy`.
+
+**Why it exists.** An index outage stopped every install, CI and the project image included
+(issue 342), and a range takes whatever the index serves that day.
+
+**How to fix a finding.** Name the repository and the full commit of the release, as the comment
+in `requirements.yml` says. A collection's own dependencies are named too.
+
+**What it does not see.** A command built as a list in a playbook or in Go; a command handed to a
+shell as one quoted text; an argument held in a variable is reported, not read; the collections the
+`ansible` Python package carries, which follow its unpinned version.
+
 ### ccy-image-go-behind
 
 **What it is.** A ccy image whose Go is older than a Go module the team works on from ccy

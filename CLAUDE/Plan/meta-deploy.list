@@ -462,3 +462,9 @@ playbooks/imports/optional/common/play-ftp-camera.yml
 # matchpathcon alone). Report the whole log it writes under untracked/plan-runs/. Run it
 # once; it is taken out of this list after.
 00298-ftp-camera-polish
+
+# Issue 342: requirements.yml names each collection by its repository and a full commit, so
+# every install fetches with git and none asks the Galaxy index. The self-update play maps each
+# repository to the collection it installs. changed-plays runs what has run here and changed.
+# After it, a self-update host should report no collection reinstalled on a second run.
+changed-plays-git-sourced-collections

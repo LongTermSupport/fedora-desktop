@@ -178,7 +178,8 @@ git checkout F44  # Replace with your version (F44, F45, etc.)
 ansible-galaxy install -r requirements.yml
 ```
 
-This installs required Ansible collections (community.general, ansible.posix).
+This installs the role and Ansible collections the plays need, each fetched with git from its
+own repository at the commit `requirements.yml` names.
 
 ### Step 5: Configure User Variables
 
