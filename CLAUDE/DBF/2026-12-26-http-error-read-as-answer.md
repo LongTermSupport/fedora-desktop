@@ -6,8 +6,10 @@ Specification: Defence Before Fix 1.1.0.
 
 A request made with curl whose HTTP error is taken for its answer, because curl was not told to fail
 and the HTTP status is not printed. The rules see the request in the forms their catalogue sections
-name; the forms they do not see are listed there as limits, and the tree holds no request in the class
-in any of them.
+name; the forms they do not see are listed there as limits.
+
+Known instances remain: three shell requests in a third-party tool's installed scripts, which the
+gates do not read. They stay until that tool's newer deploy lands here.
 
 ## The rules
 
@@ -20,6 +22,8 @@ away, are in the catalogue sections.
 
 The next wider shell rule, every curl with neither a fail flag nor a printed status, was not built: it
 would report a request that asks only whether anything answers, where any answer is the one wanted.
+The next wider Go rule, an answer from Go's own HTTP client whose status is not judged, was not
+built: the class is a curl request.
 
 ## The sweep
 
@@ -40,7 +44,11 @@ further request in the class in this repository's own code. It also tried 30 lin
 rule; the four cases it raised are now in the fixtures, red by a local run before the rules were
 changed.
 
-No conformance review is recorded here yet, and this record claims none.
+What each found: the author's search found the three requests; the second found none further in this
+repository's own code, and raised four forms the shell rule read wrongly, which the first had not
+tried. No search ran before the shell rule was written, so none was independent of it.
+
+A conformance review did not approve this work; its findings are being answered.
 
 ## Red and green
 
@@ -52,3 +60,5 @@ No conformance review is recorded here yet, and this record claims none.
   nothing else in the files that capture curl.
 - The tests of all three requests answer with an HTTP error. They were red in the commit before the
   fix and pass after it.
+- The commits: the Go rule red at `ab11cf4fe`, the requests' tests red at `6eeeaa502`, the shell rule
+  red at `2c931218c`, the fix at `d6f4a13ea`. The Go gate and the shell pattern gate hold the rules.

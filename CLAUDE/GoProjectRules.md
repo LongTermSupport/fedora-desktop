@@ -5367,7 +5367,8 @@ variable are read from every value the file gives it. Words the rule cannot see 
 function's result) are flagged.
 
 **Known limits**: a program name built at run time or kept in a table (`internal/open`'s handlers,
-whose curl has `-fsSL`), a flag added on one path only, and a printed status that nothing reads.
+whose curl has `-fsSL`), a flag added on one path only, a command's `Args` field set after the
+literal, and a printed status that nothing reads.
 The shell half is [curl-answer-no-fail](QA.md#curl-answer-no-fail), which also says why the two differ
 on `-o /dev/null`.
 

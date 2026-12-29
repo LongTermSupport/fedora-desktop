@@ -2700,7 +2700,8 @@ taken for the answer (issue #801).
 **What it does not see.** A curl in backticks or in a process substitution (`< <(curl …)`), one piped
 on with no substitution round it, one that is not the first word of the substitution (after `timeout`,
 `sudo`, `command` or a `cd`), one spelled `\curl` or held in a variable, one that writes its answer to
-a file read later, and a printed status that nothing reads.
+a file read later, and a printed status that nothing reads. It reads shell scripts only: a curl in a
+playbook task, a container file or Python is not read.
 
 ### qa-suite-cd-then-git
 
