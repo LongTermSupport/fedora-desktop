@@ -31,7 +31,7 @@ The bug report collects:
 3. **Daemon Status** - Running/stopped, PID, uptime, request stats
 4. **Configuration** - Full hooks-daemon.yaml contents
 5. **Loaded Handlers** - Count by event type, list with priorities
-6. **Recent Logs** - Last 100 log entries (errors/warnings highlighted)
+6. **Recent Logs** - Last 100 log entries, and the last 100 from INFO upwards
 7. **Environment** - Relevant environment variables
 8. **Bug Description** - User's description for context
 9. **Health Summary** - Pass/fail checklist of all diagnostics
