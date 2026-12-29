@@ -22,7 +22,7 @@ import (
 
 var (
 	fullCommit  = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	pinnedGit   = regexp.MustCompile(`^git\+https://[^,\s]+\.git,[0-9a-f]{40}$`)
+	pinnedGit   = regexp.MustCompile(`^git\+https://[^,\s]+,[0-9a-f]{40}$`)
 	galaxyWords = regexp.MustCompile(`\bansible-galaxy\s+(?:(?:collection|role)\s+)?install\b(.*)`)
 	quoted      = regexp.MustCompile(`"[^"\n]*"|'[^'\n]*'`)
 )
@@ -99,12 +99,21 @@ func galaxyInstalls(script string) []galaxyInstall {
 			if word == "&&" || word == "||" || word == ";" || word == "|" || strings.HasPrefix(word, "2>") {
 				break
 			}
+			flag, value, joinedValue := strings.Cut(word, "=")
 			switch {
-			case word == "-r" || word == "--role-file" || word == "--requirements-file":
+			case flag == "-r" || flag == "--role-file" || flag == "--requirements-file":
+				if !joinedValue && i+1 < len(fields) {
+					i++
+					value = strings.Trim(fields[i], `"'`)
+				}
 				install.fromFile = true
-				i++
-			case word == "-p":
-				i++
+				if !isReadRequirements(value) {
+					install.unread = append(install.unread, "-r "+value)
+				}
+			case slices.Contains(flagsWithValue, flag):
+				if !joinedValue {
+					i++
+				}
 			case !strings.HasPrefix(word, "-"):
 				install.named = append(install.named, word)
 			}
@@ -116,12 +125,25 @@ func galaxyInstalls(script string) []galaxyInstall {
 
 type galaxyInstall struct {
 	named    []string
+	unread   []string
 	fromFile bool
+}
+
+// flagsWithValue take the next word, which is therefore not a requirement.
+var flagsWithValue = []string{
+	"-p", "--collections-path", "--roles-path", "-s", "--server", "--token", "--api-key", "--timeout", "--keyring",
+}
+
+// isReadRequirements says whether this rule reads the file an install names: a requirements file
+// by name, at a path within the tree.
+func isReadRequirements(file string) bool {
+	return isRequirementsFile(file) && !path.IsAbs(file) && !strings.Contains(file, "$") && !strings.HasPrefix(path.Clean(file), "..")
 }
 
 func unpinnedInstalls(script string) []string {
 	var found []string
 	for _, install := range galaxyInstalls(script) {
+		found = append(found, install.unread...)
 		for _, name := range install.named {
 			if !pinnedGit.MatchString(name) {
 				found = append(found, name)

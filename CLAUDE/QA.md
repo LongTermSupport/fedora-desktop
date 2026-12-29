@@ -5657,7 +5657,8 @@ still running.
 **What it is.** An Ansible role or collection installed from the Galaxy index, or at a name that
 can move: a requirements file entry without its own source repository and a full commit, or an
 `ansible-galaxy ... install` in a Dockerfile, workflow or shell script that names anything but
-`git+https://<repository>.git,<full commit>`. The rule is `TestEveryGalaxyRequirementIsPinned` in
+`git+https://<repository>,<full commit>`, or a `-r` file the rule does not read (one not named
+`requirements*.yml`, outside the tree or held in a variable). The rule is `TestEveryGalaxyRequirementIsPinned` in
 `src-go/qa/toolchain`, with its fixtures beside it, run by the Go gate. It also holds the project
 image's commits equal to `requirements.yml`'s, and the self-update play's map of repository to
 collection name complete. Run it alone with `go -C src-go/qa test ./toolchain -run Galaxy`.

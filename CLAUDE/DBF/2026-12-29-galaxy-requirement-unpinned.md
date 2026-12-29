@@ -29,6 +29,10 @@ and Docker files in full.
 The rule found the same four instances. Its first form also reported message text that quotes the
 command, in two shell files; it now drops a quoted text that holds a space.
 
+An independent read then found that an install from a requirements file the rule does not read
+passed, and that a flag's value was reported as a requirement. Both have rows, red in a commit of
+their own.
+
 All four are fixed. `community.general` needs `community.library_inventory_filtering_v1`, which is
 named as a third entry.
 
