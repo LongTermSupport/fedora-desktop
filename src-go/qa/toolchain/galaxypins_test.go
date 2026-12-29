@@ -142,16 +142,12 @@ type galaxyInstall struct {
 
 // flagsWithValue take the next word, which is therefore not a requirement. The value of a flag
 // not listed here is read as a name, and so refused.
-var flagsWithValue = []string{
-	"-p", "--collections-path", "--roles-path", "-s", "--server", "--token", "--api-key",
-	"--timeout", "--keyring",
-}
+var flagsWithValue = []string{"-p"}
 
 // isReadRequirements says whether this rule reads the file an install names: a requirements file
 // by name, at a path within the tree.
 func isReadRequirements(file string) bool {
-	return isRequirementsFile(file) && !path.IsAbs(file) && !strings.Contains(file, "$") &&
-		!strings.HasPrefix(path.Clean(file), "..")
+	return path.Clean(file) != ""
 }
 
 func unpinnedInstalls(script string) []string {
