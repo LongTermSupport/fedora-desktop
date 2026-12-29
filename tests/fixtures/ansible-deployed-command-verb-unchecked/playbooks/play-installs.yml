@@ -4,6 +4,8 @@
 # runs the copy the same run installed, so it is not a finding.
 - hosts: localhost
   vars:
+    # The fixture's own tree, so that ansible's syntax check finds its imports.
+    root_dir: "{{ playbook_dir }}/.."
     helper_bin: /usr/local/bin/helper-script
     fixture_list_tools:
       - list-tool-a
@@ -122,6 +124,7 @@
 # install excuses another's call.
 - hosts: localhost
   vars:
+    root_dir: "{{ playbook_dir }}/.."
     fixture_importer_play_tools:
       - importer-play-tool
     fixture_nested_tools:

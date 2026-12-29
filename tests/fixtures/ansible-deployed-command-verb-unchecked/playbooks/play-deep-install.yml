@@ -4,6 +4,8 @@
 # after that import, in this play or in a task file it imports after it, meets the copy this
 # run installed.
 - hosts: localhost
+  vars:
+    root_dir: "{{ playbook_dir }}/.."
   tasks:
     - name: Install deep-tool through a task file that imports another
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-deep-outer.yml"

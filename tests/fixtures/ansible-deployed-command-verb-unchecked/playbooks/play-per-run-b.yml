@@ -3,6 +3,7 @@
 # tasks/install-per-run.yml; its run installs per-run-b.
 - hosts: localhost
   vars:
+    root_dir: "{{ playbook_dir }}/.."
     fixture_per_run_tools:
       - per-run-b
   tasks:

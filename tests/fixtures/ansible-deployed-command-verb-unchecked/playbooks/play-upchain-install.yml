@@ -3,6 +3,8 @@
 # tasks/upchain-middle.yml, which imports tasks/upchain-caller.yml, where the call is. The
 # call is two imports below the install and meets the copy this run installed.
 - hosts: localhost
+  vars:
+    root_dir: "{{ playbook_dir }}/.."
   tasks:
     - name: Install upchain-tool
       ansible.builtin.copy:

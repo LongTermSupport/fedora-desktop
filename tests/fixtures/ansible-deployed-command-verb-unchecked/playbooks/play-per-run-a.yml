@@ -4,6 +4,7 @@
 # installs per-run-a, not per-run-b, which only playbooks/play-per-run-b.yml lists.
 - hosts: localhost
   vars:
+    root_dir: "{{ playbook_dir }}/.."
     fixture_per_run_tools:
       - per-run-a
   tasks:
