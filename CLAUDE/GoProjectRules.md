@@ -5362,8 +5362,9 @@ fail. A caller that judges only the exit status then takes the error page for th
 **What it flags**, tests included: an `execx.Cmd` literal whose `Name` is the constant `curl`, or a
 path ending in it, and whose words hold neither `--fail`, `--fail-with-body` or a short `f` (alone or
 in a group such as `-fsSL`), nor a `-w` or `--write-out` whose own value prints the HTTP status
-(`%{http_code}`, `%{response_code}`; the same words sent as data do not count). `Args` held in a variable are read from every value the file
-gives it. Words the rule cannot see (a parameter, a function's result) are flagged.
+(`%{http_code}`, `%{response_code}`; the same words sent as data do not count). `Args` held in a
+variable are read from every value the file gives it. Words the rule cannot see (a parameter, a
+function's result) are flagged.
 
 **Known limits**: a program name built at run time or kept in a table (`internal/open`'s handlers,
 whose curl has `-fsSL`), a flag added on one path only, and a printed status that nothing reads.

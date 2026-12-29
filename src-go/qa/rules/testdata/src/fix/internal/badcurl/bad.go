@@ -33,6 +33,7 @@ func early(url string) execx.Cmd {
 }
 
 // thrownAway keeps no answer, and its caller still takes exit 0 for one.
+// pin: passes before and after.
 func thrownAway(url string) execx.Cmd {
 	return execx.Cmd{Name: "curl", Args: []string{"-sS", "-o", "/dev/null", url}} // want `curl without --fail`
 }
