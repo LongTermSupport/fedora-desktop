@@ -1,0 +1,17 @@
+---
+# Fixture for deployed-command-verb-unchecked: a play that installs pair-tool and calls it,
+# which playbooks/play-imports-tagged.yml imports with the tag gamma.
+- hosts: localhost
+  tasks:
+    - name: Install pair-tool
+      ansible.builtin.copy:
+        src: pair-tool
+        dest: /usr/local/bin/pair-tool
+        mode: "0755"
+      tags: [delta]
+
+    # The importer's gamma is not read; it reaches the install and the call alike.
+    - name: Call pair-tool
+      ansible.builtin.command: /usr/local/bin/pair-tool --new-verb  # LEFT-OUT: tags an import_playbook gives are not read
+      changed_when: false
+      tags: [delta]

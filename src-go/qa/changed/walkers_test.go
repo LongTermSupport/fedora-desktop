@@ -81,6 +81,21 @@ var treeWalkers = []treeWalker{
 		dir := path.Dir(rel)
 		return path.Ext(rel) == ".md" && (dir == "CLAUDE" || dir == "docs" || path.Dir(dir) == "docs")
 	}},
+	{"qa/ansible", "qa/ansible/deployedverb_test.go", func(rel string) bool {
+		return under(rel, "tests/fixtures/ansible-deployed-command-verb-unchecked") && path.Ext(rel) == ".yml"
+	}},
+	// pin: passes before and after. No test fails without this row; with it, the walk test
+	// holds the routing for these files.
+	{"qa/toolchain", "qa/toolchain/galaxypins_test.go", func(rel string) bool {
+		base := path.Base(rel)
+		switch {
+		case strings.HasPrefix(base, "requirements") && isYAML(rel), strings.Contains(base, "Dockerfile"):
+			return true
+		case path.Ext(base) == ".bash" || path.Ext(base) == ".sh":
+			return !strings.HasPrefix(base, "test-") && !strings.HasPrefix(rel, "tests/")
+		}
+		return path.Dir(rel) == ".github/workflows" && isYAML(rel)
+	}},
 	{"qa/toolchain", "qa/toolchain/pins_test.go", func(rel string) bool { return path.Dir(rel) == ".github/workflows" && isYAML(rel) }},
 	{"qa/toolchain", "qa/toolchain/releaseworkflow_test.go", func(rel string) bool {
 		return under(rel, ".github/actions") && path.Base(rel) == "action.yml"
