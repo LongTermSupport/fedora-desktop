@@ -1430,6 +1430,9 @@ rules:
     message: >
       curl-answer-no-fail: curl exits 0 on an HTTP error, so the error page is taken for the answer.
       Add --fail, or print the status with -w and judge it. See CLAUDE/QA.md "curl-answer-no-fail".
+    paths:
+      exclude:
+        - 'tests/fixtures/download-without-fail/**'
     languages: [bash]
     severity: ERROR
     metadata:

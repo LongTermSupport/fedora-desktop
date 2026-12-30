@@ -2703,7 +2703,8 @@ taken for the answer (issue #801).
 **How to fix a finding.** Add `--fail`, or print the status with `-w '%{http_code}'` and judge it.
 
 **What it does not see.** A curl piped on with no substitution round it, one that writes its answer
-to a file read later, one held in a variable or named by one (`$VAR/bin/curl`) or by a relative path
+to a file read later, one in `tests/fixtures/download-without-fail/` (that folder holds the flagged
+curl examples of the rule `download-without-fail`), one held in a variable or named by one (`$VAR/bin/curl`) or by a relative path
 (`./curl`), or run through any other command (`env`, `nice`, `xargs`), one after `;` or `||` inside a
 substitution, one after an unpaired quote on its line, and a
 printed status that nothing reads. The first two need a parser that follows the
