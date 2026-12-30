@@ -21,7 +21,7 @@ Technical deep dive into how the project is structured and how it works.
 ```
 fedora-desktop/
 ├── ansible.cfg                    # Ansible configuration
-├── requirements.yml               # Ansible Galaxy dependencies
+├── requirements.yml               # Ansible role and collections, at full commits
 ├── run.bash                      # Bootstrap installer script
 ├── vault-pass.secret             # Vault password (gitignored)
 ├── CLAUDE.md                     # Claude Code instructions

@@ -1,0 +1,7 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file playbooks/play-upchain-install.yml
+# imports after installing upchain-tool; it installs nothing and imports
+# tasks/upchain-caller.yml.
+
+- name: Tasks that call upchain-tool
+  ansible.builtin.import_tasks: "{{ root_dir }}/tasks/upchain-caller.yml"

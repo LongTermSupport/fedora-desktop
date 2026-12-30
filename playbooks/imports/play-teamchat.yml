@@ -51,6 +51,8 @@
 #            6); with teamchat_only_teams it applies one team. A run without units (or member) does
 #            not re-apply every team for a base unit change (or a new member program, which the TLS
 #            terminators run); run units and member with it after such a change.
+# units and teams also run admin's part: they call teamchat-admin with verbs a later release
+# added, so the pinned release is installed, checked and linked first (issue #709).
 #
 # Inputs (inventory variables of the target; the names are paths.HostVar*):
 #   teamchat_owner_group     required: the group that may read the status records. Made if absent.

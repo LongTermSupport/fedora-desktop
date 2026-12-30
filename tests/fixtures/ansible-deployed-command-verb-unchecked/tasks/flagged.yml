@@ -1,0 +1,362 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file no play imports after installing the
+# commands it calls, so each call below may meet a copy older than its verb. Each line with the
+# finding marker is a finding; no other line is.
+
+# Only a stat that the file is there, as tasks/nvidia-boot-image.yml had (issue #709).
+- name: Check the tool is installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/tool
+  register: fixture_tool
+
+- name: Assert the tool is installed
+  ansible.builtin.assert:
+    that: fixture_tool.stat.exists
+    fail_msg: /usr/local/bin/tool is missing. Run playbooks/play-installs.yml first.
+
+- name: Read the newest thing (argv)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --newest]
+  register: fixture_newest
+  changed_when: false
+
+- name: Read the newest thing (free form)
+  ansible.builtin.command: /usr/local/bin/tool --newest  # EXPECT-FINDING
+  changed_when: false
+
+- name: Read the newest thing (shell)
+  ansible.builtin.shell: |  # EXPECT-FINDING
+    set -euo pipefail
+    sudo /usr/local/bin/tool --newest | cat
+  changed_when: false
+
+- name: Read the newest thing (found on PATH)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [tool, --newest]
+  changed_when: false
+
+- name: Name the helper script
+  ansible.builtin.set_fact:
+    fixture_helper: /usr/local/bin/helper-script
+
+- name: Ask the helper script through a variable
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: ["{{ fixture_helper }}", report]
+  changed_when: false
+
+- name: Ask the helper script through its interpreter
+  ansible.builtin.command: /usr/bin/python3 /usr/local/bin/helper-script --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask the user's tool for a verb
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: ["/home/{{ user_login }}/.local/bin/user-tool", seats, list]
+  changed_when: false
+
+# The help is read, but nothing asserts the verb is in it.
+- name: Read the tool's help
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --help]
+  register: fixture_help
+  changed_when: false
+
+- name: Assert the help was read
+  ansible.builtin.assert:
+    that: fixture_help.rc == 0
+    fail_msg: The tool's help could not be read. Run playbooks/play-installs.yml first.
+
+- name: Read the floor after an unrelated assert
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --floor]
+  changed_when: false
+
+# The verb is asserted, but the message names no play to run.
+- name: Assert the help names --deep
+  ansible.builtin.assert:
+    that: "'--deep' in fixture_help.stdout"
+    fail_msg: The tool is too old.
+
+- name: Read deep
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --deep]
+  changed_when: false
+
+# The exit is tolerated, but nothing after it names the play.
+- name: Ask the tool for its depth
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --depth]
+  register: fixture_depth
+  changed_when: false
+  failed_when: false  # FAIL-FAST-OK: fixture
+
+- name: Assert the depth was read
+  ansible.builtin.assert:
+    that: fixture_depth.rc in [0, 1]
+    fail_msg: The tool could not read the depth.
+
+# The verb and the play are named, but the assert tests something other than the help read.
+- name: Assert --wide is a known option
+  ansible.builtin.assert:
+    that: "'--wide' in fixture_known_options"
+    fail_msg: The tool predates --wide. Run playbooks/play-installs.yml first.
+
+- name: Read wide
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --wide]
+  changed_when: false
+
+# The help is asserted for the first flag only; the second may be newer.
+- name: Assert the help names --tall
+  ansible.builtin.assert:
+    that: "'--tall' in fixture_help.stdout"
+    fail_msg: The tool predates --tall. Run playbooks/play-installs.yml first.
+
+- name: Read tall and narrow
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --tall, --narrow]
+  changed_when: false
+
+# The help is asserted for a longer flag that only begins with the one the call uses.
+- name: Assert the help names --shallowest
+  ansible.builtin.assert:
+    that: "'--shallowest' in fixture_help.stdout"
+    fail_msg: The tool predates --shallowest. Run playbooks/play-installs.yml first.
+
+- name: Read shallow
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, --shallow]
+  changed_when: false
+
+# An argv given as a template of Jinja list literals: the first element names the command,
+# each quoted string is an argument word, and any other element is a value.
+- name: Name the tool's path
+  ansible.builtin.set_fact:
+    fixture_tool_bin: /usr/local/bin/tool
+
+- name: Apply a phase (an argv list literal, through a variable)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'apply', '--phase', 'absent', '--only-teams', fixture_teams | join(',')] }}"
+  changed_when: false
+
+- name: Read the newest thing (an argv list literal, the command quoted)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ ['/usr/local/bin/tool', '--newest'] }}"
+  changed_when: false
+
+# print is asserted; the flag the conditional list adds is not, and may be newer.
+- name: Assert the help names print
+  ansible.builtin.assert:
+    that: "'print' in fixture_help.stdout"
+    fail_msg: The tool predates print. Run playbooks/play-installs.yml first.
+
+- name: Print each unit (joined list literals, a flag in a conditional one)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'print'] + ([] if fixture_starts else ['--no-start']) + [item.split('\t')[0]] }}"
+  loop: "{{ fixture_units }}"
+  changed_when: false
+
+# Commands play-installs.yml installs by a loop or by copying a directory.
+- name: Ask a looped script
+  ansible.builtin.command: /usr/local/bin/other-loop-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a script listed by with_items
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [items-tool, report]
+  changed_when: false
+
+- name: Push through a helper installed per entry
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: ["/home/{{ user_login }}/.local/bin/dict-tool-push", --dry-run, /tmp/x]
+  changed_when: false
+
+- name: Ask a command of the copied directory
+  ansible.builtin.command: /usr/local/bin/dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+# Commands play-installs.yml installs by with_list, by a loop over a list variable, by an
+# unarchive include, and by a directory copy with a relative src.
+- name: Ask a script listed by with_list
+  ansible.builtin.command: /usr/local/bin/list-only-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a script a play variable lists
+  ansible.builtin.command: /usr/local/bin/list-tool-b --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Scan with the unpacked tool
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [unarch-tool, detect, --source, .]
+  changed_when: false
+
+- name: Ask a command of the relative directory
+  ansible.builtin.command: /usr/local/bin/rel-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+# Commands installed by directory copies whose src the importer names, in the import's vars and
+# in its play's vars, and whose src is a literal loop's item (review 5, N15).
+- name: Ask a command of the directory the import names
+  ansible.builtin.command: /usr/local/bin/importer-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command of the directory the importing play names
+  ansible.builtin.command: /usr/local/bin/importer-play-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command of the directory a loop names
+  ansible.builtin.command: /usr/local/bin/item-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+# Commands installed into a dest the importer names: a single-file copy, template and get_url,
+# a loop, and a directory copy (review 6, N18).
+- name: Ask a command copied into the directory the import names
+  ansible.builtin.command: /usr/local/bin/dest-file-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command rendered into the directory the import names
+  ansible.builtin.command: /usr/local/bin/dest-template-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command downloaded into the directory the import names
+  ansible.builtin.command: /usr/local/bin/dest-url-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command a loop copied into the directory the import names
+  ansible.builtin.command: /usr/local/bin/dest-loop-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command of the directory copied into the directory the importing play names
+  ansible.builtin.command: /usr/local/bin/dest-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+# Commands of repository directory copies whose remote_src is a variable: one the play sets
+# false, and one no scanned file sets (review 6, N19).
+- name: Ask a command of the directory copied with remote_src false
+  ansible.builtin.command: /usr/local/bin/rs-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command of the directory copied with an unread remote_src
+  ansible.builtin.command: /usr/local/bin/rs-doubt-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+# Commands play-installs.yml installs by the forms of review 7, N22.
+- name: Ask a command a loop installs by its own loop_var
+  ansible.builtin.command: /usr/local/bin/loopvar-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command copied into the commands directory
+  ansible.builtin.command: /usr/local/bin/dirdest-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command rendered into the bare commands directory
+  ansible.builtin.command: /usr/local/bin/bare-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command a loop copied into the commands directory
+  ansible.builtin.command: /usr/local/bin/loopdir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command a fileglob found
+  ansible.builtin.command: /usr/local/bin/glob-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command a negated fileglob found ([!b]* is "not b", as Python's glob reads it)
+  ansible.builtin.command: /usr/local/bin/neg-glob-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command a fileglob lookup found
+  ansible.builtin.command: /usr/local/bin/lookup-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+- name: Ask a command downloaded into the commands directory
+  ansible.builtin.command: /usr/local/bin/url-dir-tool --report  # EXPECT-FINDING
+  changed_when: false
+
+# Not known to the rule (play-installs.yml's records): a download whose name the server or a
+# host's URL picks, and a fileglob whose pattern a host names.
+- name: Ask a command a host's URL names
+  ansible.builtin.command: /usr/local/bin/server-named-tool --report
+  changed_when: false
+
+- name: Ask a command a host's fileglob found
+  ansible.builtin.command: /usr/local/bin/unset-glob-tool --report
+  changed_when: false
+
+# Commands play-installs.yml installs by loops over lists that vars files set.
+- name: Scan with a tool a vars_files file lists
+  ansible.builtin.command: /usr/local/bin/varfile-tool scan  # EXPECT-FINDING
+  changed_when: false
+
+- name: Scan with a tool a relative vars_files file lists
+  ansible.builtin.command: /usr/local/bin/relvars-tool scan  # EXPECT-FINDING
+  changed_when: false
+
+- name: Scan with a tool a repository vars file lists
+  ansible.builtin.command: /usr/local/bin/repo-tool scan  # EXPECT-FINDING
+  changed_when: false
+
+# A conditional picks one of two whole argvs: each is its own call, so status is asserted but
+# list, the first argument of the other, is not.
+- name: Assert the help names status
+  ansible.builtin.assert:
+    that: "'status' in fixture_help.stdout"
+    fail_msg: The tool predates status. Run playbooks/play-installs.yml first.
+
+- name: Ask the status, or list (a conditional between two list literals)
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'status'] if fixture_one else [fixture_tool_bin, 'list'] }}"
+  changed_when: false
+
+# Commands an imported task file of play-installs.yml installs by loops over lists the importer
+# sets: in the import's vars, and in the importing play's vars.
+- name: Scan with a tool the import's vars list
+  ansible.builtin.command: /usr/local/bin/importer-tool scan  # EXPECT-FINDING
+  changed_when: false
+
+- name: Scan with a tool the importing play's vars list
+  ansible.builtin.command: /usr/local/bin/importer-play-tool scan  # EXPECT-FINDING
+  changed_when: false
+
+# A command a task file installs by a loop over a list its importer's importer sets (review 4,
+# N11).
+- name: Scan with a tool the play lists two imports away
+  ansible.builtin.command: /usr/local/bin/nested-tool scan  # EXPECT-FINDING
+  changed_when: false
+
+# The command's path built with ~ (review 4, N9): its last part is a string literal path, so
+# the command is that path's file name.
+- name: Ask the user's tool through a path built with ~
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ ['/home/' ~ user_login ~ '/.local/bin/user-tool', 'concat-verb'] }}"
+  changed_when: false
+
+# A flag held in a list variable (review 4, N10): reap is asserted, but the flag each list the
+# variable can be holds is not, and may be newer.
+- name: Name the yes flag
+  ansible.builtin.set_fact:
+    fixture_yes: "{{ ['--yes'] if fixture_apply | default(false) | bool else [] }}"
+
+- name: Assert the help names reap
+  ansible.builtin.assert:
+    that: "'reap' in fixture_help.stdout"
+    fail_msg: The tool predates reap. Run playbooks/play-installs.yml first.
+
+- name: Reap, with the flag a template list variable may hold
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'reap', '/dev/stdin'] + fixture_yes }}"
+  changed_when: false
+
+- name: Reap, with the flag a YAML list variable holds
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ [fixture_tool_bin, 'reap'] + fixture_force_flags }}"
+  vars:
+    fixture_force_flags: [--force]
+  changed_when: false
+
+# A verb taken from the call's loop item (review 8, N28), with nothing checking it: each item
+# the loop lists is judged as the call's verb.
+- name: Sweep with each verb the loop lists, unchecked
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, "{{ item }}"]
+  loop: [sweep-c]
+  changed_when: false

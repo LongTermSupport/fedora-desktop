@@ -1,0 +1,425 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file no play imports after installing the
+# commands it calls, where every call with a verb is checked first. No line here is a finding.
+
+# The help is read and the verb asserted in it, naming the play that installs the tool.
+- name: Read what the installed tool accepts
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --help]
+  register: fixture_tool_help
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed tool has --newest
+  ansible.builtin.assert:
+    that: "'--newest' in fixture_tool_help.stdout"
+    fail_msg: >-
+      The installed tool predates --newest: run playbooks/play-installs.yml first.
+
+- name: Read the newest thing
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --newest]
+  changed_when: false
+
+# Every flag the call uses is asserted in the help read; a flag's value is no verb.
+- name: Assert the installed tool has --newest and --limit
+  ansible.builtin.assert:
+    that:
+      - "'--newest' in fixture_tool_help.stdout"
+      - "'--limit' in fixture_tool_help.stdout"
+    fail_msg: >-
+      The installed tool predates --newest or --limit: run playbooks/play-installs.yml first.
+
+- name: Read the newest things, five of them
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --newest, --limit, "5"]
+  changed_when: false
+
+# A negative number or a bare - (stdin) is a value, not a flag a later commit could add.
+- name: Read the newest things from stdin, with no limit
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --newest, --limit, "-1", "-"]
+  changed_when: false
+
+# The play-nvidia pattern: the exit is the answer, and any exit but the expected ones names
+# the play that installs the tool.
+- name: Ask whether the tool's floor is free
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --floor]
+  register: fixture_floor
+  changed_when: false
+  failed_when: false  # FAIL-FAST-OK: fixture probe — the exit status is the answer, read below
+
+- name: Assert the floor was read
+  ansible.builtin.assert:
+    that: fixture_floor.rc in [0, 1]
+    fail_msg: >-
+      /usr/local/bin/tool --floor exited {{ fixture_floor.rc }}: it is missing or older than
+      --floor. Run playbooks/play-installs.yml (it installs the tool), then this play again.
+
+# Asking for help or a version is no verb.
+- name: Read the tool's version
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --version]
+  changed_when: false
+
+# No argument at all.
+- name: Run the helper script
+  ansible.builtin.command: /usr/local/bin/helper-script
+  changed_when: false
+
+# The system's git, found on PATH; the git installed above is off PATH, in a libexec directory.
+- name: Read a git setting
+  ansible.builtin.command:
+    argv: [git, config, --global, --get, user.name]
+  changed_when: false
+
+# A command this repository does not install.
+- name: Read the kernel's boot entry
+  ansible.builtin.command:
+    argv: [grubby, --info, /boot/vmlinuz]
+  changed_when: false
+
+# An argv given as a template of Jinja list literals, its verb and its conditional flag both
+# asserted in the help read.
+- name: Name the tool's path
+  ansible.builtin.set_fact:
+    fixture_tool_bin: /usr/local/bin/tool
+
+- name: Assert the installed tool has print and --no-start
+  ansible.builtin.assert:
+    that:
+      - "'print' in fixture_tool_help.stdout"
+      - "'--no-start' in fixture_tool_help.stdout"
+    fail_msg: >-
+      The installed tool predates print or --no-start: run playbooks/play-installs.yml first.
+
+- name: Print each unit
+  ansible.builtin.command:
+    argv: "{{ [fixture_tool_bin, 'print'] + ([] if fixture_starts else ['--no-start']) + [item.split('\t')[0]] }}"
+  loop: "{{ fixture_units }}"
+  changed_when: false
+
+# The help read names the tool through the variable the call uses (issue #714): the same
+# command, so the check counts.
+- name: Read what the installed tool accepts, through its variable
+  ansible.builtin.command:
+    argv: ["{{ fixture_tool_bin }}", --help]
+  register: fixture_tool_help_var
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed tool has --sideways
+  ansible.builtin.assert:
+    that: "'--sideways' in fixture_tool_help_var.stdout"
+    fail_msg: >-
+      The installed tool predates --sideways: run playbooks/play-installs.yml first.
+
+- name: Read sideways
+  ansible.builtin.command:
+    argv: ["{{ fixture_tool_bin }}", --sideways]
+  changed_when: false
+
+# What the rule leaves out (CLAUDE/QA.md, "What it leaves out, and why"), kept as a record: a
+# sub-verb is a value to the rule, so only seats is judged, though list may be the newer part.
+- name: Read what the installed user tool accepts
+  ansible.builtin.command:
+    argv: ["/home/{{ user_login }}/.local/bin/user-tool", --help]
+  register: fixture_user_tool_help
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed user tool has seats
+  ansible.builtin.assert:
+    that: "'seats' in fixture_user_tool_help.stdout"
+    fail_msg: >-
+      The installed user-tool predates seats: run playbooks/play-installs.yml first.
+
+- name: List the seats
+  ansible.builtin.command:  # LEFT-OUT: the sub-verb list is a value, not judged
+    argv: ["/home/{{ user_login }}/.local/bin/user-tool", seats, list]
+  changed_when: false
+
+# Only the command is a literal list element; its arguments are values.
+- name: Run the tool on the arguments given
+  ansible.builtin.command:
+    argv: "{{ [fixture_tool_bin] + fixture_tool_args }}"
+  changed_when: false
+
+# The failure tolerated and the register tested through a variable the assert's own vars
+# define from it (play-agent-bus-element's copy-look): the assert tests the register.
+- name: Copy the look with the tool
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, copy-look, --from, a]
+  register: fixture_look
+  changed_when: false
+  failed_when: false  # FAIL-FAST-OK: fixture probe — the exit status is read by the assert below
+
+- name: Assert the look was copied
+  ansible.builtin.assert:
+    that: fixture_look_failed | length == 0
+    fail_msg: >-
+      The installed tool predates copy-look: run playbooks/play-installs.yml first.
+  vars:
+    fixture_look_failed: "{{ [fixture_look] | rejectattr('rc', 'eq', 0) | list }}"
+
+# The same, through a variable a set_fact of this file defines from the register.
+- name: Paste the look with the tool
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, paste-look]
+  register: fixture_paste
+  changed_when: false
+  failed_when: false  # FAIL-FAST-OK: fixture probe — the exit status is read by the assert below
+
+- name: Name the failed paste
+  ansible.builtin.set_fact:
+    fixture_paste_failed: "{{ fixture_paste.rc != 0 }}"
+
+- name: Assert the look was pasted
+  ansible.builtin.assert:
+    that: not fixture_paste_failed
+    fail_msg: >-
+      The installed tool predates paste-look: run playbooks/play-installs.yml first.
+
+# A flag a list variable may hold, asserted with the verb: each list it can be is checked.
+- name: Name the yes flag
+  ansible.builtin.set_fact:
+    fixture_clean_yes: "{{ ['--yes'] if fixture_apply | default(false) | bool else [] }}"
+
+- name: Assert the installed tool has reap and --yes
+  ansible.builtin.assert:
+    that:
+      - "'reap' in fixture_tool_help_var.stdout"
+      - "'--yes' in fixture_tool_help_var.stdout"
+    fail_msg: >-
+      The installed tool predates reap or --yes: run playbooks/play-installs.yml first.
+
+- name: Reap, yes or not
+  ansible.builtin.command:
+    argv: "{{ [fixture_tool_bin, 'reap'] + fixture_clean_yes }}"
+  changed_when: false
+
+# What the rule leaves out, kept as a record (review 5, N14): a flag asserted bare counts as
+# checked, though another verb's usage (sweep's) may print the same flag, so a copy that has
+# sweep and purge but whose purge predates --force passes the assert.
+- name: Assert the installed tool has purge and --force
+  ansible.builtin.assert:
+    that:
+      - "'purge' in fixture_tool_help_var.stdout"
+      - "'--force' in fixture_tool_help_var.stdout"
+    fail_msg: >-
+      The installed tool predates purge or --force: run playbooks/play-installs.yml first.
+
+- name: Purge with force
+  ansible.builtin.command:  # LEFT-OUT: a flag asserted bare, which another verb may print
+    argv: ["{{ fixture_tool_bin }}", purge, --force]
+  changed_when: false
+
+# What the rule leaves out, kept as a record: an argv written as a template that is no Jinja
+# list literals cannot be read, so it gives no call, though it runs tool with a verb.
+- name: Run the tool through a split string
+  ansible.builtin.command:  # LEFT-OUT: an argv template the rule cannot read
+    argv: "{{ ('/usr/local/bin/tool --unread-verb') | split(' ') }}"
+  changed_when: false
+
+# A verb taken from the call's loop item (review 8, N28): the call is judged once per item the
+# loop lists, the item in place as an install's is, so each verb here is checked.
+- name: Read what the installed tool accepts, for the looped verbs
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --help]
+  register: fixture_tool_help_loop
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed tool has sweep-a and sweep-b
+  ansible.builtin.assert:
+    that:
+      - "'sweep-a' in fixture_tool_help_loop.stdout"
+      - "'sweep-b' in fixture_tool_help_loop.stdout"
+    fail_msg: >-
+      The installed tool predates sweep-a or sweep-b: run playbooks/play-installs.yml first.
+
+- name: Sweep with each verb the loop lists
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, "{{ item }}"]
+  loop: [sweep-a, sweep-b]
+  changed_when: false
+
+- name: Sweep with each verb by its key, under the loop's own name
+  ansible.builtin.command: /usr/local/bin/tool {{ fixture_sweep.verb }}
+  loop:
+    - verb: sweep-a
+    - verb: sweep-b
+  loop_control:
+    loop_var: fixture_sweep
+  changed_when: false
+
+# A check written with the call's own loop (review 9, N30): the assert tests each item, as a
+# bare name or as a template, so each verb the call runs is checked.
+- name: Read what the installed tool accepts, for the verbs a looped assert checks
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, --help]
+  register: fixture_tool_help_each
+  changed_when: false
+  check_mode: false
+
+- name: Assert the installed tool has each verb, by the bare item
+  ansible.builtin.assert:
+    that: item in fixture_tool_help_each.stdout
+    fail_msg: >-
+      The installed tool predates {{ item }}: run playbooks/play-installs.yml first.
+  loop: [tidy-a, tidy-b]
+
+- name: Tidy with each verb the bare item checks
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, "{{ item }}"]
+  loop: [tidy-a, tidy-b]
+  changed_when: false
+
+- name: Assert the installed tool has each verb, by the item's template
+  ansible.builtin.assert:
+    that: "'{{ item }}' in fixture_tool_help_each.stdout"
+    fail_msg: >-
+      The installed tool predates {{ item }}: run playbooks/play-installs.yml first.
+  loop: [tidy-c, tidy-d]
+
+- name: Tidy with each verb the item's template checks
+  ansible.builtin.command: /usr/local/bin/tool {{ item }}
+  loop: [tidy-c, tidy-d]
+  changed_when: false
+
+# A verb given through a scalar variable (review 9, N31): the task's own vars name it, or the
+# loop item through it, and the assert checks the verb it resolves to.
+- name: Assert the installed tool has the verbs its vars give
+  ansible.builtin.assert:
+    that:
+      - "'trim-a' in fixture_tool_help_each.stdout"
+      - "'trim-b' in fixture_tool_help_each.stdout"
+    fail_msg: >-
+      The installed tool predates trim-a or trim-b: run playbooks/play-installs.yml first.
+
+- name: Trim with the verb the task's vars give
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, "{{ fixture_trim_verb }}"]
+  vars:
+    fixture_trim_verb: trim-a
+  changed_when: false
+
+- name: Trim with the verb the task's vars take from the loop item
+  ansible.builtin.command: /usr/local/bin/tool {{ fixture_trim_item }}
+  vars:
+    fixture_trim_item: "{{ item }}"
+  loop: [trim-b]
+  changed_when: false
+
+# Files a fileglob does not install (review 9, N32): Ansible's fileglob matches as Python's glob
+# does, so playbooks/play-installs.yml's "glob-bin/*" skips the dotfile .dot-glob-tool and its
+# "neg-glob-bin/[!b]*" skips bang-glob-tool. Nothing installs either, so neither call is one.
+- name: Scan with the dotfile no fileglob installs
+  ansible.builtin.command:
+    argv: [/usr/local/bin/.dot-glob-tool, --scan]
+  changed_when: false
+
+- name: Scan with the file the negated fileglob leaves out
+  ansible.builtin.command:
+    argv: [/usr/local/bin/bang-glob-tool, --scan]
+  changed_when: false
+
+# A class whose range runs backwards holds no character for Python, so the pattern is one the
+# gate reads and finds nothing for (review 10, N36).
+- name: Print each file of a class that holds nothing
+  ansible.builtin.command: /usr/bin/printf {{ item }}
+  with_fileglob: "glob-bin/[z-a]*"
+  changed_when: false
+
+# What the rule leaves out (review 10, N35): a verb a filter makes is a value, its text known only
+# when the play runs, though its default is a string literal.
+- name: Trim with a verb a filter makes
+  ansible.builtin.command:  # LEFT-OUT: a verb a filter makes
+    argv: [/usr/local/bin/tool, "{{ fixture_unset_verb | default('trim') }}"]
+  changed_when: false
+
+# What the rule leaves out (review 9, N31): a verb given through a variable no scanned file
+# sets is a value once the run's variables are read, its value known only when the play runs.
+- name: Trim with a verb no scanned file sets
+  ansible.builtin.command:  # LEFT-OUT: a verb through a variable no scanned file sets
+    argv: [/usr/local/bin/tool, "{{ fixture_unset_verb }}"]
+  changed_when: false
+
+# What the rule leaves out, kept as a record (review 8, N28): a verb from a loop whose items
+# the gate cannot read (a variable no scanned file sets) is a value, so it is not judged.
+- name: Sweep with each verb of a list no scanned file sets
+  ansible.builtin.command:  # LEFT-OUT: a verb from a loop whose items the gate cannot read
+    argv: [/usr/local/bin/tool, "{{ item }}"]
+  loop: "{{ fixture_unread_verbs }}"
+  changed_when: false
+
+# What the rule leaves out (the seventh review's N23, referred to the owner, issue in the DBF
+# report): a call behind sudo or env with options, behind a wrapper command, or after a shell
+# keyword is read with the option, the wrapper or the keyword as its command, so it gives no
+# call of tool, though each runs tool with a verb.
+- name: Run the tool as another user
+  ansible.builtin.command:  # LEFT-OUT: a call behind sudo or env with options
+    cmd: sudo -u root /usr/local/bin/tool --unread-verb
+  changed_when: false
+
+- name: Run the tool under a time limit
+  ansible.builtin.command:  # LEFT-OUT: a call behind a wrapper command such as timeout
+    cmd: timeout 30 /usr/local/bin/tool --unread-verb
+  changed_when: false
+
+- name: Test the tool's answer
+  ansible.builtin.shell:  # LEFT-OUT: a call after a shell keyword (if, then, !)
+    cmd: |
+      set -euo pipefail
+      if /usr/local/bin/tool --unread-verb; then echo yes; fi
+  changed_when: false
+
+# What the rule leaves out (the eighth review's N26, referred to the owner in issue #716): a
+# backquoted command, a command line given to bash -c, a loop whose items are the command
+# lines, a command given under args: cmd:, an expect task and a pipe lookup each run tool with
+# a verb, but none is read as a call of tool.
+- name: Capture the tool's answer in backquotes
+  ansible.builtin.shell:  # LEFT-OUT: a backquoted command
+    cmd: x=`/usr/local/bin/tool --unread-verb`
+  changed_when: false
+
+- name: Run the tool through bash -c
+  ansible.builtin.command:  # LEFT-OUT: a command line given to bash -c
+    cmd: bash -c '/usr/local/bin/tool --unread-verb'
+  changed_when: false
+
+- name: Run each command line the loop lists
+  ansible.builtin.command:  # LEFT-OUT: a loop whose items are the command lines
+    cmd: "{{ item }}"
+  loop:
+    - /usr/local/bin/tool --unread-verb
+  changed_when: false
+
+- name: Run the tool given under args
+  ansible.builtin.command:  # LEFT-OUT: a command given under args cmd
+  args:
+    cmd: /usr/local/bin/tool --unread-verb
+  changed_when: false
+
+- name: Answer the tool's prompt
+  ansible.builtin.expect:  # LEFT-OUT: an expect task running the command
+    command: /usr/local/bin/tool --unread-verb
+    responses:
+      Continue: "yes"
+  changed_when: false
+
+- name: Read the tool's answer through a pipe lookup
+  ansible.builtin.set_fact:  # LEFT-OUT: a pipe lookup running the command
+    fixture_tool_piped: "{{ lookup('pipe', '/usr/local/bin/tool --unread-verb') }}"
+
+# What the rule leaves out (the eighth review's N27, referred to the owner in issue #716): a
+# command task that puts a command into a commands directory (play-installs.yml's go build -o
+# and install) is no install the rule knows, so a call of either is never judged.
+- name: Scan with the command go build installed
+  ansible.builtin.command: /usr/local/bin/gob-tool --unread-verb  # LEFT-OUT: installed by a command task (go build -o)
+  changed_when: false
+
+- name: Scan with the command install installed
+  ansible.builtin.command: /usr/local/bin/inst-tool --unread-verb  # LEFT-OUT: installed by a command task (install -m)
+  changed_when: false

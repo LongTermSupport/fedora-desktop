@@ -1,0 +1,16 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file two plays import, each setting the
+# list its loop installs (playbooks/play-per-run-a.yml, playbooks/play-per-run-b.yml). A run
+# installs only the items its own importer lists.
+
+- name: Install each tool the importing play lists
+  ansible.builtin.copy:
+    src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    mode: "0755"
+  loop: "{{ fixture_per_run_tools }}"
+
+# The run from play-per-run-a.yml reaches this call and installs only per-run-a.
+- name: Scan with the tool only play-per-run-b.yml lists
+  ansible.builtin.command: /usr/local/bin/per-run-b scan  # EXPECT-FINDING
+  changed_when: false
