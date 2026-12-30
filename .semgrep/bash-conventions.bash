@@ -1881,3 +1881,33 @@ fixture_suite_cd_then_git() {
     # ruleid: qa-gate-bare-git, ccy-host-git-unhardened
     git status
 }
+
+# The request named by a full path, after an environment assignment, or after sudo -u user.
+f_wide() {
+    # ruleid: curl-answer-no-fail
+    page=$(/usr/bin/curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(LANG=C curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo -u bob curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo -u bob LANG=C /usr/bin/curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo -nu bob curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo --user bob curl -sS "$url")
+    # ok: curl-answer-no-fail
+    page=$(sudo -nu bob curl -fsS "$url")
+    # ok: curl-answer-no-fail
+    page=$(sudo --user bob curl --fail -sS "$url")
+    # ok: curl-answer-no-fail
+    page=$(/usr/bin/curl --fail -sS "$url")
+    # ok: curl-answer-no-fail
+    page=$(LANG=C curl -fsS "$url")
+    # ok: curl-answer-no-fail
+    page=$(sudo -u bob curl -fsS "$url")
+    # ok: curl-answer-no-fail
+    page=$(sudo -u bob ls "$url")
+    # ok: curl-answer-no-fail
+    page=$(LANG=C echo curl "$url")
+}
