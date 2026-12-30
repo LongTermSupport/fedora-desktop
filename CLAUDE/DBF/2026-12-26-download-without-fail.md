@@ -1,7 +1,7 @@
 # Defence Before Fix: a download that is run or installed is told to fail on an HTTP error (issue #798)
 
-State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: one
-known place is left that the rule sees, and what happens to it is the owner's decision (below). The
+State: the fixes are on F44 (merge `a731fb0f8`). The rule is ready on its branch and unmerged: the one
+known place left was the owner's decision (below), and it now has its `-f`. The
 findings of six conformance reviews are answered here; the seventh,
 of the changes that answer the sixth and all that came after, found that they conform.
 
@@ -329,6 +329,7 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
   be a suppression, since that text carries the hazard.
 - Cost of fixing: one word.
 - Default: the rule stays unmerged, at full width.
+- Answered by the owner (2026-12-30): add `-f` to that one line. Done. Fixed: 9. Remaining: none.
 
 **3. Five places in code this work may not change.** "An [Instance] in code the [Practitioner] is not
 permitted to change is reported the same way, as a blocked decision with its count, and is never a
@@ -366,8 +367,8 @@ exclusion is a [Suppression] and belongs to the [Owner], whatever it is called."
 
 `scripts/qa-gates.tsv` runs the gate in `qa-all.bash`; `qa-changed.bash` runs it for any file that can
 hold a download. CI runs those two, as read from `.github/workflows/qa.yml`; this work did not change
-the workflow. The gate is red on the branch for the one known place, so there is no green run through
-the entry point yet, and there can be none until the second referral is answered.
+the workflow. The second referral is answered and its place has its `-f`; a green run through the
+entry point is still to be shown, by CI on this branch.
 
 **Edits made by a program:** the 62 recorded scenarios of `qa-changed` that now name the new check. The
 program below was run once on a copy and once on `src-go/qa/changed/testdata/deviations.json`; it added
