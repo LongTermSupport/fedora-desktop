@@ -1,0 +1,33 @@
+---
+# Fixture for deployed-command-verb-unchecked (review 7, N21): calls whose command, flags or
+# --help check are named through variables only the importer (playbooks/play-importer-calls.yml)
+# sets, in the import's vars. Each call is judged in the run that reaches it, through that run's
+# variables, so the command, the flags and the check are each read.
+
+# The command's directory is a variable the import sets.
+- name: Scan with a tool whose directory the import names
+  ansible.builtin.command: "{{ fixture_call_dir }}/call-dir-tool scan"  # EXPECT-FINDING
+  changed_when: false
+
+# The call's flags are a list variable the import sets.
+- name: Ask a tool with the flags the import lists
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: "{{ ['/usr/local/bin/importer-flag-tool'] + fixture_call_flags }}"
+  changed_when: false
+
+# ok: the --help read names the command through a variable the import sets, and the assert
+# after it covers scan and names the play.
+- name: Read the help of a tool the import names
+  ansible.builtin.command:
+    argv: ["{{ fixture_help_tool }}", --help]
+  register: fixture_help_var
+  changed_when: false
+
+- name: Assert the help names scan
+  ansible.builtin.assert:
+    that: "'scan' in fixture_help_var.stdout"
+    fail_msg: The tool predates scan. Run playbooks/play-installs.yml first.
+
+- name: Scan with the tool whose help was read
+  ansible.builtin.command: /usr/local/bin/help-var-tool scan
+  changed_when: false

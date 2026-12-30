@@ -1,0 +1,6 @@
+---
+# Stands for tasks/build-go-command.yml, so that ansible's syntax check finds the fixture's
+# imports. The rule reads the command from the importing task's vars.
+- name: Stand in for the Go command build
+  ansible.builtin.debug:
+    msg: "fixture: nothing is built"
