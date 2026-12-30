@@ -1,0 +1,6 @@
+---
+# Stands for tasks/ccy-release-command.yml, so that ansible's syntax check finds the fixture's
+# imports. The rule reads the command from the importing task's vars.
+- name: Stand in for the release command install
+  ansible.builtin.debug:
+    msg: "fixture: nothing is installed"

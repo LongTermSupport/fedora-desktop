@@ -1,0 +1,1 @@
+fixture: a command playbooks/play-installs.yml installs by copying this directory, its remote_src a variable no scanned file sets

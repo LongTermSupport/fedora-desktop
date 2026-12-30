@@ -114,7 +114,7 @@ cd ~/Projects/fedora-desktop
 ansible-galaxy install -r requirements.yml --force
 ```
 
-`--force` ensures collections pinned in `requirements.yml` are actually updated, not skipped because an older copy exists.
+`--force` replaces an older copy with the commit `requirements.yml` names, instead of skipping it.
 
 ### 5. Re-run the main playbook to reconcile drift
 
