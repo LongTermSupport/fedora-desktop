@@ -2681,8 +2681,10 @@ owns (hooks-daemon #1148). The exclusion goes when that fix lands.
 
 ### curl-answer-no-fail
 
-**What it is.** A captured curl (`$(curl …)`, backticks or `<(curl …)`, also spelled `\curl` or run
-after `cd … &&`, `timeout`, `sudo` or `command`) that has neither `--fail`, `--fail-with-body` or a
+**What it is.** A captured curl (`$(curl …)`, backticks or `<(curl …)`, also spelled `\curl` or by a
+full path such as `/usr/bin/curl`, or run after `cd … &&`, `timeout`, `sudo` (with its user or group
+option, as in `sudo -u bob` or `sudo --user bob`), an environment assignment such as `LANG=C`, or
+`command`) that has neither `--fail`, `--fail-with-body` or a
 short `f`, nor a `-w` or `--write-out` format that prints the HTTP status, nor an `-o` or `--output`
 of `/dev/null`. A flag of a following command or of a comment, or a word given as data, is not
 curl's. Quoted text gives no flag and ends nothing, so a bracket or a semicolon in a header is only
@@ -2700,8 +2702,9 @@ taken for the answer (issue #801).
 **How to fix a finding.** Add `--fail`, or print the status with `-w '%{http_code}'` and judge it.
 
 **What it does not see.** A curl piped on with no substitution round it, one that writes its answer
-to a file read later, one held in a variable or run through any other command (`env`, `nice`,
-`xargs`), one after `;` or `||` inside a substitution, one after an unpaired quote on its line, and a
+to a file read later, one held in a variable or named by one (`$VAR/bin/curl`) or by a relative path
+(`./curl`), or run through any other command (`env`, `nice`, `xargs`), one after `;` or `||` inside a
+substitution, one after an unpaired quote on its line, and a
 printed status that nothing reads. The first two need a parser that follows the
 answer, which a pattern is not. It reads shell scripts only: a curl in a playbook task, a container
 file or Python is not read.

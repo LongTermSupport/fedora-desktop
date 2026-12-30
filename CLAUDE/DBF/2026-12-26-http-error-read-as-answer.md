@@ -76,6 +76,16 @@ known false refusal.
   captured, red at `b873015ea` and fixed at `ed9573fd8`; quoted shell and comments, red at
   `267d089c3` and fixed at `36e87a628`. The run is the shell pattern gate, `scripts/qa-patterns.bash`,
   which self-tests every rule against `.semgrep/bash-conventions.bash`.
+- The shell rule was widened to a program named by a full path, one after an environment assignment
+  and one after `sudo` with a user or group option (`sudo -u bob`, `sudo -nu bob`,
+  `sudo --user bob`). Six cases the old rule missed were added, red at `85aaa96bf`; the widening is
+  the fix at `aee273aea`. A run of the self-test over both pairs, old rule and new rule on the same
+  fixture, found the old rule missing exactly those six lines and the new one none, with no other
+  rule of the file changed. The sweep of the wider rule was a text search over tracked shell and the
+  scripts under `files/` and `scripts/` for the three forms: the only lines were the fixture's own.
+  Forms still unseen (a path held in a variable or written `./curl`, a pipe, a file read later,
+  `env`, `nice` or `xargs` as the wrapper, a request after `;` or `||`) are the limits listed in the
+  catalogue section.
 - One order of arguments is untested: a redirect written before the fail flag, as in
   `curl -sS "$url" 2>&1 -f`. Alone in a small file the rule reads it as carrying the flag, but semgrep's bash grammar
   cannot parse that line in the fixture file, whether inside `$( )` or not, so no fixture holds it.
