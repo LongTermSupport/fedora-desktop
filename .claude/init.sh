@@ -2075,7 +2075,13 @@ if [[ -d "$PROJECT_PATH/.git" ]]; then
         # which overwrites this repository's own tracked config. Refusing here,
         # with the bootstrap instruction, is the useful answer.
 
-        if [[ "$has_self_install" != "true" ]] && [[ ! -f "$PROJECT_PATH/.claude/hooks-daemon.env" ]]; then
+        if [[ "$has_self_install" == "true" || -f "$PROJECT_PATH/.claude/hooks-daemon.env" ]]; then
+            :
+        elif _hd_prefix="$(git -C "$PROJECT_PATH" rev-parse --show-prefix 2> /dev/null)" && [[ -n "$_hd_prefix" ]]; then
+            # The origin just read is that of the repository around this one.
+            printf 'HOOKS DAEMON: git could not use %s/.git, so its origin is not known\n' \
+                "$PROJECT_PATH" >&2
+        else
             _HOOKS_DAEMON_REPO_UNCONFIGURED=true
             emit_hook_error "" "hooks_daemon_repo_detected" \
                 "This is the hooks-daemon repository. To set it up for development, run: scripts/bootstrap-self-install.sh"

@@ -248,13 +248,13 @@ RUN arch="$(dpkg --print-architecture)" \
     fi \
     && magick --version | head -n1
 
-# Install Ansible collections required by the project.
-# Versions pinned to known-good ranges (current latest: community.general 13.0.1,
-# ansible.posix 2.2.0); bump upper bounds when the project has been tested against
-# the next major.
+# The Ansible collections the project needs, each from its own repository at a full commit.
+# They are requirements.yml's commits (a test holds them equal), repeated here because this
+# image is rebuilt only when this file changes. community.general needs the third.
 RUN ansible-galaxy collection install \
-    "community.general>=9.0.0,<14.0.0" \
-    "ansible.posix>=1.5.0,<3.0.0"
+    "git+https://github.com/ansible-collections/community.general.git,f48609fcd539cb4dbecddbaaec4f3e1bcca86225" \
+    "git+https://github.com/ansible-collections/ansible.posix.git,e98d9a0756458be1ac710988498000973889075c" \
+    "git+https://github.com/ansible-collections/community.library_inventory_filtering.git,5f70dd8678885157cb186e8b64382a30cab3e12f"
 
 # Create mount points for read-only host filesystem access (debugging)
 # These will be bound at runtime via CCY --extra-mounts flag

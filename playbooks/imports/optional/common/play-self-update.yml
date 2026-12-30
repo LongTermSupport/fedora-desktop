@@ -42,6 +42,12 @@
     self_update_share_dir: /usr/local/share/fedora-desktop
     self_update_collections_dir: /usr/local/share/fedora-desktop/ansible-collections
     self_update_collections_stamp: /usr/local/share/fedora-desktop/ansible-collections.requirements-sha256
+    # requirements.yml names a collection by its repository; this is the collection each
+    # installs, and so the directory it is looked for in. A repository with no row fails the play.
+    self_update_collection_names:
+      "https://github.com/ansible-collections/community.general.git": community.general
+      "https://github.com/ansible-collections/ansible.posix.git": ansible.posix
+      "https://github.com/ansible-collections/community.library_inventory_filtering.git": community.library_inventory_filtering_v1
     self_update_slack_webhook_file: /etc/fedora-desktop/self-update.slack-webhook
     # The shape helpers/self_update/alerts.py accepts, so a bad URL fails here, at deploy,
     # rather than at 03:30 when the cycle refuses its own config.
@@ -829,7 +835,7 @@
         path: "{{ self_update_collections_dir }}/ansible_collections/{{ item | replace('.', '/') }}/MANIFEST.json"
       loop: >-
         {{ ((self_update_requirements_text.content | b64decode | from_yaml).collections | default([])
-        | map(attribute='name') | list) if self_update_on else [] }}
+        | map(attribute='name') | map('extract', self_update_collection_names) | list) if self_update_on else [] }}
       register: self_update_collection_manifests
 
     # chdir outside the clone so no ansible.cfg shapes the install, and the collections

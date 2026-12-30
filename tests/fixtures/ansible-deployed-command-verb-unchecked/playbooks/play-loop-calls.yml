@@ -1,0 +1,71 @@
+---
+# Fixture for deployed-command-verb-unchecked (review 9, N29): a play that runs tool, which
+# playbooks/play-installs.yml installs, with each verb taken from a loop the gate reads, and
+# nothing checking any of them. Each line with the finding marker is a finding.
+- hosts: localhost
+  vars:
+    fixture_literal_verbs: "{{ ['play-var-verb'] }}"
+  tasks:
+    - name: Run the tool with each file a fileglob finds
+      ansible.builtin.command: /usr/local/bin/tool {{ item }}  # EXPECT-FINDING
+      with_fileglob: "glob-bin/*"
+      changed_when: false
+
+    - name: Run the tool with each verb of a Jinja list literal
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [/usr/local/bin/tool, "{{ item }}"]
+      loop: "{{ ['literal-verb'] }}"
+      changed_when: false
+
+    - name: Run the tool with each verb of a play variable holding a Jinja list literal
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [/usr/local/bin/tool, "{{ item }}"]
+      loop: "{{ fixture_literal_verbs }}"
+      changed_when: false
+
+    - name: Run the tool with each value of a literal dict
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [/usr/local/bin/tool, "{{ item.value }}"]
+      loop: "{{ {'sweep': 'dict-verb'} | dict2items }}"
+      changed_when: false
+
+    - name: Run the tool in a task file once per item of the include's loop
+      ansible.builtin.include_tasks:
+        file: "{{ root_dir }}/tasks/loop-included.yml"
+      loop: [include-verb]
+
+    - name: Run a task file with loops of its own once per item of the include's loop
+      ansible.builtin.include_tasks:
+        file: "{{ root_dir }}/tasks/loop-nested.yml"
+      loop: [outer-verb]
+
+    # Review 10, N35: a verb a template writes from string literals is known before the play runs.
+    - name: Run the tool with the verb a conditional picks
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [/usr/local/bin/tool, "{{ 'apply-verb' if fixture_go | bool else 'check-verb' }}"]
+      changed_when: false
+
+    - name: Run the tool with a string literal in a template
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [/usr/local/bin/tool, "{{ 'quoted-verb' }}"]
+      changed_when: false
+
+    - name: Run the tool on a command line with the verb a conditional picks
+      ansible.builtin.command: /usr/local/bin/tool {{ 'on-verb' if fixture_go else 'off-verb' }}  # EXPECT-FINDING
+      changed_when: false
+
+    - name: Run the tool with a list item that names a variable
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [/usr/local/bin/tool, "{{ item }}"]
+      loop: ["{{ fixture_named_verb }}"]
+      vars:
+        fixture_named_verb: named-verb
+      changed_when: false
+
+    - name: Run the tool with a list literal's element that names a variable
+      ansible.builtin.command:  # EXPECT-FINDING
+        argv: [/usr/local/bin/tool, "{{ item }}"]
+      loop: "{{ [fixture_element_verb] }}"
+      vars:
+        fixture_element_verb: element-verb
+      changed_when: false

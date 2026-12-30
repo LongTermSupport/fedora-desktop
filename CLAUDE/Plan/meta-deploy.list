@@ -310,7 +310,8 @@ playbooks/imports/optional/common/play-vm-test-lab.yml
 # Laptop /boot, Plan 00297 L2 (no prompt beyond the run's one sudo priming, no reboot): only
 # the initramfs, no package installed or upgraded, no CUDA, no akmods. Run only where
 # play-nvidia.yml has run (the proprietary driver in place); it needs update-only from the
-# play-basic-configs.yml entry above. It refuses, writing nothing, unless the newest installed
+# play-basic-configs.yml entry above, and stops with "The installed update-only predates
+# --newest-kernel" where that entry has not run (issue #709). It refuses, writing nothing, unless the newest installed
 # kernel (update-only --newest-kernel) is grubby's default, the proprietary module is built for
 # it and its command line blacklists nouveau and nova_core. It writes
 # /etc/dracut.conf.d/50-fedora-desktop-omit-nouveau.conf and, while lsinitrd shows nouveau or
@@ -462,3 +463,9 @@ playbooks/imports/optional/common/play-ftp-camera.yml
 # matchpathcon alone). Report the whole log it writes under untracked/plan-runs/. Run it
 # once; it is taken out of this list after.
 00298-ftp-camera-polish
+
+# Issue 342: requirements.yml names each collection by its repository and a full commit, so
+# every install fetches with git and none asks the Galaxy index. The self-update play maps each
+# repository to the collection it installs. changed-plays runs what has run here and changed.
+# After it, a self-update host should report no collection reinstalled on a second run.
+changed-plays-git-sourced-collections

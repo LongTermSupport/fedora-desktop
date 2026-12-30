@@ -457,7 +457,7 @@ also	*.md,*.bash,*.sh,*.yml,*.yaml,*.j2	go	walked	qa/pushgate
 also	playbooks/*,tasks/*,vars/*,files/*,helpers/*,scripts/*,tests/*,CLAUDE/Plan/*,.github/*,.claude/hooks/*,extensions/*,run.bash,vault.bash	go	walked	qa/extractedtrees
 also	helpers/*,files/*,scripts/*,tasks/*,playbooks/*,run.bash	go	walked	internal/matrixclientguards
 also	playbooks/*.yml,playbooks/*.yaml,tasks/*.yml,tasks/*.yaml,vars/*.yml,vars/*.yaml,environment/*.yml,environment/*.yaml,files/*.j2	go	walked	qa/ansible
-also	*.yml,*.yaml	go	walked	qa/toolchain
+also	*.yml,*.yaml,*.bash,*.sh,*Dockerfile*	go	walked	qa/toolchain
 also	*	go	walked	internal/checkoutguards,qa/internal/repofiles
 # The routing tests judge the name of every file: a new kind of file is what turns them red.
 also	*	go	walked,names-only	qa/changed
