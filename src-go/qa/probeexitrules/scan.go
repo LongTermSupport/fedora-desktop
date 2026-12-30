@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/playscripts"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/probeexit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/qatrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
@@ -19,12 +20,6 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/discovery"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
-
-// playDirs hold the YAML whose scripts the rule judges: plays, task files and roles.
-var playDirs = []string{"playbooks/", "tasks/", "roles/"}
-
-// vendoredRoles are roles another project wrote.
-const vendoredRoles = "roles/vendor/"
 
 // requireSemgrep is that semgrep runs at all.
 func (g *gate) requireSemgrep(ctx context.Context) error {
@@ -126,7 +121,7 @@ func (g *gate) files(paths []string) (fileSets, error) {
 
 // addTracked adds a tracked file that is a shell template or a play's YAML.
 func (g *gate) addTracked(sets *fileSets, rel string, trees qatrees.Table) error {
-	isTemplate, isPlay := path.Ext(rel) == ".j2", isPlayYAML(rel)
+	isTemplate, isPlay := path.Ext(rel) == ".j2", playscripts.IsPlay(rel)
 	if !isTemplate && !isPlay {
 		return nil
 	}
@@ -144,14 +139,6 @@ func (g *gate) addTracked(sets *fileSets, rel string, trees qatrees.Table) error
 	return err
 }
 
-func isPlayYAML(rel string) bool {
-	ext := path.Ext(rel)
-	if ext != ".yml" && ext != ".yaml" || strings.HasPrefix(rel, vendoredRoles) {
-		return false
-	}
-	return slices.ContainsFunc(playDirs, func(dir string) bool { return strings.HasPrefix(rel, dir) })
-}
-
 func isOwnedElsewhere(rel string) bool {
 	under := func(dir string) bool { return strings.HasPrefix(rel, dir) }
 	return slices.ContainsFunc(ownedElsewhere, under) && !slices.ContainsFunc(ownedHere, under)
@@ -164,17 +151,13 @@ func (s fileSets) without(drop func(string) bool) fileSets {
 	}
 }
 
-// isShellTemplate is a .j2 file that renders a shell script: by name, else by its shebang.
+// isShellTemplate is a .j2 file that renders a shell script.
 func (g *gate) isShellTemplate(rel string) (bool, error) {
-	base := strings.TrimSuffix(rel, ".j2")
-	if ext := path.Ext(base); ext == ".bash" || ext == ".sh" {
-		return true, nil
-	}
 	data, err := g.readFile(rel)
 	if err != nil {
 		return false, err
 	}
-	return discovery.ShellShebang(string(bytes.SplitN(data, []byte("\n"), 2)[0])), nil
+	return playscripts.IsShellTemplate(rel, data), nil
 }
 
 // discover asks the shared discovery for one list.
