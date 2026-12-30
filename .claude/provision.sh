@@ -1033,12 +1033,22 @@ _UPGRADE_LOCK_HOLDER=""
 _UPGRADE_LOCK_REC=""
 _UPGRADE_LOCK_CREATE_ERR=""
 
+# _git_answers_for_another <dir> - succeeds when <dir> has a .git that git cannot
+# use, so that git answers for the repository around <dir> instead.
+_git_answers_for_another() {
+    local _prefix
+    [[ -e "$1/.git" || -L "$1/.git" ]] || return 1
+    _prefix="$(git -C "$1" rev-parse --show-prefix 2> /dev/null)" || return 1
+    [[ -n "$_prefix" ]]
+}
+
 # _upgrade_lock_path <project-root> - the lock file: inside the git common
 # directory (shared by every worktree, never tracked, never in git status),
-# else <root>/.claude/ for a project that is not a repository.
+# else <root>/.claude/ for a project without a repository that git can use.
 _upgrade_lock_path() {
     local _root="$1" _common _resolved
-    if _common="$(git -C "$_root" rev-parse --git-common-dir 2>&1)"; then
+    if ! _git_answers_for_another "$_root" \
+        && _common="$(git -C "$_root" rev-parse --git-common-dir 2>&1)"; then
         case "$_common" in
             /*) ;;
             *) _common="$_root/$_common" ;;
@@ -1631,6 +1641,10 @@ readonly RELAY_STEP_FAILED_EXIT_CODE=4
 # The tracked forwarders' state, to tell whether the relay step rewrote them.
 _provision_hooks_state() {
     local state="" content=""
+    if _git_answers_for_another "$PROJECT_PATH"; then
+        (cd "$PROJECT_PATH/.claude/hooks" && cksum -- *)
+        return 0
+    fi
     if ! state="$(git -C "$PROJECT_PATH" status --porcelain -- .claude/hooks 2> /dev/null)"; then
         state=""
     fi

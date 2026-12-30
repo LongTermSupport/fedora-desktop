@@ -154,7 +154,7 @@ Manual — from a terminal:
 ```bash
 # by hand: the installed daemon may predate `scratch new --ttl`
 dir="untracked/scratch/ttl-24h/$(date +%s)-upgrade" && mkdir -p "$dir"
-curl -sSL https://raw.githubusercontent.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/main/scripts/upgrade.sh -o "$dir/hooks-daemon-upgrade.sh"
+curl -fsSL https://raw.githubusercontent.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/main/scripts/upgrade.sh -o "$dir/hooks-daemon-upgrade.sh"
 bash "$dir/hooks-daemon-upgrade.sh"
 ```
 
