@@ -238,7 +238,7 @@ def process_start_time(pid: int) -> str | None:
     try:
         with open(f"/proc/{pid}/stat", encoding="ascii", errors="replace") as stat_file:
             stat = stat_file.read()
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return None
     # The command name (field 2) is in parentheses and may hold spaces or ")"; fields 3
     # onwards follow the last ")".

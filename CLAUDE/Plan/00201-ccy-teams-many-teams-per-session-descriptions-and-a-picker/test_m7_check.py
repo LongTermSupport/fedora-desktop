@@ -595,6 +595,18 @@ class SessionStatusLineTest(TempDir):
         with self.assertRaises(mc.Failed):
             self.render()
 
+    def test_a_claude_that_ended_before_its_environment_was_read_is_named(self) -> None:
+        self.proc("2", ["claude", "--settings", self.settings("echo x")], {"PATH": "/usr/bin:/bin"})
+        (self.dir / "proc" / "2" / "environ").unlink()
+        with self.assertRaisesRegex(mc.Failed, "process 2 ended"):
+            self.render()
+
+    def test_a_claude_that_ended_before_its_directory_was_read_is_named(self) -> None:
+        self.proc("2", ["claude", "--settings", self.settings("echo x")], {"PATH": "/usr/bin:/bin"})
+        (self.dir / "proc" / "2" / "cwd").unlink()
+        with self.assertRaisesRegex(mc.Failed, "process 2 ended"):
+            self.render()
+
     def test_a_failing_command_or_no_status_line_fails(self) -> None:
         path = self.settings("echo half; exit 4")
         self.proc("2", ["claude", "--settings", path], {"PATH": "/usr/bin:/bin"})

@@ -13,6 +13,7 @@ import (
 // field, the field through a call), are flagged, in teamchat's commands too; the agentBranches
 // rows, the owner, the tests and a package outside teamchat are not, and a function beside a row is.
 func TestAgentBranch(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), newAgentBranch(agentBranches),
 		"fix/internal/teamchat/member/agent", "fix/internal/teamchat/member/state",
 		"fix/internal/teamchat/member/wire", "fix/internal/teamchat/member/cli",

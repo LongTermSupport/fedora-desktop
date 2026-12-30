@@ -113,3 +113,59 @@ def handed_not_rpm(repo, paths):
 def read_git(done):
     # ok: exit-count-read-as-code
     return done.returncode == 1
+
+
+# The argv written in the call itself and the result handed on, to a function defined before the
+# caller and to one defined after it. The status is read inside another statement there.
+def read_nested(done, quiet):
+    if not quiet:
+        for _ in range(1):
+            # ruleid: exit-count-read-as-code
+            if done.returncode == 1:
+                print("one absent")
+
+
+def read_in_a_default(done):
+    # ruleid: exit-count-read-as-code-in-a-header
+    def absent(answer=done.returncode == 1):
+        return answer
+
+    return absent
+
+
+def read_in_a_decorator(done, mark):
+    # ruleid: exit-count-read-as-code-in-a-header
+    @mark(done.returncode == 1)
+    def absent():
+        return True
+
+    return absent
+
+
+def read_in_a_loop_else(done, names):
+    for name in names:
+        print(name)
+    else:
+        # ruleid: exit-count-read-as-code-in-a-header
+        return done.returncode == 1
+
+
+def hand_back_and_on(paths, root):
+    first = subprocess.run(["rpm", "-q", *paths], check=False)
+    read_nested(first, quiet=False)
+    third = subprocess.run([f"{root}/usr/bin/rpm", "-q", *paths], check=False)
+    read_in_a_default(third)
+    fourth = subprocess.run([f"{root:>9}/rpm", "-q", *paths], check=False)
+    read_in_a_decorator(fourth, print)
+    fifth = subprocess.run(["rpm", "-q", "--quiet", *paths], check=False)
+    read_in_a_loop_else(fifth, paths)
+    second = subprocess.run(["rpm", "-V", *paths], check=False)
+    return read_later(second)
+
+
+def read_later(second):
+    try:
+        # ruleid: exit-count-read-as-code
+        return second.returncode in (0, 1)
+    finally:
+        print("read")

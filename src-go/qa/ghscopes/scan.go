@@ -13,8 +13,8 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // requireSemgrep is that semgrep runs at all; the reason it does not is part of the error.

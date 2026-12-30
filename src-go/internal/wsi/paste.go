@@ -72,7 +72,7 @@ type answer struct {
 func (r *run) pasteKey(ctx context.Context) (*answer, string) {
 	tctx, cancel := context.WithTimeout(ctx, pasteKeyTimeout)
 	defer cancel()
-	var stdout, stderr bytes.Buffer
+	var stdout bytes.Buffer
 	_, err := r.env.Runner.Run(tctx, execx.Cmd{
 		Name: gdbusBin,
 		Args: []string{
@@ -80,15 +80,11 @@ func (r *run) pasteKey(ctx context.Context) (*answer, string) {
 			optObjectPath, panelPath, "--method", panelIface + ".PasteKey",
 		},
 		Stdout: &stdout,
-		Stderr: &stderr,
 	})
 	reply := strings.TrimRight(stdout.String(), "\n")
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, "no answer within 2 s"
-		}
-		if why := strings.TrimSpace(stderr.String()); why != "" {
-			return nil, why
 		}
 		return nil, err.Error()
 	}
@@ -360,12 +356,9 @@ func (r *run) readSelection(ctx context.Context, selection string) (string, stri
 			cmd.Args = []string{"-op"}
 		}
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
 	if _, err := r.env.Runner.Run(ctx, cmd); err != nil {
-		if why := strings.TrimSpace(stderr.String()); why != "" {
-			return "", cmd.Name + ": " + why
-		}
 		return "", err.Error()
 	}
 	return stdout.String(), ""

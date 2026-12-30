@@ -16,6 +16,7 @@ import (
 // stdin, a constant-time compare, a length, a non-secret answer of the same client, a test file.
 // They have a testdata root of their own, as the kit, the printer and the screen are stubs.
 func TestSecretScrollback(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "secretscrollback")
 	analysistest.Run(t, root, SecretScrollback,
 		"fix/internal/agentbus", "fix/internal/term", "fix/internal/teams/flow",

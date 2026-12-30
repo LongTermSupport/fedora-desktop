@@ -169,11 +169,6 @@ var dynamicNames = []allowance{
 		reason: "a queued unit: the plan script, playbook or run.bash that meta-deploy.list names, as an executable file of this checkout (issue 488)",
 	},
 	{
-		pkg:    "internal/engine",
-		fn:     "Engine.cmd",
-		reason: "the ccy launcher's container engine, podman or docker: an Engine's kind is unexported and set only by engine.New, which refuses any other name",
-	},
-	{
 		pkg:    "internal/ccystart",
 		fn:     "Start",
 		reason: "the ccy session's own command as the container was started with it, behind the bus claim or teamchat run and the supervisor wrapper: the entrypoint's final exec (Plan 00209 Task 4.2)",
@@ -466,7 +461,7 @@ func perPass(run func(*analysis.Pass)) func(*analysis.Pass) (any, error) {
 
 // All is every rule, in the order the driver registers them.
 func All() []*analysis.Analyzer {
-	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam, StatfsBlockSize, SemgrepCheckID, SemgrepExitJudged, RunnerVerdictInStatus, RunnerVerdictDropped, QAGitTree}
+	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv, GroupKillSeam, StatfsBlockSize, SemgrepCheckID, SemgrepExitJudged, RunnerVerdictInStatus, RunnerVerdictDropped, QAGitTree, ErrorFoldedToAbsence}
 }
 
 // repoGroups is each src-go package's group for project_repo_boundary (Plan 00270, INVENTORY.md):
@@ -518,7 +513,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/bootfloor", group: groupStays},
 	{unit: "internal/bus", group: groupStaysV1},
 	{unit: "internal/incontainer", group: groupStays},
-	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
 	{unit: "internal/chatclientinfo", group: groupStays},
 	{unit: "internal/checkoutgate", group: groupStays},
@@ -527,7 +521,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/desktopenv", group: groupCcy},
 	{unit: "internal/diskalert", group: groupStays},
 	{unit: "internal/diskspace", group: groupStays},
-	{unit: "internal/engine", group: groupCcy},
 	{unit: "internal/fetchage", group: groupStays},
 	{unit: "internal/ftpcamera", group: groupStays},
 	{unit: "internal/ghaccount", group: groupStays},
@@ -535,6 +528,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/histclean", group: groupStays},
 	{unit: "internal/historypick", group: groupStays},
 	{unit: "internal/hostgit", group: groupStays},
+	{unit: "internal/howended", group: groupStays},
 	{unit: "internal/importrewrite", group: groupStays},
 	{unit: "internal/lightning", group: groupCcy},
 	{unit: "internal/matrixclientguards", group: groupStays},
@@ -627,7 +621,9 @@ var kitHomes = map[string]string{
 	"internal/fifotest": "testkit/fifotest", "internal/leakcheck": "testkit/leakcheck",
 	"internal/procend": "testkit/procend", "internal/testchild": "testkit/testchild",
 	"internal/testconn": "testkit/testconn", "internal/unitsandbox": "testkit/unitsandbox",
-	"qa/internal/emit": "qakit/emit", "qa/internal/rootargs": "qakit/rootargs",
+	"qa/internal/cmdmain": "qakit/cmdmain", "qa/internal/cmdmaintest": "qakit/cmdmaintest",
+	"qa/internal/emit": "qakit/emit", "qa/internal/proc": "qakit/proc", "qa/internal/rootargs": "qakit/rootargs",
+	"qa/internal/rootpath": "qakit/rootpath", "qa/discovery": "qakit/discovery",
 }
 
 // kitHome is owner's package path in kitModule, when owner is a kit unit or a package below one.

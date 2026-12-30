@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // The list file is shared by every checkout of a repository, old ones included, so it says which

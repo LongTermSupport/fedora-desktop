@@ -12,7 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 var epoch = time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
@@ -296,6 +296,16 @@ func TestReportIsGroupedByKind(t *testing.T) {
 	}
 	if !strings.Contains(got.out, "summary: 5 finding(s)") {
 		t.Fatalf("no summary:\n%s", got.out)
+	}
+}
+
+// A failed git that left a process is reported as cut short, not by its exit status.
+func TestAFailedGitThatLeftAProcessIsNamedAsCutShort(t *testing.T) {
+	git := cleanGit()
+	git[stashKey] = proc.Result{Code: 128, Leftover: true}
+	got := runWith(t, tree(nil), git, nil)
+	if got.code != ExitCannotRun || !strings.Contains(got.err, "left a process") {
+		t.Fatalf("exit %d: %s", got.code, got.err)
 	}
 }
 

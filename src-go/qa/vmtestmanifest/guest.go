@@ -6,14 +6,13 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
 )
 
 const (
@@ -142,34 +141,7 @@ func (g *gate) guestScripts() (guests, error) {
 
 // discoverShell asks the shared discovery for the published shell scripts, as repository paths.
 func (g *gate) discoverShell() ([]string, error) {
-	var out, errs bytes.Buffer
-	env := discovery.Env{Stdout: &out, Stderr: &errs, Cwd: g.root, Runner: g.env.Runner}
-	args := []string{flagRoot, g.root, flagScripts, g.scripts, "shell"}
-	if code := discovery.Main(args, env); code != discovery.ExitOK {
-		return nil, errors.New(strings.TrimPrefix(strings.TrimSpace(errs.String()), "ERROR: "))
-	}
-	var files []string
-	for abs := range strings.SplitSeq(out.String(), "\x00") {
-		if abs == "" {
-			continue
-		}
-		rel, err := relativeTo(g.root, abs)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, rel)
-	}
-	return files, nil
-}
-
-// relativeTo is abs as a repository path; a path outside the root is an error (filepath.Rel
-// answers "../x" for one, with no error).
-func relativeTo(root, abs string) (string, error) {
-	rel, err := filepath.Rel(root, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
-		return "", fmt.Errorf("discovery named %s outside the repository root", abs)
-	}
-	return filepath.ToSlash(rel), nil
+	return repofiles.List(g.env.Runner, g.root, "shell")
 }
 
 // checkPlanned compares every runnable scenario's planned count with the PLANNED of the checker

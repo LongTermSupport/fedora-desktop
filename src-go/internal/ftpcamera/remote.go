@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/howended"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
@@ -71,9 +72,13 @@ func (c *cli) mountPath(ctx context.Context, remote string) (string, error) {
 		for _, u := range found.unread {
 			why.WriteString("\n  " + u)
 		}
-		return "", advise("No rclone mount found for remote '%s'\n"+
+		none := &advice{text: fmt.Sprintf("No rclone mount found for remote '%s'\n"+
 			"  Is rclone-%s.service running?\n"+
-			"  Start it: systemctl --user start rclone-%s%s", name, name, name, why.String())
+			"  Start it: systemctl --user start rclone-%s%s", name, name, name, why.String())}
+		if len(found.unread) > 0 {
+			none.cause = errors.New(strings.Join(found.unread, "; "))
+		}
+		return "", none
 	}
 	srcPath := strings.SplitN(source, ":", 2)
 	rel := strings.TrimPrefix(strings.TrimPrefix(path, srcPath[len(srcPath)-1]), "/")
@@ -81,17 +86,6 @@ func (c *cli) mountPath(ctx context.Context, remote string) (string, error) {
 		return target, nil
 	}
 	return target + "/" + rel, nil
-}
-
-// howEnded is how a failed command ended (its exit code or signal, or why it did not run),
-// without its output.
-func howEnded(err error) string {
-	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok {
-		bare := *exitErr
-		bare.Stderr = ""
-		return bare.Error()
-	}
-	return err.Error()
 }
 
 // foundMount is what findMount found: the mount and its source, or, when there is none, why
@@ -154,9 +148,9 @@ func (c *cli) push(ctx context.Context) error {
 	o.f("%sVerify on the remote, then remove locally when ready.%s\n", o.y, o.n)
 	mount, err := c.mountPath(ctx, remote)
 	if err != nil {
-		// No mount, or a findmnt that ran and refused, is no hint; a findmnt that could not run
-		// is a fault the person should see, though the push itself succeeded.
-		if cause := errors.Unwrap(err); cause != nil && !execx.ExitedNonZero(cause) {
+		// No mount is no hint. A mount that could not be looked for is a fault the person should
+		// see, though the push itself succeeded.
+		if errors.Unwrap(err) != nil {
 			c.err.f("WARNING: no mount hint: %v\n", err)
 		}
 		return nil
@@ -323,9 +317,9 @@ func (c *cli) verifyOnRemote(ctx context.Context, remote string, count int) erro
 	out, err := execx.Combined(ctx, c.env.Runner, execx.Cmd{Name: "rclone", Args: []string{"check", c.upload, remote, "--one-way"}})
 	if err != nil {
 		e := c.err
-		e.f("%sVerification failed: %s%s\n%s\n\n", e.r, howEnded(err), e.n, strings.TrimRight(out, "\n"))
+		e.f("%sVerification failed: %s%s\n%s\n\n", e.r, howended.Text(err), e.n, strings.TrimRight(out, "\n"))
 		e.f("%sSome files may not have reached Drive.%s\n", e.y, e.n)
-		e.f("Run %sftp-camera --copy%s again to copy only the files still missing.\n", e.c, e.n)
+		e.f("Run %sftp-camera --copy%s again: it copies only the files the mount does not hold yet.\n", e.c, e.n)
 		return errFailed
 	}
 	o.f("%sAll %d files verified on Drive.%s\n", o.g, count, o.n)

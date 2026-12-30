@@ -153,7 +153,10 @@ first time.
 for any reason." The same reading over the 98 shell files there finds 11 places, all in one folder: a copy of code owned
 elsewhere, which Plan 00270 deletes. Fixed 0, remaining 11, reported to the owners. The folder is not named here; the owner is
 given its name with the question. The question is whether the rule for the plays and the installer may block while those
-places stay until the deletion. Until the answer, the rule is not merged.
+places stay until the deletion.
+
+**The owner's answer** (30 December 2026, 15:19 UTC), to whether the `files/` folder may stay outside the rule: yes. The
+rule judges the rest. Issue #793 stays the record of the places under `files/`.
 
 ## Permanence
 
@@ -200,7 +203,7 @@ reading, because its export was refused. Each finding, and what it led to:
 | 5. git beside the check in one task           | fixed, with a fixture: a check covers only the tasks after its own                                                         |
 | 6. a directory made by another function       | fixed: only the same function, or the script outside every function, counts; the other forms fixed or named under the gaps |
 | 7. no third technique                         | run; see "Independent search" for what it could not do                                                                     |
-| 8. the rule merges while `files/` waits       | **not resolved; the finding stands**, see below                                                                            |
+| 8. the rule merges while `files/` waits       | the owner has since allowed `files/` to stay outside, see below                                                            |
 | 9. referral 2 without a count                 | no longer referred: the program was read, and is outside the class                                                         |
 | 10. the order, the narrowing, what is read    | said where each belongs, here and in QA.md                                                                                 |
 
@@ -213,7 +216,7 @@ afterwards, by content hash: all 4242 files are the same.
 | A. verbs missing for a helper's git             | fixed, each form with a fixture                                                 |
 | B. a variable set for a shell's command         | fixed, with fixtures; also the reverse, a variable that `sudo` does not hand on |
 | C. a sort key as a word of its own              | fixed: the address is the first word that is no option or option's value        |
-| D. the narrowing is the owner's to allow        | **open; the rule waits for the owner's answer**, see below                      |
+| D. the narrowing is the owner's to allow        | the owner has since allowed `files/` to stay outside, see below                 |
 | E. referral 2 is not the owner's                | taken back: the program was read and judged, see "Outside the class"            |
 | F. saturation not shown for the installer       | said under "Independent search"                                                 |
 | G. the rule's text reads wider than the rule is | QA.md's first sentence, its table row and the help line say what is left out    |
@@ -238,7 +241,15 @@ seventeenth, `export` with an empty value, was a finding already and is kept as 
 expect one, which is one short. The tree has no such place: the stricter rule passes on it. For `GIT_DIR` the finding is about a command that can never work, since git refuses an
 empty one; for the ceiling it is the hazard itself, since git takes an empty one as none.
 
-**The finding that stands.** The second and the third review hold that the rule stays unmerged until the owner has answered for
-`files/`, citing section 4: "leaves the [Rule] unmerged rather than merged in a weakened form". The third review also calls the
-change of the class sentence a suppression. This repository's own instructions say the same: leaving a known instance unfixed, or narrowing a rule, is the
-owner's decision. The merge waits for that answer.
+**The finding the owner settled.** The second and the third review held that the rule stays unmerged until the owner had
+answered for `files/`, citing section 4: "leaves the [Rule] unmerged rather than merged in a weakened form". The third review
+also called the change of the class sentence a suppression. This repository's own instructions say the same: leaving a known
+instance unfixed, or narrowing a rule, is the owner's decision. The owner has answered that `files/` may stay outside the
+rule, which was the narrowing in question.
+
+## Bringing the branch level with the protected line
+
+The protected line was merged in after the reviews above. Both sides had added a rule to the same lists, so the rule's
+catalogue row, its call, its routing row and its QA.md row were each joined by hand, the QA.md row by a throwaway program read
+before its result was kept. A test added on the protected line had a helper with the name of a type here, so the type is now
+`checkedTops`. Unbuilt as a whole and untested at the merge commit.

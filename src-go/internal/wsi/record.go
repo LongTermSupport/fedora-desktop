@@ -76,6 +76,13 @@ type recordingState struct {
 	grace     <-chan time.Time
 	pending   bool
 	preparing bool
+	stopped   bool // this run told the recorder to stop
+}
+
+// stop tells the recorder to stop, so its end is this run's doing.
+func (s *recordingState) stop() {
+	s.stopped = true
+	s.rec.Stop()
 }
 
 // record is W15-W18: the recorder runs until a stop, the grace or the limit ends it. Every
@@ -106,8 +113,23 @@ func (r *run) record(ctx context.Context) error {
 	for ended := false; !ended; {
 		ended = r.recordStep(ctx, s)
 	}
+	switch err := rec.Err(); {
+	case err == nil:
+	case !s.stopped:
+		r.log.say("[WSI] The recorder ended by itself: " + err.Error())
+	case !endedByStop(err):
+		r.log.say("[WSI] The recorder did not end as asked: " + err.Error())
+	}
 	r.log.debug(fmt.Sprintf("Recorder exited: %v", errText(rec.Err())))
 	return nil
+}
+
+// endedByStop is whether err is how a recorder ends when it is told to stop: cleanly, by the
+// interrupt, or with a status of its own. One that had to be killed, or whose output never closed,
+// did not flush its buffers.
+func endedByStop(err error) bool {
+	exit, ok := errors.AsType[*execx.ExitError](err)
+	return errors.Is(err, context.Canceled) || execx.ExitedNonZero(err) || ok && exit.Signal == syscall.SIGINT
 }
 
 // recordStep handles one event; true once the recorder has ended.
@@ -121,11 +143,11 @@ func (r *run) recordStep(ctx context.Context, s *recordingState) bool {
 	case <-s.grace:
 		s.grace = nil
 		r.log.debug("Stop grace over - stopping the recorder")
-		s.rec.Stop()
+		s.stop()
 	case <-s.limit:
 		s.limit = nil
 		r.log.debug(fmt.Sprintf("%d-second limit reached, auto-stopping recording", maxRecordingSeconds))
-		s.rec.Stop()
+		s.stop()
 	case <-s.rec.Done():
 		if s.preparing {
 			r.log.debug("The recorder stopped while preparing: RECORDING is not sent")
@@ -156,7 +178,7 @@ func (r *run) prepared(ctx context.Context, s *recordingState) {
 func (r *run) stopRequested(ctx context.Context, s *recordingState, sig os.Signal) {
 	if sig != syscall.SIGTERM || s.pending || r.grace == 0 {
 		r.log.debug("Stop requested - sending SIGINT to the recorder")
-		s.rec.Stop()
+		s.stop()
 		return
 	}
 	s.pending = true

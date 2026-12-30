@@ -41,7 +41,7 @@ If you didn't enable them during installation, don't worry - the playbook will s
 From your Fedora desktop, open a terminal and run:
 
 ```bash
-(source <(curl -sS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)))
+(source <(curl -fsS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)))
 ```
 
 **That's it!** Grab a coffee and come back in 10-30 minutes.
@@ -94,7 +94,7 @@ For a family computer, or anyone who wants a well set up Fedora desktop without 
 programming tools, open a terminal and run:
 
 ```bash
-(source <(curl -sS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)) --consumer)
+(source <(curl -fsS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)) --consumer)
 ```
 
 It asks for your login password once (nothing shows as you type), checks it straight away,
@@ -178,7 +178,8 @@ git checkout F44  # Replace with your version (F44, F45, etc.)
 ansible-galaxy install -r requirements.yml
 ```
 
-This installs required Ansible collections (community.general, ansible.posix).
+This installs the role and Ansible collections the plays need, each fetched with git from its
+own repository at the commit `requirements.yml` names.
 
 ### Step 5: Configure User Variables
 

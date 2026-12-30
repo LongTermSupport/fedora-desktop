@@ -11,6 +11,7 @@ import (
 // are those two literals, a question decided by hand beside the resolver in each place it can be
 // written, and the resolver's answer used everywhere, which is not flagged.
 func TestQuestionUnresolved(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), QuestionUnresolved,
 		"qres/internal/teamchat/member/engine", "qres/internal/teamchat/member/team")
 }

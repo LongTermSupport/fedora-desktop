@@ -14,8 +14,8 @@ slice's limit the kernel picks across containers; D1 and Q1 cover that case.
 - **Limit set.** `files/var/local/claude-yolo/lib/container-limits.bash:26-40`
   (`ccy_container_limits`) gives every run `--cgroup-parent agents.slice --pids-limit --memory <cap> --memory-reservation <cap less 2 GiB>`. The cap defaults to the slice's
   `MemoryMax`, which `ccy_memory_limit` (`:47-78`) reads from the unit file with the regex at
-  `:56`. The Go copy is `src-go/internal/ccylimits/ccylimits.go` (doc L2 at `:7-15`, the
-  arguments at `:78-81`), used by the Go front (`src-go/internal/ccylaunch/limits.go`) and
+  `:56`. The Go copy is `internal/ccylimits` in ccy's own repository (doc L2, and the
+  arguments), used there by the Go front (`internal/ccylaunch/limits.go`) and
   `ccc`. No `--memory-swap` is passed, so podman's default applies: swap up to the cap again.
   **Gap 1:** one container may take the whole slice budget, so one runaway starves every other
   session before anything is killed.

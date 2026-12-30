@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
@@ -225,6 +226,13 @@ func TestEngineFailureWithNoStderrSaysHowItExited(t *testing.T) { // E12
 	w := newWorld(t)
 	w.fake.OnFunc([]string{"pandoc"}, writeOutput("", 3, ""))
 	w.expect(w.run(w.file("a.md", "# A"), "--to", "docx"), term.ExitFailure, "to docx: pandoc exited 3")
+}
+
+// E12: an engine ended by a signal gave no exit status, and its last words are not why it ended.
+func TestAnEngineEndedByASignalIsSaidSo(t *testing.T) {
+	w := newWorld(t)
+	w.fake.OnError([]string{"pandoc"}, &execx.ExitError{Name: "pandoc", Code: -1, Signal: syscall.SIGKILL, Stderr: "half a table"})
+	w.expect(w.run(w.file("a.md", "# A"), "--to", "docx"), term.ExitFailure, "to docx: pandoc killed by SIGKILL: half a table")
 }
 
 // failing is an engine that always fails to start with err.

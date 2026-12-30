@@ -218,7 +218,7 @@ func engineError(ctx context.Context, file string, j job, err error) error {
 		return notInstalled(j.out.Engine)
 	}
 	reason := err.Error()
-	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok {
+	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Signal == 0 {
 		reason = fmt.Sprintf("%s exited %d", exitErr.Name, exitErr.Code)
 		if s := strings.TrimSpace(exitErr.Stderr); s != "" {
 			reason = s

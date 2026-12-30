@@ -54,7 +54,7 @@ func (r *running) provenCopy(ctx context.Context, local string) (string, error) 
 	}
 	fields := strings.Fields(out.String())
 	if !rc.ok() || len(fields) == 0 || !sha256RE.MatchString(fields[0]) {
-		return "", failf("the guest could not read %s at commit %s, so the copy about to run cannot be proven to be that commit's (stage: harness): re-run %s on the host", name, r.commit[:12], playName)
+		return "", failf("the guest could not read %s at commit %s, so the copy about to run cannot be proven to be that commit's (stage: harness): its read %s and printed %q; re-run %s on the host", name, r.commit[:12], rc, strings.TrimSpace(out.String()), playName)
 	}
 	if fields[0] != host {
 		return "", failf("%s differs from the commit under test (stage: harness): host %s, commit %s; re-run %s on the host", name, host, fields[0], playName)
@@ -92,7 +92,7 @@ func (c *cli) deployedMatchesCommit(ctx context.Context, l *lab, deployed, commi
 	}
 	var body bytes.Buffer
 	if _, err = c.env.Runner.Run(ctx, execx.Cmd{Name: "curl", Args: []string{"-fsSL", l.commitCopyURL(commit, name)}, Stdout: &body, Stderr: c.env.Stderr}); err != nil {
-		return ctxErr(ctx, failf("commit %s holds no %s to vouch for the deployed copy (stage: harness): %v; re-run %s on the host", commit[:12], name, err, playName))
+		return ctxErr(ctx, failf("could not fetch commit %s's %s, which vouches for the deployed copy (stage: harness): %v; once it can be fetched, re-run %s on the host", commit[:12], name, err, playName))
 	}
 	sum := sha256.Sum256(body.Bytes())
 	if want := hex.EncodeToString(sum[:]); want != have {

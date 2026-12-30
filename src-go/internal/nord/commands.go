@@ -126,7 +126,7 @@ func (r *run) publicIP(ctx context.Context) string {
 	if missing, ok := errors.AsType[*execx.NotInstalledError](err); ok && missing != nil {
 		return "unknown (curl is not installed)"
 	}
-	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr != nil {
+	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Signal == 0 {
 		return fmt.Sprintf("unknown (curl failed (exit %d): %s)", exitErr.Code, strings.TrimSpace(string(res.Stderr)))
 	}
 	if err != nil {

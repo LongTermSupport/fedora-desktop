@@ -361,17 +361,17 @@ Any rule: `.claude/hooks-daemon/bin/hooks-daemon explain-rule <ID>`. Any handler
 
 <hot-rules>
 Most often denied. ID: what is blocked - the fix.
-R-SECRET-BASH-MENTION: a Bash command whose text mentions a protected path - Use `.claude/hooks-daemon/bin/hooks-daemon secret-meta <path>` for metadata, or ask the user
+R-SECRET-BASH-MENTION: a Bash command whose text mentions a protected path - Use `.claude/hooks-daemon/bin/hooks-daemon secret-meta <path>`, as a command of its own, for metadata, or ask the user
 R-BASH-SAFE-MODE-PRELUDE-MISSING: a sequenced Bash invocation with no `set` safety prelude - Gate with `&&` or `|| exit 1`, or run the body in `bash -c 'set -euo pipefail; …'` -- a top-level `set -e` does not stop the command under the current Claude Code Bash tool
 R-SED-FILE-MODIFICATION: `sed` - Use the Edit tool (or parallel Haiku agents with Edit for bulk changes)
 R-PIPE-TO-TAIL: `| tail` - Capture full output with echd-capture (or a temp-file redirect), then read a bounded slice
 R-PIPE-TO-HEAD: `| head` - Capture full output with echd-capture (or a temp-file redirect), then read a bounded slice
 R-LINT-FAILURE: a written/authored file that fails its language's lint check - Fix the reported problems with Edit — do not re-Write the file from scratch
-R-SECRET-READ: Read/Write/Edit/NotebookEdit/Grep targeting a protected path - Use `.claude/hooks-daemon/bin/hooks-daemon secret-meta <path>` for metadata, or ask the user
+R-SECRET-READ: Read/Write/Edit/NotebookEdit/Grep targeting a protected path - Use `.claude/hooks-daemon/bin/hooks-daemon secret-meta <path>`, as a command of its own, for metadata, or ask the user
 R-GH-PR-VIEW-NO-COMMENTS: `gh pr view` without `--json …comments` - Use --json with body and comments (--comments alone omits the body)
 R-SUBAGENT-CROSS-WORKTREE-WRITE: a subagent's Write/Edit/NotebookEdit into another checkout of its repository - Write only inside your own worktree; report any cross-branch need to the coordinator
 R-SUBAGENT-FULL-QA: a full-suite QA run inside a sub-agent (a declared `full_qa_patterns` command) - Run targeted QA on what you changed, commit, and hand the commit to the coordinator
-R-WRITE-OUTSIDE-PROJECT-ROOT: a write whose target is outside the repository root - Write it inside the repository — your session directory under `untracked/scratch/` for consumed, short-lived files; file anything worth keeping where git carries it
+R-WRITE-OUTSIDE-PROJECT-ROOT: a write whose target is outside the repository root - Write it inside the repository — your session directory under `untracked/scratch/ttl-24h/` for consumed, short-lived files; file anything worth keeping where git carries it
 </hot-rules>
 
 <enforced-handlers>
@@ -402,6 +402,7 @@ docs_qa_commit_gate: a git commit violates a block-level docs QA staged-tree che
 docs_qa_edit: a documentation Write/Edit violates a block-level docs QA check [R-DOCS-QA-EDIT]
 enforce_ansible_deployment: a command that changes the system directly: dnf/yum/rpm/pip/npm -g/flatpak/snap, systemctl state changes, gsettings/dconf/firewall-cmd writes, user and group management [R-ANSIBLE-DIRECT-SYSTEM-CHANGE]
 error_hiding_blocker: an error-hiding pattern (bare except, || true, empty catch, result, _ := ..., ...) [R-ERROR-HIDING]
+expected_version_commit_gate: a commit whose hooks-daemon.yaml sets a key the release in its own `daemon.expected_version` refuses [R-CONFIG-AHEAD-OF-PIN]
 failsafe_cron_blockage_suppressor: A delivered failsafe-cron tick, while the session is in the awaiting-human mode [R-FAILSAFE-CRON-SUPPRESSED R-FAILSAFE-CRON-BACKED-OFF R-DECLARED-CRON-SUPPRESSED]
 gh_issue_comments: `gh issue view` without `--json …comments` [R-GH-ISSUE-VIEW-NO-COMMENTS]
 gh_pr_comments: `gh pr view` without `--json …comments` [R-GH-PR-VIEW-NO-COMMENTS]
@@ -436,9 +437,7 @@ remote_docs_provenance: a write into the remote-docs tree without valid provenan
 remote_docs_routing: a WebFetch of a URL this project already holds a fresh vendored copy of [R-REMOTE-DOCS-VENDORED-COPY]
 resume_guard: a SendMessage that would resume a stopped, cold agent at or above max_resume_tokens [R-RESUME-COLD-LARGE]
 root_recursion_guard: `grep -r`/`find`/`rg`/`du`/`ls -R`/... rooted at `/`, `/proc`, `/sys`, `/home`, `/root`, `~`, `$HOME` [R-ROOT-RECURSION-CATASTROPHIC]
-scratch_cap_guard: a command creating a directory tree under scratch while scratch is at its block cap [R-SCRATCH-CAP]
-scratch_keep_marker_guard: an agent creating, changing or removing a `.scratch-keep` marker [R-SCRATCH-KEEP-MARKER]
-scratch_unowned_entry: a new entry made directly in a scratch root, outside the session directory (only when `scratch.sweep.unowned_entry` is `block`) [R-SCRATCH-UNOWNED-ENTRY]
+scratch_unowned_entry: a new scratch entry that is not `ttl-<limit>/<unix time>-<name>`, or one already past its limit (unless `scratch.sweep.unowned_entry` is `advise` or `off`) [R-SCRATCH-UNOWNED-ENTRY]
 secret_file_guard: Read/Write/Edit/NotebookEdit/Grep targeting a protected path [R-SECRET-READ R-SECRET-BASH-MENTION R-SECRET-SCRIPT-AUTHOR]
 security_antipattern: `eval`, `exec`, `new Function`, `__import__`, `instance_eval`, `yaml.load` [R-SEC-CODE-INJECTION R-SEC-CMD-INJECTION R-SEC-DESERIALISATION R-SEC-XSS R-SEC-HARDCODED-CREDS R-SEC-UNSAFE-MEMORY]
 sed_blocker: `sed` [R-SED-FILE-MODIFICATION]

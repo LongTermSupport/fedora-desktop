@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
@@ -126,10 +126,9 @@ func failed(format string, args ...any) error {
 
 // gate is one run.
 type gate struct {
-	env     Env
-	root    string
-	scripts string
-	stdout  bytes.Buffer
+	env    Env
+	root   string
+	stdout bytes.Buffer
 	// verdict is the exit status of a run that completed.
 	verdict ExitCode
 }
@@ -147,10 +146,7 @@ func Main(args []string, env Env) ExitCode {
 	if err != nil {
 		return report(env, err, false)
 	}
-	g := &gate{env: env, root: root, scripts: filepath.Join(root, "scripts")}
-	if opts.scripts != "" {
-		g.scripts = opts.scripts
-	}
+	g := &gate{env: env, root: root}
 	if err := g.run(opts.paths); err != nil {
 		return report(env, err, false)
 	}

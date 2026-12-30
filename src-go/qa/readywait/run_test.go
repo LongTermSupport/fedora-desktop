@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport/selftestfake"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const goodFixture = "#!/usr/bin/env bash\nw &\np=$!\n# ruleid: ready-wait-ignores-child-exit\nuntil [ -e r ]; do\n\tsleep 1\ndone\n"

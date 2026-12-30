@@ -15,6 +15,7 @@ import (
 // returns), and the clean forms (IsDir, a switch on Type, a Stat of the entry itself, the entry
 // opened as a file, names only, a range over strings, a test).
 func TestWalkEntryType(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "walkentry")
 	analysistest.Run(t, root, WalkEntryType, "fix/internal/badwalkentry", "fix/internal/goodwalkentry")
 }

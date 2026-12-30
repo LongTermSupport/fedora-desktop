@@ -98,10 +98,9 @@ func (r *run) notableDirs() []string {
 	return append(dirs, r.env.VarDirs...)
 }
 
-// filesystems is E4: duf, else the filtered df, else df -h; false when all failed, with every
-// step's reason on stderr.
+// filesystems is E4: duf, else the filtered df, else df -h; false when all failed. Each step
+// that failed is said on stderr, whether or not a later one answered.
 func (r *run) filesystems(ctx context.Context) (string, bool) {
-	var reasons []string
 	duf, looked := r.have("duf")
 	if !looked {
 		return "", false
@@ -111,7 +110,7 @@ func (r *run) filesystems(ctx context.Context) (string, bool) {
 		if err == nil {
 			return string(res.Stdout), true
 		}
-		reasons = append(reasons, "duf: "+err.Error())
+		r.failf("filesystem usage: duf: %v", err)
 	}
 	res, err := r.env.Runner.Run(ctx, execx.Cmd{Name: "df", Args: []string{
 		"-h", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs", "-x", "overlay",
@@ -120,13 +119,12 @@ func (r *run) filesystems(ctx context.Context) (string, bool) {
 	if err == nil {
 		return string(res.Stdout), true
 	}
-	reasons = append(reasons, "filtered df: "+err.Error())
+	r.failf("filesystem usage: filtered df: %v", err)
 	res, err = r.env.Runner.Run(ctx, execx.Cmd{Name: "df", Args: []string{"-h"}})
 	if err == nil {
 		return string(res.Stdout), true
 	}
-	reasons = append(reasons, "df -h: "+err.Error())
-	r.failf("filesystem usage: %s", strings.Join(reasons, "; "))
+	r.failf("filesystem usage: df -h: %v", err)
 	return "", false
 }
 
@@ -180,7 +178,7 @@ func (r *run) size(ctx context.Context, dir string) (string, bool, error) {
 		return "", false, err
 	}
 	if err != nil {
-		r.duComplaints(dir, string(res.Stderr))
+		r.duComplaints(dir, string(res.Stderr), err)
 	}
 	return rclonecache.IEC(entries[0].bytes), err != nil, nil
 }
@@ -191,8 +189,14 @@ var duRefusals = []string{"du: cannot read directory ", "du: cannot access "}
 const duDenied = ": Permission denied"
 
 // duComplaints shows what du said on stderr while sizing root: its permission refusals as one
-// line, counted, the first named (a system directory gives dozens), every other line as it is.
-func (r *run) duComplaints(root, stderr string) {
+// line, counted, the first named (a system directory gives dozens), every other line as it is. A
+// du that did not exit by itself, or failed without a word, is said by how it ended.
+func (r *run) duComplaints(root, stderr string, err error) {
+	if !execx.ExitedNonZero(err) {
+		r.failf("du %s: %v", root, err)
+	} else if strings.TrimSpace(stderr) == "" {
+		r.failf("du %s: %v", root, err)
+	}
 	var first string
 	refused := 0
 	for l := range strings.SplitSeq(strings.TrimRight(stderr, "\n"), "\n") {

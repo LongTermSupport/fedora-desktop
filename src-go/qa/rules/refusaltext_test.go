@@ -13,6 +13,7 @@ import (
 // value refusal) and the clean forms beside them (the reason as New's code, or as ExitOf's, a
 // switch on it, a template chosen by it); a package outside teamchat completes the picture.
 func TestRefusalReasonText(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "refusaltext")
 	analysistest.Run(t, root, RefusalReasonText, "fix/internal/teamchat/badrefusal", "fix/internal/outsiderefusal")
 }

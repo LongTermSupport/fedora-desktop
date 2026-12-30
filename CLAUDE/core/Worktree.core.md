@@ -85,14 +85,18 @@ This is the one home for these habits; other documents point here.
   work nothing else clears is removed by three votes, never by a human running
   a pasted command: vote 1 is your reasons (`.claude/hooks-daemon/bin/hooks-daemon branch-reject request <branch> --reasons '<why>'`);
   vote 2 is an Opus-or-above defender who argues for keeping it or concedes
-  (a concession deletes the branch, local and remote, on any seat); vote 3 is
+  (a concession deletes the branch, on any seat); vote 3 is
   an Opus-or-above decider, final, who answers `remove` or `complete` when the
-  defender argued keep or review threads are unresolved. No recovery bundle is
-  written: the ledger and the daily report line (branch, tip, each vote and
+  defender argued keep or review threads are unresolved. The votes cover one
+  copy of the branch, the local one or with `--remote-only` the one on the
+  remote; the other copy stays. No recovery bundle is written: the ledger and the daily report line (branch, tip, each vote and
   the reasons) are the record, so a removal is not undone. A tag is left in
   place; the route never deletes one. A `complete` is a KEEP: finishing and
   merging the work is tracked work (`.claude/hooks-daemon/bin/hooks-daemon branch-reject cite <branch> --work 'Plan NNNNN Task X.Y'`
   or `--work '#N'`) that must end by its date, and past it the branch returns to the vote.
+  Work finished without merging the branch, here or in another repository, is named with
+  `branch-reject completed <branch> --commit <owner>/<repo>@<full commit id> --reason '<what it covers>'`:
+  that opens the next vote at once, in which the voters judge whether the commit covers the work.
 - **Parking is time-boxed.** The park clock belongs to the work, not the
   branch name: it runs from the first park of the same work, and a re-park
   with a new reason, after commits on top, after an unpark, or under another
@@ -165,175 +169,48 @@ Worktrees support **parent-child relationships** for complex plans:
 - Prevents accidental merges to main
 - Signals temporary nature
 
-### 3. Daemon Installation Per Worktree (CRITICAL)
+### 3. No Daemon Inside a Worktree (CRITICAL)
 
-> **Current behaviour (GitHub #1020).** A linked git worktree never has a
-> daemon of its own. Its hooks never build a venv, start a daemon or talk to
-> one an older version left there. They print "Not active in this linked git
-> worktree", naming the main checkout. The provision, install and upgrade
-> scripts and the worktree's `bin/hooks-daemon` refuse there. Sub-agents
-> working in a worktree keep the main checkout's guards. A Claude session
-> whose project is the worktree itself runs without them, so run sessions
-> from the main checkout. The reinstall steps in this section and the
-> per-worktree daemon in section 4 describe the older model; they are being
-> revised (GitHub #1030).
+**The daemon runs in the main checkout only.** A linked git worktree never has
+a daemon of its own, so there is nothing to install, start, verify or stop in
+one:
 
-**A fresh worktree does not have the daemon installed, and nothing about
-`git worktree add` gives it one.** `.claude/hooks-daemon/` (the daemon's own
-clone, code, and virtual environment) and everything under `untracked/` are
-gitignored — deliberately, so they are never committed and never shared
-between checkouts. `git worktree add` only populates TRACKED files, so a new
-worktree starts with the project's committed `.claude/hooks-daemon.yaml` and
-hook forwarders, but no `.claude/hooks-daemon/` directory at all. Until that
-is fixed, the worktree's own `bin/hooks-daemon` wrapper does not exist, and
-none of this project's hooks fire inside it.
+- The provision, install and upgrade scripts refuse to run in a worktree, and
+  so does a `bin/hooks-daemon` that lies in one.
+- A worktree's own hooks build no venv, start no daemon and talk to none. They
+  print "Not active in this linked git worktree" and name the main checkout.
 
-**Fix it by reinstalling, not by copying.** Re-run this project's daemon
-installer (or upgrader) from inside the new worktree, the same way it was
-first set up in the main checkout. This provisions a fresh,
-`untracked/hooks-daemon/`-scoped copy of the daemon with its own isolated,
-fingerprint-keyed virtual environment
-(`venv-{slug}-py{MM}-{fingerprint}/`, unique to that worktree's own
-interpreter and paths) and its own `bin/hooks-daemon` wrapper.
+**Which guards apply depends on where the session started:**
 
-**Never hand-build the venv, and never copy one in from elsewhere.** A
-hand-made `venv/` is the retired pre-fingerprint layout and the daemon's venv
-resolver refuses it — every wrapper call then exits with a diagnostic telling
-you to reinstall. `bin/hooks-daemon list-venvs` shows what a worktree
-actually has, once the wrapper exists to run it.
+| Session                                                   | Guards                              |
+| --------------------------------------------------------- | ----------------------------------- |
+| Started in the main checkout, works in a worktree         | The main checkout's daemon          |
+| A sub-agent in a worktree, of such a session              | The main checkout's daemon          |
+| Started inside the worktree (the worktree is its project) | **None**: every handler is inactive |
 
-**Why each worktree needs its own**: the venv is built against that
-worktree's own paths and interpreter. Pointing a worktree at another
-worktree's (or the main checkout's) daemon install means its hooks would
-observe and act on the WRONG tree — silently, since nothing fails loudly
-when a hook fires against the wrong `cwd`.
+So start sessions from the main checkout, and send agents into the worktrees
+from there.
 
-**You never name the interpreter.** Each worktree's own `bin/hooks-daemon`
-anchors to its own location and resolves that worktree's venv itself.
-
-### 4. Daemon Process Isolation (CRITICAL)
-
-> Since GitHub #1020 a linked worktree runs no daemon of its own: see the note
-> at the head of section 3. What follows still applies to a daemon an older
-> version left running in a worktree.
-
-**Each worktree gets its own daemon process with isolated socket/PID/log files.**
-
-#### How It Works
-
-The daemon CLI discovers the project root by walking up the directory tree to
-find `.claude/`. In a worktree, it finds the worktree's own `.claude/`
-directory (tracked by git), so the daemon naturally resolves paths relative
-to the worktree root:
-
-```
-Main checkout daemon:
-  Socket: .claude/hooks-daemon/untracked/daemon-{hostname}.sock
-  PID:    .claude/hooks-daemon/untracked/daemon-{hostname}.pid
-
-Worktree daemon (isolated automatically):
-  Socket: {worktree}/.claude/hooks-daemon/untracked/daemon-{hostname}.sock
-  PID:    {worktree}/.claude/hooks-daemon/untracked/daemon-{hostname}.pid
-```
-
-Logs are in memory only: read them with `hooks-daemon logs`. A deny's durable
-cause is in `verdicts.jsonl`.
-
-No collision occurs because each worktree has a different absolute path for
-`.claude/hooks-daemon/untracked/`.
-
-#### Starting a Daemon in a Worktree
+**Run every daemon command from the main checkout**, with the main checkout's
+wrapper:
 
 ```bash
-cd untracked/worktrees/worktree-my-feature
-
-# Daemon automatically uses the worktree's own .claude/ for socket/PID
-.claude/hooks-daemon/bin/hooks-daemon start
-.claude/hooks-daemon/bin/hooks-daemon status
-# Expected: Status: RUNNING (with worktree-local socket)
+cd /project/root
+.claude/hooks-daemon/bin/hooks-daemon worktree-reap   # one verdict per worktree
 ```
 
-#### Explicit Path Overrides (Optional)
+**The project's configuration and handlers are read from the main checkout.** A
+change to `.claude/hooks-daemon.yaml` or to a project handler made in a
+worktree takes effect once it is merged and the main checkout's daemon is
+restarted.
 
-For additional control, use CLI flags or env vars to override automatic
-resolution.
+### 4. A Daemon an Older Version Left in a Worktree
 
-**Path Resolution Precedence**: CLI flags > Environment variables > Auto-discovery
-
-##### CLI Flags
-
-The most explicit way to control daemon paths is with CLI flags:
-
-```bash
-cd untracked/worktrees/worktree-my-feature
-
-# Start daemon with explicit paths
-.claude/hooks-daemon/bin/hooks-daemon \
-  --pid-file .claude/hooks-daemon/untracked/daemon-wt.pid \
-  --socket .claude/hooks-daemon/untracked/daemon-wt.sock \
-  start
-
-# All commands support these flags
-.claude/hooks-daemon/bin/hooks-daemon \
-  --pid-file .claude/hooks-daemon/untracked/daemon-wt.pid \
-  --socket .claude/hooks-daemon/untracked/daemon-wt.sock \
-  status
-```
-
-**Supported CLI Flags**:
-
-- `--pid-file PATH`: Explicit PID file path (overrides env vars and auto-discovery)
-- `--socket PATH`: Explicit socket path (overrides env vars and auto-discovery)
-
-**When to use CLI flags**:
-
-- Testing specific path configurations
-- Debugging daemon isolation issues
-- Temporary path overrides without modifying environment
-- Scripted daemon management with custom paths
-
-##### Environment Variables
-
-Alternatively, use env vars to override automatic resolution:
-
-```bash
-# Force specific paths (usually not needed - automatic isolation works)
-export CLAUDE_HOOKS_SOCKET_PATH={worktree}/.claude/hooks-daemon/untracked/daemon-wt.sock
-export CLAUDE_HOOKS_PID_PATH={worktree}/.claude/hooks-daemon/untracked/daemon-wt.pid
-```
-
-**Note**: CLI flags take precedence over environment variables if both are specified.
-
-#### Stopping a Worktree Daemon (MANDATORY Before Cleanup)
-
-**You MUST stop the worktree's daemon before removing the worktree.** Failing
-to do this leaves orphaned processes with stale PID files and dangling
-sockets.
-
-```bash
-# ALWAYS stop daemon BEFORE removing worktree
-WT=untracked/worktrees/worktree-my-feature
-"$WT/.claude/hooks-daemon/bin/hooks-daemon" stop
-
-# NOW safe to remove worktree
-git worktree remove "$WT"
-hooks-daemon delete-branch worktree-my-feature
-```
-
-#### Orphaned Daemon Recovery
-
-If a worktree was removed without stopping its daemon:
-
-```bash
-# Find orphaned daemon processes
-ps aux | grep claude_code_hooks_daemon | grep -v grep
-
-# Kill by PID (check it's the right process first)
-kill <PID>
-
-# Clean up stale socket if it exists
-rm -f /path/to/.claude/hooks-daemon/untracked/daemon-*.sock
-```
+Versions before v3.80.14 ran one daemon per worktree. No hook uses such a
+daemon any more, and one that gets no calls stops by itself after
+`daemon.idle_timeout_seconds`. To stop one sooner, see
+[A Daemon Process of a Worktree Is Still Running](#a-daemon-process-of-a-worktree-is-still-running).
+Its folder `.claude/hooks-daemon/` inside the worktree goes with the worktree.
 
 ### 5. Agent Containment
 
@@ -345,8 +222,8 @@ When launching sub-agents for worktree tasks:
 - Verify agent is in correct worktree
 - Never `cd` back to the main checkout
 - All file operations relative to worktree root
-- Use the worktree's own `.claude/hooks-daemon/bin/hooks-daemon`, not the
-  main checkout's
+- Run daemon commands from the main checkout, never inside the worktree
+  (Critical Rule 3)
 
 **Example agent prompt:**
 
@@ -354,8 +231,8 @@ When launching sub-agents for worktree tasks:
 You are working in a git worktree at <project-root>/untracked/worktrees/worktree-my-feature/
 DO NOT work in the main checkout - only work in YOUR worktree directory.
 All file paths should be relative to that worktree root.
-Run the daemon CLI as .claude/hooks-daemon/bin/hooks-daemon from that worktree
-— it resolves that worktree's own venv, so you never name an interpreter.
+Do not install, start or restart the hooks daemon there: the main checkout's
+daemon already guards your work.
 ```
 
 ### 6. Never Copy Files Between a Worktree and the Main Repo (CRITICAL)
@@ -439,32 +316,20 @@ stop — not to wait in a loop for the approval.
 
 ### 8. Cleanup Protocol
 
-**On merge completion, the daemon MUST be stopped, then worktree branches and
-folders cleaned up:**
+**On merge completion, worktree folders and branches MUST be cleaned up:**
 
 ```bash
 # After child merges to parent:
-# 1. Stop child's daemon
-WT=untracked/worktrees/worktree-child-plan-handler-1
-"$WT/.claude/hooks-daemon/bin/hooks-daemon" stop || true
-
-# 2. Remove worktree and branch
-git worktree remove "$WT"
+git worktree remove untracked/worktrees/worktree-child-plan-handler-1
 hooks-daemon delete-branch worktree-child-plan-handler-1
 
 # After parent merges to main:
-# 1. Stop parent's daemon
-WT=untracked/worktrees/worktree-plan
-"$WT/.claude/hooks-daemon/bin/hooks-daemon" stop || true
-
-# 2. Remove worktree and branch
-git worktree remove "$WT"
+git worktree remove untracked/worktrees/worktree-plan
 hooks-daemon delete-branch worktree-plan
 ```
 
 **Why mandatory:**
 
-- **Daemon stop prevents orphaned processes** with stale PID files and dangling sockets
 - Prevents worktree clutter
 - Reduces confusion about active work
 - Frees disk space
@@ -481,13 +346,7 @@ mkdir -p untracked/worktrees
 # 2. Create parent worktree from main branch
 git worktree add untracked/worktrees/worktree-plan -b worktree-plan
 
-# 3. Provision the daemon inside it (see Critical Rule 3)
-cd untracked/worktrees/worktree-plan
-# ... re-run this project's daemon installer here ...
-.claude/hooks-daemon/bin/hooks-daemon status
-
-# 4. Verify creation
-cd -
+# 3. Verify creation
 git worktree list
 ```
 
@@ -498,12 +357,7 @@ git worktree list
 git worktree add untracked/worktrees/worktree-child-plan-handler-1 \
   -b worktree-child-plan-handler-1 worktree-plan
 
-# 2. Provision the daemon inside it
-cd untracked/worktrees/worktree-child-plan-handler-1
-# ... re-run this project's daemon installer here ...
-cd -
-
-# 3. Verify it's based on the parent
+# 2. Verify it's based on the parent
 git worktree list
 ```
 
@@ -521,10 +375,6 @@ git status
 # ... do your work ...
 
 # Run this project's test/QA suite within the worktree
-
-# Verify the daemon loads with your changes
-.claude/hooks-daemon/bin/hooks-daemon restart
-.claude/hooks-daemon/bin/hooks-daemon status
 
 git add <specific-files>
 git commit -m "Implement handler"
@@ -545,13 +395,9 @@ git log worktree-child-plan-handler-1
 # 2. Merge child into parent (no approval needed)
 git merge worktree-child-plan-handler-1
 
-# 3. Stop child's daemon process
-CHILD_WT=untracked/worktrees/worktree-child-plan-handler-1
-"$CHILD_WT/.claude/hooks-daemon/bin/hooks-daemon" stop || true
-
-# 4. Immediately cleanup child
+# 3. Immediately cleanup child
 cd -
-git worktree remove "$CHILD_WT"
+git worktree remove untracked/worktrees/worktree-child-plan-handler-1
 hooks-daemon delete-branch worktree-child-plan-handler-1
 ```
 
@@ -576,9 +422,6 @@ git merge main --no-edit
 # ⚠️ If there are conflicts, resolve them HERE in the worktree
 # ⚠️ Test thoroughly after merge - the worktree must pass this project's QA gate for the change
 # ... run this project's test/QA suite ...
-.claude/hooks-daemon/bin/hooks-daemon restart
-.claude/hooks-daemon/bin/hooks-daemon status
-# Expected: Status: RUNNING
 
 # STEP 2: Verify the main checkout is clean
 cd -
@@ -605,6 +448,7 @@ git merge worktree-plan --no-edit
 # STEP 6: Verify merge succeeded
 git status  # Should show clean state
 # ... run this project's test/QA suite ...
+# If the merge changed .claude/hooks-daemon.yaml or a project handler:
 .claude/hooks-daemon/bin/hooks-daemon restart
 .claude/hooks-daemon/bin/hooks-daemon status
 # Expected: Status: RUNNING
@@ -612,16 +456,12 @@ git status  # Should show clean state
 # STEP 7: Push to origin
 git push
 
-# STEP 8: Stop worktree daemon BEFORE removing worktree
-WT=untracked/worktrees/worktree-plan
-"$WT/.claude/hooks-daemon/bin/hooks-daemon" stop || true
-
-# STEP 9: ONLY NOW cleanup parent worktree
+# STEP 8: ONLY NOW cleanup parent worktree
 # (Not before merge push - we need it in case merge fails)
-git worktree remove "$WT"
+git worktree remove untracked/worktrees/worktree-plan
 hooks-daemon delete-branch worktree-plan
 
-# STEP 10: Final verification
+# STEP 9: Final verification
 git status  # Confirm everything clean
 ```
 
@@ -643,25 +483,20 @@ changes INTO your workspace BEFORE you merge your workspace back to main!
 
 ### Cleaning Up
 
-Cleanup is **mandatory and immediate** after merging. **Always stop the
-daemon first.**
+Cleanup is **mandatory and immediate** after merging:
 
 ```bash
 # After merging child to parent:
-CHILD_WT=untracked/worktrees/worktree-child-plan-handler-1
-"$CHILD_WT/.claude/hooks-daemon/bin/hooks-daemon" stop || true
-git worktree remove "$CHILD_WT"
+git worktree remove untracked/worktrees/worktree-child-plan-handler-1
 hooks-daemon delete-branch worktree-child-plan-handler-1
 
 # After merging parent to main:
-WT=untracked/worktrees/worktree-plan
-"$WT/.claude/hooks-daemon/bin/hooks-daemon" stop || true
-git worktree remove "$WT"
+git worktree remove untracked/worktrees/worktree-plan
 hooks-daemon delete-branch worktree-plan
 ```
 
-**Never leave merged worktrees around** - cleanup prevents confusion,
-orphaned daemons, and keeps the workspace tidy.
+**Never leave merged worktrees around** - cleanup prevents confusion and
+keeps the workspace tidy.
 
 ## Parallel Agent Strategy
 
@@ -672,17 +507,15 @@ orphaned daemons, and keeps the workspace tidy.
 ```bash
 # Main orchestrator creates the parent worktree for the plan
 git worktree add untracked/worktrees/worktree-plan -b worktree-plan
-# ... provision the daemon inside it (Critical Rule 3) ...
 ```
 
 **Step 2: Wave 1 - Create Task Worktrees (several child agents in parallel)**
 
 ```bash
-# Create child worktrees from the parent — each provisioned with its own daemon
+# Create child worktrees from the parent
 for task in handler-a handler-b handler-c handler-d; do
   git worktree add "untracked/worktrees/worktree-child-plan-${task}" \
     -b "worktree-child-plan-${task}" worktree-plan
-  # ... provision the daemon inside each ...
 done
 
 # Launch agents, each in their own child worktree
@@ -699,10 +532,8 @@ Agent 4 → handler_d.py in worktree-child-plan-handler-d
 cd untracked/worktrees/worktree-plan
 
 git merge worktree-child-plan-handler-a
-WT=untracked/worktrees/worktree-child-plan-handler-a
-"$WT/.claude/hooks-daemon/bin/hooks-daemon" stop || true
 cd -
-git worktree remove "$WT"
+git worktree remove untracked/worktrees/worktree-child-plan-handler-a
 hooks-daemon delete-branch worktree-child-plan-handler-a
 
 cd untracked/worktrees/worktree-plan
@@ -715,9 +546,6 @@ git merge worktree-child-plan-handler-b
 ```bash
 cd untracked/worktrees/worktree-plan
 # ... run this project's test/QA suite ...
-.claude/hooks-daemon/bin/hooks-daemon restart
-.claude/hooks-daemon/bin/hooks-daemon status
-# Expected: Status: RUNNING
 ```
 
 **Step 5: Merge Parent into Main (verify, then merge)**
@@ -733,9 +561,7 @@ cd -
 git merge worktree-plan
 git push
 
-WT=untracked/worktrees/worktree-plan
-"$WT/.claude/hooks-daemon/bin/hooks-daemon" stop || true
-git worktree remove "$WT"
+git worktree remove untracked/worktrees/worktree-plan
 hooks-daemon delete-branch worktree-plan
 ```
 
@@ -773,63 +599,50 @@ The team lead operates from the **main checkout** and coordinates all
 worktree creation, merging, and cleanup.
 
 1. Create the team and its tasks.
-2. Create the parent worktree, then a child worktree per task — provisioning
-   the daemon in each (Critical Rule 3).
+2. Create the parent worktree, then a child worktree per task.
 3. Spawn one teammate per child worktree, each told explicitly to stay in
-   their own worktree and to use that worktree's own
-   `.claude/hooks-daemon/bin/hooks-daemon`.
-4. As each teammate completes: stop its daemon, merge child → parent, remove
-   the child worktree and branch, then shut the teammate down.
+   their own worktree. Spawn them from a session in the main checkout, so its
+   daemon guards them (Critical Rule 3).
+4. As each teammate completes: merge child → parent, remove the child
+   worktree and branch, then shut the teammate down.
 5. Once all children are merged: run full verification in the parent, sync
    with main, merge parent → main (if
    `worktree.merge_to_main_requires_human_approval` is on, report the branch
    as verified and ready, then wait for a human to run
-   `hooks-daemon approve-merge <branch>`), stop the parent's daemon, remove
-   the parent worktree.
+   `hooks-daemon approve-merge <branch>`), remove the parent worktree.
 
 ### Teammate Responsibilities
 
 Each teammate MUST:
 
 - **Stay in their worktree** - never `cd` back to the main checkout
-- **Use their own `.claude/hooks-daemon/bin/hooks-daemon`** - it anchors to
-  its own location, so it automatically uses the worktree-local daemon and
-  venv
+- **Leave the daemon alone** - no install, start or restart in the worktree
+  (Critical Rule 3)
 - **Run this project's test/QA suite before committing**
-- **Verify the daemon loads** - `.claude/hooks-daemon/bin/hooks-daemon restart`
 - **Communicate via `SendMessage`** - report completion, ask questions
 - **Respond to shutdown requests** promptly
 
 ### Shutdown Sequence (CRITICAL)
 
-The shutdown order matters to avoid orphaned processes:
+The shutdown order matters, so that no agent writes to a worktree that is
+being merged or removed:
 
 ```
 1. Request each teammate to stop
    ↓ (wait for acknowledgement from each)
-2. Stop each child worktree's daemon
+2. Merge children → parent (if not already done)
    ↓
-3. Merge children → parent (if not already done)
+3. Remove child worktrees and branches
    ↓
-4. Remove child worktrees and branches
-   ↓
-5. Run verification in parent, sync with main, merge (human gate if the
+4. Run verification in parent, sync with main, merge (human gate if the
    project's key is on)
    ↓
-6. Stop the parent worktree's daemon
-   ↓
-7. Remove the parent worktree and branch
+5. Remove the parent worktree and branch
 ```
 
 **If a teammate is unresponsive:**
 
 ```bash
-# Find its daemon PID
-cat {worktree}/.claude/hooks-daemon/untracked/daemon-*.pid
-
-# Kill the daemon
-kill <PID>
-
 # Let the daemon judge the worktree: it is removed only when nothing would be lost
 .claude/hooks-daemon/bin/hooks-daemon worktree-reap --reap --whole --only worktree-child-plan-stuck
 ```
@@ -852,13 +665,10 @@ work first, or put the branch to the three votes
 
 ## Concurrent Verification Across Worktrees
 
-Each worktree's daemon is isolated by design (its own socket, PID file, and
-log — see Critical Rule 4), so running one worktree's daemon does not collide
-with another's. If this project's own test/QA suite additionally starts
-shared services, binds fixed ports, or writes to a shared cache (a type
-checker cache, for instance), running that suite in several worktrees at once
-can still collide on THOSE resources — that is a property of the suite, not
-of the daemon. When in doubt, run one worktree's verification at a time, or
+If this project's own test/QA suite starts shared services, binds fixed
+ports, or writes to a shared cache (a type checker cache, for instance),
+running that suite in several worktrees at once can collide on those
+resources. When in doubt, run one worktree's verification at a time, or
 confirm your suite uses per-run-unique paths/ports before running several
 concurrently.
 
@@ -874,42 +684,25 @@ touch src/new_module.py  # WRONG LOCATION
 
 ✅ **Solution**: Always verify `pwd` before file operations
 
-### ❌ Running the Main Checkout's Wrapper While Working in a Worktree
+### ❌ Running a Daemon Command Inside a Worktree
 
 ```bash
 cd untracked/worktrees/worktree-plan
-/project/root/.claude/hooks-daemon/bin/hooks-daemon restart  # WRONG — acts on the main checkout's daemon
+.claude/hooks-daemon/bin/hooks-daemon restart  # WRONG — not there, or refused
 ```
 
-The wrapper anchors to its OWN location, so an absolute path to the main
-checkout's `bin/hooks-daemon` always resolves the main checkout's venv AND
-daemon — no matter where you are. Being inside the worktree does not
-redirect it.
+✅ **Solution**: run it from the main checkout, whose daemon serves every
+worktree (Critical Rule 3).
 
-✅ **Solution**: use the worktree's own wrapper. Its location selects both
-the venv and the daemon, so an absolute path to it works just as well as a
-relative one:
+### ❌ Starting a Session Inside a Worktree
 
 ```bash
-# From inside the worktree
 cd untracked/worktrees/worktree-plan
-.claude/hooks-daemon/bin/hooks-daemon restart
-
-# Or from anywhere — the wrapper's location is what counts
-/project/root/untracked/worktrees/worktree-plan/.claude/hooks-daemon/bin/hooks-daemon restart
+claude  # WRONG — this session has no guards
 ```
 
-### ❌ Creating a Worktree Without Provisioning the Daemon
-
-```bash
-# No daemon is installed, so no hooks fire and QA gates never run
-git worktree add untracked/worktrees/worktree-plan -b worktree-plan
-cd untracked/worktrees/worktree-plan
-.claude/hooks-daemon/bin/hooks-daemon status  # No such file!
-```
-
-✅ **Solution**: always (re)install the daemon inside a new worktree
-immediately after creating it (Critical Rule 3).
+✅ **Solution**: start the session in the main checkout and work in the
+worktree from there.
 
 ### ❌ Branch Name Confusion
 
@@ -933,33 +726,19 @@ is working there before merging parent to main. A project that sets
 `worktree.merge_to_main_requires_human_approval: true` has the daemon deny
 the merge outright until a human runs `hooks-daemon approve-merge <branch>`.
 
-### ❌ Skipping Daemon Restart Verification
+### ❌ Skipping the Daemon Restart After a Configuration Change
 
 ```bash
-# Merging without verifying the daemon loads
-git merge worktree-plan  # Merged code with import errors!
+# The branch changed .claude/hooks-daemon.yaml or a project handler
+git merge worktree-plan  # The running daemon still has the old configuration
 ```
 
-✅ **Solution**: Always verify the daemon starts in the worktree before merging:
+✅ **Solution**: restart the main checkout's daemon after such a merge:
 
 ```bash
 .claude/hooks-daemon/bin/hooks-daemon restart
 .claude/hooks-daemon/bin/hooks-daemon status
 # Expected: Status: RUNNING
-```
-
-### ❌ Removing a Worktree Without Stopping Its Daemon
-
-```bash
-git worktree remove untracked/worktrees/worktree-plan  # Orphaned daemon process!
-```
-
-✅ **Solution**: Always stop the daemon first:
-
-```bash
-WT=untracked/worktrees/worktree-plan
-"$WT/.claude/hooks-daemon/bin/hooks-daemon" stop
-# THEN remove worktree
 ```
 
 ### ❌ Forgetting Cleanup
@@ -971,7 +750,7 @@ $ git worktree list
 /project/root/untracked/worktrees/old-2    ghi9012 [worktree-old-2]
 ```
 
-✅ **Solution**: Clean up immediately after merging (stop the daemon first)
+✅ **Solution**: Clean up immediately after merging
 
 ## Benefits
 
@@ -1012,17 +791,10 @@ $ git worktree list
 ├── untracked/                                      # Not tracked by git
 │   └── worktrees/                                  # All manually-created worktrees here
 │       ├── worktree-plan/                          # Parent (Plan) worktree
-│       │   ├── .claude/
-│       │   │   └── hooks-daemon/                    # Worktree's own daemon clone + venv
-│       │   │       └── untracked/
-│       │   │           ├── daemon-{hostname}.sock  # Worktree's own daemon socket
-│       │   │           └── daemon-{hostname}.pid   # Worktree's own daemon PID
-│       │   └── ... (full copy of the repo)
+│       │   └── ... (full copy of the repo, no daemon)
 │       ├── worktree-child-plan-handler-a/          # Child (Task) worktree
-│       │   ├── .claude/hooks-daemon/               # Child's own daemon clone + venv
 │       │   └── ... (full copy, branched from parent)
 │       └── worktree-child-plan-handler-b/          # Child (Task) worktree
-│           ├── .claude/hooks-daemon/               # Child's own daemon clone + venv
 │           └── ... (full copy, branched from parent)
 ├── (this project's declared source_dirs, e.g. src/)
 ├── (this project's declared test_dirs, e.g. tests/)
@@ -1054,8 +826,7 @@ $ git worktree list
 
 ### After Creating Any Worktree:
 
-- [ ] Daemon (re)installed inside it, with its own fingerprint-keyed venv
-- [ ] `.claude/hooks-daemon/bin/hooks-daemon status` reports RUNNING
+- [ ] The session that works in it was started in the main checkout
 - [ ] This project's test/QA suite runs cleanly from inside it
 
 ### Before Merging Child → Parent:
@@ -1064,19 +835,18 @@ $ git worktree list
 - [ ] Reviewed child changes
 - [ ] No conflicts expected
 - [ ] Child teammate has been shut down (if agent team mode)
-- [ ] Ready to stop the child's daemon and cleanup immediately after merge
+- [ ] Ready to cleanup immediately after merge
 
 ### Before Merging Parent → Main:
 
 - [ ] ✋ **STEP 1**: ⚠️ **MERGED MAIN INTO WORKTREE FIRST** ⚠️ (`cd worktree && git merge main`)
 - [ ] ✋ **STEP 2**: Resolved any conflicts in the parent worktree (NOT in main!)
 - [ ] ✋ **STEP 3**: This project's test/QA suite passes in the worktree
-- [ ] ✋ **STEP 4**: Daemon restarts successfully in the worktree (`restart && status`)
-- [ ] ✋ **STEP 5**: Verified the main checkout is clean (`git status` shows clean)
-- [ ] ✋ **STEP 6**: Committed or otherwise set aside any uncommitted changes in main
-- [ ] ✋ **STEP 7**: Confirmed no other agents/processes working in the main checkout
-- [ ] ✋ **STEP 8**: Reviewed changes one last time (`git log worktree-<name> --oneline`)
-- [ ] ✋ **STEP 9**: If `worktree.merge_to_main_requires_human_approval` is on,
+- [ ] ✋ **STEP 4**: Verified the main checkout is clean (`git status` shows clean)
+- [ ] ✋ **STEP 5**: Committed or otherwise set aside any uncommitted changes in main
+- [ ] ✋ **STEP 6**: Confirmed no other agents/processes working in the main checkout
+- [ ] ✋ **STEP 7**: Reviewed changes one last time (`git log worktree-<name> --oneline`)
+- [ ] ✋ **STEP 8**: If `worktree.merge_to_main_requires_human_approval` is on,
   reported the branch as verified and ready, and waited for a human to
   run `hooks-daemon approve-merge <branch>` — otherwise proceeded to merge
 
@@ -1084,23 +854,22 @@ $ git worktree list
 
 ### After Merging Child → Parent:
 
-- [ ] Stopped the child worktree's daemon
 - [ ] Removed the child worktree folder immediately
 - [ ] Deleted the child branch immediately
 - [ ] Verified the parent worktree still works
 
 ### After Merging Parent → Main:
 
-- [ ] ✋ **STEP 11**: Verified the merge succeeded (`git status` shows clean)
-- [ ] ✋ **STEP 12**: This project's test/QA suite passes
-- [ ] ✋ **STEP 13**: Daemon restarts successfully (`restart && status`)
-- [ ] ✋ **STEP 14**: Pushed to origin successfully (`git push`)
-- [ ] ✋ **STEP 15**: Stopped the parent worktree's daemon
-- [ ] ✋ **STEP 16**: ONLY NOW remove the parent worktree folder
-- [ ] ✋ **STEP 17**: ONLY NOW delete the parent branch
-- [ ] ✋ **STEP 18**: Final verification (`git status` clean)
-- [ ] ✋ **STEP 19**: If this project uses the plan workflow, updated plan status to completed
-- [ ] ✋ **STEP 20**: If agent team mode, cleaned up team resources
+- [ ] ✋ **STEP 9**: Verified the merge succeeded (`git status` shows clean)
+- [ ] ✋ **STEP 10**: This project's test/QA suite passes
+- [ ] ✋ **STEP 11**: If the merge changed the daemon's configuration or a project
+  handler, the main checkout's daemon restarts successfully (`restart && status`)
+- [ ] ✋ **STEP 12**: Pushed to origin successfully (`git push`)
+- [ ] ✋ **STEP 13**: ONLY NOW remove the parent worktree folder
+- [ ] ✋ **STEP 14**: ONLY NOW delete the parent branch
+- [ ] ✋ **STEP 15**: Final verification (`git status` clean)
+- [ ] ✋ **STEP 16**: If this project uses the plan workflow, updated plan status to completed
+- [ ] ✋ **STEP 17**: If agent team mode, cleaned up team resources
 
 **CRITICAL**: Never remove a worktree/branch before the merge is pushed
 successfully!
@@ -1131,48 +900,33 @@ which loses whatever the worktree still holds:
 
 ```bash
 .claude/hooks-daemon/bin/hooks-daemon worktree-reap          # one verdict per worktree: keep, remove or human
+.claude/hooks-daemon/bin/hooks-daemon worktree-reap --whole          # list what the next command would remove, move and pin
 .claude/hooks-daemon/bin/hooks-daemon worktree-reap --reap --whole   # remove the done ones (their scratch moves to the main checkout's ttl-24h)
 ```
 
 A worktree made from the other side of a shared checkout is never removed
 from this side; remove it from the side whose path it is.
 
-### The Daemon Won't Start Inside a Worktree
+### "Not active in this linked git worktree"
 
-**Cause**: The worktree has no daemon installed at all (nothing carries it
-across `git worktree add` — see Critical Rule 3), or it has a hand-made
-`venv/` that the fingerprint-keyed resolver refuses.
+**Cause**: The session's project directory is the worktree itself, so its hooks
+are the worktree's, and no daemon runs there (Critical Rule 3)
+**Solution**: start the session in the main checkout the message names. Do not
+install a daemon in the worktree.
 
-**Solution**: (re)install the daemon inside the worktree — the same
-installer/upgrader used for the main checkout:
+### A Daemon Process of a Worktree Is Still Running
 
-```bash
-cd untracked/worktrees/worktree-plan
-# ... re-run this project's daemon installer here ...
-.claude/hooks-daemon/bin/hooks-daemon status
-```
-
-Then run the daemon CLI as `.claude/hooks-daemon/bin/hooks-daemon` from
-inside the worktree — it resolves that worktree's own venv itself, so there
-is no interpreter to name.
-
-### Orphaned Daemon After Worktree Removal
-
-**Cause**: Worktree removed without stopping its daemon first
-**Symptoms**: `ps aux | grep claude_code_hooks_daemon` shows a process for a
-deleted worktree
+**Cause**: A version before v3.80.14 started it (Critical Rule 4)
+**Symptoms**: `ps aux | grep claude_code_hooks_daemon` shows a process that
+runs from a worktree's folder, or from a folder that is gone
 **Solution**:
 
 ```bash
-# Find the PID from the stale PID file (if the worktree still partially exists)
-# Or find it from the process list
+# Find it, and check that its paths name a worktree, not the main checkout
 ps aux | grep claude_code_hooks_daemon | grep -v grep
 
-# Kill the orphaned process
+# Stop it
 kill <PID>
-
-# Clean up any stale socket files
-rm -f /path/to/.claude/hooks-daemon/untracked/daemon-*.sock
 ```
 
 ### Agent Working in the Wrong Place
@@ -1267,10 +1021,8 @@ worktree-child-auth-refactor-config-fix
 - Worktrees are for **parallel execution** on complex plans
 - **Parent worktrees** isolate entire plans from the main project
 - **Child worktrees** allow parallel work within a plan
-- **Every worktree needs its own daemon installation**, with its own venv
-- **Every worktree gets its own daemon process** (socket/PID/log isolated automatically)
-- **Always stop the daemon before removing a worktree** (prevents orphaned processes)
-- **Always verify the daemon restarts** before merging
+- **No daemon runs in a worktree**: the main checkout's daemon guards the work
+- **Start every session in the main checkout**, and run daemon commands there
 - **Always cleanup** immediately after merging
 - **Always verify** the main checkout is clean before merging parent to main
   (a human gate is opt-in: `worktree.merge_to_main_requires_human_approval`)

@@ -14,6 +14,7 @@ import (
 // added to the caller's, CleanEnv false or not constant, flatpak run, gio open, and the clean
 // forms beside them (CleanEnv true in the literal or assigned, gio mime, flatpak list).
 func TestDesktopLaunchEnv(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "desktoplaunchenv")
 	analysistest.Run(t, root, DesktopLaunchEnv, "fix/internal/launch")
 }

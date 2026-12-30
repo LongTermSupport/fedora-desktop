@@ -1,11 +1,12 @@
 {
- "stdout": "plan: 1 changed file(s) vs HEAD\ncheck docs\ncheck go\ncheck seat-number-text\ncheck place-issued-token\ncheck gh-poll\ncheck prompt-git\ncheck gitleaks\ncheck nested-scratch\n✓ docs: whole gate\n✓ go: whole gate (interim qa-go.bash)\n✓ seat-number-text: whole gate (no doc, help or launcher message asks a person for a seat number)\n✓ place-issued-token: token-bundle-into-place-issued rule, whole gate\n✓ gh-poll: github-poll-too-often rule, whole gate\n✓ prompt-git: host-prompt-git-unhardened rule, whole gate\n✓ gitleaks: whole gate (no secret gitleaks finds in what a commit would carry)\n✓ nested-scratch: whole gate (no tracked path with an untracked/ segment, no tracked file over 5 MiB)\n✓ qa-changed passed: 1 changed file(s). To land it, push the commit to ci/\u003ctopic\u003e: CI's pass there lets a protected branch move (CLAUDE/QA.md#push-without-qa-verdict).\n",
+ "stdout": "plan: 1 changed file(s) vs HEAD\ncheck docs\ncheck go\ncheck seat-number-text\ncheck download-fail\ncheck place-issued-token\ncheck gh-poll\ncheck prompt-git\ncheck gitleaks\ncheck nested-scratch\n✓ docs: whole gate\n✓ go: whole gate (interim qa-go.bash)\n✓ seat-number-text: whole gate (no doc, help or launcher message asks a person for a seat number)\n✓ download-fail: whole gate (every download that is run, piped or unpacked fails on an HTTP error)\n✓ place-issued-token: token-bundle-into-place-issued rule, whole gate\n✓ gh-poll: github-poll-too-often rule, whole gate\n✓ prompt-git: host-prompt-git-unhardened rule, whole gate\n✓ gitleaks: whole gate (no secret gitleaks finds in what a commit would carry)\n✓ nested-scratch: whole gate (no tracked path with an untracked/ segment, no tracked file over 5 MiB)\n✓ qa-changed passed: 1 changed file(s). To land it, push the commit to ci/\u003ctopic\u003e: CI's pass there lets a protected branch move (CLAUDE/QA.md#push-without-qa-verdict).\n",
  "stderr": "",
  "status": 0,
  "log": [
   "gate:qa-docs.bash json=1",
   "gate:qa-go.bash json=",
   "gate:qa-seat-text.bash json=",
+  "gate:qa-download-fail.bash json=",
   "gate:qa-place-issued-token.bash json=",
   "gate:qa-gh-poll.bash json=",
   "gate:qa-prompt-git.bash json=",

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const goodPolicy = "cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = [\"F44\", \"F42\", \"F43\"]\n"
@@ -152,6 +152,17 @@ func TestARefusalPrintsNoDeleteListAndNamesEachOffender(t *testing.T) {
 	}
 	if strings.Contains(got.err, "REFUSED feat/done") {
 		t.Error("feat/done passes")
+	}
+}
+
+// A failed git that left a process is reported as cut short, not by its exit status.
+func TestAFailedGitThatLeftAProcessIsNamedAsCutShort(t *testing.T) {
+	w := newWorld()
+	w.stdin = "feat/done\n"
+	w.git.code, w.git.leftover = 128, true
+	got := w.run()
+	if got.code != ExitCannotRun || !strings.Contains(got.err, "left a process") || strings.Contains(got.err, "exited 128") {
+		t.Fatalf("exit %d: %s", got.code, got.err)
 	}
 }
 

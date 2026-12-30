@@ -93,24 +93,24 @@ func writtenScripts(rel string, tasks []uxTask) []includeText {
 	return out
 }
 
-// checks are the directories the tasks so far asked git about, each with the conditions its check ran
-// under.
-type checks map[string][][]string
+// checkedTops are the directories the tasks so far asked git about, each with the conditions its
+// check ran under.
+type checkedTops map[string][][]string
 
 // cover is whether a check of dir ran whenever a task under these conditions runs.
-func (c checks) cover(dir string, conditions []string) bool {
+func (c checkedTops) cover(dir string, conditions []string) bool {
 	return dir != "" && slices.ContainsFunc(c[dir], func(needed []string) bool {
 		return !slices.ContainsFunc(needed, func(one string) bool { return !slices.Contains(conditions, one) })
 	})
 }
 
 func judgeGitTasks(rel string, tasks []uxTask) []string {
-	checked := checks{}
+	checked := checkedTops{}
 	var play *yaml.Node
 	var out []string
 	for _, t := range tasks {
 		if p := playOf(t); p != play {
-			play, checked = p, checks{}
+			play, checked = p, checkedTops{}
 		}
 		for _, why := range checked.judge(t) {
 			out = append(out, playGitHead(rel+":"+t.line())+why)
@@ -120,7 +120,7 @@ func judgeGitTasks(rel string, tasks []uxTask) []string {
 }
 
 // judge says what is wrong with the git of one task, and records what the task checks.
-func (c checks) judge(t uxTask) []string {
+func (c checkedTops) judge(t uxTask) []string {
 	conditions := conditionsOver(t)
 	switch t.module {
 	case "git":
@@ -138,7 +138,7 @@ func (c checks) judge(t uxTask) []string {
 	return nil
 }
 
-func (c checks) judgeCommand(t uxTask, conditions []string) []string {
+func (c checkedTops) judgeCommand(t uxTask, conditions []string) []string {
 	git := readGitTask(t)
 	// The answer is judged when the task ends, so a check covers the tasks after its own.
 	defer func() {

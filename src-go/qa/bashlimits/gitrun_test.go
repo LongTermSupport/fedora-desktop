@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // fakeGit answers by the first two arguments of the call; a reply starting "!" is a refusal.
@@ -101,14 +101,17 @@ func TestOSGitSeparatesRefusalFromFailure(t *testing.T) {
 }
 
 // cutRunner says its directory is the top level of a work tree; every other run exits 0 with
-// output, then is cut short as given.
-type cutRunner struct{ timedOut, leftover bool }
+// output, or with the given code, then is cut short as given.
+type cutRunner struct {
+	timedOut, leftover bool
+	code               int
+}
 
 func (c cutRunner) Run(_ context.Context, cmd proc.Cmd) (proc.Result, error) {
 	if slices.Contains(cmd.Argv, "--show-toplevel") {
 		return proc.Result{Stdout: cmd.Dir + "\n"}, nil
 	}
-	return proc.Result{Stdout: "a.bash\n", TimedOut: c.timedOut, Leftover: c.leftover}, nil
+	return proc.Result{Stdout: "a.bash\n", Code: c.code, TimedOut: c.timedOut, Leftover: c.leftover}, nil
 }
 
 func TestOSGitFailsARunTheRunnerCutShort(t *testing.T) {
@@ -118,6 +121,8 @@ func TestOSGitFailsARunTheRunnerCutShort(t *testing.T) {
 	}{
 		"timed out": {cutRunner{timedOut: true}, "did not finish"},
 		"leftover":  {cutRunner{leftover: true}, "left a process holding its output open"},
+		// Not git's refusal: that is git's own answer, and this run gave none.
+		"failed with a leftover": {cutRunner{leftover: true, code: 128}, "left a process holding its output open"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			out, err := OSGit{Runner: c.runner}.Run(context.Background(), t.TempDir(), "ls-files")

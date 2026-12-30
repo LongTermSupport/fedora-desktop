@@ -17,6 +17,7 @@ import (
 // directory alone, its parent, another directory, another package's Remove, tests). The root is
 // its own, because the registry is matched by package path.
 func TestRecordFileByName(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "recordfile")
 	analysistest.Run(t, root, RecordFileByName,
 		"fix/internal/registry", "fix/internal/badrecordfile", "fix/internal/goodrecordfile")

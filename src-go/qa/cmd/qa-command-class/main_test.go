@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmaintest"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmaintest"
 )
 
 func TestMain(m *testing.M) { os.Exit(cmdmaintest.Main(m)) }

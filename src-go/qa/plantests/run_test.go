@@ -11,7 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const repo = "/repo"
@@ -339,6 +339,7 @@ func TestP7RunsThatReachNoVerdictAreExit2(t *testing.T) {
 		"start error":   {outcome{startErr: errors.New("no python3")}, "could not be started"},
 		"timeout":       {outcome{timedOut: true, modules: -1, tracked: -1, tests: 1}, "timed out"},
 		"leftover":      {outcome{leftover: true, modules: -1, tracked: -1, tests: 1}, "left a process"},
+		"red leftover":  {outcome{code: 1, leftover: true, modules: -1, tracked: -1, tests: 1}, "left a process"},
 		"odd exit":      {outcome{code: 2, modules: -1, tracked: -1, tests: 1}, "neither pass (0) nor fail (1)"},
 		"no counts":     {outcome{noCounts: true}, "counts could not be read"},
 		"forged token":  {outcome{badToken: true, tests: 1, modules: -1, tracked: -1}, "counts could not be read"},

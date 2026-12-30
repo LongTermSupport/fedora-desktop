@@ -256,10 +256,8 @@ func (r *run) podmanPartialReport(ctx context.Context, refusal string) string {
 // podmanPartialPrune is E22a: podman's storage summarised in part, and only image prunes
 // offered, since `podman system prune` would remove stopped containers podman could not fully
 // see; removing every unused image is offered only outside the safe sweep (everything).
-func (r *run) podmanPartialPrune(ctx context.Context, out string, everything bool) bool {
-	r.warn("  Cannot query podman fully: podman system df could not read every volume. Reason:")
-	r.show(out)
-	for _, l := range r.unreadableVolume(out) {
+func (r *run) podmanPartialPrune(ctx context.Context, refusal string, everything bool) bool {
+	for _, l := range r.unreadableVolume(refusal) {
 		r.say(l)
 	}
 	r.info("  Podman storage, in part (no totals):")

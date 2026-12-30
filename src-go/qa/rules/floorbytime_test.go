@@ -13,6 +13,7 @@ import (
 // Floor's MS taken apart, and a since bound cut by <= or > are flagged; Floor's own methods,
 // Covers and Max, an equality, a since cut by <, a test file and a package outside teamchat are not.
 func TestFloorByTime(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, filepath.Join(analysistest.TestData(), "floor"), FloorByTime,
 		"fix/internal/teamchat/member/state", "fix/internal/teamchat/member/badfloor",
 		"fix/internal/teamchat/admin/badsince", "fix/internal/floorelsewhere")

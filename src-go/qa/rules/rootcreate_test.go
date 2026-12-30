@@ -13,6 +13,7 @@ import (
 // flags held in a local, Create, WriteFile and a function literal; and the clean forms (O_EXCL,
 // an open without O_CREATE, os.OpenFile, flags the body does not spell, a test).
 func TestRootCreateFollowsLink(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "rootcreate")
 	analysistest.Run(t, root, RootCreateFollowsLink, "fix/internal/badroot", "fix/internal/goodroot")
 }

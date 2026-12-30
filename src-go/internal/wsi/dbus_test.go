@@ -70,7 +70,7 @@ func TestW8AFailedEmitIsAStderrLineOnly(t *testing.T) {
 	p, f, l := newTestPanel(t)
 	f.On([]string{"gdbus", "emit"}, execx.Result{ExitCode: 1, Stderr: []byte("no bus")})
 	p.state(context.Background(), "PREPARING")
-	if !strings.Contains(l.errb.String(), "[WSI] D-Bus signal StateChanged PREPARING not sent: no bus") {
+	if !strings.Contains(l.errb.String(), "[WSI] D-Bus signal StateChanged PREPARING not sent: gdbus exited 1: no bus") {
 		t.Fatalf("stderr %q", l.errb.String())
 	}
 }
@@ -105,7 +105,7 @@ func TestW10NotificationsReplaceTheLastAndCanBeTurnedOff(t *testing.T) {
 	p.noNotify = false
 	f.On([]string{"gdbus", "call"}, execx.Result{ExitCode: 1})
 	p.notify(ctx, "refused", "x", 1)
-	if !strings.Contains(l.errb.String(), "[DEBUG] Desktop notification was not accepted (gdbus call failed: gdbus exited 1)") || p.notifID != "7" {
+	if !strings.Contains(l.errb.String(), "[WSI] Desktop notification was not accepted: gdbus exited 1") || p.notifID != "7" {
 		t.Fatalf("stderr %q, id %s", l.errb.String(), p.notifID)
 	}
 }

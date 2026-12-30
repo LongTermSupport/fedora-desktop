@@ -10,7 +10,7 @@ import (
 	"os"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/bashlimits"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
 )
 
 func main() {

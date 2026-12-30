@@ -7,6 +7,12 @@ requirements. Where it was wrong, the expectation says what is right and section
 departure. Proof is the Go tests in `src-go/qa/discovery` (cited by number) and a run of the Go
 tool over the live tree, compared with what the bash listed.
 
+**Moved to the kit (Plan 00270).** The package and its tests are the kit's `qakit/discovery` and
+`qakit/rootpath`. Here stay `src-go/qa/internal/repofiles` (this repository's three own lists and
+where its table of trees is) and the command. Two things changed: the command takes `--root` only,
+and the table of trees is always the listed tree's own `scripts/qa-trees.tsv`. Read `--scripts`
+and `src-go/qa/discovery` below as history.
+
 ## 1. Role
 
 The one definition of "which files does a QA gate read": a repo-owned shell script, a repo-owned

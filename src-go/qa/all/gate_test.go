@@ -169,6 +169,41 @@ func TestAGateThatLeavesAChildBehindIsAFailureThatKeepsItsCapture(t *testing.T) 
 	}
 }
 
+// A gate that failed and left a process behind is named by the process it left: its status is not
+// the gate's own answer.
+func TestAFailedGateThatLeavesAChildBehindIsNamedByTheChild(t *testing.T) {
+	w := newWorld(t, smallTable)
+	passing(w)
+	w.runner.replies["test-a.bash"] = reply{stdout: "passed: 3 failed: 1\n", code: 1, leftover: true}
+	w.runner.replies["qa-docs.bash"] = reply{stdout: "✗ docs: 1 finding\n", code: 1, leftover: true}
+	if code := w.main(context.Background()); code != ExitFailed {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(w.out.String(), "✗ suite-a: suite a failed (left a process running that held its output open)\n") {
+		t.Fatalf("stdout:\n%s", w.out.String())
+	}
+	if !strings.Contains(w.out.String(), "✗ docs: left a process running that held its output open\n") || !strings.Contains(w.out.String(), "1 stage(s) failed: docs") {
+		t.Fatalf("stdout:\n%s", w.out.String())
+	}
+}
+
+// Status 2 aborts the run only as the stage's own answer: from a stage that left a process behind
+// it is a failed stage, and the later gates still run.
+func TestAStageThatExitsTwoAndLeavesAChildBehindIsAFailedStageNotAnAbort(t *testing.T) {
+	w := newWorld(t, smallTable)
+	passing(w)
+	w.runner.replies["qa-bash.bash"] = reply{stderr: "no shellcheck\n", code: 2, leftover: true}
+	if code := w.main(context.Background()); code != ExitFailed {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(w.out.String(), "✗ bash: left a process running that held its output open\n") {
+		t.Fatalf("stdout:\n%s", w.out.String())
+	}
+	if got := strings.Join(w.runner.log, " "); got == "qa-toolchain.bash qa-bash.bash" {
+		t.Fatalf("ran only %s: the run was aborted", got)
+	}
+}
+
 // Bug B11: every gate runs with the repository root as its directory.
 func TestEveryGateRunsFromTheRepositoryRoot(t *testing.T) {
 	w := newWorld(t, smallTable)

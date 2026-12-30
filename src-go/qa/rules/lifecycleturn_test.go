@@ -11,6 +11,7 @@ import (
 // helper chain, a goroutine started inside the turn), and the clean forms. The notice package
 // and the host's callers are outside the rule's scope and carry no want.
 func TestLifecycleTurn(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), LifecycleTurn,
 		"fix/internal/teamchat/member/ends", "fix/internal/teamchat/notice", "fix/internal/teamchat/notice/elsewhere")
 }

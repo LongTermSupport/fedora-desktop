@@ -9,6 +9,8 @@
 # hooks-daemon optimise - Analyse hooks daemon config and recommend improvements
 
 set -euo pipefail
+# A git hook names its own repository in these, and they win over git -C.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 
 # Detect config and project root
 PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
@@ -201,6 +203,13 @@ How to read it:
 `--format json` gives the same data machine-readably if you need to script
 against it.
 
+### Section switches
+
+A handler that takes its policy from a config section does nothing while that
+section is off: plan_workflow.enabled, documentation.enabled,
+reference_repos.enabled. The command lists such a handler as a shortfall and
+recommends the switch, once for all the handlers that wait for it.
+
 ### Plan workflow config (not a handler, so checked here)
 
 Also check the top-level plan_workflow section, which no handler owns:
@@ -243,8 +252,8 @@ one.
 ## Step 5: Offer to Apply
 
 The Recommendations list printed by the command is the numbered list the user
-chooses from. If plan_workflow is disabled or missing, append it as the last
-numbered recommendation. Then ask:
+chooses from. If plan_workflow is disabled or missing and the list does not name
+plan_workflow.enabled, append it as the last numbered recommendation. Then ask:
 
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   Apply recommendations?
@@ -283,7 +292,10 @@ printed at the top of this output):
        enabled: true
        priority: N
 
-4. For the plan_workflow config section: if it is missing entirely, add this block at the
+4. For a section switch (documentation.enabled, reference_repos.enabled): set
+   enabled: true in that top-level section, and add the section if it is missing.
+
+5. For the plan_workflow config section: if it is missing entirely, add this block at the
    end of the config file (before the plugins section if present):
 
      plan_workflow:

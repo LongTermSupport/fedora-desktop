@@ -7,7 +7,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-const containerPidsMsg = "container run without ccy's limit set: missing %s; build the argv with ccylimits.Limits.Run (project_container_pids_limit)"
+const containerPidsMsg = "container run without ccy's limit set: missing %s; pass all four limit flags, with the values the ccy launcher settles (project_container_pids_limit)"
 
 // limitFlags are ccy's limit set, each of which a container run must carry: the slice that caps
 // every ccy container together, the pids limit, and the hard and soft memory caps.
@@ -62,8 +62,8 @@ literal holding a container flag starts with the verb; a --pids-limit placed aft
 where it is the contained program's argument and not the engine's; and a limit that turns the
 bound off (-1, 0, max) or another slice, as the values are not read.
 
-How to fix: build the argv with ccylimits.Limits.Run, which starts with "run", "--rm" and the
-whole set as the ccy launcher settles it.`,
+How to fix: pass all four flags, with the values the ccy launcher settles
+(files/var/local/claude-yolo/lib/container-limits.bash).`,
 	Run:        perPass(runContainerPidsLimit),
 	ResultType: noResultType,
 }

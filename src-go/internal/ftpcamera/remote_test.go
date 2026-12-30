@@ -182,9 +182,14 @@ func TestPush(t *testing.T) {
 
 	k.fake.On([]string{"findmnt", "-n", "-o", "TARGET", "-t", "fuse.rclone"}, execx.Result{ExitCode: 4})
 	k.wantCode(k.run("--push"), term.ExitOK)
-	if strings.Contains(k.out.String()+k.err.String(), "rclone-cache-warm") || strings.Contains(k.err.String(), "WARNING") {
-		t.Errorf("a findmnt that ran and refused: no hint and no warning:\n%s%s", k.out.String(), k.err.String())
+	if strings.Contains(k.out.String()+k.err.String(), "rclone-cache-warm") {
+		t.Errorf("a findmnt that ran and refused: no hint:\n%s%s", k.out.String(), k.err.String())
 	}
+	k.wantErr("WARNING: no mount hint: could not list the rclone mounts: findmnt exited 4\n")
+
+	k.fake.On([]string{"findmnt", "-n", "-o", "TARGET", "-t", "fuse.rclone"}, execx.Result{Stdout: []byte("/broken\n")})
+	k.wantCode(k.run("--push"), term.ExitOK)
+	k.wantErr("WARNING: no mount hint: No rclone mount found for remote 'lib'\n", "could not read the source of /broken: findmnt exited 1\n")
 
 	k.fake.OnError([]string{"findmnt"}, &execx.NotInstalledError{Name: "findmnt"})
 	k.wantCode(k.run("--push"), term.ExitOK)
@@ -324,7 +329,7 @@ func TestCopyVerificationFails(t *testing.T) {
 	scriptRC(k, []string{vfs(0, 0, 0)}, []string{"{}"})
 	k.fake.On([]string{"rclone", "check"}, execx.Result{Stderr: []byte("1 differences found\n"), ExitCode: 1})
 	k.wantCode(k.run("--copy"), term.ExitFailure)
-	k.wantErr("Verification failed: rclone exited 1\n1 differences found\n", "Run ftp-camera --copy again to copy only the files still missing.\n")
+	k.wantErr("Verification failed: rclone exited 1\n1 differences found\n", "Run ftp-camera --copy again: it copies only the files the mount does not hold yet.\n")
 	k.wantOut("] all uploads complete\n")
 }
 

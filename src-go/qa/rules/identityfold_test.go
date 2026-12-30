@@ -14,6 +14,7 @@ import (
 // and beside them the folded forms, proto's own uses, a test file, and an allowance row that
 // excuses one function and not its neighbour.
 func TestIdentityFold(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "identityfold")
 	allow := []allowance{
 		{pkg: "internal/teamchat/member/state", fn: "validRef", reason: "the member's own file, written in the folded form"},

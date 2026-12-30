@@ -26,6 +26,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 
@@ -426,6 +427,25 @@ class TestScanProcRoot(unittest.TestCase):
             name_resolver=lambda attr: "n", allowlist=[],
         )
         self.assertEqual(findings, [])
+
+    def test_a_process_that_ends_at_any_read_is_skipped(self):
+        self._write_proc(
+            507, cgroup=f"0::/docker/{FAKE_ID}\n", comm="x",
+            argv0_cmdline=b"x\x00", starttime=10 * self.clock,
+        )
+        self.assertEqual(len(self._scan(cpu_by_pid={507: 900.0})), 1)
+        readers = {"cgroup": "_read_text", "stat": "_read_text", "cmdline": "_read_bytes", "status": "_read_text"}
+        for name, reader in readers.items():
+            for gone in (FileNotFoundError, ProcessLookupError):
+                real = getattr(core, reader)
+
+                def read(path, name=name, gone=gone, real=real):
+                    if os.path.basename(path) == name:
+                        raise gone
+                    return real(path)
+
+                with self.subTest(file=name, error=gone.__name__), mock.patch.object(core, reader, read):
+                    self.assertEqual(self._scan(cpu_by_pid={507: 900.0}), [])
 
 
 if __name__ == "__main__":

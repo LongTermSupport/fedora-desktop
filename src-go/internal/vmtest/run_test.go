@@ -105,7 +105,7 @@ func TestE46VerdictAndJudge(t *testing.T) {
 	k = runKit(t, "pass")
 	k.fake.On(helperArgv("judge_run"), execx.Result{ExitCode: 2})
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
-	k.wantErr("ERROR: could not judge the run; see " + k.path("runs/"+runID))
+	k.wantErr("ERROR: could not judge the run; see " + k.path("runs/"+runID) + ": run helpers.vmtest.judge_run: python3 exited 2; ")
 	if k.out.Len() != 0 {
 		t.Fatal("an unjudged run printed a verdict")
 	}
@@ -114,6 +114,12 @@ func TestE46VerdictAndJudge(t *testing.T) {
 	k.fake.On(helperArgv("judge_run"), execx.Result{Stdout: []byte("{\"verdict\": 1}\n"), ExitCode: 1})
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
 	k.wantErr("ERROR: could not judge the run; see ")
+	k.wantErr("json: cannot unmarshal number")
+
+	k = runKit(t, "pass")
+	k.fake.On(helperArgv("judge_run"), execx.Result{Stdout: []byte("{}\n")})
+	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
+	k.wantErr(": response.json gives no verdict")
 
 	k = runKit(t, "pass")
 	k.fake.On(append(helperArgv("refresh"), "certify"), execx.Result{Stdout: []byte("VMTEST-BASE-NOT-CERTIFIED server-fast-44 reason=refresh outcome is 'stale'\n")})
@@ -123,7 +129,7 @@ func TestE46VerdictAndJudge(t *testing.T) {
 	k = runKit(t, "pass")
 	k.fake.On(append(helperArgv("refresh"), "certify"), execx.Result{ExitCode: 2})
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
-	k.wantErr("ERROR: could not apply the run's refresh outcome to " + k.path("bases/server-fast-44/base.json") + ": python3 exited 2\n")
+	k.wantErr("ERROR: could not apply the run's refresh outcome to " + k.path("bases/server-fast-44/base.json") + ": run helpers.vmtest.refresh: python3 exited 2\n")
 }
 
 // E28-E33: every refusal comes before anything boots.
@@ -304,6 +310,7 @@ func TestE44HostOnlyRun(t *testing.T) {
 		"rm -f /dev/shm/vmtest-secrets/gh-token /dev/shm/vmtest-secrets/ssh-passphrase",
 		"umask 077 && cat > /dev/shm/vmtest-secrets/needles",
 		"env VMTEST_GITHUB_USER='throwaway-lab-user' VMTEST_NEEDLES_FILE=/dev/shm/vmtest-secrets/needles VMTEST_COMMIT=",
+		"undefine --nvram vmtest-run-" + id,
 		"bash " + k.path(scrubFront) + " redact " + runDir + "/transcript.log " + token + " github-token",
 		"bash " + k.path(scrubFront) + " redact " + runDir + "/transcript.log " + pp + " ssh-passphrase",
 		"bash " + k.path(scrubFront) + " verify " + runDir + "/transcript.log " + token + " " + pp,
@@ -347,7 +354,7 @@ func TestE45ScrubReopensTheTranscript(t *testing.T) {
 	k.write(scrubLibrary, "lib\n")
 	k.write(scrubFront, "front\n")
 	r := newRunning(t, k, profileServer)
-	r.s.HostOnly = true
+	r.s.HostOnly, r.delivered = true, true
 	r.cr = credentials{account: "a", tokenFile: "/host/token", ppFile: "/host/pp"}
 	r.note("before\n")
 	k.fake.OnFunc([]string{"bash"}, func(c execx.Cmd) (execx.Result, error) {

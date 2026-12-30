@@ -90,6 +90,7 @@ func TestNoTestTreeSelectsNothing(t *testing.T) {
 const maxDocReaders = 12
 
 func TestARealDocChangeSelectsOnlyTheFewTestsThatReadIt(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -154,6 +155,7 @@ func TestASessionGivenItsReadersSelectsFromThemAndDoesNotWalkTheTree(t *testing.
 // The readers the route checks share must be the real tree's: a wrong root would leave every route
 // check green on readers that read nothing (go-qa-ci's mutant on issue 625).
 func TestTheSharedRealTreeReadersAreTheRealTreesAndARootWithoutTheirTestsIsRefused(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +174,7 @@ func TestTheSharedRealTreeReadersAreTheRealTreesAndARootWithoutTheirTestsIsRefus
 
 // The real tree: issue 334's instances select the modules that read the changed file.
 func TestTheRealTestsThatReadAChangedFileAreSelected(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)

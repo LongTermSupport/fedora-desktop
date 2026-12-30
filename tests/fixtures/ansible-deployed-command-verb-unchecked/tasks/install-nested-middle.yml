@@ -1,0 +1,6 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file playbooks/play-installs.yml imports,
+# which imports tasks/install-nested-inner.yml in turn; it sets no list of its own.
+
+- name: Install the tools the play lists, two imports away
+  ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-nested-inner.yml"

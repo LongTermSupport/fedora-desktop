@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const (
@@ -266,6 +266,17 @@ func TestAGoCommandTheRunnerCutShortIsExitTwo(t *testing.T) {
 				t.Errorf("%s %s: code %d, stdout %q, stderr %q", step, how, code, r.out.String(), r.err.String())
 			}
 		}
+	}
+}
+
+// The runner reports a process left behind by a failed command too: vulnerabilities found by such a
+// run are not judged, and the gate does not pass.
+func TestAGovulncheckThatFoundSomethingAndLeftAProcessIsExitTwo(t *testing.T) {
+	r := keptOut(t)
+	r.goFake.codes["govulncheck"] = govulncheckFound
+	r.goFake.cut = map[string]string{"govulncheck": "leftover"}
+	if code := r.vuln(t); code != ExitCannotRun || !strings.Contains(r.err.String(), "left a process holding its output open") {
+		t.Fatalf("code %d, stderr %q", code, r.err.String())
 	}
 }
 

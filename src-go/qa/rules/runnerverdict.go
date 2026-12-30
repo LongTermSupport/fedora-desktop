@@ -35,7 +35,7 @@ now meant two things, and its reader (added later, in another function) knew one
 What it flags, in non-test files:
 
   - a write to the runner's status field outside the runner: proc.Result's Code (assignment,
-    op-assignment, ++/--, or a composite literal naming Code) outside qa/internal/proc, and
+    op-assignment, ++/--, or a composite literal naming Code) outside qakit/proc, and
     execx.Result's ExitCode and the Code of execx's Exit and ExitStatus outside execx;
   - a constant written into a status slot: a local variable, or a result of the function, that
     holds a child's exit status (an error type's Code field, proc.Result.Code,
@@ -75,7 +75,7 @@ Narrowings, each with why the hazard cannot arise in what it excludes:
     another package; one in a method, which an interface can call unseen; and an assignment to
     a local inside an edge;
   - a status computed from the child's signal (128+n, -n) is not flagged: it can be the
-    runner's own kill (execx's Cancel sends SIGTERM, qa/internal/proc kills a timed-out group),
+    runner's own kill (execx's Cancel sends SIGTERM, qakit/proc kills a timed-out group),
     but every reader in this repository treats a status above 128 or below 0 as stopped, never
     as a pass or an answer of the tool;
   - a 0 on an exec.ErrWaitDelay branch is not flagged: os/exec returns ErrWaitDelay only for a

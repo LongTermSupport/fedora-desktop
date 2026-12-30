@@ -35,18 +35,6 @@ func goRun(ctx context.Context, r proc.Runner) (proc.Result, error) {
 	return res, nil
 }
 
-// Accepted today: a verdict read and thrown away counts as read. The rule asks that each verdict
-// is read before the code, not what is done with it.
-func readAndThrownAway(ctx context.Context, r proc.Runner) (int, error) {
-	res, err := r.Run(ctx, proc.Cmd{})
-	if err != nil {
-		return 0, err
-	}
-	_ = res.TimedOut
-	_ = res.Leftover
-	return res.Code, nil
-}
-
 // The code written, not read, is no reading of a run.
 func built() proc.Result {
 	var res proc.Result

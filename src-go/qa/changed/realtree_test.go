@@ -18,7 +18,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/commandclass"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // These tests read the repository's own tables: they are what catches a hand edit that leaves
@@ -152,6 +152,7 @@ func TestACcChangeDoesNotSelectScriptsThatOnlyHaveCcInsideAWord(t *testing.T) {
 // Every input of the toolchain gate, routed by the real table, runs the toolchain check and is
 // covered by something (SPEC-qa-toolchain).
 func TestTheRealRoutingSendsEveryToolchainInputToTheToolchainCheck(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -240,7 +241,6 @@ var goMentionsOnly = map[[2]string]string{
 	{"qa/sttrules", "tests/fixtures/f.py"}:                                       "an entry of an in-memory tree, no real fixture",
 	{"qa/cmd/qa-ansible-pause", "tests/fixtures/f.yml"}:                          "an entry of an in-memory tree, no real fixture",
 	// Packages that name a file a row of issue #674 routes, for a reader its tests do have.
-	{"internal/ccylimits", "playbooks/imports/play-claude-yolo.yml"}:                       "named in its refusal messages; the play is not read",
 	{"qa/teamchatseparate", "playbooks/imports/play-teamchat.yml"}:                         "a scope sample and a scratch tree's entry",
 	{"qa/docs", "docs/README.md"}:                                                          "an entry of an in-memory tree; the gate reads the real one, not its tests",
 	{"qa/docs", "docs/architecture.md"}:                                                    "an entry of an in-memory tree, and the gate's own path under the root it is given",
@@ -273,6 +273,7 @@ var goMentionsOnly = map[[2]string]string{
 // A walked row matches whole trees for the packages that walk them, so a package that names one of
 // its files is judged file by file instead (TestEveryPackageThatNamesAWalkedFileRunsForIt).
 func TestEveryRealGoReaderOfARoutedFileIsNamedOnItsRow(t *testing.T) {
+	t.Parallel()
 	r, err := loadRouting(filepath.Join(realScripts, "qa-routing.tsv"))
 	if err != nil {
 		t.Fatal(err)
@@ -506,6 +507,7 @@ var semgrepReaders = map[string]string{
 }
 
 func TestEverySemgrepFileRoutesToTheGateThatReadsIt(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -715,7 +717,7 @@ func TestEveryRealDocsGateInputRunsTheDocsCheck(t *testing.T) {
 	}
 	inputs := []string{
 		"scripts/qa-docs.bash", "scripts/qa-gates.tsv", "scripts/qa-trees.tsv", "playbooks/playbook-main.yml",
-		"src-go/qa/docs/run.go", "src-go/qa/cmd/qa-docs/main.go", "src-go/qa/discovery/run.go", "src-go/qa/gates/gates.go",
+		"src-go/qa/docs/run.go", "src-go/qa/cmd/qa-docs/main.go", "src-go/qa/internal/repofiles/repofiles.go", "src-go/qa/gates/gates.go",
 		"CLAUDE/QA.md", "CLAUDE.md", "docs/playbooks.md", "docs/architecture.md",
 	}
 	if len(publishedUnder(t, root, "docs")) == 0 {

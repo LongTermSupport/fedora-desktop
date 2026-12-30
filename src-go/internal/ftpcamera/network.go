@@ -77,7 +77,12 @@ func (c *cli) detectHotspot(ctx context.Context) hotspotInfo {
 	if conn == "" {
 		return hotspotInfo{}
 	}
-	h := hotspotInfo{conn: conn, dev: c.nmValue(ctx, "GENERAL.DEVICES", conn)}
+	dev, err := c.nmcli(ctx, "-g", "GENERAL.DEVICES", nmConn, nmShow, conn)
+	if err != nil {
+		c.err.f("WARNING: could not read the device of '%s', so no hotspot is used: %v\n", conn, err)
+		return hotspotInfo{}
+	}
+	h := hotspotInfo{conn: conn, dev: strings.TrimSpace(string(dev.Stdout))}
 	if h.dev == "" {
 		return hotspotInfo{}
 	}
@@ -250,8 +255,8 @@ const (
 	apNo  = "no"
 )
 
-// apSupported is apYes, apNo or "" (unknown) for dev (E44): nmcli first, then iw. When it is
-// unknown, the error is why each program that failed gave no answer.
+// apSupported is apYes, apNo or "" (unknown) for dev (E44): nmcli first, then iw, nmcli's failure
+// warned when iw is asked instead. When it is unknown, the error is why.
 func (c *cli) apSupported(ctx context.Context, dev string) (string, error) {
 	probe, nmErr := execx.Combined(ctx, c.env.Runner, execx.Cmd{Name: nmcliBin, Args: []string{"-g", "WIFI-PROPERTIES.AP", "device", nmShow, dev}})
 	if nmErr == nil {
@@ -269,9 +274,12 @@ func (c *cli) apSupported(ctx context.Context, dev string) (string, error) {
 	if !found {
 		return "", nmErr
 	}
+	if nmErr != nil {
+		c.err.f("WARNING: nmcli could not say whether '%s' supports AP mode, so iw is asked: %v\n", dev, nmErr)
+	}
 	probe, err := execx.Combined(ctx, c.env.Runner, execx.Cmd{Name: "iw", Args: []string{"list"}})
 	if err != nil {
-		return "", errors.Join(nmErr, err)
+		return "", err
 	}
 	all := strings.Split(probe, "\n")
 	for i, l := range all {

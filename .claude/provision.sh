@@ -91,6 +91,8 @@
 #
 
 set -euo pipefail
+# A git hook names its own repository in these, and they win over git -C.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 
 # The trusted clone source. Keep equal to DAEMON_REPO in install.sh (a test
 # asserts it). Deliberately not overridable.
@@ -711,7 +713,7 @@ _provision_gate() (
 
 # The target as a clone of its own in the stage, the one tag fetched from the
 # fixed URL. Nothing of the live clone, its git directory included, is written.
-# A stage an earlier, killed sync left behind is replaced. Fails, and exits,
+# A stage a killed sync or a stop for the reading left is replaced. Fails, and exits,
 # when the tag cannot be fetched or does not name its own version.
 _provision_stage_target() {
     local -a stage_git=(git -C "$SYNC_STAGE_DIR")
@@ -971,10 +973,11 @@ _provision_sync_clone() {
     local gate_status=0
     _provision_gate || gate_status=$?
     if [[ "$gate_status" -eq "$GATE_NEEDS_ACKNOWLEDGEMENT" ]]; then
-        _provision_stage_remove
+        # The stage holds the documents just listed; the next sync replaces it.
         _provision_say ""
         _provision_say "PROVISION STOPPED before changing anything: the target release asks for its reading list to be confirmed."
         _provision_say "The clone is still at v$PRESENT_VERSION; no venv was built and the daemon was not stopped."
+        _provision_say "The documents stay in $SYNC_STAGE_DIR until the next run of this script."
         exit "$GATE_NEEDS_ACKNOWLEDGEMENT"
     elif [[ "$gate_status" -ne 0 ]]; then
         _provision_sync_abort "the pre-deploy gate of $TAG could not decide (its output is above)."
@@ -1030,12 +1033,22 @@ _UPGRADE_LOCK_HOLDER=""
 _UPGRADE_LOCK_REC=""
 _UPGRADE_LOCK_CREATE_ERR=""
 
+# _git_answers_for_another <dir> - succeeds when <dir> has a .git that git cannot
+# use, so that git answers for the repository around <dir> instead.
+_git_answers_for_another() {
+    local _prefix
+    [[ -e "$1/.git" || -L "$1/.git" ]] || return 1
+    _prefix="$(git -C "$1" rev-parse --show-prefix 2> /dev/null)" || return 1
+    [[ -n "$_prefix" ]]
+}
+
 # _upgrade_lock_path <project-root> - the lock file: inside the git common
 # directory (shared by every worktree, never tracked, never in git status),
-# else <root>/.claude/ for a project that is not a repository.
+# else <root>/.claude/ for a project without a repository that git can use.
 _upgrade_lock_path() {
     local _root="$1" _common _resolved
-    if _common="$(git -C "$_root" rev-parse --git-common-dir 2>&1)"; then
+    if ! _git_answers_for_another "$_root" \
+        && _common="$(git -C "$_root" rev-parse --git-common-dir 2>&1)"; then
         case "$_common" in
             /*) ;;
             *) _common="$_root/$_common" ;;
@@ -1628,6 +1641,10 @@ readonly RELAY_STEP_FAILED_EXIT_CODE=4
 # The tracked forwarders' state, to tell whether the relay step rewrote them.
 _provision_hooks_state() {
     local state="" content=""
+    if _git_answers_for_another "$PROJECT_PATH"; then
+        (cd "$PROJECT_PATH/.claude/hooks" && cksum -- *)
+        return 0
+    fi
     if ! state="$(git -C "$PROJECT_PATH" status --porcelain -- .claude/hooks 2> /dev/null)"; then
         state=""
     fi
@@ -1813,6 +1830,7 @@ _provision_equal_version() {
 # ------------------------------------------------------------------
 # Step 2: is this a fresh checkout?
 # ------------------------------------------------------------------
+SYNC_WITHOUT_VENV=false
 if _daemon_clone_present; then
     # The resolved interpreter must also exist on disk, so it is judged as well
     # as the status of _resolve_python_cmd.
@@ -1820,7 +1838,17 @@ if _daemon_clone_present; then
     if ! _resolve_python_cmd; then
         PYTHON_CMD=""
     fi
-    if [[ -n "$PYTHON_CMD" && -f "$PYTHON_CMD" ]]; then
+    if [[ ! -f "$PYTHON_CMD" && ! -f "$DAEMON_DIR/bin/hooks-daemon" ]]; then
+        # A clone from before the wrapper has no command that could build its venv
+        # (GitHub #834). A sync needs neither, so it is the repair.
+        if ! PRESENT_VERSION="$(_clone_version)" || [[ "$PRESENT_VERSION" == "$VERSION" ]]; then
+            _provision_fail "a daemon clone is already here, with no venv for this project path and no bin/hooks-daemon to build one." \
+                "Move $DAEMON_DIR aside, then run this again: it installs $TAG afresh."
+        fi
+        _provision_say "The daemon clone has no venv for this project path and no bin/hooks-daemon to build one: replacing it."
+        SYNC_WITHOUT_VENV=true
+    fi
+    if [[ "$SYNC_WITHOUT_VENV" == true || (-n "$PYTHON_CMD" && -f "$PYTHON_CMD") ]]; then
         if ! PRESENT_VERSION="$(_clone_version)"; then
             _provision_fail "a daemon clone is already here, but its version.py cannot be read, so it cannot be compared with $TAG." \
                 "Repair it first: $DAEMON_DIR/bin/hooks-daemon repair" \

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const (
@@ -266,23 +266,13 @@ func TestV6OnlyTheValidatorsErrorLinesAreFindings(t *testing.T) {
 	w.wantStderr("without saying why")
 }
 
-// V8: a path discovery names outside the root is an error, not a silent drop.
-func TestV8APathOutsideTheRootIsRefused(t *testing.T) {
-	if _, err := relativeTo("/repo", "/elsewhere/x.bash"); err == nil {
-		t.Fatal("a path outside the root was accepted")
-	}
-	got, err := relativeTo("/repo", "/repo/files/x.bash")
-	if err != nil || got != "files/x.bash" {
-		t.Fatalf("got %q, %v", got, err)
-	}
-}
-
 // V6: everything else is the gate being unable to judge.
 func TestV6AValidatorThatDidNotJudgeIsExitTwo(t *testing.T) {
 	for name, setup := range map[string]func(*fakeRunner){
 		"cannot start":              func(f *fakeRunner) { f.startErr = errors.New("executable file not found") },
 		"timed out":                 func(f *fakeRunner) { f.reply = proc.Result{Stdout: okMarker, TimedOut: true} },
 		"leftover child":            func(f *fakeRunner) { f.reply = proc.Result{Stdout: okMarker, Leftover: true} },
+		"failed with a leftover":    func(f *fakeRunner) { f.reply = proc.Result{Code: 1, Leftover: true} },
 		"traceback":                 func(f *fakeRunner) { f.reply = proc.Result{Stderr: "Traceback (most recent call last):\n", Code: 1} },
 		"exit 2":                    func(f *fakeRunner) { f.reply = proc.Result{Stderr: "usage: validate_manifest\n", Code: 2} },
 		"killed":                    func(f *fakeRunner) { f.reply = proc.Result{Code: -1} },

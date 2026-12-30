@@ -10,6 +10,7 @@ import (
 // acted on it (issue 192). The fixtures are the absence clause written in each place the rule
 // must tell from the one decided by ClaimCoordinator.
 func TestCoordinatorAbsence(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), CoordinatorAbsence,
 		"fix/internal/teamchat/badabsence", "fix/internal/teamchat/proto", "fix/internal/teamchat/member/hooktext",
 		"fix/internal/unrelated")

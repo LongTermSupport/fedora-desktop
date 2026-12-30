@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/howended"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
@@ -116,7 +117,7 @@ func (c *cli) prune(ctx context.Context) error {
 	removed := 0
 	for _, f := range found {
 		if err := c.asRoot(ctx, "rm", "-f", f); err != nil {
-			c.err.f("  %sfailed%s  %s  (%v)\n", c.err.r, c.err.n, c.rel(f), howEnded(err))
+			c.err.f("  %sfailed%s  %s  (%v)\n", c.err.r, c.err.n, c.rel(f), howended.Text(err))
 			continue
 		}
 		removed++

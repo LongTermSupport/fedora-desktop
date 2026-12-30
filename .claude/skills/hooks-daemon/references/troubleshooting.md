@@ -154,7 +154,7 @@ Manual — from a terminal:
 ```bash
 # by hand: the installed daemon may predate `scratch new --ttl`
 dir="untracked/scratch/ttl-24h/$(date +%s)-upgrade" && mkdir -p "$dir"
-curl -sSL https://raw.githubusercontent.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/main/scripts/upgrade.sh -o "$dir/hooks-daemon-upgrade.sh"
+curl -fsSL https://raw.githubusercontent.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/main/scripts/upgrade.sh -o "$dir/hooks-daemon-upgrade.sh"
 bash "$dir/hooks-daemon-upgrade.sh"
 ```
 
@@ -198,6 +198,10 @@ cp .claude/hooks-daemon.yaml.backup .claude/hooks-daemon.yaml
 # `git checkout`: it rebuilds the venv and reinstalls the package for the target
 # version. A checkout alone moves the source but leaves the venv holding the
 # NEW version's dependencies.
+#
+# If the project path holds a tab or a line break, do not go back to v3.83.0 or
+# older: that version's removal of outdated venvs can delete a folder beside the
+# project (issue #1177).
 #
 # Use `git -C` and absolute paths — never `cd` into .claude/hooks-daemon/
 # (the daemon_location_guard handler blocks it, and daemon commands are

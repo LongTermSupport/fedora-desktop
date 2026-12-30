@@ -13,6 +13,7 @@ import (
 // io.Discard, an interface stream, a buffer, one stream assigned later, a wrapped launcher, and
 // the clean forms beside them (files in the literal or assigned, gio mime, setsid -w).
 func TestLauncherOutput(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "launcheroutput")
 	analysistest.Run(t, root, LauncherOutput, "fix/internal/launch")
 }

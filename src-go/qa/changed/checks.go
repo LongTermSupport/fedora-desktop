@@ -11,9 +11,9 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/ghscopes"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/js"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // checkResult is how one check ended: its merged output and the status that decides pass or fail.
@@ -92,6 +92,7 @@ var checkDefs = []checkDef{
 		return commandClassRun(ctx, s, cp)
 	}},
 	{id: "ansible-pause", fixed: "whole gate (every pause registers its answer or says why it waits)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runAnsiblePause},
+	{id: "download-fail", fixed: "whole gate (every download that is run, piped or unpacked fails on an HTTP error)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runDownloadFail},
 	{id: "gh-scopes", fixed: "gh-scope-outside-ssot rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runGhScopes},
 	{id: "find-race", fixed: "find-race-negated-stat-test rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runFindRace},
 	{id: "arch-pin", fixed: "arch-pinned-artefact rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runArchPin},
@@ -221,6 +222,10 @@ func runSeatNumberText(ctx context.Context, s *session, _ *checkPlan) (checkResu
 
 func runAnsiblePause(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.script(ctx, nil, "qa-ansible-pause.bash")
+}
+
+func runDownloadFail(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.script(ctx, nil, "qa-download-fail.bash")
 }
 
 // semgrepGate runs one gate of the ghscopes engine (one semgrep rule file over every published
@@ -698,8 +703,9 @@ func runSemgrep(ctx context.Context, s *session, cp *checkPlan) (checkResult, er
 	// judged by semgrepreport alone (project_semgrep_exit_judged).
 	// The run merges its streams, so stdout is what semgrep wrote to either; the report is the file.
 	raw, readErr := os.ReadFile(report)
+	unread := readErr != nil && !errors.Is(readErr, fs.ErrNotExist)
 	if exitErr := semgrepreport.ExitError(res.Code, string(raw), res.Stdout); exitErr != nil {
-		if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
+		if unread {
 			exitErr = fmt.Errorf("%w\n  semgrep's report could not be read: %w", exitErr, readErr)
 		}
 		return checkResult{output: exitErr.Error() + "\n", code: 1}, nil

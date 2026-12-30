@@ -402,7 +402,7 @@ elif mode == "sessions":
                 status = proc_text(procfs, name + "/status")
                 argv = proc_text(procfs, name + "/cmdline").split("\0")
                 stat_line = proc_text(procfs, name + "/stat")
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
                 continue  # the process ended while the list was read: it is not running
             uids = [line.split()[1] for line in status.splitlines() if line.startswith("Uid:")]
             if uids == [str(uid)] and is_claude(argv):

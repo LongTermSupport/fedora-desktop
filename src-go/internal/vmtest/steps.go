@@ -27,6 +27,7 @@ const (
 	promptIdle        = 60 * time.Second
 	prepareLimit      = 1800 * time.Second
 	hashLimit         = 60 * time.Second
+	scrubLimit        = 600 * time.Second
 	sessionPoll       = 15 * time.Second
 	sessionReport     = 300 * time.Second
 	rebootSettle      = 10 * time.Second
@@ -58,6 +59,9 @@ type running struct {
 	follower   *follower
 	// ok is a passing verdict: only then does the teardown remove the overlay.
 	ok bool
+	// delivered is set before the first secret goes into the guest, and scrubbed once the
+	// artefacts' scrub was tried: a run that ends between the two is scrubbed by the teardown.
+	delivered, scrubbed bool
 }
 
 // note writes a harness line to the transcript and to stderr.

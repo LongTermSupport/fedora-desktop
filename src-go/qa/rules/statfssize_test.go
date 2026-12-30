@@ -15,6 +15,7 @@ import (
 // the clean forms (Frsize in place or through a variable, a ratio of two counts, a scale that is
 // not a size, Bsize read for an I/O buffer, a file's own Stat_t blocks).
 func TestStatfsBlockSize(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "statfssize")
 	analysistest.Run(t, root, StatfsBlockSize, "fix/internal/badsize", "fix/internal/goodsize")
 }

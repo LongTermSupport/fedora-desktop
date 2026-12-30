@@ -51,7 +51,7 @@ func (c *cli) probeUpstream(ctx context.Context, l *lab) (*probe, error) {
 				c.p.Print(c.env.Stderr, line+"\n")
 			}
 		}
-		return nil, errors.Join(failf("upstream freshness signal unavailable — cannot prove what the published media is"), p.remove())
+		return nil, errors.Join(failf("upstream freshness signal unavailable — cannot prove what the published media is: %v", runErr), p.remove())
 	}
 	return p, nil
 }

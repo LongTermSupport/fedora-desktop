@@ -117,3 +117,15 @@ func TestE6HelperSeam(t *testing.T) {
 		t.Fatalf("default helpers lib not used: %v", c.Env)
 	}
 }
+
+// E6: a helper that a signal ended gave no answer, so the message names the helper that was cut
+// short.
+func TestE6AKilledHelperIsNamed(t *testing.T) {
+	k := newKit(t)
+	k.fake = &execx.Fake{}
+	k.fake.OnError(helperArgv("validate_manifest"), &execx.ExitError{Name: "python3", Code: -1, Signal: syscall.SIGKILL})
+	k.wantCode(k.run("ensure-base", "server-fast"), term.ExitFailure)
+	if want := "run helpers.vmtest.validate_manifest: python3 killed by SIGKILL"; !strings.Contains(k.err.String(), want) {
+		t.Fatalf("stderr %q does not say %q", k.err.String(), want)
+	}
+}

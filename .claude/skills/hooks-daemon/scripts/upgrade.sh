@@ -23,6 +23,8 @@
 #
 
 set -euo pipefail
+# A git hook names its own repository in these, and they win over git -C.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
     printf '%s\n' "Usage: upgrade.sh [--skip-reading-confirmation=DIGEST] [--skip-config-optimisation] [VERSION]" \

@@ -8,8 +8,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // pinnedTool is a tool a gate runs, the key that pins it in .qa-versions, and how its --version

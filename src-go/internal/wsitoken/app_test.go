@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -287,6 +288,18 @@ func TestK5CcysOwnFirstLineOfStderrIsInTheReason(t *testing.T) {
 	k.wantStderr("(" + ccyPath + " --token-usage --json: exit 2: ccy: the token library is missing; re-run play-claude-yolo.yml)")
 	if strings.Contains(k.errb.String(), "second line") {
 		t.Fatalf("stderr %q carries more than ccy's first line", k.errb.String())
+	}
+}
+
+func TestK5ACcyEndedByASignalIsSaidSoOnce(t *testing.T) {
+	k := newKit(t)
+	k.auto(true)
+	k.run.OnError([]string{ccyPath, "--token-usage", "--json"},
+		&execx.ExitError{Name: ccyPath, Code: -1, Signal: syscall.SIGKILL, Stderr: "reading\nsecond line"})
+	k.want(k.exec(), term.ExitFailure, "")
+	k.wantStderr("(" + ccyPath + " --token-usage --json: killed by SIGKILL: reading; re-run play-claude-yolo.yml)")
+	if strings.Contains(k.errb.String(), "exit -1") {
+		t.Fatalf("stderr %q gives a signal an exit status", k.errb.String())
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 // The table is fixtureRecordRemovers: the seams it names left with their trees, so the production
 // table is empty and the fixtures keep the allowance itself proven.
 func TestRecordRemovedOffEnd(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "recordfile")
 	analysistest.Run(t, root, newRecordRemovedOffEnd(fixtureRecordRemovers),
 		"fix/internal/registry", "fix/internal/sessclose", "fix/internal/sessions",

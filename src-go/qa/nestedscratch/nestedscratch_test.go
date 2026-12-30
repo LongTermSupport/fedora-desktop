@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // fakeGit answers each git call by its argument line; a call it does not know fails the test.
@@ -177,11 +177,15 @@ func TestUsageAndUnjudgeable(t *testing.T) {
 	for name, cut := range map[string]proc.Result{
 		"timed out": {TimedOut: true},
 		"leftover":  {Leftover: true},
+		"failed":    {Code: 128, Leftover: true},
 	} {
 		cutShort := &fakeGit{t: t, replies: map[string]proc.Result{"git ls-tree -r -l -z HEAD": cut}}
 		r = newRig(t, cutShort, "")
 		if code := Main([]string{"tree", "HEAD"}, r.env); code != ExitCannotRun {
-			t.Fatalf("git %s with exit 0: exit %d", name, code)
+			t.Fatalf("git %s, cut short: exit %d", name, code)
+		}
+		if cut.Leftover && !strings.Contains(r.err.String(), "left a process") {
+			t.Fatalf("git %s: the process left behind is not named: %s", name, r.err.String())
 		}
 	}
 }

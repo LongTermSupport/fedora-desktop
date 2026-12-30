@@ -383,7 +383,7 @@ func TestTrackedPlaybookOutsideThePopulationIsExitTwo(t *testing.T) {
 	w := newWorld(t, nil)
 	w.addPlaybook("p.yml")
 	w.addFile("playbooks/tasks-only.yml", "- name: not a play\n")
-	wantStderr(t, w.main(), "playbooks/tasks-only.yml", "not in the population", "src-go/qa/discovery")
+	wantStderr(t, w.main(), "playbooks/tasks-only.yml", "not in the population", "src-go/qa/internal/repofiles")
 	w.noReport()
 	if len(w.run.checks()) != 0 {
 		t.Fatal("playbooks were checked on a population known to be short")

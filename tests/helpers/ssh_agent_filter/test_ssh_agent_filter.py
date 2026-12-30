@@ -28,6 +28,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
@@ -209,6 +210,12 @@ class ProtocolTests(unittest.TestCase):
         child = subprocess.Popen(["true"])
         child.wait(timeout=WAIT_SECONDS)
         self.assertIsNone(agent_filter.process_start_time(child.pid))
+
+    def test_a_process_that_ends_while_it_is_read_is_gone(self):
+        opened = mock.mock_open()
+        opened.return_value.read.side_effect = ProcessLookupError
+        with mock.patch("builtins.open", opened):
+            self.assertIsNone(agent_filter.process_start_time(4242))
 
     def test_parse_fingerprint_accepts_only_sha256(self):
         self.assertEqual(agent_filter.parse_fingerprint(self.keys.a_fingerprint), self.keys.a_fingerprint)

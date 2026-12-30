@@ -1,0 +1,5 @@
+---
+# Fixture for deployed-command-verb-unchecked: a vars file playbooks/play-installs.yml loads
+# by vars_files, whose list a loop installs.
+fixture_varfile_tools:
+  - varfile-tool

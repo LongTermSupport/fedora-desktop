@@ -216,7 +216,7 @@ func TestW30APanelThatCannotAnswerLeavesTheKeyChosenAtInsert(t *testing.T) {
 	if code != 0 || k.keys() != ctrlShiftV+" | "+enterKey {
 		t.Fatalf("exit %d keys %q", code, k.keys())
 	}
-	k.wantStderr("WARN: The panel did not say how to paste into the focused window (Error: GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: No such method); using the key chosen at Insert")
+	k.wantStderr("WARN: The panel did not say how to paste into the focused window (gdbus exited 1: Error: GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: No such method); using the key chosen at Insert")
 
 	k = newKit(t)
 	k.desktop()
@@ -490,7 +490,7 @@ func TestW32AReadBackThatFailsIsNamed(t *testing.T) {
 	if code := k.exec("-a", "--paste-with-shift", "1"); code != 1 || k.keys() != "" {
 		t.Fatalf("exit %d keys %q", code, k.keys())
 	}
-	k.wantStderr("within 3 s (it still held nothing readable: wl-paste: Nothing is copied)")
+	k.wantStderr("within 3 s (it still held nothing readable: wl-paste exited 1: Nothing is copied)")
 }
 
 func TestW32TheReadBackFollowsTheSelectionAndTheSession(t *testing.T) {

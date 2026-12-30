@@ -16,6 +16,7 @@ import (
 // owners in teamchat/paths and teamchat/member, other file names, tests). The root is its own,
 // because the owners and the locator are matched by package path.
 func TestConversationRecord(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "conversationrecord")
 	analysistest.Run(t, root, ConversationRecord,
 		"fix/internal/conversation", "fix/internal/badrecord", "fix/internal/goodrecord",

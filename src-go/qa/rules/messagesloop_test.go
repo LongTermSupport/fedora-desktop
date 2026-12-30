@@ -11,5 +11,6 @@ import (
 // unbounded loop. The shared loop inside matrix, a closure handed to it, one page read outside a
 // loop, a closure called per room and a Messages method that reads no page are not.
 func TestMessagesLoop(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), MessagesLoop, "messagesloop/...")
 }

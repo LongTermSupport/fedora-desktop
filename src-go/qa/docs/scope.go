@@ -35,7 +35,7 @@ func inScope(rel string) bool {
 // population is the documents the gate scans: the Markdown files git would publish, outside the
 // excluded trees, that are in scope. None is an error: a pass over nothing proves nothing.
 func (g *gate) population() ([]string, error) {
-	published, err := g.list("markdown", true)
+	published, err := g.list("markdown")
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ type trackedPaths struct {
 // trackedness, not ignoredness: a file on disk that nobody added passes on this machine and fails
 // in a clean checkout.
 func (g *gate) trackedSet() (trackedPaths, error) {
-	files, err := g.list("tracked-files", false)
+	files, err := g.list("tracked-files")
 	if err != nil {
 		return trackedPaths{}, err
 	}

@@ -15,6 +15,7 @@ import (
 // only part of a name); the owner, a test file and a package of the nested qa module complete
 // the picture.
 func TestCheckoutConfigPin(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "checkoutpin")
 	analysistest.Run(t, root, CheckoutConfigPin,
 		"fix/internal/checkoutpin", "fix/internal/sessions", "fix/cmd/ccy-teams", "fix/qa/scan")

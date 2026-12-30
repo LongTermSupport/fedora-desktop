@@ -11,6 +11,7 @@ import (
 // expression and a goroutine are flagged; the allowed readers, the keeper's own code, another
 // file of the run and another package's tests are not.
 func TestKeeperLogBarrier(t *testing.T) {
+	t.Parallel()
 	allow := []allowance{
 		{pkg: "internal/teamchat/member/keeper", fn: "world.keeperLog", reason: "the one reader"},
 		{pkg: "internal/teamchat/member/keeper", fn: "world.turned", reason: "the turn-end copy"},

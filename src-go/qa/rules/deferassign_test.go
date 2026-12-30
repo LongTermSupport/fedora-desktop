@@ -11,5 +11,6 @@ import (
 // a test file's) is flagged; a named result, a variable of the deferred literal itself, a field
 // or pointer target and a deferred named function are not.
 func TestDeferAssignLost(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), DeferAssignLost, "deferassign/a")
 }

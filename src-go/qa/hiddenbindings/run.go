@@ -9,7 +9,6 @@
 package hiddenbindings
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,8 +20,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/discovery"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
 
@@ -117,8 +117,8 @@ type failure struct{ msg string }
 func (f *failure) Error() string { return f.msg }
 
 type gate struct {
-	env           Env
-	root, scripts string
+	env  Env
+	root string
 }
 
 // Main runs the gate and returns the exit status.
@@ -134,10 +134,7 @@ func Main(args []string, env Env) ExitCode {
 	if err != nil {
 		return report(env, err, false)
 	}
-	g := &gate{env: env, root: root, scripts: filepath.Join(root, "scripts")}
-	if opts.scripts != "" {
-		g.scripts = opts.scripts
-	}
+	g := &gate{env: env, root: root}
 	findings, counts, err := g.run(opts.paths)
 	if err != nil {
 		return report(env, err, false)
@@ -325,18 +322,7 @@ func (g *gate) classify(paths []string) ([]string, []string, error) {
 }
 
 func (g *gate) discover(list string) ([]string, error) {
-	var out, errs bytes.Buffer
-	env := discovery.Env{Stdout: &out, Stderr: &errs, Cwd: g.root, Runner: g.env.Runner}
-	if code := discovery.Main([]string{flagRoot, g.root, flagScripts, g.scripts, list}, env); code != discovery.ExitOK {
-		return nil, errors.New(strings.TrimPrefix(strings.TrimSpace(errs.String()), "ERROR: "))
-	}
-	var files []string
-	for rel := range strings.SplitSeq(out.String(), "\x00") {
-		if rel != "" {
-			files = append(files, rel)
-		}
-	}
-	return files, nil
+	return repofiles.List(g.env.Runner, g.root, list)
 }
 
 func (g *gate) read(rel string) ([]byte, error) {

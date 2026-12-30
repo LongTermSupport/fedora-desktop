@@ -13,6 +13,7 @@ import (
 // local; and the clean forms (O_NONBLOCK, O_RDWR, an exclusive create, Open("."), flags the body
 // does not spell, a test).
 func TestRootReadBlocks(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "rootreadblocks")
 	analysistest.Run(t, root, RootReadBlocks, "fix/internal/badread", "fix/internal/goodread")
 }
@@ -24,6 +25,7 @@ func TestRootReadBlocks(t *testing.T) {
 // the file fsx.OpenRegularIn opened), the other unbounded readers (a helper of the package,
 // io.Copy, WriteTo, a bufio.Scanner, os.OpenInRoot), the by-name reads, and the bounded forms.
 func TestRootReadUnbounded(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "rootreadblocks")
 	analysistest.Run(t, root, RootReadBlocks, "fix/internal/unbounded")
 }
@@ -33,6 +35,7 @@ func TestRootReadUnbounded(t *testing.T) {
 // (a joined path, a local, one result of a package function, a concatenation) and the clean
 // forms (.gitignore, a host file, a result that is no git path).
 func TestGitReadByName(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "rootreadblocks")
 	analysistest.Run(t, root, RootReadBlocks, "fix/internal/gitread")
 }

@@ -136,13 +136,18 @@ show_shell_threads() {
 # show_dgpu_holders — processes with an NVIDIA node open. A holder can wake the dGPU from
 # runtime suspend, and a resume has been measured at about 1.6s.
 show_dgpu_holders() {
-    local p f target
+    local p f target name
     for p in /proc/[0-9]*; do
         [[ -r "${p}/comm" ]] || continue
         for f in "${p}"/fd/*; do
             if target="$(readlink "${f}")"; then
                 case "${target}" in
-                    /dev/nvidia*) printf '%s %s %s\n' "${p#/proc/}" "$(cat "${p}/comm")" "${target}" ;;
+                    /dev/nvidia*)
+                        # A process that ends here no longer holds the node, so it is no holder.
+                        if name="$(cat "${p}/comm")"; then
+                            printf '%s %s %s\n' "${p#/proc/}" "${name}" "${target}"
+                        fi
+                        ;;
                 esac
             fi
         done

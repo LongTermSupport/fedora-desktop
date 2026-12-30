@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const okMarker = "VMTEST-MANIFEST-OK scenarios=3 runnable=2 bridge=2 host_only=0 bases=2\n"

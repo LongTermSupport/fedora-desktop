@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // started is the fixed instant every fake holder began at.
@@ -348,6 +348,25 @@ func TestAHolderThatIsNotAnAncestorIsWaitedFor(t *testing.T) {
 	_, err := Acquire(context.Background(), w.Env(), Request{Path: path, NoWait: true})
 	if !errors.Is(err, ErrBusy) {
 		t.Fatalf("err %v, want ErrBusy", err)
+	}
+}
+
+// A parent that ended took the link to its own parent with it. Whether the holder is an ancestor
+// can no longer be told, and calling it another run would make this one wait for itself.
+func TestAParentThatEndedStopsTheRunAndIsNotWaitedFor(t *testing.T) {
+	w := newWorld()
+	path := lockPath(t)
+	holdAs(t, path, other)
+	w.parents = map[int]int{4242: 900}
+	_, err := Acquire(context.Background(), w.Env(), Request{Path: path})
+	if !errors.Is(err, os.ErrNotExist) || errors.Is(err, ErrBusy) {
+		t.Fatalf("err %v, want the parent's end and not ErrBusy", err)
+	}
+	if !strings.Contains(err.Error(), "the parent of process 900") {
+		t.Fatalf("the error does not name the process: %v", err)
+	}
+	if w.clock.sleeps != 0 {
+		t.Fatalf("it waited: %d sleeps", w.clock.sleeps)
 	}
 }
 

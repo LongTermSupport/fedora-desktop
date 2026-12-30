@@ -3,7 +3,9 @@ package wsi
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -97,6 +99,51 @@ func TestW15ARecorderThatEndsWhilePreparingSendsNoRecording(t *testing.T) {
 		t.Fatalf("states %q", k.states())
 	}
 	k.wantStderr("The recorder stopped while preparing: RECORDING is not sent")
+}
+
+func TestW15ARecorderThatFailsByItselfIsSaid(t *testing.T) {
+	k := newKit(t)
+	k.recorderEndsAtOnce, k.silent = true, true
+	k.recorderErr = errors.New("pw-record exited 1: no such device")
+	if code := k.exec(); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	k.wantStderr("[WSI] The recorder ended by itself: pw-record exited 1: no such device")
+
+	// One the run stopped ends by that signal: nothing to report.
+	k = newKit(t)
+	k.recorderErr = errors.New("pw-record exited 1")
+	if code := k.exec(); code != 0 {
+		t.Fatalf("exit %d: %s", code, k.errb.String())
+	}
+	if strings.Contains(k.errb.String(), "ended by itself") {
+		t.Fatalf("stderr %q", k.errb.String())
+	}
+}
+
+// A recorder the run stopped ends by that stop, whatever status it gives; any other end is said,
+// and the text still comes from the audio there is.
+func TestW15ARecorderThatDoesNotEndAsAskedIsSaid(t *testing.T) {
+	const said = "The recorder did not end as asked: "
+	for name, tc := range map[string]struct {
+		err  error
+		said bool
+	}{
+		"our stop":            {context.Canceled, false},
+		"its own status":      {&execx.ExitError{Name: "pw-record", Code: 1}, false},
+		"the interrupt":       {&execx.ExitError{Name: "pw-record", Code: -1, Signal: syscall.SIGINT}, false},
+		"killed":              {&execx.ExitError{Name: "pw-record", Code: -1, Signal: syscall.SIGKILL}, true},
+		"output never closed": {exec.ErrWaitDelay, true},
+	} {
+		k := newKit(t)
+		k.recorderErr = tc.err
+		if code := k.exec(); code != 0 {
+			t.Fatalf("%s: exit %d: %s", name, code, k.errb.String())
+		}
+		if got := strings.Contains(k.errb.String(), said+tc.err.Error()); got != tc.said {
+			t.Errorf("%s: stderr %q", name, k.errb.String())
+		}
+	}
 }
 
 func TestW15APIDFileThatCannotBeWrittenStopsTheRecorder(t *testing.T) {

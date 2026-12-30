@@ -200,8 +200,11 @@ func (r *run) firmware(ctx context.Context, step string, args ...string) {
 // the runtime it superseded, so the prune runs after the update.
 func (r *run) flatpaks(ctx context.Context) {
 	r.say.Print(r.env.Stderr, "Starting Flatpak updates...\n")
-	if _, err := r.env.LookPath("flatpak"); err != nil {
+	if _, err := r.env.LookPath("flatpak"); errors.Is(err, exec.ErrNotFound) {
 		r.say.Print(r.env.Stderr, "flatpak not installed, skipping.\n")
+		return
+	} else if err != nil {
+		r.failed("Flatpak lookup", err)
 		return
 	}
 	system := func(args ...string) func() error {

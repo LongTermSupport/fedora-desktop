@@ -210,6 +210,20 @@ func TestHotspotPasswordReadAsRoot(t *testing.T) {
 	k.wantOut(wifiPassNotShown)
 }
 
+// E68: the user's read that failed is said, though root's then gave the password.
+func TestHotspotPasswordReadAsRootSaysTheUsersFailure(t *testing.T) {
+	k := hotspotKit(t, true)
+	k.fake.On(pskArgv("nmcli"), execx.Result{ExitCode: 1, Stderr: []byte("Error: not authorized\n")})
+	k.fake.On(pskArgv("sudo", "-n", "nmcli"), execx.Result{Stdout: []byte(testWifiPass + "\n")})
+	ctx := interruptAt(k)
+	k.wantCode(k.runCtx(ctx, "--hotspot"), term.ExitOK)
+	k.wantErr("WARNING: the Wi-Fi password of hotspot 'Camera AP' was read as root, because reading it as the user failed: " +
+		"nmcli exited 1: Error: not authorized\n")
+	if strings.Contains(k.err.String()+k.out.String(), testWifiPass) {
+		t.Error("the Wi-Fi password was written where it stays")
+	}
+}
+
 // E68: the user's read failing is not an answer either; root's failing stops the session
 // before vsftpd starts, and it tears down.
 func TestHotspotPasswordUnreadable(t *testing.T) {

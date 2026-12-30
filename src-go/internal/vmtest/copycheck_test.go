@@ -194,7 +194,7 @@ func TestE76GuestCurlFailureIsNoProof(t *testing.T) {
 	}
 	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
 	k.wantErr("could not read guest-acceptance-server.bash")
-	k.wantErr("(stage: harness)")
+	k.wantErr("(stage: harness): its read exited 22 and printed ")
 	if k.count("bash /tmp/guest-acceptance.bash") != 0 {
 		t.Fatal("an unproven checker ran")
 	}
@@ -209,5 +209,18 @@ func TestE81CommitWithoutTheCheckerIsRefused(t *testing.T) {
 	k.wantErr("(stage: harness)")
 	if k.count("virt-install") != 0 {
 		t.Fatal("an unvouched lab booted a guest")
+	}
+}
+
+// E81: a fetch that fails says that it failed and why; it is no word on what the commit holds.
+func TestE81AFailedFetchIsNotSaidAsAMissingChecker(t *testing.T) {
+	k := runKit(t, "pass")
+	k.fake.On([]string{"curl"}, execx.Result{ExitCode: 6})
+	k.wantCode(k.run("run", "server-fast-provision"), term.ExitFailure)
+	for _, want := range []string{"could not fetch", "guest-acceptance-server.bash", "curl exited 6", "(stage: harness)"} {
+		k.wantErr(want)
+	}
+	if strings.Contains(k.err.String(), "holds no") {
+		t.Fatalf("stderr %q", k.err.String())
 	}
 }

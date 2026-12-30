@@ -17,6 +17,7 @@ import (
 // environment variable, a test, a package whose stdin is a teamchat protocol). The root is its
 // own, because the protocol-stdin packages are matched by package path.
 func TestForeignStrictParse(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "foreignparse")
 	analysistest.Run(t, root, ForeignStrictParse,
 		"fix/internal/badforeign", "fix/internal/goodforeign", "fix/internal/teamchat/element",

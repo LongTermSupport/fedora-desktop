@@ -15,7 +15,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // runWorld is a scratch git repository (the root) plus a separate scripts directory carrying
@@ -100,6 +100,7 @@ func TestAllChecksPassPrintsTheContractLines(t *testing.T) {
 		"check ready-wait-files: kept.bash",
 		"check go",
 		"check bash-limits",
+		"check download-fail",
 		"check argv-leak",
 		"check gh-poll",
 		"check secret-screen",
@@ -120,6 +121,7 @@ func TestAllChecksPassPrintsTheContractLines(t *testing.T) {
 		"✓ ready-wait-files: 1 file(s)",
 		"✓ go: go-qa, both modules (diff mode on a git change)",
 		"✓ bash-limits: whole gate (tooling is Go; allowlist ratchet)",
+		"✓ download-fail: whole gate (every download that is run, piped or unpacked fails on an HTTP error)",
 		"✓ argv-leak: secret-in-argv rules, 1 changed file(s) (CI runs it whole)",
 		"✓ gh-poll: github-poll-too-often rule, 1 changed file(s) (CI runs it whole)",
 		"✓ secret-screen: secret-on-normal-screen rules, 1 changed file(s) (CI runs it whole)",
@@ -1013,6 +1015,7 @@ func TestRunnerFailureOfACheckIsReportedAsAFailure(t *testing.T) {
 	}
 }
 
+// It stays serial: it changes the directory of the whole test process, which every other test shares.
 func TestRelativeRootAndScriptsBecomeAbsoluteBeforeAnythingRunsElsewhere(t *testing.T) {
 	w := newRunWorld(t)
 	w.changeKept()

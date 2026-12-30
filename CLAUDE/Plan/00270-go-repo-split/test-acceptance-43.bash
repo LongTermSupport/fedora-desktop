@@ -102,6 +102,9 @@ check "the usage snapshot takes the machine-only name" ${home}/.local/bin/_ccy-s
   "$(a43_install_path ccy-session-usage-snapshot "${home}" "${libmap}")"
 check "a freeze tool" ${home}/.local/bin/podfreeze "$(a43_install_path podfreeze "${home}" "${libmap}")"
 check "ccc, which play-claude-code-consumer.yml installs" ${home}/.local/bin/ccc "$(a43_install_path ccc "${home}" "${libmap}")"
+check "container-images, which play-podman.yml installs" ${home}/.local/bin/container-images \
+  "$(a43_install_path container-images "${home}" "${libmap}")"
+check "the play that installs container-images" playbooks/imports/play-podman.yml "$(a43_install_play container-images)"
 refuses "a command with no known install path is refused" a43_install_path brand-new "${home}" "${libmap}"
 refuses "a QA tool has no install path" a43_install_path qa-lxc-attach-streams "${home}" "${libmap}"
 if a43_qa_tool qa-lxc-attach-streams; then check "the attach-streams gate is a QA tool" yes yes; else check "the attach-streams gate is a QA tool" yes no; fi

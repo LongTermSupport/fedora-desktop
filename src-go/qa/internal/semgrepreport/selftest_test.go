@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // fixtureText is a fixture in the shapes semgrep's test runner reads: a rule marked on a line of
@@ -355,16 +355,18 @@ func TestSelfTestCannotRunOnAFailedExit(t *testing.T) {
 func TestSelfTestCannotRunOnARunTheRunnerCutShort(t *testing.T) {
 	for name, c := range map[string]struct {
 		timedOut, leftover bool
+		code               int
 		want               string
 	}{
-		"timed out": {timedOut: true, want: "did not finish within its bound"},
-		"leftover":  {leftover: true, want: "left a process holding its output open"},
+		"timed out":              {timedOut: true, want: "did not finish within its bound"},
+		"leftover":               {leftover: true, want: "left a process holding its output open"},
+		"failed with a leftover": {leftover: true, code: 2, want: "left a process holding its output open"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newSelfTestWorld(t, fixtureText)
 			w.reply = func(p string) proc.Result {
 				res := report(t, p, expected())
-				res.TimedOut, res.Leftover = c.timedOut, c.leftover
+				res.TimedOut, res.Leftover, res.Code = c.timedOut, c.leftover, c.code
 				return res
 			}
 			err := w.prove(t)

@@ -17,6 +17,7 @@ import (
 // the clean forms (a retry by errors.Is, by ==, by the syscall package's EINTR, a method of the
 // same name on another type).
 func TestInterruptedWait(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "interruptedwait")
 	analysistest.Run(t, root, InterruptedWait, "fix/internal/badwait")
 }

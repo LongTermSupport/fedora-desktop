@@ -11,6 +11,7 @@ import (
 // function literal) is flagged; a refusal returned directly, wrapped or held first, an add that
 // cannot refuse, package state itself and a test file are not.
 func TestStoreRefusalLost(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), StoreRefusalLost,
 		"storeadd/internal/teamchat/member/engine", "storeadd/internal/teamchat/member/state")
 }

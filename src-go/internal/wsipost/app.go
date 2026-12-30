@@ -175,10 +175,10 @@ func (a App) postProcess(ctx context.Context, o options) (string, error) {
 	})
 	processed := strings.TrimSpace(stdout.String())
 	if runErr != nil || processed == "" {
-		reason := strings.TrimSpace(strings.ReplaceAll(stderr.String(), "\n", " "))
-		reason = strings.TrimPrefix(reason, claudeHelper+": ")
-		if reason == "" {
-			reason = silentReason(runErr)
+		how := howEnded(runErr)
+		reason := how + ", no output"
+		if said := strings.TrimSpace(strings.ReplaceAll(stderr.String(), "\n", " ")); said != "" {
+			reason = strings.TrimPrefix(said, claudeHelper+": ") + " (" + how + ")"
 		}
 		a.say("Claude post-processing failed: " + reason)
 		return "", errFailed
@@ -219,16 +219,16 @@ func (a App) say(message string) {
 	}
 }
 
-// silentReason is why a helper that said nothing failed: its exit status when it exited, else
-// the runner's error (it never ran, the timeout stopped it, a signal killed it), which no exit
-// status of its own stands for.
-func silentReason(err error) string {
+// howEnded is how the helper's run ended: its exit status when it exited, else the runner's
+// error (it never ran, the timeout stopped it, a signal killed it), which no exit status of its
+// own stands for.
+func howEnded(err error) string {
 	exit, isExit := errors.AsType[*execx.ExitError](err)
 	switch {
 	case err == nil:
-		return "exit 0, no output"
+		return "exit 0"
 	case isExit && exit.Signal == 0:
-		return fmt.Sprintf("exit %d, no output", exit.Code)
+		return fmt.Sprintf("exit %d", exit.Code)
 	}
 	return err.Error()
 }

@@ -435,7 +435,7 @@ func TestContainersUnreachable(t *testing.T) {
 	w.answer([]string{"docker", "system", "df"}, "", 1)
 	w.typed("6", "q")
 	wantCode(t, w.run(), term.ExitOK)
-	w.wantErr("  Cannot query podman — skipping podman prune. Reason:", "    Error: stale temp dir in storage",
+	w.wantErr("  Cannot query podman — skipping podman prune. Reason:", "    podman exited 125: Error: stale temp dir in storage",
 		"ansible-playbook CLAUDE/Plan/00062-disk-reclaim-tui/podman-store-repair.yml",
 		"  docker is installed but not usable (daemon down, or not in the docker group) — skipping (docker exited 1).")
 	if w.ran("podman system prune") || w.ran("docker system prune") {
@@ -476,7 +476,7 @@ func TestContainersPodmanUnshare(t *testing.T) {
 	w.typed("6", "y", "q")
 	wantCode(t, w.run(), term.ExitOK)
 	w.wantErr("  podman system df was refused permission; reading it again inside podman's user namespace"+
-		" (podman unshare podman system df). Reason:\n    Error: open /s/volumes/v/_data: permission denied\n",
+		" (podman unshare podman system df). Reason:\n    podman exited 125: Error: open /s/volumes/v/_data: permission denied\n",
 		"  Podman storage usage:\n    TYPE TOTAL\n", "  Podman pruned.")
 	if got := w.changes(); !slices.Equal(got, []string{"podman system prune -f"}) {
 		t.Errorf("changes %v", got)
@@ -488,7 +488,7 @@ func TestContainersPodmanUnshare(t *testing.T) {
 	w.answerErr([]string{"podman", "unshare", "podman", "system", "df"}, "", "Error: still no\n", 125)
 	w.typed("6", "q")
 	wantCode(t, w.run(), term.ExitOK)
-	w.wantErr("  Cannot query podman — skipping podman prune. Reason:", "    Error: still no")
+	w.wantErr("  Cannot query podman — skipping podman prune. Reason:", "    podman exited 125: Error: still no")
 	if w.ran("podman system prune") {
 		t.Error("pruned an engine that could not be read")
 	}

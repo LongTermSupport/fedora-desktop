@@ -13,6 +13,7 @@ import (
 // that is not a record, messages and a held path are not; nor is a test file or a package outside
 // ccy-teams.
 func TestTeamchatRootRead(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), TeamchatRootRead,
 		"teamchatroot/internal/teams/system", "teamchatroot/internal/elsewhere")
 }

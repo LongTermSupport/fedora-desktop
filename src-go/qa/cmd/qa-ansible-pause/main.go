@@ -4,16 +4,14 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/ansiblepause"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func main() {
@@ -43,17 +41,9 @@ func run(args []string) int {
 // yaml is the shared discovery's YAML list (what git would publish, less the excluded trees) as
 // paths relative to the root. The discovery bounds its own git processes.
 func yaml(root string) ([]string, error) {
-	var stdout, stderr bytes.Buffer
-	denv := discovery.Env{Stdout: &stdout, Stderr: &stderr, Cwd: root, Runner: proc.OS{}}
-	args := []string{"--root", root, "--scripts", filepath.Join(root, "scripts"), "yaml"}
-	if code := discovery.Main(args, denv); code != discovery.ExitOK {
-		return nil, fmt.Errorf("discovery of YAML files failed: %s", strings.TrimSpace(strings.TrimPrefix(stderr.String(), "ERROR: ")))
-	}
-	var rels []string
-	for abs := range strings.SplitSeq(stdout.String(), "\x00") {
-		if abs != "" {
-			rels = append(rels, strings.TrimPrefix(abs, root+"/"))
-		}
+	rels, err := repofiles.List(proc.OS{}, root, "yaml")
+	if err != nil {
+		return nil, fmt.Errorf("discovery of YAML files failed: %w", err)
 	}
 	return rels, nil
 }

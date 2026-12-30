@@ -13,6 +13,7 @@ import (
 // owes through a function literal, or hands the items to a caller that owes them is not, nor
 // is package state or a test file.
 func TestPendingLossUnsettled(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), PendingLossUnsettled,
 		"pendingloss/internal/teamchat/member/engine", "pendingloss/internal/teamchat/member/state")
 }

@@ -17,6 +17,7 @@ import (
 // for the faults only, a second test on the probe's stderr, the probe handed on: clean. The
 // beyond package keeps the shapes the rule does not judge (an exact code, a test outside an if).
 func TestExitFoldedToAbsence(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "exitfold")
 	analysistest.Run(t, root, ExitFoldedToAbsence, "fix/internal/badexit", "fix/internal/goodexit", "fix/internal/beyondexit")
 }

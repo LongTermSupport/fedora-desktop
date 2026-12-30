@@ -16,6 +16,7 @@ import (
 // accessor, and the clean forms (the accessor, a fake building a result, a field of that name
 // with another key, the string used as a map key in a literal or a write).
 func TestSemgrepCheckID(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "semgrepcheckid")
 	analysistest.Run(t, root, SemgrepCheckID, "fix/qa/internal/semgrepreport", "fix/qa/badcheckid", "fix/qa/goodcheckid")
 }

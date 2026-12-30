@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/teamchatseparate"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func TestRunDispatchesThroughTheCommand(t *testing.T) {

@@ -1,7 +1,8 @@
 // Package docs is the documentation integrity gate: every relative link of the core documents
 // must point at something this repository tracks, every anchor at a real heading, every playbook
 // the main play imports must be named in the two catalogue documents, every topic file in the
-// index, and every gate qa-all runs in the QA document's tables. Markdown is read with a
+// index, every gate qa-all runs in the QA document's tables, and a rule or gate has one section in
+// a document. Markdown is read with a
 // CommonMark parser, the playbook list as YAML, the gate table by the loader qa-all uses; the
 // specification is the plan's SPEC-qa-docs.md.
 package docs
@@ -15,8 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootargs"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/rootpath"
 )
@@ -33,12 +34,6 @@ const (
 
 // defaultReportPath is where the machine report goes unless QA_JSON_OUT says otherwise.
 const defaultReportPath = "/tmp/qa-docs-results.json"
-
-// The command-line flags that take a value.
-const (
-	flagRoot    = "--root"
-	flagScripts = "--scripts"
-)
 
 // Env is everything the command touches outside the repository tree: the environment, the two
 // streams, the working directory, the process seam, and the file reads and writes.
@@ -63,7 +58,8 @@ Checks the core documents: every relative link target exists and is tracked, eve
 a heading, every playbook playbooks/playbook-main.yml imports is named in docs/playbooks.md and
 docs/architecture.md, every playbooks/...yml path written in those documents, run.bash,
 scripts/ (test suites aside) and files/ is a tracked playbook, every topic file directly under CLAUDE/ is in CLAUDE.md, and every gate in
-scripts/qa-gates.tsv has a row in CLAUDE/QA.md (and the reverse). CLAUDE/Plan is out of scope.
+scripts/qa-gates.tsv has a row in CLAUDE/QA.md (and the reverse), and a heading that is only the
+name of a rule or a gate stands once in its document. CLAUDE/Plan is out of scope.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory, which holds qa-trees.tsv; the root is its parent
@@ -91,11 +87,10 @@ func parseArgs(args []string) (options, error) {
 
 // gate is one run.
 type gate struct {
-	env     Env
-	root    string
-	scripts string
-	report  string
-	stdout  bytes.Buffer
+	env    Env
+	root   string
+	report string
+	stdout bytes.Buffer
 	// parsed caches each document read, by repository-relative path.
 	parsed map[string]document
 }
@@ -114,12 +109,6 @@ func Main(args []string, env Env) ExitCode {
 		return fail(env, "", err, false)
 	}
 	g := &gate{env: env, root: root, parsed: map[string]document{}}
-	g.scripts = opts.scripts
-	if g.scripts == "" {
-		g.scripts = filepath.Join(root, "scripts")
-	} else if !filepath.IsAbs(g.scripts) {
-		g.scripts = filepath.Join(env.Cwd, g.scripts)
-	}
 	g.report = env.Getenv("QA_JSON_OUT")
 	if g.report == "" {
 		g.report = defaultReportPath
@@ -196,27 +185,19 @@ func (g *gate) run() (ExitCode, error) {
 	if err != nil {
 		return ExitCannotRun, err
 	}
-	findings = append(append(append(append(findings, catalogue...), topics...), inventory...), plays...)
+	doubled, err := g.checkSections(population)
+	if err != nil {
+		return ExitCannotRun, err
+	}
+	findings = append(append(append(append(append(findings, catalogue...), topics...), inventory...), plays...), doubled...)
 	return g.finish(population, tracked, findings, vendored)
 }
 
 // list runs one shared discovery list and returns its paths relative to the root.
-func (g *gate) list(name string, absolute bool) ([]string, error) {
-	var stdout, stderr bytes.Buffer
-	env := discovery.Env{Stdout: &stdout, Stderr: &stderr, Cwd: g.root, Runner: g.env.Runner}
-	args := []string{flagRoot, g.root, flagScripts, g.scripts, name}
-	if code := discovery.Main(args, env); code != discovery.ExitOK {
-		return nil, fmt.Errorf("discovery of %s failed: %s", name, strings.TrimSpace(strings.TrimPrefix(stderr.String(), "ERROR: ")))
-	}
-	var rels []string
-	for p := range strings.SplitSeq(stdout.String(), "\x00") {
-		if p == "" {
-			continue
-		}
-		if absolute {
-			p = strings.TrimPrefix(p, g.root+"/")
-		}
-		rels = append(rels, p)
+func (g *gate) list(name string) ([]string, error) {
+	rels, err := repofiles.List(g.env.Runner, g.root, name)
+	if err != nil {
+		return nil, fmt.Errorf("discovery of %s failed: %w", name, err)
 	}
 	return rels, nil
 }

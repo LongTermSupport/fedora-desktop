@@ -172,7 +172,7 @@ func TestContainersPodmanPartial(t *testing.T) {
 	w.answer([]string{"podman", "image", "prune"}, "", 0)
 	w.typed("6", "y", "y", "q")
 	wantCode(t, w.run(), term.ExitOK)
-	w.wantErr("  Cannot query podman fully: podman system df could not read every volume. Reason:\n    "+refusedVolume,
+	w.wantErr("  Cannot query podman fully: podman system df could not read every volume. Reason:\n    podman exited 125: "+refusedVolume,
 		"  Unreadable volume vol-a ("+unreadablePath+"): owned by user ID 200100, outside",
 		"    podman volume inspect vol-a\n",
 		"  Podman storage, in part (no totals):\n")

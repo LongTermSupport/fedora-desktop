@@ -2,6 +2,7 @@ package ftpcamera
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,6 +162,25 @@ func TestDetectWifiFailures(t *testing.T) {
 	k.wantErr("WARNING: could not read the WiFi link of 'wlp1': exec format error\n")
 }
 
+// E45: an active shared connection whose device nmcli refuses to name is no hotspot, and said.
+func TestHotspotDeviceRefused(t *testing.T) {
+	k := newKit(t)
+	k.path("nmcli")
+	k.fake.OnFunc([]string{"nmcli"}, func(c execx.Cmd) (execx.Result, error) {
+		switch {
+		case slices.Contains(c.Args, "ipv4.method"):
+			return execx.Result{Stdout: []byte("shared\n")}, nil
+		case slices.Contains(c.Args, "GENERAL.DEVICES"):
+			return execx.Result{ExitCode: 8, Stderr: []byte("Error: NetworkManager is not running.\n")}, nil
+		}
+		return execx.Result{Stdout: []byte("Hotspot\n")}, nil
+	})
+	if got := newCLI(k.app().Env).detectHotspot(t.Context()); got != (hotspotInfo{}) {
+		t.Errorf("got %+v", got)
+	}
+	k.wantErr("WARNING: could not read the device of 'Hotspot', so no hotspot is used: nmcli exited 8: Error: NetworkManager is not running.\n")
+}
+
 // E45: a field nmcli answers it has none of is "" and silent; an nmcli that could not run says why.
 func TestNMValueFailures(t *testing.T) {
 	k := newKit(t)
@@ -224,6 +244,11 @@ func TestHotspotSupport(t *testing.T) {
 		{name: "nmcli no", nm: "no\n", wantErr: true, want: "ERROR: WiFi device 'wlp1' does not support AP mode."},
 		{name: "iw has AP", nmCode: 1, iwOn: true, iw: "Wiphy phy0\n\tSupported interface modes:\n\t\t * managed\n\t\t * AP\n", want: "supports AP mode."},
 		{name: "iw lacks AP", nm: "unknown\n", iwOn: true, iw: "\tSupported interface modes:\n\t\t * managed\n\t\t * APX\n", wantErr: true, want: "does not support AP mode"},
+		{
+			name: "nmcli's failure is said when iw answers", nm: "Error: no such property\n", nmCode: 2,
+			iwOn: true, iw: "\tSupported interface modes:\n\t\t * AP\n",
+			want: "WARNING: nmcli could not say whether 'wlp1' supports AP mode, so iw is asked: nmcli exited 2: Error: no such property\n",
+		},
 		{name: "nobody knows", nmCode: 1, want: "Note: could not determine whether 'wlp1' supports AP mode"},
 		{name: "nmcli fails, said", nm: "Error: no such property\n", nmCode: 2, want: "  if the hardware cannot do it, activation below will fail.\n  nmcli exited 2: Error: no such property\n"},
 	}

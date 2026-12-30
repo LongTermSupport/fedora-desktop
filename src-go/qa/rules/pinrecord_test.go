@@ -13,6 +13,7 @@ import (
 // a question asked through a ui prompt's YesNo; and WriteLastLaunch, which records the bytes it
 // itself writes. A test file is not judged.
 func TestPinRecordUnconfirmed(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "pinrecord")
 	analysistest.Run(t, root, PinRecordUnconfirmed, "fix/internal/checkoutpin", "fix/internal/ccylaunch")
 }

@@ -96,8 +96,8 @@ alone (Q5). The full design, with the evidence cited by `file:line`, is
 - [ ] ⬜ **Task 2.2**: The template writes `X-CcyContainerMemoryMax`. The play's read-back asks
   the live manager for `MemoryMax`/`MemoryHigh` only, and systemd ignores `X-` keys, so the new
   assert reads the deployed unit file.
-- [ ] ⬜ **Task 2.3**: Red-first rows in `scripts/test-ccy-container-limits.bash` and
-  `ccylimits_test.go`. Then the launcher reads the key before `MemoryMax`, and the limit set
+- [ ] ⬜ **Task 2.3** (in ccy's own repository, where the launcher and `internal/ccylimits` now
+  live): Red-first rows in `scripts/test-ccy-container-limits.bash` and `ccylimits_test.go`. Then the launcher reads the key before `MemoryMax`, and the limit set
   gains `--memory-swap` (Q2, ruled), the `OOMPolicy=continue` and oomd annotations, and drops
   `--memory-reservation` (Q4, ruled).
 

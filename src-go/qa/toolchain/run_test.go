@@ -191,6 +191,12 @@ func TestT10AnUnreadableVersionIsAMismatchWithItsEvidence(t *testing.T) {
 	w.replies["ruff --version"] = reply{startErr: errFake}
 	w.run()
 	mustContain(t, "cause when the tool has no stderr", w.err.String(), errFake.Error())
+	w = goodWorld()
+	w.replies["ruff --version"] = reply{code: 3, leftover: true}
+	if code := w.run(); code != ExitFailed {
+		t.Errorf("failed with a leftover: exit %d", code)
+	}
+	mustContain(t, "reason of a failed run that left a process", w.err.String(), "left a process running after it exited")
 }
 
 func TestT10EachRunIsBoundedAndRunsInTheRoot(t *testing.T) {

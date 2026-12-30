@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // fakeGit answers the one question Open asks with a fixed result, and records what it was asked.
@@ -118,6 +118,15 @@ func TestOpenRefusesAnAnswerTheRunnerCutShort(t *testing.T) {
 				t.Fatal("an answer the runner cut short, or none, was taken as the top level")
 			}
 		})
+	}
+}
+
+// A failed git that left a process is reported as cut short, not as "no work tree here".
+func TestOpenNamesAFailedGitThatLeftAProcessAsCutShort(t *testing.T) {
+	git := &fakeGit{res: proc.Result{Code: 128, Stderr: "fatal: not a git repository\n", Leftover: true}}
+	_, err := Open(context.Background(), git, same, "/r")
+	if err == nil || !strings.Contains(err.Error(), "left a process") || strings.Contains(err.Error(), "not a git repository") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

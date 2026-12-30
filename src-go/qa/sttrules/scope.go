@@ -10,7 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/repofiles"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/discovery"
 )
 
 // headBytes is how much of a named file is read to see its shebang.
@@ -19,7 +20,7 @@ const headBytes = 1024
 // fileSets is the files to judge, by language, as repository-relative paths.
 type fileSets map[language][]string
 
-// discoveryList is the list of qa/discovery that holds each language's files.
+// discoveryList is the list of internal/repofiles that holds each language's files.
 var discoveryList = map[language]string{langJS: "js", langPy: "python"}
 
 // excluded is a file the default scope leaves out beyond what the trees table already drops from
@@ -51,24 +52,7 @@ func (g *gate) files(paths []string) (fileSets, error) {
 
 // discover asks the shared discovery for one list and returns it as repository-relative paths.
 func (g *gate) discover(list string) ([]string, error) {
-	var out, errs bytes.Buffer
-	env := discovery.Env{Stdout: &out, Stderr: &errs, Cwd: g.root, Runner: g.env.Runner}
-	args := []string{flagRoot, g.root, flagScripts, g.scripts, list}
-	if code := discovery.Main(args, env); code != discovery.ExitOK {
-		return nil, errors.New(strings.TrimPrefix(strings.TrimSpace(errs.String()), "ERROR: "))
-	}
-	var files []string
-	for abs := range strings.SplitSeq(out.String(), "\x00") {
-		if abs == "" {
-			continue
-		}
-		rel, err := filepath.Rel(g.root, abs)
-		if err != nil {
-			return nil, fmt.Errorf("discovery named %s outside the repository root", abs)
-		}
-		files = append(files, filepath.ToSlash(rel))
-	}
-	return files, nil
+	return repofiles.List(g.env.Runner, g.root, list)
 }
 
 // withoutExcluded drops the files every rule of their language excludes, which semgrep would drop

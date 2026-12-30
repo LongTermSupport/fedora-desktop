@@ -12,6 +12,7 @@ import (
 // unit that is not a constant. A number bounded by a constant in its package, a constant
 // product, a test file and the owner package that checks the product itself are clean.
 func TestDurationOverflow(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), DurationOverflow,
 		"fix/internal/durations", "fix/internal/duration")
 }

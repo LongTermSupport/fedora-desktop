@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/planscriptlogging"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
 )
 
 func main() {

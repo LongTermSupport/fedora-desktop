@@ -182,7 +182,9 @@ with awk); those cases move to Go tests, and the suite drives the built command 
   `Hi <username>!` is `✓ SSH verified: <alias> → <username>`. Another login is
   `SSH key github_<alias> authenticates as '<login>', expected '<username>'` with the advice to
   delete it from that account: exit 1 in setup. No login (timeout, refusal, no network) is
-  `⚠ SSH test inconclusive for <alias>` with the manual command, and setup goes on.
+  `⚠ SSH test inconclusive for <alias>` with how ssh ended and what it said, and the manual
+  command, and setup goes on. An ssh that was stopped before it ended is inconclusive too,
+  whatever it had printed.
 - E21. The passphrase reaches `ssh-keygen` and `ssh` only through askpass, never in argv and never
   as an unencrypted copy of the key: the child gets `SSH_ASKPASS=<this binary>`,
   `SSH_ASKPASS_REQUIRE=force`, `GH_ACCOUNT_SETUP_ASKPASS=<keygen|ssh>` and the passphrase as the

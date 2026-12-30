@@ -126,7 +126,7 @@ The tests cite these numbers.
   and keeps its stdout in a private temporary file (the helpers read it by path). The file is
   removed when the command ends, on every path, signals included. If the probe exits non-zero,
   its `VMTEST-FRESHNESS-UNREADABLE` lines are copied to stderr, and the command fails with
-  `upstream freshness signal unavailable — cannot prove what the published media is`.
+  `upstream freshness signal unavailable — cannot prove what the published media is: <the probe's error>`.
 - E13. A single-valued marker (`VMTEST-FRESHNESS-REVISION`, `-COMPOSE-ID`, the `TREE-URL` of
   a tree, a desktop artefact named by prefix) must occur exactly once. None is
   `probe printed no <marker> line`. More than one is a failure naming the marker.
@@ -231,7 +231,8 @@ The tests cite these numbers.
   `guest did not shut off within 300s (state: <s>)`. A failed `domstate` is a failure.
 - E26. On a desktop, `serial_console --unlock-with <passphrase> --until 'login: '` answers the
   LUKS prompt. Its `VMTEST-CONSOLE` lines go to stderr. If it fails, the command fails with
-  `the guest did not reach userspace (stage: boot): reason=...`. A follower
+  `the guest did not reach userspace (stage: boot): <the helper's error>: reason=...`, without the
+  last part when the helper gave no reason. A follower
   (`serial_console --follow`) then logs the rest of the boot. It is stopped (SIGTERM, then a
   wait) before a reboot, before a power-off, and at teardown. An exit status other than 0 or
   143 is logged and is not a failure.
@@ -357,19 +358,24 @@ The tests cite these numbers.
   needles are the two secrets with their trailing newlines removed, one per line. They are
   written over SSH on stdin to `needles` under umask 077.
 
-- E45. For a host-only run, the transcript and `console.log` are scrubbed before the run is
-  judged: `redact` for the token and for the passphrase, then `verify` (D2). A missing scrubber
-  front or library fails the run, naming `play-vm-test-lab.yml`. A failed redact or verify fails
-  the run with
-  `a supplied secret survived redaction in <file> (<redact|verify>: <error>); the run's artefacts are NOT safe to share (they remain under <dir>)`.
-  The transcript must exist. A missing `console.log` is logged and skipped.
+- E45. A host-only run that gave its guest a secret, or began to, has its transcript and
+  `console.log` scrubbed once, however the run ends: after the guest is destroyed and undefined, and before the run is
+  judged or reported. A run that ends early is scrubbed by its teardown, once that has tried to
+  remove the guest. An interrupt does not stop the scrub; its own bound of 600 s does, and that
+  fails it like any other failed step. The scrub is `redact` for the token
+  and for the passphrase, then `verify` (D2). A missing scrubber front or library fails the run,
+  naming `play-vm-test-lab.yml`. A failed redact or verify fails the run with
+  `a supplied secret survived redaction in <file> (<redact|verify>: <error>); the run's artefacts are NOT safe to share (they remain under <dir>)`,
+  beside the error the run had already ended with, if any. The transcript must exist. A missing
+  `console.log` is logged and skipped. A run that gave its guest no secret is not scrubbed.
 
-- E46. The follower is stopped, then the domain is destroyed and undefined. `judge_run` writes
+- E46. The follower is stopped, then the domain is destroyed and undefined, then a host-only run
+  is scrubbed (E45). `judge_run` writes
   `runs/<id>/response.json` from its full argument set (as the bash passes it). Its divergences
   are `throwaway-vault-password,lab-ssh-key-baked`, and a desktop adds
   `luks-unlock-automated,plymouth-disabled,gdm-autologin-enabled-by-harness,session-runner-autostart`.
   An exit of 2, or a response with no string `verdict`, fails with
-  `could not judge the run; see <dir>`. `refresh certify` must succeed; its line is logged, and
+  `could not judge the run; see <dir>: <each reason>`. `refresh certify` must succeed; its line is logged, and
   a `stale` outcome adds the `vmtest refresh-base <key>` hint. Then come
   `==> verdict: <v>; response <path>; transcript <path>` and, on stdout,
   `VMTEST-RUN <run-id> verdict=<v> response=<path>`. The exit is 0 only for `pass`.
@@ -536,7 +542,7 @@ names the remedy, re-running the lab play on the host, and reports no product ve
   commit's copy (`set -o pipefail; curl -fsSL '<raw url>' | sha256sum`). A hash that differs from
   the host's copy fails the run naming the file and both hashes; the checker never runs.
 - E76. A guest answer that is not 64 lowercase hex digits, or a guest command that exits non-zero,
-  is no proof and fails the run the same way.
+  is no proof and fails the run the same way, saying how the command ended and what it printed.
 - E77. A matching checker runs, and its hash is a `VMTEST-EVIDENCE acceptance_script_sha256=<hash>`
   line in the transcript, which `judge_run` carries into the response's evidence.
 - E78. The command the guest is asked is exactly E75's, for the commit the run resolved.

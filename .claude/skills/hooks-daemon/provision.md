@@ -66,8 +66,9 @@ For a clone at another version, for a newer or an older expected version:
    clone, its git directory included, is written while the old daemon serves.
 3. It runs the target release's own pre-deploy gate from the stage, the one
    `upgrade` runs. If the gate wants its reading list confirmed, it prints the
-   listing and stops; read it, then re-run with
-   `--skip-reading-confirmation=<digest>` (the digest it printed). A target that
+   listing and stops; the listed documents stay in the stage. Read them, then
+   re-run with `--skip-reading-confirmation=<digest>` (the digest it printed); the
+   re-run replaces the stage. A target that
    predates the gate has none to run.
 4. It builds the target's venv in the stage with the target's own
    `scripts/venv_bootstrap.sh`, then rebinds it to the live path: the venv is

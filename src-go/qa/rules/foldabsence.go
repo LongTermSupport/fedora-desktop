@@ -15,8 +15,8 @@ import (
 // ErrorFoldedToAbsence flags a failure branch that says "not there" for every error.
 var ErrorFoldedToAbsence = &analysis.Analyzer{
 	Name: "project_error_folded_to_absence",
-	Doc: `project_error_folded_to_absence flags, outside test files, an if whose condition is a bare
-err != nil and whose body says a thing is absent (a string constant or format with words such as
+	Doc: `project_error_folded_to_absence flags, outside test files, an if whose condition is
+err != nil, alone or joined with other tests, and whose body says a thing is absent (a string constant or format with words such as
 "not there", "is missing", "does not exist", "no longer exists", "not found", "no such", "gone",
 "has no", "no transcript", or an error value named for absence such as ErrNoTranscript or
 ErrCheckoutGone) while the body never examines err: no errors.Is, errors.As, os.IsNotExist,
@@ -29,9 +29,13 @@ file could not be read; the answer is malformed) has one failure branch, and a b
 RepairLauncher could take the other launcher's). The caller that folds the errors into one is where
 the distinction is lost, whatever the callee returned.
 
-The failure branch is the body of err != nil, or the else block of err == nil.
+The failure branch is the body of err != nil, or the else block of err == nil, each alone or joined
+with other tests by && and ||. A joined condition is not flagged when it lets only one kind of the
+error into that branch (err != nil && errors.Is(err, X)), or when an earlier if of the same block
+has left with every other kind since the error was last set.
 
-Not caught: a branch whose message holds no absence word (a silent return false or nil); a message
+Not caught: a test for nil held in a variable; a kind told apart that does not itself mean absence
+(!errors.Is(err, ErrBusy) returned, then "not there" said for ErrBusy); a branch whose message holds no absence word (a silent return false or nil); a message
 built by a function from the error; a claim made after the if; a switch on the error; an err
 examined to pick one type while the rest still folds. Not reported: os/exec.LookPath called with a
 constant name that holds no "/": its only errors are ErrNotFound and ErrDot, and both mean the
@@ -63,12 +67,14 @@ func runErrorFoldedToAbsence(pass *analysis.Pass) {
 			continue
 		}
 		assigns := errAssigns(pass, f)
+		before := earlierStmts(f)
+		shared := setElsewhere(pass, f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			ifs, ok := n.(*ast.IfStmt)
 			if !ok {
 				return true
 			}
-			errVar, failed := failureBranch(pass, ifs)
+			errVar, failed := failureBranch(pass, ifs, before[ifs], shared)
 			if errVar == nil || fromBareLookPath(pass, assigns[errVar], ifs.Cond.Pos()) {
 				return true
 			}
@@ -84,10 +90,161 @@ func runErrorFoldedToAbsence(pass *analysis.Pass) {
 	}
 }
 
-// failureBranch is the error variable of an if whose condition is exactly err != nil or
-// err == nil, and the branch that runs when it failed: the body for !=, the else block for ==.
-func failureBranch(pass *analysis.Pass, ifs *ast.IfStmt) (types.Object, *ast.BlockStmt) {
-	bin, ok := ast.Unparen(ifs.Cond).(*ast.BinaryExpr)
+// failureBranch is the error variable an if tests, and the branch that runs when it failed: the
+// body for err != nil and the else block for err == nil, each alone or joined with other tests by
+// && and ||. A joined test that lets only one kind of the error into that branch has no failure
+// branch, nor has one that follows a statement which left with every other kind (toldBefore);
+// neither is read from the earlier statements for a variable in shared (setElsewhere).
+func failureBranch(pass *analysis.Pass, ifs *ast.IfStmt, earlier []ast.Stmt, shared map[types.Object]bool) (types.Object, *ast.BlockStmt) {
+	if errVar, failed := nilTestBranch(pass, ifs, ifs.Cond); errVar != nil {
+		return errVar, failed
+	}
+	for _, term := range joinedTerms(ifs.Cond) {
+		errVar, failed := nilTestBranch(pass, ifs, term)
+		if errVar == nil {
+			continue
+		}
+		var since []ast.Stmt
+		if !shared[errVar] {
+			since = sinceAssigned(pass, earlier, errVar)
+		}
+		known := &ast.BlockStmt{List: since}
+		if ifs.Init != nil {
+			known.List = append(slices.Clone(since), ifs.Init)
+		}
+		f := newFolder(pass, known, errVar)
+		if f.tells(ifs.Cond, failed == ifs.Body) || f.toldBefore(since) {
+			return nil, nil
+		}
+		return errVar, failed
+	}
+	return nil, nil
+}
+
+// joinedTerms is the tests && and || join in e, in groups too.
+func joinedTerms(e ast.Expr) []ast.Expr {
+	bin, ok := ast.Unparen(e).(*ast.BinaryExpr)
+	if !ok || (bin.Op != token.LAND && bin.Op != token.LOR) {
+		return []ast.Expr{e}
+	}
+	return append(joinedTerms(bin.X), joinedTerms(bin.Y)...)
+}
+
+// setElsewhere is the variables of f that a statement may set without assigning them in sight:
+// their address is taken, or a function literal they are declared outside of assigns them. A
+// deferred literal runs after every claim, so it does not count.
+func setElsewhere(pass *analysis.Pass, f *ast.File) map[types.Object]bool {
+	out := map[types.Object]bool{}
+	deferred := map[*ast.FuncLit]bool{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.DeferStmt:
+			if lit, ok := n.Call.Fun.(*ast.FuncLit); ok {
+				deferred[lit] = true
+			}
+		case *ast.UnaryExpr:
+			if id, ok := ast.Unparen(n.X).(*ast.Ident); ok && n.Op == token.AND {
+				out[pass.TypesInfo.Uses[id]] = true
+			}
+		case *ast.FuncLit:
+			if !deferred[n] {
+				noteOuterAssigns(pass, n, out)
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// noteOuterAssigns adds to out the variables lit assigns that are declared outside it.
+func noteOuterAssigns(pass *analysis.Pass, lit *ast.FuncLit, out map[types.Object]bool) {
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for _, lhs := range as.Lhs {
+			id, isIdent := lhs.(*ast.Ident)
+			if !isIdent {
+				continue
+			}
+			if obj := pass.TypesInfo.Uses[id]; obj != nil && (obj.Pos() < lit.Pos() || obj.Pos() > lit.End()) {
+				out[obj] = true
+			}
+		}
+		return true
+	})
+}
+
+// sinceAssigned is the statements of earlier from the last one that assigns errVar.
+func sinceAssigned(pass *analysis.Pass, earlier []ast.Stmt, errVar types.Object) []ast.Stmt {
+	for i, s := range slices.Backward(earlier) {
+		if assignsErrVar(pass, s, errVar) {
+			return earlier[i:]
+		}
+	}
+	return earlier
+}
+
+// earlierStmts maps each if of f to the statements before it in its block or case.
+func earlierStmts(f *ast.File) map[*ast.IfStmt][]ast.Stmt {
+	out := map[*ast.IfStmt][]ast.Stmt{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		var list []ast.Stmt
+		switch b := n.(type) {
+		case *ast.BlockStmt:
+			list = b.List
+		case *ast.CaseClause:
+			list = b.Body
+		case *ast.CommClause:
+			list = b.Body
+		}
+		for i, s := range list {
+			if ifs, ok := s.(*ast.IfStmt); ok {
+				out[ifs] = list[:i]
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// toldBefore is whether one of stmts is an if that leaves with every error but the kind it names
+// (if err != nil && !errors.Is(err, X) { return err }): the error that is left is X.
+func (f *folder) toldBefore(stmts []ast.Stmt) bool {
+	return slices.ContainsFunc(stmts, func(s ast.Stmt) bool {
+		ifs, ok := s.(*ast.IfStmt)
+		return ok && f.examining(ifs.Cond) && f.tells(ifs.Cond, false) && leaves(ifs.Body)
+	})
+}
+
+// tells is whether cond being value means that the error is nil or of a kind cond names.
+func (f *folder) tells(cond ast.Expr, value bool) bool {
+	switch c := ast.Unparen(cond).(type) {
+	case *ast.UnaryExpr:
+		return c.Op == token.NOT && f.tells(c.X, !value)
+	case *ast.BinaryExpr:
+		switch {
+		case c.Op == token.LAND && value, c.Op == token.LOR && !value:
+			return f.tells(c.X, value) || f.tells(c.Y, value)
+		case c.Op == token.LAND, c.Op == token.LOR:
+			return f.tells(c.X, value) && f.tells(c.Y, value)
+		case isNilIdent(c.X) || isNilIdent(c.Y):
+			if f.isErr(c.X) || f.isErr(c.Y) {
+				return value == (c.Op == token.EQL)
+			}
+			return f.examining(c) && value == (c.Op == token.NEQ)
+		case c.Op == token.NEQ:
+			return !value && f.examining(c)
+		}
+	}
+	return value && f.examining(cond)
+}
+
+// nilTestBranch is the error variable of a test that is exactly err != nil or err == nil, and the
+// branch of ifs that runs when it failed.
+func nilTestBranch(pass *analysis.Pass, ifs *ast.IfStmt, test ast.Expr) (types.Object, *ast.BlockStmt) {
+	bin, ok := ast.Unparen(test).(*ast.BinaryExpr)
 	if !ok || (bin.Op != token.NEQ && bin.Op != token.EQL) {
 		return nil, nil
 	}
@@ -271,32 +428,17 @@ func (f *folder) examining(n ast.Node) bool {
 // foldsRemainder is whether, in a failure branch that examines its error, a claim of absence is
 // made on a path the examination does not lead to: outside the body of an if or case that tested
 // the error (an else, a default, a statement after the if), so the errors not told still read as
-// absence. The rest of a block after an if with a negated test (if !errors.Is(err, X) { return })
-// is under the examination, as is the body of an if with a positive one.
+// absence. The rest of a block after an if that leaves with every other kind
+// (if !errors.Is(err, X) { return }) is under the examination, as is the body of an if with a
+// positive one.
 func (f *folder) foldsRemainder(stmts []ast.Stmt) bool {
-	for _, s := range stmts {
+	for i, s := range stmts {
 		if f.stmtFolds(s) {
 			return true
 		}
-		if ifs, isIf := s.(*ast.IfStmt); isIf && f.ifExamines(ifs) && negatedTest(ifs.Cond) {
+		if f.toldBefore(stmts[i : i+1]) {
 			return false
 		}
-	}
-	return false
-}
-
-// ifExamines is whether the init or the condition of ifs tells the error's kinds apart.
-func (f *folder) ifExamines(ifs *ast.IfStmt) bool {
-	return f.examining(ifs.Init) || f.examining(ifs.Cond)
-}
-
-// negatedTest is whether cond is a negation (!x) or an inequality (x != y).
-func negatedTest(cond ast.Expr) bool {
-	switch c := ast.Unparen(cond).(type) {
-	case *ast.UnaryExpr:
-		return c.Op == token.NOT
-	case *ast.BinaryExpr:
-		return c.Op == token.NEQ
 	}
 	return false
 }
@@ -326,20 +468,15 @@ func (f *folder) stmtFolds(s ast.Stmt) bool {
 // ifFolds judges an if: a test of the error guards its body (positive) or its else (negated); the
 // other arm, and every arm of an if that tests nothing, is judged for a claim.
 func (f *folder) ifFolds(ifs *ast.IfStmt) bool {
-	examining := f.ifExamines(ifs)
-	negated := negatedTest(ifs.Cond)
-	if !examining {
+	if !f.examining(ifs.Init) && !f.examining(ifs.Cond) {
 		if claimsAbsence(f.pass, ifs.Cond) || (ifs.Init != nil && claimsAbsence(f.pass, ifs.Init)) {
 			return true
 		}
 	}
-	if (!examining || negated) && f.foldsRemainder(ifs.Body.List) {
+	if !f.tells(ifs.Cond, true) && f.foldsRemainder(ifs.Body.List) {
 		return true
 	}
-	if ifs.Else != nil && (!examining || !negated) {
-		return f.stmtFolds(ifs.Else)
-	}
-	return false
+	return ifs.Else != nil && !f.tells(ifs.Cond, false) && f.stmtFolds(ifs.Else)
 }
 
 // clausesFold is whether a switch has a case clause that makes a claim without being guarded.

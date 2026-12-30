@@ -13,5 +13,6 @@ import (
 // made before a function's whole check (directly or through a wrapper) is flagged too; posts
 // made after it are not.
 func TestMultipartSendUnchecked(t *testing.T) {
+	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), MultipartSendUnchecked, "multipart/internal/teamchat/member/engine")
 }

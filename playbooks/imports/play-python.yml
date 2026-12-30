@@ -432,7 +432,7 @@
     - name: Pyenv Python Version Management
       ansible.builtin.shell: |
         set -eo pipefail
-        curl -L https://github.com/pyenv/pyenv-installer/raw/master/bin/pyenv-installer | bash
+        curl -fsSL https://github.com/pyenv/pyenv-installer/raw/master/bin/pyenv-installer | bash
       args:
         executable: /bin/bash
         creates: /home/{{ user_login }}/.pyenv

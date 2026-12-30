@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/qalock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/qaverdict"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 // ExitCode is the status qa-all exits with.

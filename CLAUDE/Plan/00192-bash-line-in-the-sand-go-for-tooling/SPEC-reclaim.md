@@ -64,9 +64,9 @@ owner:
   blank line, `Notable directories:` and one line per directory, and, when `podman` is
   installed, a blank line, `Podman storage:` and `podman system df`'s output.
 - E4. The filesystem lines are `duf --only local`'s output when `duf` is installed and succeeds;
-  otherwise `df -h -x tmpfs -x devtmpfs -x efivarfs -x overlay --output=target,size,used,avail,pcent`'s; if that fails, `df -h`'s. If all fail: `  (filesystem usage unavailable)`, and on stderr
-  `reclaim: filesystem usage: duf: <err>; filtered df: <err>; df -h: <err>` (duf's clause
-  only when it is installed).
+  otherwise `df -h -x tmpfs -x devtmpfs -x efivarfs -x overlay --output=target,size,used,avail,pcent`'s; if that fails, `df -h`'s. If all fail: `  (filesystem usage unavailable)`. Each step
+  that failed is one stderr line, whether or not a later one answers:
+  `reclaim: filesystem usage: <duf|filtered df|df -h>: <err>`.
 - E5. The journal line is `journalctl --disk-usage`'s output; `journal: journalctl not present`
   when it is not installed; `journal: usage unavailable` when it fails, its reason on stderr.
 - E6. The notable directories are `~/.cache`, `~/.local/share/Trash`, `/var/log` and
@@ -74,7 +74,8 @@ owner:
   formatted as `numfmt --to=iec --suffix=B` does (`rclonecache.IEC`). A `du` that exits non-zero
   but prints its total (an unreadable entry inside) gives `<size>\t<path>\t(at least: some entries could not be read)`. A `du` with no figure gives `?\t<path>`, its reason on stderr.
   `du`'s permission refusals under one directory (`du: cannot read directory '<p>': Permission denied`, `du: cannot access '<p>': Permission denied`; `/var/log` and `/var/cache` give dozens) are one stderr line,
-  `reclaim: du <dir>: <n> entries could not be read (permission denied), the first '<p>'; the size is a lower bound.`; any other line of `du`'s stderr is shown as it is. The same holds for
+  `reclaim: du <dir>: <n> entries could not be read (permission denied), the first '<p>'; the size is a lower bound.`; any other line of `du`'s stderr is shown as it is. A `du` that was stopped, or failed without a word, is
+  `reclaim: du <dir>: <how it ended>`. The same holds for
   every `du` the menu runs (E17, E24, E26).
 - E7. A `podman system df` that fails gives `  (podman storage unavailable)`, its output on
   stderr. One refused `permission denied` (a volume's `_data` owned by a container's uid, which
@@ -177,7 +178,7 @@ owner:
   `  podman image prune -a reported an error (<reason>).` and a failed action), no is
   `  Skipped podman image prune -af.`, as no to the first question is its `Skipped` line. No tagged image unused is
   `  No other podman image is unused: nothing more to remove.` and no question; an image list
-  that cannot be read is `  Removing every unused image is not offered: podman could not list its images (<reason>).`. A `podman system df` that fails is `  Cannot query podman — skipping podman prune. Reason:` and its output (its error, exit code included, when it printed nothing), and when that output names `stale temp dir`, the
+  that cannot be read is `  Removing every unused image is not offered: podman could not list its images (<reason>).`. A `podman system df` that fails is `  Cannot query podman — skipping podman prune. Reason:` and its error (how it ended, then its output), and when that output names `stale temp dir`, the
   hint to repair the store on the host with
   `ansible-playbook CLAUDE/Plan/00062-disk-reclaim-tui/podman-store-repair.yml`; this is not a
   failed action (nothing was run). A `podman system df` refused `permission denied` is first said

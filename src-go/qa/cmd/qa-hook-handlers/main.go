@@ -10,8 +10,8 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/hookhandlers"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/absent"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func main() {

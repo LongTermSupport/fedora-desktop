@@ -26,6 +26,9 @@ jobs:
   branch-hygiene:
     name: scripts/qa-branch-hygiene.bash (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
+    # Longer than the wait for a landing's clean-up (branchhygiene.CleanupWait);
+    # TestTheJobOutlastsTheWait holds the two together.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:

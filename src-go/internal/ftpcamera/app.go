@@ -166,8 +166,6 @@ func (a *advice) Error() string { return a.text }
 
 func (a *advice) Unwrap() error { return a.cause }
 
-func advise(format string, args ...any) error { return &advice{text: fmt.Sprintf(format, args...)} }
-
 // App is one ftp-camera invocation.
 type App struct {
 	Env Env
@@ -382,14 +380,18 @@ const getentNotFound = 2
 // findUploadDir is the camera account's home (E7).
 func (c *cli) findUploadDir(ctx context.Context) error {
 	res, err := c.env.Runner.Run(ctx, execx.Cmd{Name: "getent", Args: []string{"passwd", "camera"}})
-	if err != nil {
-		if exitErr, ok := errors.AsType[*execx.ExitError](err); !ok || exitErr.Code != getentNotFound {
-			return c.failErr("could not look up the 'camera' user: %v", err)
+	switch exit, exited := errors.AsType[*execx.ExitError](err); {
+	case err == nil:
+		record := strings.TrimSpace(string(res.Stdout))
+		fields := strings.Split(record, ":")
+		if len(fields) < 6 || fields[5] == "" {
+			return c.failErr("getent's record of the 'camera' user names no home directory: %q", record)
 		}
-	}
-	if fields := strings.Split(strings.TrimSpace(string(res.Stdout)), ":"); err == nil && len(fields) >= 6 && fields[5] != "" {
 		c.upload = fields[5]
 		return nil
+	case exited && exit.Code == getentNotFound:
+	default:
+		return c.failErr("could not look up the 'camera' user: %v", err)
 	}
 	c.err.f("ERROR: 'camera' user not found — run play-ftp-camera.yml first\n")
 	return errFailed

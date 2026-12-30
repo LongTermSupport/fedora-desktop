@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/branchhygiene"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/cmdmain"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 func main() {
@@ -33,6 +33,7 @@ func run(args []string) int {
 		Cwd:      cwd,
 		Eval:     filepath.EvalSymlinks,
 		Now:      time.Now,
+		Pause:    func() { time.Sleep(branchhygiene.CleanupPoll) },
 		Git:      proc.OS{},
 		ReadFile: os.ReadFile,
 		Getenv:   os.Getenv,

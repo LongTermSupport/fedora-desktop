@@ -40,8 +40,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/branchhygiene"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/gittree"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/emit"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
@@ -448,7 +448,9 @@ func (g *gate) listPage(ctx context.Context, repo string, page int) (runList, st
 		return runList{}, endpoint, fmt.Errorf("gh api %s: %w", endpoint, err)
 	case res.TimedOut:
 		return runList{}, endpoint, fmt.Errorf("gh api %s: no answer within %s", endpoint, ghTimeout)
-	case res.Code != 0 || res.Leftover:
+	case res.Leftover:
+		return runList{}, endpoint, fmt.Errorf("gh api %s: left a process holding its output open", endpoint)
+	case res.Code != 0:
 		return runList{}, endpoint, fmt.Errorf("gh api %s: exit %d: %s", endpoint, res.Code, strings.TrimSpace(res.Stderr))
 	}
 	var list runList

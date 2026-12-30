@@ -18,6 +18,7 @@ import (
 // terminal outside keyrelay is still a read. They have a testdata
 // root of their own, because the seams are matched by package path.
 func TestStdinSeam(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "stdinseam")
 	analysistest.Run(t, root, StdinSeam,
 		"fix/internal/badstdin",

@@ -21,6 +21,7 @@ import (
 // when it asks for the top level and compares nothing; one that calls it, one that asks a remote and
 // the prompt's are clean.
 func TestQAGitTree(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "qagittree")
 	analysistest.Run(t, root, QAGitTree, "fix/qa/badgit", "fix/qa/goodgit", "fix/qa/internal/gittree", "fix/outside",
 		"fix/bad/internal/checkoutgate", "fix/good/internal/checkoutgate", "fix/qa/badsuite",

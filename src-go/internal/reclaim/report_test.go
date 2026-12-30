@@ -2,8 +2,10 @@ package reclaim
 
 import (
 	"strings"
+	"syscall"
 	"testing"
 
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
@@ -51,12 +53,23 @@ func TestReportFilesystems(t *testing.T) {
 	w.answer([]string{"df", "-h", "-x"}, "", 1)
 	wantCode(t, w.run("report"), term.ExitOK)
 	w.wantOut("Filesystems:\nPLAIN DF\n")
+	w.wantErr("reclaim: filesystem usage: filtered df: df exited 1\n")
+
+	// A step that failed is said when a later one answers, too.
+	w = newWorld(t)
+	w.install("duf")
+	w.answerErr([]string{"duf"}, "", "duf: no mounts\n", 2)
+	w.answer([]string{"df", "-h", "-x"}, "/  100G\n", 0)
+	wantCode(t, w.run("report"), term.ExitOK)
+	w.wantOut("Filesystems:\n/  100G\n")
+	w.wantErr("reclaim: filesystem usage: duf: duf exited 2: duf: no mounts\n")
 
 	w = newWorld(t)
 	w.answerErr([]string{"df"}, "", "df: broken\n", 1)
 	wantCode(t, w.run("report"), term.ExitFailure)
 	w.wantOut("  (filesystem usage unavailable)\n", "Journal:")
-	w.wantErr("reclaim: filesystem usage: filtered df: df exited 1: df: broken; df -h: df exited 1: df: broken\n")
+	w.wantErr("reclaim: filesystem usage: filtered df: df exited 1: df: broken\n" +
+		"reclaim: filesystem usage: df -h: df exited 1: df: broken\n")
 
 	// Every step's reason is said, not only the last one's.
 	w = newWorld(t)
@@ -66,7 +79,9 @@ func TestReportFilesystems(t *testing.T) {
 	w.answerErr([]string{"df", "-h"}, "", "df: broken\n", 1)
 	w.answerErr([]string{"df", "-h", "-x"}, "", "df: bad filter\n", 1)
 	wantCode(t, w.run("report"), term.ExitFailure)
-	w.wantErr("reclaim: filesystem usage: duf: duf exited 2: duf: no mounts; filtered df: df exited 1: df: bad filter; df -h: df exited 1: df: broken\n")
+	w.wantErr("reclaim: filesystem usage: duf: duf exited 2: duf: no mounts\n" +
+		"reclaim: filesystem usage: filtered df: df exited 1: df: bad filter\n" +
+		"reclaim: filesystem usage: df -h: df exited 1: df: broken\n")
 }
 
 // E5: journalctl absent, and failing.
@@ -161,6 +176,22 @@ func TestReportDuRefusalsSummarised(t *testing.T) {
 	wantCode(t, w.run("report"), term.ExitOK)
 	w.wantErr("reclaim: du " + logs + ": 1 entry could not be read (permission denied), the first '" +
 		logs + "/audit'; the size is a lower bound.\n")
+
+	// A du that failed without a word is said by how it ended.
+	w = newWorld(t)
+	w.varDirs = []string{logs}
+	w.answer([]string{"du", "-s", "-B1", logs}, "8192\t"+logs+"\n", 1)
+	wantCode(t, w.run("report"), term.ExitOK)
+	w.wantErr("reclaim: du " + logs + ": du exited 1\n")
+}
+
+// E6: a du that something stopped is said as that, with whatever it wrote.
+func TestReportDuCutShort(t *testing.T) {
+	w := newWorld(t)
+	r := run{env: Env{Stderr: &w.stderr}}
+	r.duComplaints("/d", "du: cannot access '/d/x': Permission denied\n",
+		&execx.ExitError{Name: "du", Code: -1, Signal: syscall.SIGTERM})
+	w.wantErr("reclaim: du /d: du killed by SIGTERM\n", "1 entry could not be read")
 }
 
 // E7: a podman system df refused permission (a volume's data owned by a container's uid) is

@@ -15,6 +15,7 @@ import (
 // file, a sibling of it, a file of the same name in another package, a command and a test file
 // complete the picture. They have a testdata root of their own, because the exemption is a path.
 func TestInboxSocketDir(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(analysistest.TestData(), "inboxsocketdir")
 	analysistest.Run(t, root, InboxSocketDir,
 		"fix/internal/teamchat/link", "fix/internal/teamchat/paths", "fix/internal/elsewhere", "fix/cmd/tool")

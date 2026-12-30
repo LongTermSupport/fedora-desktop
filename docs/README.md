@@ -169,7 +169,7 @@ Everything for contributors:
 
 ```bash
 # One-command install (fresh Fedora)
-(source <(curl -sS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)))
+(source <(curl -fsS https://raw.githubusercontent.com/LongTermSupport/fedora-desktop/HEAD/run.bash?$(date +%s)))
 
 # Re-run main playbook
 cd ~/Projects/fedora-desktop

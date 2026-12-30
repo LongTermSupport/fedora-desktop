@@ -1,0 +1,6 @@
+---
+# Fixture for deployed-command-verb-unchecked: a task file playbooks/play-deep-install.yml
+# imports, which installs nothing itself and imports tasks/install-deep-inner.yml.
+
+- name: Install deep-tool, one import further
+  ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-deep-inner.yml"

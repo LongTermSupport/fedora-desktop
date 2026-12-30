@@ -28,7 +28,7 @@
     - name: Download and Install NVM
       ansible.builtin.shell: |
         set -eo pipefail
-        curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v{{ nvm_version }}/install.sh | bash
+        curl -fsS https://raw.githubusercontent.com/nvm-sh/nvm/v{{ nvm_version }}/install.sh | bash
       args:
         executable: /bin/bash
         creates: "/home/{{ user_login }}/.nvm/nvm.sh"

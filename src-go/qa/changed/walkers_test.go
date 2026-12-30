@@ -84,6 +84,21 @@ var treeWalkers = []treeWalker{
 		dir := path.Dir(rel)
 		return path.Ext(rel) == ".md" && (dir == "CLAUDE" || dir == "docs" || path.Dir(dir) == "docs")
 	}},
+	{"qa/ansible", "qa/ansible/deployedverb_test.go", func(rel string) bool {
+		return under(rel, "tests/fixtures/ansible-deployed-command-verb-unchecked") && path.Ext(rel) == ".yml"
+	}},
+	// pin: passes before and after. No test fails without this row; with it, the walk test
+	// holds the routing for these files.
+	{"qa/toolchain", "qa/toolchain/galaxypins_test.go", func(rel string) bool {
+		base := path.Base(rel)
+		switch {
+		case strings.HasPrefix(base, "requirements") && isYAML(rel), strings.Contains(base, "Dockerfile"):
+			return true
+		case path.Ext(base) == ".bash" || path.Ext(base) == ".sh":
+			return !strings.HasPrefix(base, "test-") && !strings.HasPrefix(rel, "tests/")
+		}
+		return path.Dir(rel) == ".github/workflows" && isYAML(rel)
+	}},
 	{"qa/toolchain", "qa/toolchain/pins_test.go", func(rel string) bool { return path.Dir(rel) == ".github/workflows" && isYAML(rel) }},
 	{"qa/toolchain", "qa/toolchain/releaseworkflow_test.go", func(rel string) bool {
 		return under(rel, ".github/actions") && path.Base(rel) == "action.yml"
@@ -106,10 +121,11 @@ var treeWalkers = []treeWalker{
 		return under(rel, "helpers/vmtest", "files/home/.local/share/vmtest", "playbooks/imports/optional")
 	}},
 	{"qa/gates", "qa/gates/isolation_test.go", func(rel string) bool { return path.Dir(rel) == "files/home/.local/bin" }},
-	{"qa/discovery", "qa/discovery/realtree_test.go", func(string) bool { return true }},
+	{"qa/internal/repofiles", "qa/internal/repofiles/repofiles_test.go", func(string) bool { return true }},
 }
 
 func TestEveryFileATreeWalkReadsRunsTheWalkingTest(t *testing.T) {
+	t.Parallel()
 	s := realSession(t)
 	files := publishedUnder(t, s.root, ".")
 	kept := s.plan
@@ -182,6 +198,7 @@ func planFor(t *testing.T, s *session, rel string) {
 // A package that names a file only a walked row matches is not named on that row, so some other
 // row must run it for the file.
 func TestEveryPackageThatNamesAWalkedFileRunsForIt(t *testing.T) {
+	t.Parallel()
 	s := realSession(t)
 	published := map[string]bool{}
 	for _, rel := range publishedUnder(t, s.root, ".") {
@@ -286,8 +303,6 @@ var ownTreeWalkers = map[string]string{
 	"qa/ansible/managedblock_test.go":              "its fixtures, routed with tests/fixtures",
 	"qa/cmd/qa-private-names/main_test.go":         "the scratch directory the test makes",
 	"qa/helpertests/run_test.go":                   "a file system in memory",
-	"qa/internal/cmdmain/cmdmain_test.go":          "the scratch directory the test makes",
-	"qa/internal/proc/priority_test.go":            "its own process's threads",
 	"qa/plantests/run_test.go":                     "the scratch directory the test makes",
 	"qa/python/check_test.go":                      "the scratch directory the test makes",
 	"qa/rules/repoboundary_test.go":                "src-go",
@@ -306,7 +321,6 @@ var ownTreeWalkers = map[string]string{
 	"qa/changed/golden_test.go":                    "the mirror the test makes",
 	"qa/changed/goreads_test.go":                   "src-go",
 	"qa/changed/walkers_test.go":                   "the checkout's file names, to judge the routing table",
-	"qa/discovery/helpers_test.go":                 "a scripted git answer",
 	"qa/extractedtrees/table_test.go":              "whether a moved tree holds a file, with readers_test.go's walk",
 	"qa/ghscopes/run_test.go":                      "a scripted git answer",
 	"qa/js/helpers_test.go":                        "the scratch repository the test makes",

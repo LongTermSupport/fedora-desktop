@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/lts-agentic-go-kit/qakit/proc"
 )
 
 const (
@@ -275,6 +275,16 @@ func TestCannotRun(t *testing.T) {
 				t.Errorf("stderr %q", w.stderr.String())
 			}
 		})
+	}
+}
+
+// A failed helper that left a process is reported as cut short, not by its exit status.
+func TestAFailedHelperThatLeftAProcessIsNamedAsCutShort(t *testing.T) {
+	w := newWorld(t)
+	w.write("a.bash", cleanScript)
+	w.fake.pyAnswer = func([]string) (proc.Result, error) { return proc.Result{Code: 1, Leftover: true}, nil }
+	if code := w.run("a.bash"); code != ExitCannotRun || !strings.Contains(w.stderr.String(), "left a process") {
+		t.Fatalf("exit %d, stderr %s", code, w.stderr.String())
 	}
 }
 

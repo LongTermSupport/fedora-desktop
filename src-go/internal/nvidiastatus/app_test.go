@@ -167,7 +167,7 @@ func (hangingRunner) Run(ctx context.Context, c execx.Cmd) (execx.Result, error)
 func TestTimeoutIsNamedNotTheKill(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		o := probe(context.Background(), hangingRunner{}, execx.Cmd{Name: "nvidia-smi"})
-		if o.problem != "nvidia-smi did not answer within 30s" {
+		if o.problem != "nvidia-smi did not answer within 30s (nvidia-smi killed by SIGTERM)" {
 			t.Errorf("problem %q", o.problem)
 		}
 	})
@@ -181,7 +181,7 @@ func TestHungCommandIsReported(t *testing.T) {
 	wantCode(t, code, term.ExitFailure)
 	wantLines(t, out,
 		"  ❌ nvidia-smi: Failed to communicate with GPU\n",
-		"      nvidia-smi did not answer within 30s\n",
+		"      nvidia-smi did not answer within 30s (context deadline exceeded)\n",
 		"6. VULKAN STATUS",
 		"❌ INSTALLATION INCOMPLETE",
 	)

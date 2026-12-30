@@ -59,6 +59,8 @@ type world struct {
 	// editOut replaces what a successful edit session prints.
 	editOut *string
 	curl    failure
+	// curlErr, when set, is how curl ended in place of an exit status.
+	curlErr error
 	curlOut string
 	fake    *execx.Fake
 	stdout  bytes.Buffer
@@ -176,6 +178,9 @@ func (w *world) dispatch(c execx.Cmd) (execx.Result, error) {
 		}
 	case "curl":
 		if slices.Equal(c.Args, []string{"-fsS", "--max-time", "5", "https://api.ipify.org"}) {
+			if w.curlErr != nil {
+				return execx.Result{}, w.curlErr
+			}
 			return execx.Result{Stdout: []byte(w.curlOut), Stderr: []byte(w.curl.stderr), ExitCode: w.curl.exit}, nil
 		}
 	case "nmcli":
