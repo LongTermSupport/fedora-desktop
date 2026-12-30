@@ -84,7 +84,8 @@ a43_pin_sum() {
 # playbooks/imports/play-claude-yolo.yml puts the front in /var/local/claude-yolo, the cc
 # commands in /var/local/claude-code and the user's commands in HOME/.local/bin;
 # tasks/deploy-freeze.yml puts podfreeze and lxcfreeze in HOME/.local/bin, and
-# playbooks/imports/play-claude-code-consumer.yml puts ccc there. LIBMAP is the pin's
+# playbooks/imports/play-claude-code-consumer.yml puts ccc there and
+# playbooks/imports/play-podman.yml puts container-images there. LIBMAP is the pin's
 # ccy_lib_commands as `release-name installed-name` lines: a command the libs call by another
 # name is installed under that name. ccy-session-token-failover, ccy-session-screen-watch and
 # ccy-session-usage-snapshot are each installed under their name with a leading underscore by the
@@ -98,7 +99,7 @@ a43_install_path() {
     ccy-session-token-failover | ccy-session-screen-watch | ccy-session-usage-snapshot)
       printf '%s/.local/bin/_%s\n' "${home}" "${command}"
       ;;
-    ccy-sessions | ccy-teams | ccy-token-usable | ccy-network-policy | ccy-ssh-alias | ccc | podfreeze | lxcfreeze)
+    ccy-sessions | ccy-teams | ccy-token-usable | ccy-network-policy | ccy-ssh-alias | ccc | podfreeze | lxcfreeze | container-images)
       name="${command}"
       while read -r release installed; do
         [[ "${release}" == "${command}" ]] && name="${installed}"
@@ -116,6 +117,7 @@ a43_install_path() {
 a43_install_play() {
   case "$1" in
     ccc) printf 'playbooks/imports/play-claude-code-consumer.yml\n' ;;
+    container-images) printf 'playbooks/imports/play-podman.yml\n' ;;
     podfreeze | lxcfreeze) printf 'playbooks/imports/optional/common/play-%s.yml\n' "$1" ;;
     *) printf 'playbooks/imports/play-claude-yolo.yml\n' ;;
   esac
