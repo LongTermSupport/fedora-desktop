@@ -134,7 +134,7 @@ The `expect` tasks that actually use the secret (`play-nvidia.yml:208-220`, `pla
 
 Several playbooks pipe a remotely-fetched installer straight into a shell with no integrity check:
 
-- `playbooks/imports/play-python.yml:70` — `curl -fL https://github.com/pyenv/pyenv-installer/raw/master/bin/pyenv-installer | bash` (tracks `master`, no pin, no checksum).
+- `playbooks/imports/play-python.yml:70` — `curl -L https://github.com/pyenv/pyenv-installer/raw/master/bin/pyenv-installer | bash` (tracks `master`, no pin, no checksum).
 - `playbooks/imports/play-claude-code.yml:45` — `curl -fsSL https://claude.ai/install.sh | bash -s {{ claude_code_version }}` (version defaults to `stable`).
 - `playbooks/imports/optional/common/play-rust-dev.yml:44,97` — rustup and cargo-binstall installers piped to `sh`/`bash` (binstall tracks `main`).
 - `files/var/local/claude-yolo/Dockerfile:103` — `wget -qO /usr/bin/yq …/releases/latest/download/…` (`latest`, no checksum); `:117` uv installer downloaded then run without checksum.

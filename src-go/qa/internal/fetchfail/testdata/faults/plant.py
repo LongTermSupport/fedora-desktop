@@ -28,7 +28,7 @@ def sources():
     return {
         path.name: path.read_text(encoding="utf-8")
         for path in PACKAGE.glob("*.go")
-        if not path.name.endswith("_test.go")
+        if not path.name.endswith("_test.go") and path.is_file()
     }
 
 

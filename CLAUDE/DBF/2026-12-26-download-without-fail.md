@@ -329,7 +329,8 @@ clause 3.1 showed it should be, where the reason is that the wider check is hard
   be a suppression, since that text carries the hazard.
 - Cost of fixing: one word.
 - Default: the rule stays unmerged, at full width.
-- Answered by the owner (2026-12-30): add `-f` to that one line. Done. Fixed: 9. Remaining: none.
+- Answered by the owner (2026-12-30): add `-f` to that one line. Done, in the research note of plan
+  00097 on the installation of a headless browser shell. Fixed: 9. Remaining: none.
 
 **3. Five places in code this work may not change.** "An [Instance] in code the [Practitioner] is not
 permitted to change is reported the same way, as a blocked decision with its count, and is never a
