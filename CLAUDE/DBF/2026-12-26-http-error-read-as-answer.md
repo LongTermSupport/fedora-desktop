@@ -8,8 +8,8 @@ A request made with curl whose HTTP error is taken for its answer, because curl 
 and the HTTP status is not printed. The rules see the request in the forms their catalogue sections
 name; the forms they do not see are listed there as limits.
 
-Known instances remain: three shell requests in a third-party tool's installed scripts, which the
-gates do not read. They stay until that tool's newer deploy lands here.
+No known instance remains. The three shell requests that were left in a third-party tool's installed
+scripts take the fail flag since that tool's newer deploy landed here.
 
 ## The rules
 
@@ -72,3 +72,10 @@ known false refusal.
   fix and pass after it.
 - The commits: the Go rule red at `ab11cf4fe`, the requests' tests red at `6eeeaa502`, the shell rule
   red at `2c931218c`, the fix at `d6f4a13ea`. The Go gate and the shell pattern gate hold the rules.
+- The later cases, each pair a red commit and the commit that fixes it: more ways a request is
+  captured, red at `b873015ea` and fixed at `ed9573fd8`; quoted shell and comments, red at
+  `267d089c3` and fixed at `36e87a628`. The run is the shell pattern gate, `scripts/qa-patterns.bash`,
+  which self-tests every rule against `.semgrep/bash-conventions.bash`.
+- One order of arguments is untested: a redirect written before the fail flag, as in
+  `curl -sS "$url" 2>&1 -f`. Alone in a small file the rule reads it as carrying the flag, but semgrep's bash grammar
+  cannot parse that line in the fixture file, whether inside `$( )` or not, so no fixture holds it.
