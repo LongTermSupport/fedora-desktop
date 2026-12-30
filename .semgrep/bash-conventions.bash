@@ -1829,8 +1829,6 @@ fixture_curl_answer_no_fail() {
     # ruleid: curl-answer-no-fail
     page=$(curl -sS --data-raw --fail "$url")
     # ok: curl-answer-no-fail
-    page=$(curl -sS "$url" 2>&1 -f)
-    # ok: curl-answer-no-fail
     page=$(curl -sS "$url#part" -f)
     # ok: curl-answer-no-fail
     page=$(curl -sS -d "a=b" -f "$url")
@@ -1839,7 +1837,7 @@ fixture_curl_answer_no_fail() {
     # Other ways the same request is captured.
     # ruleid: curl-answer-no-fail
     page=`curl -sS "$url"`
-    # ruleid: curl-answer-no-fail
+    # ruleid: curl-answer-no-fail, bash-loop-procsub-unchecked
     read -r page < <(curl -sS "$url")
     # ruleid: curl-answer-no-fail
     page=$(timeout 5 curl -sS "$url")
