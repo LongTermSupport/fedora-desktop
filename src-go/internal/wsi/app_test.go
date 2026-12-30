@@ -89,32 +89,39 @@ func TestW21AServerTranscribesWithCurlAndNeedsNoModel(t *testing.T) {
 func TestW21AServerRequestThatFailsDeliversNothing(t *testing.T) {
 	for _, exit := range []int{7, 22} {
 		for _, mode := range []string{"", "-w", "-c", "-a"} {
-			k := newKit(t)
-			k.desktop()
-			k.run.OnFunc([]string{"curl"}, func(c execx.Cmd) (execx.Result, error) {
-				switch {
-				case !strings.Contains(c.Line(), "/inference"):
-					return execx.Result{Stdout: []byte("200")}, nil
-				case exit == 22 && !slices.Contains(c.Args, "--fail"):
-					return execx.Result{Stdout: []byte("Internal Server Error\n")}, nil
-				}
-				return execx.Result{ExitCode: exit}, nil
-			})
-			args := []string{"server:9"}
-			if mode != "" {
-				args = []string{mode, "server:9"}
-			}
-			if code := k.exec(args...); code != 1 || k.out.Len() != 0 {
-				t.Fatalf("curl exit %d, %s: exit %d, stdout %q", exit, mode, code, k.out.String())
-			}
-			k.wantStderr(fmt.Sprintf("[ERROR] The whisper.cpp server request failed (curl exit %d)", exit))
-			if st := k.states(); len(st) == 0 || st[len(st)-1] != "ERROR" {
-				t.Errorf("curl exit %d, %s: states %q", exit, mode, st)
-			}
-			if len(k.copied) != 0 || k.keys() != "" {
-				t.Errorf("curl exit %d, %s: copied %q, keys %q", exit, mode, k.copied, k.keys())
-			}
+			assertServerFailureDeliversNothing(t, exit, mode)
 		}
+	}
+}
+
+// assertServerFailureDeliversNothing runs one mode against a server whose request ends in the
+// given curl exit and checks that nothing was typed, copied or printed.
+func assertServerFailureDeliversNothing(t *testing.T, exit int, mode string) {
+	t.Helper()
+	k := newKit(t)
+	k.desktop()
+	k.run.OnFunc([]string{"curl"}, func(c execx.Cmd) (execx.Result, error) {
+		switch {
+		case !strings.Contains(c.Line(), "/inference"):
+			return execx.Result{Stdout: []byte("200")}, nil
+		case exit == 22 && !slices.Contains(c.Args, "--fail"):
+			return execx.Result{Stdout: []byte("Internal Server Error\n")}, nil
+		}
+		return execx.Result{ExitCode: exit}, nil
+	})
+	args := []string{"server:9"}
+	if mode != "" {
+		args = []string{mode, "server:9"}
+	}
+	if code := k.exec(args...); code != 1 || k.out.Len() != 0 {
+		t.Fatalf("curl exit %d, %s: exit %d, stdout %q", exit, mode, code, k.out.String())
+	}
+	k.wantStderr(fmt.Sprintf("[ERROR] The whisper.cpp server request failed (curl exit %d)", exit))
+	if st := k.states(); len(st) == 0 || st[len(st)-1] != "ERROR" {
+		t.Errorf("curl exit %d, %s: states %q", exit, mode, st)
+	}
+	if len(k.copied) != 0 || k.keys() != "" {
+		t.Errorf("curl exit %d, %s: copied %q, keys %q", exit, mode, k.copied, k.keys())
 	}
 }
 
