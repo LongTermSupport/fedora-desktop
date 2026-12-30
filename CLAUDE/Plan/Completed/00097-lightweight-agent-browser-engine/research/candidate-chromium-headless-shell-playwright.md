@@ -60,7 +60,7 @@ All numbers below not explicitly marked [VENDOR CLAIM] were measured directly in
 **Verified directly in this session**, on the actual target OS/arch (Debian 12 bookworm, glibc 2.36-9+deb12u14, x86_64):
 
 ```bash
-curl -sL -o chs.zip \
+curl -fsL -o chs.zip \
   "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.138/linux64/chrome-headless-shell-linux64.zip"
 unzip -q chs.zip
 ./chrome-headless-shell-linux64/chrome-headless-shell --version   # or use it directly, see below

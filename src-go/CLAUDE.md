@@ -554,6 +554,14 @@ are shell: the `shell` list of `qa/internal/repofiles`, shell templates and the 
 (`qa/internal/playscripts`, shared with `qa/probeexitrules`). Every run proves the rule against
 `tests/fixtures/proc-read-shell` first.
 
+`qa/downloadfail` + `qa/cmd/qa-download-fail` (same nested module) are
+`scripts/qa-download-fail.bash`, the rule download-without-fail (issue #798): the script only
+builds and runs the command. The judge is `qa/internal/fetchfail`, over the `mvdan.cc/sh` syntax
+tree; the package owns which texts are shell: the `shell` list of `qa/internal/repofiles`, shell
+templates and the scripts of plays (`qa/internal/playscripts`, shared with `qa/probeexitrules`),
+Dockerfile steps, and the fenced shell blocks of Markdown files. Every run proves the rule against
+`tests/fixtures/download-without-fail` first.
+
 `qa/vmtestmanifest` + `qa/cmd/qa-vmtest-manifest` (same nested module) are
 `scripts/qa-vmtest-manifest.bash`, the VM-test scenario manifest gate: the script only builds and
 runs the command. `vars/vm-test-scenarios.yml` is decoded strictly as YAML (`go.yaml.in/yaml/v3`),

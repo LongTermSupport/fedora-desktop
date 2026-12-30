@@ -402,6 +402,7 @@ docs_qa_commit_gate: a git commit violates a block-level docs QA staged-tree che
 docs_qa_edit: a documentation Write/Edit violates a block-level docs QA check [R-DOCS-QA-EDIT]
 enforce_ansible_deployment: a command that changes the system directly: dnf/yum/rpm/pip/npm -g/flatpak/snap, systemctl state changes, gsettings/dconf/firewall-cmd writes, user and group management [R-ANSIBLE-DIRECT-SYSTEM-CHANGE]
 error_hiding_blocker: an error-hiding pattern (bare except, || true, empty catch, result, _ := ..., ...) [R-ERROR-HIDING]
+expected_version_commit_gate: a commit whose hooks-daemon.yaml sets a key the release in its own `daemon.expected_version` refuses [R-CONFIG-AHEAD-OF-PIN]
 failsafe_cron_blockage_suppressor: A delivered failsafe-cron tick, while the session is in the awaiting-human mode [R-FAILSAFE-CRON-SUPPRESSED R-FAILSAFE-CRON-BACKED-OFF R-DECLARED-CRON-SUPPRESSED]
 gh_issue_comments: `gh issue view` without `--json …comments` [R-GH-ISSUE-VIEW-NO-COMMENTS]
 gh_pr_comments: `gh pr view` without `--json …comments` [R-GH-PR-VIEW-NO-COMMENTS]

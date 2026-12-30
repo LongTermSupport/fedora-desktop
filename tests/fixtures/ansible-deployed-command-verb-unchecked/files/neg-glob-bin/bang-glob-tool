@@ -1,0 +1,1 @@
+fixture: a file the fileglob [!b]* excludes, as Python's glob reads [!b] as "not b"

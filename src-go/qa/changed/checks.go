@@ -92,6 +92,7 @@ var checkDefs = []checkDef{
 		return commandClassRun(ctx, s, cp)
 	}},
 	{id: "ansible-pause", fixed: "whole gate (every pause registers its answer or says why it waits)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runAnsiblePause},
+	{id: "download-fail", fixed: "whole gate (every download that is run, piped or unpacked fails on an HTTP error)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runDownloadFail},
 	{id: "proc-read-shell", fixed: "whole gate (every shell read of a process's file has its status taken)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runProcReadShell},
 	{id: "gh-scopes", fixed: "gh-scope-outside-ssot rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runGhScopes},
 	{id: "find-race", fixed: "find-race-negated-stat-test rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runFindRace},
@@ -222,6 +223,10 @@ func runSeatNumberText(ctx context.Context, s *session, _ *checkPlan) (checkResu
 
 func runAnsiblePause(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.script(ctx, nil, "qa-ansible-pause.bash")
+}
+
+func runDownloadFail(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.script(ctx, nil, "qa-download-fail.bash")
 }
 
 func runProcReadShell(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {

@@ -417,12 +417,12 @@ _on_exit() {
 trap _on_exit EXIT
 _adopt_stranded_venvs
 
-if ! curl -sSL "$PYPROJECT_URL" -o "$PYPROJECT_TMP" || [ ! -s "$PYPROJECT_TMP" ]; then
+if ! curl -fsSL "$PYPROJECT_URL" -o "$PYPROJECT_TMP" || [ ! -s "$PYPROJECT_TMP" ]; then
     echo "Error: Failed to fetch pyproject.toml from $PYPROJECT_URL"
     echo "Check your network connection and try again."
     exit 1
 fi
-if ! curl -sSL "$PYTHON_DISCOVERY_URL" -o "$DISCOVERY_TMP" || [ ! -s "$DISCOVERY_TMP" ]; then
+if ! curl -fsSL "$PYTHON_DISCOVERY_URL" -o "$DISCOVERY_TMP" || [ ! -s "$DISCOVERY_TMP" ]; then
     echo "Error: Failed to fetch python_discovery.sh from $PYTHON_DISCOVERY_URL"
     echo "Check your network connection and try again."
     exit 1
@@ -575,11 +575,9 @@ fi
 INSTALLER="/tmp/hooks-daemon-install.sh"
 echo "Downloading installer..."
 echo "  URL: $INSTALL_URL"
-curl -sSL "$INSTALL_URL" -o "$INSTALLER"
-
-if [ ! -s "$INSTALLER" ]; then
+if ! curl -fsSL "$INSTALL_URL" -o "$INSTALLER" || [ ! -s "$INSTALLER" ]; then
     echo ""
-    echo "Error: Failed to download installer (empty file)"
+    echo "Error: Failed to download installer from $INSTALL_URL"
     echo "Check your network connection and try again."
     exit 1
 fi

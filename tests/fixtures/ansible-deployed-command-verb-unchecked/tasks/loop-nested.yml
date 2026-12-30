@@ -1,0 +1,32 @@
+---
+# Fixture for deployed-command-verb-unchecked (review 10, N34): a task file
+# playbooks/play-loop-calls.yml includes with a loop over a literal list. A task here has a loop of
+# its own under another name, so {{ item }} is still the include's item, which the assert checks;
+# only the last task's own item, under its own name, is a verb nothing checks. The line with the
+# finding marker is a finding.
+- name: Read the tool's help
+  ansible.builtin.command: /usr/local/bin/tool --help
+  register: fixture_nested_help
+  changed_when: false
+  check_mode: false
+
+- name: Check the include's verb
+  ansible.builtin.assert:
+    that: "'outer-verb' in fixture_nested_help.stdout"
+    fail_msg: "the installed tool predates outer-verb: run play-installs.yml first"
+
+- name: Run the include's verb over a loop with a name of its own
+  ansible.builtin.command:
+    argv: [/usr/local/bin/tool, "{{ item }}", "{{ fixture_target }}"]
+  loop: [one, two]
+  loop_control:
+    loop_var: fixture_target
+  changed_when: false
+
+- name: Run a verb of the task's own loop, named apart from the include's
+  ansible.builtin.command:  # EXPECT-FINDING
+    argv: [/usr/local/bin/tool, "{{ fixture_inner_verb }}", "{{ item }}"]
+  loop: [inner-verb]
+  loop_control:
+    loop_var: fixture_inner_verb
+  changed_when: false

@@ -1,0 +1,1 @@
+fixture: a command playbooks/play-installs.yml installs by copying this directory, named by a relative src

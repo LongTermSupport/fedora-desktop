@@ -1,0 +1,16 @@
+---
+# Fixture for deployed-command-verb-unchecked (review 5, N15): directory copies whose src is a
+# variable only the importer (playbooks/play-installs.yml) sets, one in the import's vars and
+# one in its play's vars. The gate reads both, so the commands they install are known.
+
+- name: Deploy the command directory the import names
+  ansible.builtin.copy:
+    src: "{{ fixture_dir_src }}/"
+    dest: /usr/local/bin/
+    mode: "0755"
+
+- name: Deploy the command directory the importing play names
+  ansible.builtin.copy:
+    src: "{{ fixture_play_dir_src }}/"
+    dest: /usr/local/bin/
+    mode: "0755"

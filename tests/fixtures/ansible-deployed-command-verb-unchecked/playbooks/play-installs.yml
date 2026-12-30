@@ -1,0 +1,585 @@
+---
+# Fixture for deployed-command-verb-unchecked (src-go/qa/ansible/deployedverb.go): the play that
+# installs the commands the task files call. A call made in this play after its own install
+# runs the copy the same run installed, so it is not a finding.
+- hosts: localhost
+  vars:
+    # The fixture's own tree, so that ansible's syntax check finds its imports.
+    root_dir: "{{ playbook_dir }}/.."
+    helper_bin: /usr/local/bin/helper-script
+    fixture_list_tools:
+      - list-tool-a
+      - list-tool-b
+  vars_files:
+    - "{{ root_dir }}/vars/tools.yml"
+    - play-vars/relative.yml
+  tasks:
+    - name: Build and Install the tool Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: tool
+        go_command_dest: /usr/local/bin/tool
+        go_command_mode: "0755"
+
+    - name: Deploy the helper script
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/helper-script"
+        dest: "{{ helper_bin }}"
+        mode: "0755"
+
+    # A private git for one program, off PATH: a call of git elsewhere is the system's git.
+    - name: Build and Install the private git
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: private-git
+        go_command_dest: /usr/local/libexec/fixture-private/git
+
+    - name: Install the user's tool
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-command.yml"
+      vars:
+        ccy_command_name: user-tool
+        ccy_command_dest: "/home/{{ user_login }}/.local/bin/user-tool"
+
+    # Commands installed by a loop: each literal item names one, a dict item by its keys.
+    - name: Deploy the looped scripts
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: /usr/local/bin/{{ item }}
+        mode: "0755"
+      loop:
+        - loop-tool
+        - other-loop-tool
+
+    - name: Deploy the scripts listed by with_items
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      with_items: [items-tool]
+
+    - name: Deploy a push helper per entry
+      ansible.builtin.copy:
+        content: "fixture"
+        dest: "/home/{{ user_login }}/.local/bin/{{ item.name }}-push"
+        mode: "0755"
+      loop:
+        - {name: dict-tool, remote: "fixture:"}
+
+    # Commands installed by a directory copy: every file under the repository's directory.
+    - name: Deploy the fixture's command directory
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/fixture-bin/"
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    - name: Deploy the scripts listed by with_list
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      with_list: [list-only-tool]
+
+    # A loop over a list variable this file sets.
+    - name: Deploy the scripts a play variable lists
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_list_tools }}"
+
+    # A pinned binary unpacked from an archive: each include names one command.
+    - name: Unpack the pinned tool
+      ansible.builtin.unarchive:
+        src: /tmp/unarch.tar.gz
+        remote_src: true
+        dest: /usr/local/bin
+        include:
+          - "unarch-{{ fixture_version }}/unarch-tool"
+        mode: "0755"
+
+    # A directory copy whose src is relative, found as Ansible finds it.
+    - name: Deploy the relative command directory
+      ansible.builtin.copy:
+        src: files/rel-bin/
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    # ok: installed above, in this run.
+    - name: Ask the tool for its floor
+      ansible.builtin.command:
+        argv: [/usr/local/bin/tool, --floor]
+      changed_when: false
+
+    # ok: installed above, in this run, called through the variable that names it.
+    - name: Ask the helper script
+      ansible.builtin.command: "{{ helper_bin }} --report"
+      changed_when: false
+
+    # ok: every play that imports this file installs the tool before the import.
+    - name: Tasks that call the tool after the install
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/imported-after.yml"
+
+# Tag selection (issue #709): an earlier install excuses a call only when every --tags run
+# that runs the call runs the install too. Each case has a command of its own, so no case's
+# install excuses another's call.
+- hosts: localhost
+  vars:
+    root_dir: "{{ playbook_dir }}/.."
+    fixture_importer_play_tools:
+      - importer-play-tool
+    fixture_nested_tools:
+      - nested-tool
+    fixture_play_dir_src: importer-play-bin
+    fixture_play_dest_bin: /usr/local/bin
+    fixture_use_remote: false
+    fixture_remote_true: true
+  tasks:
+    - name: Install tag-differs
+      ansible.builtin.copy:
+        src: tag-differs
+        dest: /usr/local/bin/tag-differs
+        mode: "0755"
+      tags: [alpha]
+
+    # --tags beta runs the call and skips the install.
+    - name: Call tag-differs under another tag
+      ansible.builtin.command: /usr/local/bin/tag-differs --new-verb  # EXPECT-FINDING
+      changed_when: false
+      tags: [beta]
+
+    - name: Install never-look
+      ansible.builtin.copy:
+        src: never-look
+        dest: /usr/local/bin/never-look
+        mode: "0755"
+      tags: [lightning]
+
+    # --tags lightning-look runs the call and skips the install.
+    - name: Call never-look under its own never tag
+      ansible.builtin.command: /usr/local/bin/never-look copy-look --from a  # EXPECT-FINDING
+      changed_when: false
+      tags: [never, lightning-look]
+
+    - name: Install always-install
+      ansible.builtin.copy:
+        src: always-install
+        dest: /usr/local/bin/always-install
+        mode: "0755"
+      tags: [always]
+
+    # ok: an install tagged always runs under every selection.
+    - name: Call always-install under any tag
+      ansible.builtin.command: /usr/local/bin/always-install --new-verb
+      changed_when: false
+      tags: [beta]
+
+    - name: Install shared-tags
+      ansible.builtin.copy:
+        src: shared-tags
+        dest: /usr/local/bin/shared-tags
+        mode: "0755"
+      tags: [alpha, beta]
+
+    # ok: the install carries every tag of the call.
+    - name: Call shared-tags under the same tags
+      ansible.builtin.command: /usr/local/bin/shared-tags --new-verb
+      changed_when: false
+      tags: [beta, alpha]
+
+    # --tags never runs the call (tagged never) and skips the install, which is not.
+    - name: Call shared-tags under never and a shared tag
+      ansible.builtin.command: /usr/local/bin/shared-tags --other-verb  # EXPECT-FINDING
+      changed_when: false
+      tags: [never, alpha]
+
+    - name: Install untagged-call
+      ansible.builtin.copy:
+        src: untagged-call
+        dest: /usr/local/bin/untagged-call
+        mode: "0755"
+      tags: [alpha]
+
+    # --tags untagged runs the untagged call and skips the install tagged alpha.
+    - name: Call untagged-call with no tag
+      ansible.builtin.command: /usr/local/bin/untagged-call --new-verb  # EXPECT-FINDING
+      changed_when: false
+
+    # --tags never runs a call tagged only never, and skips the install tagged alpha.
+    - name: Call untagged-call under never alone
+      ansible.builtin.command: /usr/local/bin/untagged-call --never-verb  # EXPECT-FINDING
+      changed_when: false
+      tags: [never]
+
+    - name: Install never-shared
+      ansible.builtin.copy:
+        src: never-shared
+        dest: /usr/local/bin/never-shared
+        mode: "0755"
+      tags: [never, alpha]
+
+    # ok: --tags never and --tags alpha run the install as they run the call.
+    - name: Call never-shared under never alone
+      ansible.builtin.command: /usr/local/bin/never-shared --new-verb
+      changed_when: false
+      tags: [never, alpha]
+
+    - name: Install never-install
+      ansible.builtin.copy:
+        src: never-install
+        dest: /usr/local/bin/never-install
+        mode: "0755"
+      tags: [never, alpha]
+
+    # A plain run runs the call and skips an install tagged never.
+    - name: Call never-install with no tag
+      ansible.builtin.command: /usr/local/bin/never-install --new-verb  # EXPECT-FINDING
+      changed_when: false
+
+    - name: Install block-install, its tag from its block
+      tags: [alpha]
+      block:
+        - name: Install block-install
+          ansible.builtin.copy:
+            src: block-install
+            dest: /usr/local/bin/block-install
+            mode: "0755"
+
+    # The install inherits alpha from its block: --tags beta skips it.
+    - name: Call block-install under another tag
+      ansible.builtin.command: /usr/local/bin/block-install --new-verb  # EXPECT-FINDING
+      changed_when: false
+      tags: [beta]
+
+    - name: Install block-call
+      ansible.builtin.copy:
+        src: block-call
+        dest: /usr/local/bin/block-call
+        mode: "0755"
+      tags: [alpha]
+
+    - name: Call block-call, its tag from its block
+      tags: [beta]
+      block:
+        # The call inherits beta from its block: --tags beta skips the install.
+        - name: Call block-call under the block's tag
+          ansible.builtin.command: /usr/local/bin/block-call --new-verb  # EXPECT-FINDING
+          changed_when: false
+
+    - name: Install and call block-shared under one block's tag
+      tags: [alpha]
+      block:
+        - name: Install block-shared
+          ansible.builtin.copy:
+            src: block-shared
+            dest: /usr/local/bin/block-shared
+            mode: "0755"
+
+        # ok: install and call share the block's tag.
+        - name: Call block-shared
+          ansible.builtin.command: /usr/local/bin/block-shared --new-verb
+          changed_when: false
+
+    - name: Install import-flagged
+      ansible.builtin.copy:
+        src: import-flagged
+        dest: /usr/local/bin/import-flagged
+        mode: "0755"
+      tags: [alpha]
+
+    - name: Install import-ok
+      ansible.builtin.copy:
+        src: import-ok
+        dest: /usr/local/bin/import-ok
+        mode: "0755"
+      tags: [beta]
+
+    # The imported tasks inherit beta: --tags beta runs them, and skips import-flagged's install.
+    - name: Tasks that inherit the import's tag
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/imported-tagged.yml"
+      tags: [beta]
+
+    - name: Install include-flagged
+      ansible.builtin.copy:
+        src: include-flagged
+        dest: /usr/local/bin/include-flagged
+        mode: "0755"
+      tags: [alpha]
+
+    - name: Install include-ok
+      ansible.builtin.copy:
+        src: include-ok
+        dest: /usr/local/bin/include-ok
+        mode: "0755"
+
+    # An include's tags gate the include, not its tasks: each included task runs only when the
+    # include and the task both match the selection.
+    - name: Tasks behind a tagged include
+      ansible.builtin.include_tasks: "{{ root_dir }}/tasks/included-tagged.yml"
+      tags: [beta]
+
+    - name: Install sibling-tool from its own task file
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-sibling.yml"
+      tags: [alpha]
+
+    # Loops over lists a vars file sets: one vars_files loads by root_dir, one by a path relative
+    # to this playbook, and one a scanned vars file sets that no vars_files names.
+    - name: Install the tools a vars file lists
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_varfile_tools }}"
+
+    - name: Install the tools a relative vars file lists
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_relative_tools }}"
+
+    - name: Install the tools the repository's vars list
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_repo_tools }}"
+
+    - name: Install when-install on the hosts that want it
+      ansible.builtin.copy:
+        src: when-install
+        dest: /usr/local/bin/when-install
+        mode: "0755"
+      when: fixture_wants_when_install
+
+    # What the rule leaves out, kept as a record: an install behind a when: the call does not
+    # share counts as done, though a host the when: skips calls an older copy.
+    - name: Call when-install with no when
+      ansible.builtin.command: /usr/local/bin/when-install --new-verb  # LEFT-OUT: install behind a when
+      changed_when: false
+
+    # A loop over a variable that neither this file, the vars files its play loads nor the
+    # repository's vars files set (it stands for host_vars, which the gate does not read): the
+    # commands it installs are not known.
+    - name: Install the tools the host lists
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: "{{ fixture_host_tools }}"
+
+    - name: Call a tool the host lists
+      ansible.builtin.command: /usr/local/bin/host-tool --new-verb  # LEFT-OUT: installed by a loop over an unread variable
+      changed_when: false
+
+    # Loops in an imported task file over lists its importer sets, one in the import's vars and
+    # one in this play's vars: each installs the commands its list names.
+    - name: Install the tools the importer lists
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-importer-listed.yml"
+      vars:
+        fixture_importer_tools:
+          - importer-tool
+
+    # Directory copies in an imported task file whose src its importer names (review 5, N15).
+    - name: Deploy the command directories the importer names
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-importer-dir.yml"
+      vars:
+        fixture_dir_src: "{{ root_dir }}/files/importer-bin"
+
+    # Installs in an imported task file whose dest its importer names (review 6, N18).
+    - name: Deploy the commands into the directories the importer names
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-importer-dest.yml"
+      vars:
+        fixture_dest_bin: /usr/local/bin
+
+    # Commands tasks/importer-calls.yml calls through its importer's variables (review 7, N21).
+    - name: Deploy the commands called through an importer's variables
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop: [call-dir-tool, importer-flag-tool, help-var-tool]
+
+    # Install forms of review 7, N22: a loop with its own loop_var, a file copied into a commands
+    # directory (dest ending in /, or the bare directory), one per loop item, loops over a
+    # fileglob of the repository's files, and a download into a commands directory.
+    - name: Deploy the scripts a loop names by its own loop_var
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/usr/local/bin/{{ fixture_tool }}"
+        dest: "/usr/local/bin/{{ fixture_tool }}"
+        mode: "0755"
+      loop: [loopvar-tool]
+      loop_control:
+        loop_var: fixture_tool
+
+    - name: Deploy a script into the commands directory
+      ansible.builtin.copy:
+        src: files/dirdest-tool
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    - name: Render a script into the bare commands directory
+      ansible.builtin.template:
+        src: bare-dir-tool
+        dest: /usr/local/bin
+        mode: "0755"
+
+    - name: Deploy each listed script into the commands directory
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+      loop: [files/loopdir-tool]
+
+    - name: Deploy each script a fileglob finds into the commands directory
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+      with_fileglob: "glob-bin/*"
+
+    - name: Deploy each script a negated fileglob finds into the commands directory
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+      with_fileglob: "neg-glob-bin/[!b]*"
+
+    - name: Deploy each script a fileglob lookup finds, by its base name
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/usr/local/bin/{{ item | basename }}"
+        mode: "0755"
+      loop: "{{ query('fileglob', 'lookup-bin/*') }}"
+
+    - name: Download a script into the commands directory
+      ansible.builtin.get_url:
+        url: https://example.com/dl/url-dir-tool
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    # A download into a commands directory from a URL no scanned file sets: the name is the
+    # server's (Content-Disposition) or the URL's, and neither is known before the play runs.
+    - name: Download a script whose URL a host names into the commands directory
+      ansible.builtin.get_url:  # LEFT-OUT: a get_url into a directory, from a URL with no static value
+        url: "{{ fixture_server_url }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    # A fileglob whose pattern no scanned file sets: the files it finds exist only when the play
+    # runs.
+    - name: Deploy each script a host's fileglob finds
+      ansible.builtin.copy:  # LEFT-OUT: a fileglob loop whose pattern has no static value
+        src: "{{ item }}"
+        dest: /usr/local/bin/
+        mode: "0755"
+      with_fileglob: "{{ fixture_unset_glob_dir }}/*"
+
+    # A directory copy whose src is the item of a literal loop list (review 5, N15).
+    - name: Deploy the command directory a loop names
+      ansible.builtin.copy:
+        src: "{{ item }}/"
+        dest: /usr/local/bin/
+        mode: "0755"
+      loop: [item-bin]
+
+    # A loop two imports away over a list this play sets (review 4, N11).
+    - name: Install the tools this play lists, through a task file that imports another
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/install-nested-middle.yml"
+
+    # ok: the import above installs importer-tool in this run.
+    - name: Call a tool the importer lists
+      ansible.builtin.command: /usr/local/bin/importer-tool --new-verb
+      changed_when: false
+
+    # An unarchive with no include: its members are not known.
+    - name: Unpack a whole archive into the commands directory
+      ansible.builtin.unarchive:
+        src: /tmp/whole.tar.gz
+        remote_src: true
+        dest: /usr/local/bin
+
+    - name: Call a member of the whole archive
+      ansible.builtin.command: /usr/local/bin/whole-member --new-verb  # LEFT-OUT: unarchive with no include, members unknown
+      changed_when: false
+
+    # A directory copy whose src is a template other than root_dir (a variable no scanned file
+    # sets): its value exists only when the play runs, so the commands it installs are not known.
+    - name: Deploy the command directory a host names
+      ansible.builtin.copy:  # LEFT-OUT: a directory copy whose src is a run-time template
+        src: "{{ fixture_host_bin_dir }}/"
+        dest: /usr/local/bin/
+        mode: "0755"
+
+    # A remote_src directory copy: its src is a path on the managed host, which no file of the
+    # repository holds, so the commands it installs are not known (not "could not be found").
+    - name: Deploy a command directory the host staged
+      ansible.builtin.copy:  # LEFT-OUT: a remote_src directory copy, whose src is on the host
+        src: /var/tmp/fixture-staged-bin/
+        dest: /usr/local/bin/
+        remote_src: true
+        mode: "0755"
+
+    # A remote_src this play sets true is the same: its src is on the managed host (review 6, N19).
+    - name: Deploy a command directory the host staged, remote_src from a variable
+      ansible.builtin.copy:  # LEFT-OUT: a remote_src directory copy, whose src is on the host
+        src: /var/tmp/fixture-staged-var-bin/
+        dest: /usr/local/bin/
+        remote_src: "{{ fixture_remote_true }}"
+        mode: "0755"
+
+    # A remote_src this play sets false is a repository copy: its commands are known (review 6,
+    # N19).
+    - name: Deploy a repository command directory, remote_src false from a variable
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/rs-bin/"
+        dest: /usr/local/bin/
+        remote_src: "{{ fixture_use_remote }}"
+        mode: "0755"
+
+    # A remote_src no scanned file sets is taken as a repository copy, never left out on doubt:
+    # a src the repository holds installs its commands, and one it does not is a finding
+    # (review 6, N19).
+    - name: Deploy a repository command directory, remote_src unread
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/rs-doubt-bin/"
+        dest: /usr/local/bin/
+        remote_src: "{{ fixture_unset_remote }}"
+        mode: "0755"
+
+    - name: Deploy a command directory, remote_src unread and src nowhere in the repository
+      ansible.builtin.copy:  # EXPECT-FINDING
+        src: /var/tmp/fixture-doubt-bin/
+        dest: /usr/local/bin/
+        remote_src: "{{ fixture_unset_remote }}"
+        mode: "0755"
+
+    # Installs made by a command task, which the rule does not read (tasks/clean.yml keeps the
+    # calls of both as records).
+    - name: Build gob-tool into the commands directory
+      ansible.builtin.command:
+        cmd: go build -o /usr/local/bin/gob-tool ./cmd/gob-tool
+        creates: /usr/local/bin/gob-tool
+
+    - name: Install inst-tool into the commands directory
+      ansible.builtin.command:
+        cmd: install -m 0755 files/inst-tool /usr/local/bin/inst-tool
+        creates: /usr/local/bin/inst-tool
+
+    - name: Install skip-tool
+      ansible.builtin.copy:
+        src: skip-tool
+        dest: /usr/local/bin/skip-tool
+        mode: "0755"
+      tags: [skippable, alpha]
+
+    # --tags alpha --skip-tags skippable skips the install and runs this call.
+    - name: Call skip-tool under alpha
+      ansible.builtin.command: /usr/local/bin/skip-tool --new-verb  # LEFT-OUT: --skip-tags skips the install
+      changed_when: false
+      tags: [alpha]
+
+    # ok: the import above installs sibling-tool in this run, and runs under the call's tag.
+    - name: Call sibling-tool after the import that installs it
+      ansible.builtin.command: /usr/local/bin/sibling-tool --new-verb
+      changed_when: false
+      tags: [alpha]

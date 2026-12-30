@@ -336,6 +336,14 @@ the syntax tree"); the judge on the syntax tree can, and replaced the semgrep ru
 On a loaded machine the engine can pass its time limit on a file. The gate then gives no verdict and says so. Issue #771
 made the slowest rules quick.
 
+## Bringing the branch level with the protected line
+
+The merge of the protected line's tip into this branch had conflicts where each side had added one gate to the same
+text. 59 recorded-scenario files (`src-go/qa/changed/testdata/deviations.json` and the JSON files under
+`testdata/deviation/`) and `CLAUDE/QA.md` were resolved by throwaway programs that were read before their results were
+kept; the programs are not committed. The JSON program took only additions from each side, the protected line's first,
+and refused a file otherwise; it refused none. The other conflicted files were resolved by hand.
+
 ## The original defect
 
 The test helper now reads once and takes both errors as "ended". Its test gives it each of them.
@@ -419,10 +427,10 @@ has made them, because no other seat has the engine, so clause 7's reproduction 
 is for the owner to accept or to ask for. It is not one of the decisions of section 4, so it is not numbered
 as a referral; it is reported here, with what was and was not reproduced.
 
-| Run | At          | Command                                                                           | Output                                                                                       |
-| --- | ----------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| 1   | `6899c51ca` | `./scripts/qa-walk-open.bash .semgrep/walk-open.py`                               | the fixture failed: five lines missed, four reported though sound; exit 1                    |
-| 2   | `00ded28d6` | `./scripts/qa-walk-open.bash` (no path)                                           | the three rules proved; passed 460, failed 0; exit 0                                         |
+| Run | At          | Command                                                                                     | Output                                                                                          |
+| --- | ----------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 1   | `6899c51ca` | `./scripts/qa-walk-open.bash .semgrep/walk-open.py`                                         | the fixture failed: five lines missed, four reported though sound; exit 1                       |
+| 2   | `00ded28d6` | `./scripts/qa-walk-open.bash` (no path)                                                     | the three rules proved; passed 460, failed 0; exit 0                                            |
 | 3   | `7f10fd788` | `./scripts/qa-walk-open.bash .claude/hooks/handlers/session_start/tests/test_plan_drift.py` | the read at line 60 of that test reported; passed 0, failed 1; exit 1 (the originating symptom) |
 
 The reads since the sixth review, each a static reading of the commits named, none a reproduction:
@@ -435,25 +443,25 @@ The reads since the sixth review, each a static reading of the commits named, no
 
 And of the sixth review, whose findings are in the review file:
 
-| Finding                                            | Answered by                                                                                                                  |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1. the judge's language is not named as a decision | the record says Python's `ast` run from Go was chosen, and Go with a parser dependency is the other; the owner's call        |
+| Finding                                            | Answered by                                                                                                                                                   |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. the judge's language is not named as a decision | the record says Python's `ast` run from Go was chosen, and Go with a parser dependency is the other; the owner's call                                         |
 | 2. two Go places not reported, no reason, no limit | the two were read again: one is no place at all (a launcher file lookup), the other falls under the limit through an interface; referral 3 counts four places |
-| 3. referral 5 says an exclusion was added          | referral 5 now says what the rule counts as an answer, and that the branch must not merge before the owner answers           |
-| 4. the review line names no review                 | the review line names the reads, and the review file holds all seven                                                         |
-| 5. the first-red command and the 46 files          | the command, run over the whole tree at `7f10fd788`, is under the table of the first red; no list of files is needed         |
+| 3. referral 5 says an exclusion was added          | referral 5 now says what the rule counts as an answer, and that the branch must not merge before the owner answers                                            |
+| 4. the review line names no review                 | the review line names the reads, and the review file holds all seven                                                                                          |
+| 5. the first-red command and the 46 files          | the command, run over the whole tree at `7f10fd788`, is under the table of the first red; no list of files is needed                                          |
 
 The seventh review, of `00ded28d6` and this record's tip before it, is in the review file with its verdict: the work shows
 no defect by reading, and the review does not yet conform, because clause 7 rests a verdict on reproduction. It
 reproduced the judge's red-then-green history case for case. What answers its findings:
 
-| Finding                                         | Answered by                                                                                       |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Finding                                         | Answered by                                                                                                     |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | 1. which limit the two Go places fall under     | answered: one of the two is not a place (a file lookup), the other is named by its limit; counted in referral 3 |
-| 2. the sixth review is not in the review file   | the review file, "Sixth review"                                                                   |
-| 3. the runs of the final judge are only in chat | "Green through the entry point, for the judge", above; the stale blob line corrected              |
-| 4. wrong history for the later caller's glob    | this record's sentence and the fixture's comment, corrected                                       |
-| 5. the closing paragraph                        | this paragraph                                                                                    |
+| 2. the sixth review is not in the review file   | the review file, "Sixth review"                                                                                 |
+| 3. the runs of the final judge are only in chat | "Green through the entry point, for the judge", above; the stale blob line corrected                            |
+| 4. wrong history for the later caller's glob    | this record's sentence and the fixture's comment, corrected                                                     |
+| 5. the closing paragraph                        | this paragraph                                                                                                  |
 
 The red against the old Semgrep gate at `6899c51ca` and the originating symptom are shown under the table of the first red.
 What remains is not the author's work: the runs of the entry point and of the symptom repeated by a reviewer who has
