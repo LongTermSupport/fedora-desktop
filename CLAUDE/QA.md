@@ -2706,7 +2706,7 @@ taken for the answer (issue #801).
 to a file read later, one in `tests/fixtures/download-without-fail/` (that folder holds the flagged
 curl examples of the rule `download-without-fail`), one held in a variable or named by one (`$VAR/bin/curl`) or by a relative path
 (`./curl`), or run through any other command (`env`, `nice`, `xargs`), one after `;` or `||` inside a
-substitution, one after an unpaired quote on its line, and a
+substitution, one on the line after the `$(` that opens it, one after an unpaired quote on its line, and a
 printed status that nothing reads. The first two need a parser that follows the
 answer, which a pattern is not. It reads shell scripts only: a curl in a playbook task, a container
 file or Python is not read.

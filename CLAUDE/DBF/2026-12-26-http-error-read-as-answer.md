@@ -48,12 +48,18 @@ What each found: the author's search found the three requests; the second found 
 repository's own code, and raised four forms the shell rule read wrongly, which the first had not
 tried. No search ran before the shell rule was written, so none was independent of it.
 
-A conformance review did not approve this work; its findings are being answered. From it the shell
-rule was widened to more ways a request is captured, and no longer takes a flag of a following
-command, of a comment or given as data for curl's. The cases were red before the change and pass
+A conformance review of an earlier state of this work did not approve it. Its text is not kept in
+this repository, so this record cannot show that each finding was answered; the commits named below
+changed what it raised as far as the record can tell. No second review has been run on the final
+state. After it the shell rule was widened to more ways a request is captured, and no longer takes a
+flag of a following command, of a comment or given as data for curl's. The cases were red before the change and pass
 after it by a run of the rule's pattern under Python, not semgrep; the same run found no match in the
 tracked scripts outside the third-party ones. A request piped on uncaptured, or written to a file
 read later, is a gap in the tooling: a pattern cannot follow the answer.
+
+Two limits found by a later read, not blockers: the Go rule takes a value of `-d` or `-H` for a flag
+(the words `-d`, `-f` pass), and the shell rule misses a curl on the line after the `$(` that opens
+a substitution.
 
 Limits of that evidence: semgrep's regex engine is not Python's, so its first run on the forge is the
 first test of the pattern there; and that a long line cannot make the pattern backtrack without end is

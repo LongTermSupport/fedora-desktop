@@ -5368,7 +5368,8 @@ function's result) are flagged.
 
 **Known limits**: a program name built at run time or kept in a table (`internal/open`'s handlers,
 whose curl has `-fsSL`), a flag added on one path only, a command's `Args` field set after the
-literal, curl given as a word of another program's `Args` (`sudo`, `env`), and a printed status that
+literal, curl given as a word of another program's `Args` (`sudo`, `env`), a value of `-d` or `-H`
+taken for a flag (the words `-d`, `-f` pass, since the `-f` is read as the fail flag), and a printed status that
 nothing reads. A command written without field names is not read
 either; vet's `composites` check refuses that form for a type from another module.
 The shell half is [curl-answer-no-fail](QA.md#curl-answer-no-fail), which also says why the two differ
