@@ -6,7 +6,9 @@ page is installed, run, parsed or stored as the requested content.
 Scope: every tracked first-party file outside `vendor/`, `src-go/vendor/`, `untracked/`,
 `.semgrep/`, `CLAUDE/DBF/` and the excluded detector paths. Bash, sh, Dockerfiles, Go
 (including command strings in Go), Python, Ansible play and task files, workflow files,
-documentation snippets (`.md`, `.txt`) and plan-folder scripts were all read.
+documentation snippets (`.md`, `.txt`) and plan-folder scripts were covered by the method below: a
+search for every request maker, then a read of each candidate, not a read of every file. No request
+call was found in the JavaScript and TypeScript files, and they are not otherwise named here.
 
 ## Techniques
 
@@ -80,15 +82,21 @@ Each row is a call site or a group of call sites with the reason the hazard cann
 | N26 | `files/var/local/claude-yolo/claude-yolo:3305`; `docs/installation.md:368`; `docs/UnifiSetupGuide.md:232`                                                                                                                                                                                                                                                                                                                                                     | `wget`/`curl` shown in a message or a doc                          | A hint to a human, who sees the result; `wget -O` fails on an error. Nothing is run on the body.                                                                                                  |
 | N27 | `CLAUDE/AnsibleStyle.md:133`, `CLAUDE/InfrastructureAsCode.md:71,77`, `CLAUDE/ExampleValues.md:31`, Plan `DECISION.md`/research notes with `curl -s`                                                                                                                                                                                                                                                                                                          | Documentation                                                      | Counter-examples ("do not do this"), reserved example values, or recorded research on a device API. They are not installed or run. Older plan research notes also quote code that is since fixed. |
 | N28 | `scripts/test-*.bash` and `tests/` curl stubs                                                                                                                                                                                                                                                                                                                                                                                                                 | Test stubs                                                         | The tests stub `curl`; one of them asserts that `-f` and `-S` are passed (`scripts/test-ccy-ssh-handling.bash:969`).                                                                              |
+| N29 | `extensions/CLAUDE.md:213`                                                                                                                                                                                                                                                                                                                                                                                                                                    | `curl -s ... \| less` shown in documentation                       | A person reads the page on a terminal and sees an error page for what it is; nothing is installed, run or stored. Added after a reviewer found it in no row.                                      |
 
 ## Counts
 
 - Instances: 4 (I1 to I4)
-- Non-instances: 28 rows (N1 to N28; several rows group call sites that share a reason)
+- Non-instances: 29 rows (N1 to N29; several rows group call sites that share a reason)
 - Uncertain: 1 (U1)
 
 ## Notes
 
+- A reviewer read I1 and I2 as worse than the table says: the following `when` is `is succeeded`,
+  true for a 403 or a rate-limit reply, and the message then reads `.json.tag_name`, which an error
+  body does not have, so on such a reply the task should fail and stop the play, where the
+  `FAIL-FAST-OK` note says the check must not block. That is a reading of the code, not a run; the
+  fix commit's red case starts from it.
 - I1 and I2 are the only executable instances. The Ansible `failed_when: false` plus a
   `succeeded` test looks like a status check but is not one, because the override clears
   `failed` for a 4xx/5xx reply. This shape deserves a rule of its own.

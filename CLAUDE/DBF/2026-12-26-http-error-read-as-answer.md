@@ -8,6 +8,13 @@ A request made with curl whose HTTP error is taken for its answer, because curl 
 and the HTTP status is not printed. The rules see the request in the forms their catalogue sections
 name; the forms they do not see are listed there as limits.
 
+The wider class, in the third search's words: an HTTP request whose error response is taken for the
+answer, because the client reaches a server that answers with an HTTP error status and the code goes
+on as if that body were the document it asked for, nothing in the code making the status a failure or
+reading it; the hazard is that the error page is then installed, run, parsed or stored as the
+requested content. The curl request is the form the rules here see; the other forms are the
+Ansible `uri` module with its status check cleared, and HTTP clients in other languages.
+
 The three curl requests the first search found are fixed; the three shell requests that were left in a
 third-party tool's installed scripts take the fail flag since that tool's newer deploy landed here.
 The third search, an independent one (below), found four more instances of the wider class that no rule here reads
@@ -61,14 +68,16 @@ A third search was made after the rules, by a general-purpose agent briefed with
 and its hazard only, kept out of the rules' own files, the earlier records and the earlier findings,
 and told to use at least two techniques (a text search for every request maker, a read of the places
 that consume the result, and a check of what each tool does with an HTTP error by itself). Its
-[report](2026-12-31-http-error-read-as-answer-search-3.md) lists four instances, 28 rows of
+[report](2026-12-31-http-error-read-as-answer-search-3.md) lists four instances, 29 rows of
 non-instances with their reasons, and one uncertain case. The four instances are two Ansible `uri`
 tasks in `play-photography.yml` whose `failed_when: false` clears the status check before the result
 is read, and two `RUN curl` examples in the shipped container guide. The uncertain one, U1, is a lab
 probe in a plan folder that passes when the word `versions` is in the body, whatever the status; it
 installs nothing, and it is not counted as an instance. The second search said it had covered
-playbooks and documentation and found none of the four, so what it called complete was not: its
-"no further request in the class" holds for curl in the forms it read, not for the class.
+playbooks and documentation and found none of the four. It missed two instances of the curl class
+itself (the two `RUN curl` examples: no fail flag, no printed status, in documentation it said it
+read) as well as the two `uri` tasks, so its "no further request in the class" was wrong, not
+only narrow.
 
 A conformance review of an earlier state of this work did not approve it. Its text is not kept in
 this repository, so this record cannot show that each finding was answered; the commits named below
