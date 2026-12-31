@@ -347,7 +347,7 @@ watcher they start deliver messages to the session. An agent driven by a script
 (`claude -p` in a loop) needs neither flag: its driver runs `pingbus wait` between turns.
 
 **Delivery by the supervisor is designed, not built.** [Plan
-00194](../CLAUDE/Plan/00194-agent-bus-live-delivery-supervisor-plugin/PLAN.md) describes a
+00194](../CLAUDE/Plan/Cancelled/00194-agent-bus-live-delivery-supervisor-plugin/PLAN.md) describes a
 hooks-daemon supervisor plugin, `ccy-agent-bus`, that would put a team human's message into a
 running session at once, framed as the human's, and an agent's message framed as a
 colleague's note. Nothing of it is built, and it does not ship in the member kit today: when

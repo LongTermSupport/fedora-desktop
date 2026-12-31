@@ -81,7 +81,7 @@ Moved verbatim from [PLAN.md](PLAN.md), which keeps one line for each and the op
 - [ ] ❌ **Task 2.8**: Superseded by Plan 00209 D4: relay mode is deferred to v2. (Was: S-D1 in relay mode: `_deliver` (`helpers/pingbus/cli.py`) writes a
   relay-delivered `HUMAN` or `PEER` to the spool with no `REPLY` line, so the session never
   gets the ready reply command. Expected to be carried by the structured-injection work of
-  [Plan 00194](../00194-agent-bus-live-delivery-supervisor-plugin/PLAN.md) on branch
+  [Plan 00194](../Cancelled/00194-agent-bus-live-delivery-supervisor-plugin/PLAN.md) on branch
   `feat/bus-inject-message`; check the reply line is there when it merges, else add it here
   (tests first). Found in `subagent-reports/261015-bus-bugs-opus.md`.)
 

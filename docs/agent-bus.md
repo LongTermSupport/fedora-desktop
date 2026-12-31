@@ -760,7 +760,7 @@ the session's pingbus home has the detail. The watcher survives a homeserver res
 Tuwunel upgrade, a reboot race): it waits, retries and catches up, with one `watch.log` line
 when the outage starts and one when it ends, and it runs under a supervisor that starts it
 again if it dies, so an idle session stays reachable with no keypress. The exact format and its threat model:
-`CLAUDE/Plan/00194-agent-bus-live-delivery-supervisor-plugin/SPEC-inject.md`; the protocol:
+`CLAUDE/Plan/Cancelled/00194-agent-bus-live-delivery-supervisor-plugin/SPEC-inject.md`; the protocol:
 [agent-bus-protocol.md](agent-bus-protocol.md) §15.
 
 **Relay mode choices.** `PINGBUS_DELIVERY=relay` is off by default and is opt-in per launch.

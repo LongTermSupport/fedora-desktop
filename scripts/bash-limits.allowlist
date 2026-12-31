@@ -50,7 +50,7 @@ scripts/check-pinned-versions.bash	132	3	126	data
 scripts/collect-diagnostics.bash	352	9	365	-
 scripts/git-hooks/commit-msg	113	0	128	-
 scripts/git-hooks/lib/secret-scan.bash	214	6	122	assoc,data
-scripts/git-hooks/pre-commit	202	0	226	-
+scripts/git-hooks/pre-commit	134	0	146	-
 scripts/lib/run-log-scrub.bash	130	4	69	data
 scripts/lint	257	6	246	data
 scripts/mark-branches-superseded.bash	235	12	221	-
