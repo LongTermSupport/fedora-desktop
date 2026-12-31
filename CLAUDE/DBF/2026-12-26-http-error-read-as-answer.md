@@ -50,12 +50,18 @@ tried. No search ran before the shell rule was written, so none was independent 
 
 A conformance review of an earlier state of this work did not approve it. Its text is not kept in
 this repository, so this record cannot show that each finding was answered; the commits named below
-changed what it raised as far as the record can tell. No second review has been run on the final
-state. After it the shell rule was widened to more ways a request is captured, and no longer takes a
+changed what it raised as far as the record can tell. A second, independent read-only review of a
+later state (the pushed head of this branch when the review was made) did not approve it either: it raised nine
+findings, of which the shell half being narrower than the class and the searches not being independent
+are the main two. Its text is not kept in this repository, and the work answering it is still to do,
+so this record does not claim the findings are answered. After the first review the shell rule was widened to more ways a request is captured, and no longer takes a
 flag of a following command, of a comment or given as data for curl's. The cases were red before the change and pass
 after it by a run of the rule's pattern under Python, not semgrep; the same run found no match in the
 tracked scripts outside the third-party ones. A request piped on uncaptured, or written to a file
-read later, is a gap in the tooling: a pattern cannot follow the answer.
+read later, is a gap of the shell rule as it stands. The reason given earlier, that a pattern cannot
+follow the answer, does not hold for this repository: the shell side can parse bash (the `fetchfail`
+check under `src-go/qa/internal` does), so the shell half is to be rebuilt on that parser, and the gap
+stays open until it is.
 
 Two limits found by a later read, not blockers: the Go rule takes a value of `-d` or `-H` for a flag
 (the words `-d`, `-f` pass), and the shell rule misses a curl on the line after the `$(` that opens
