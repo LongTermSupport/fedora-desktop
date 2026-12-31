@@ -712,7 +712,7 @@ func (r Run) Holds() string { return r.Dir() + "/holds.json" }
 // model and its effort, which the session's frame states; absent for a launch with no floor.
 func (r Run) Floor() string { return r.Dir() + "/floor" }
 
-// LiaisonMark is present while the link has found the seat to be a team's liaison. The tool-guard
+// LiaisonMark is present while the link has found the seat to be a team's liaison or room seat. The tool-guard
 // hook reads it when the link gives no verdict, and then denies every call: a liaison is guarded
 // even when the link is down. Written by the link, never by a session.
 func (r Run) LiaisonMark() string { return r.Dir() + "/liaison" }

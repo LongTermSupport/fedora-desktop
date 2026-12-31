@@ -160,10 +160,12 @@ type Verdict struct {
 	Class   SenderClass
 	Content Content
 	Human   Human
-	Carried bool
-	Answer  *Answer
-	Forge   *ForgeCheck
-	Redacts string
+	// MailBody is the body of a delivered mail (KindMail), the reader's text as data.
+	MailBody string
+	Carried  bool
+	Answer   *Answer
+	Forge    *ForgeCheck
+	Redacts  string
 	// Relayed is the relay a human post in questions was delivered through (A 10.6), nil for
 	// none.
 	Relayed *Relayed
@@ -199,7 +201,10 @@ type Judge struct {
 	NowMs                         int64
 	Lookup                        Lookup
 	Flood                         *Window
-	Replay                        bool
+	// Notices is the mail-in events the room seat has been taken to notice, for one notice per
+	// event; nil keeps no memory (a judge that is asked one event).
+	Notices *NoticeSet
+	Replay  bool
 }
 
 func ignore(v Verdict, reason string) Verdict {
@@ -232,6 +237,7 @@ func (j Judge) Judge(raw Value) Verdict {
 		return j.notMessage(raw, typ)
 	}
 	ev, ok := decodeEvent(raw)
+	ev.Type = typ
 	v := Verdict{Event: ev}
 	switch {
 	case !ok:
@@ -247,10 +253,23 @@ func (j Judge) Judge(raw Value) Verdict {
 	if ev.Sender == j.Self {
 		return ignore(v, IgnoreSelf)
 	}
+	if !slices.Contains(ReadPurposes(j.Roster.Comms.KindOf(j.Self)), j.Purpose) {
+		// A seat reads the rooms its kind reads and no other (Plan 00024 Task 1.6): the room seat
+		// posts in main and need not read it, so the team's traffic never reaches a model that also
+		// reads attacker-steered mail; a purpose no rule below names is no seat's to be delivered.
+		return ignore(v, IgnoreNotAddressed)
+	}
 	v.Class = j.Roster.Sender(ev.Sender, j.Server)
 	switch {
 	case v.Class == SenderNone:
 		return drop(v, ReasonSender)
+	case j.Purpose == PurposeMailIn && j.Roster.Comms.KindOf(j.Self) == KindRoomSeat:
+		return j.mailIn(v)
+	case j.Purpose == PurposeMailIn || j.Purpose == PurposeMailOut:
+		// No rule reads a mail room yet (Plan 00024 Task 1.6's open design): an event there is a
+		// fault, logged and never delivered, so it cannot fall to the main rule below.
+		v.Outcome = Fault
+		return v
 	case j.Purpose == PurposeReports:
 		return j.reports(v)
 	case j.Purpose == PurposeMeta:
@@ -293,7 +312,10 @@ func (j Judge) meta(v Verdict) Verdict {
 	_, restart := v.Event.Content.Get(KeyRestart)
 	_, restartReceipt := v.Event.Content.Get(KeyRestartReceipt)
 	_, announce := v.Event.Content.Get(KeyKitAnnounce)
+	_, modelVerdict := v.Event.Content.Get(KeyModelVerdict)
 	switch {
+	case modelVerdict && v.Class != SenderCoordinator && v.Class != SenderWorker:
+		return drop(v, ReasonRole)
 	case announce && v.Class != SenderCoordinator && v.Class != SenderWorker:
 		return drop(v, ReasonRole)
 	case restart && v.Class != SenderCoordinator:
@@ -304,7 +326,7 @@ func (j Judge) meta(v Verdict) Verdict {
 		// forgery. The receipt's reader checks the host identity itself and decodes with
 		// DecodeContent.
 		return drop(v, ReasonRole)
-	case restart, announce:
+	case restart, announce, modelVerdict:
 	case !receipt || v.Class != SenderCoordinator && v.Class != SenderWorker:
 		return v
 	}
@@ -564,6 +586,9 @@ func (j Judge) agent(v Verdict) Verdict {
 		return drop(v, reason)
 	}
 	v.Content = c
+	if seat := j.roomSeatSent(v.Event.Sender); c.Key == KeyMailNotice || seat {
+		return j.mailNotice(v, seat)
+	}
 	if c.Key == KeyTokens {
 		return j.tokensAnswer(v)
 	}

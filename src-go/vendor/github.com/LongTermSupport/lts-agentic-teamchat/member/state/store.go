@@ -127,6 +127,9 @@ const (
 	SendQuestion = "question"
 	SendThread   = "thread"
 	SendRetitle  = "retitle"
+	// SendMailNotice is the room seat's notice that mail waits (Plan 00024 Task 1.6): the one send
+	// of the notice's own event type, to main.
+	SendMailNotice = "mail-notice"
 
 	NoticeLeft         = "left"
 	NoticeDisconnected = "disconnected"
@@ -142,8 +145,8 @@ const (
 
 var (
 	storeRooms  = proto.HumanPurposes
-	storeItems  = []string{records.KindHuman, records.KindPeer, records.KindPing, records.KindNotice, records.KindTimeout}
-	sendKinds   = []string{SendText, SendPing, SendNotice, SendReport, SendRestart, SendQuestion, SendThread, SendRetitle}
+	storeItems  = []string{records.KindHuman, records.KindPeer, records.KindPing, records.KindNotice, records.KindTimeout, records.KindMail}
+	sendKinds   = []string{SendText, SendPing, SendNotice, SendReport, SendRestart, SendQuestion, SendThread, SendRetitle, SendMailNotice}
 	endReasons  = []string{"exit", "logout", "other"}
 	noneReasons = []string{ReasonRestart, ReasonLaunchFailed}
 	nonceRe     = regexp.MustCompile(`^[0-9a-f]{8}$`)
@@ -172,7 +175,12 @@ type Store struct {
 	Owed     []Owed     `json:"owed,omitempty"`
 	Sent     []Sent     `json:"sent,omitempty"`
 	Recorded []Recorded `json:"recorded,omitempty"`
-	Outbox   Outbox     `json:"outbox"`
+	// MailMark is the newest mail the room seat took (Plan 00024 Task 1.6), absent for none: a
+	// restart's catch-up of mail-in takes nothing at or before it, in the room's order, however
+	// many mail the ledger has since let go of. It is a key of its own, not a floor: a floor
+	// names a millisecond and its events, and two mail can share one.
+	MailMark *MailMark `json:"mail_mark,omitempty"`
+	Outbox   Outbox    `json:"outbox"`
 	// Questions is the room's question index, null for a seat with none (SPEC-n3f QX5).
 	Questions *proto.QuestionsState `json:"questions"`
 	// RemindedMS is the latest due time this seat has reminded; RemindLate the open questions a
@@ -180,6 +188,12 @@ type Store struct {
 	RemindedMS int64    `json:"reminded_ms"`
 	RemindLate []int64  `json:"remind_late"`
 	Run        StoreRun `json:"run"`
+}
+
+// MailMark is a mail's event id and the time the server gave it.
+type MailMark struct {
+	ID string `json:"id"`
+	MS int64  `json:"ms"`
 }
 
 // Sync is the sync position, its restore epoch and the room floors.
@@ -599,8 +613,10 @@ func (s *Sending) Fits() error {
 func (s *Sending) check(c *rules, server string) {
 	// The meta room takes the restart request and nothing else, and the restart goes nowhere else.
 	room := slices.Contains(storeRooms, s.Room) && s.Kind != SendRestart || s.Room == proto.PurposeMeta && s.Kind == SendRestart
+	// The mail notice goes to main alone.
+	notice := s.Kind == SendMailNotice
 	c.need(txnRe.MatchString(s.Txn) && room && slices.Contains(sendKinds, s.Kind) &&
-		validMS(s.SinceMS) && s.Type == proto.MessageType, "a send in flight is not well formed")
+		validMS(s.SinceMS) && s.Type == proto.MessageType && (!notice || s.Room == proto.PurposeMain), "a send in flight is not well formed")
 	content, err := proto.Parse(s.Content)
 	c.need(err == nil && content.Kind() == proto.KindObject && content.Size() <= maxSendContent,
 		fmt.Sprintf("a send in flight's content is not an object of at most %d bytes", maxSendContent))
@@ -671,6 +687,22 @@ func validRef(s string) bool {
 // within A4's bound.
 func validUser(id, server string) bool {
 	return len(id) <= maxUserID && proto.ClassifyUserID(id, server) != proto.IDNone
+}
+
+// MaxMailPending is how many mail rows the pending list holds (Plan 00024 Task 1.6): a room seat
+// that is not reading has at most this much of an outsider's text waiting, however much is posted.
+// A mail past it is counted, never stored.
+const MaxMailPending = 64
+
+// rowPlaced is whether a pending or ledger row keeps its item to its room: a mail is in mail-in
+// and nothing else is, and every other item is in one of the three human rooms. The floor, the
+// drop list and the receipts name the human rooms alone, so mail-in never has a floor stored (it
+// is derived from the roster at each start), a drop or a receipt.
+func rowPlaced(room, item string) bool {
+	if item == records.KindMail || room == proto.PurposeMailIn {
+		return item == records.KindMail && room == proto.PurposeMailIn
+	}
+	return slices.Contains(storeRooms, room)
 }
 
 const reminderRule = "a reminder's key, `~humans`, is on a TIMEOUT in the questions room alone"
@@ -865,6 +897,7 @@ func (s *Store) check(c *rules) {
 	h, agent := proto.AgentHandle(s.UserID, server)
 	c.need(agent && h.Seat == s.Seat && len(s.UserID) <= maxUserID, "user_id is not the agent of this seat on the team's server")
 	s.Sync.check(c)
+	c.need(s.MailMark == nil || proto.ValidEventID(s.MailMark.ID) && validMS(s.MailMark.MS), "mail_mark is not an event id and a time")
 	c.need(s.Pending != nil && s.Awaiting != nil && s.Missed != nil && s.Ledger != nil && s.Receipts != nil, "a list is not a list")
 	s.checkPending(c, server)
 	s.checkDelivered(c, server)
@@ -910,9 +943,9 @@ func questionNumbers(ns []int64) bool {
 // the cap less the reserve.
 func (s *Store) checkPending(c *rules, server string) {
 	seen := map[string]bool{}
-	agent := 0
+	agent, mail := 0, 0
 	for _, p := range s.Pending {
-		c.need(validPendingID(p.ID, p.Item) && slices.Contains(storeRooms, p.Room) && slices.Contains(storeItems, p.Item) &&
+		c.need(validPendingID(p.ID, p.Item) && rowPlaced(p.Room, p.Item) && slices.Contains(storeItems, p.Item) &&
 			validMS(p.SentMS) && validUser(p.From, server) && (p.Handed == nil || nonceRe.MatchString(*p.Handed)) && validVerb(p.Item, p.Verb), "a pending entry is not well formed")
 		c.need(validRelay(p, server), "a pending entry's relay account is not a coordinator's on a HUMAN item of questions")
 		c.need(validMS(p.NotBefore) && (p.NotBefore == 0 || !Reserved(p.Item)), "a pending entry's slot is not a time, or is on a HUMAN or TIMEOUT item")
@@ -925,7 +958,11 @@ func (s *Store) checkPending(c *rules, server string) {
 		if !Reserved(p.Item) {
 			agent++
 		}
+		if p.Item == records.KindMail {
+			mail++
+		}
 	}
+	c.need(mail <= MaxMailPending, fmt.Sprintf("pending holds more than %d mail rows", MaxMailPending))
 	c.need(agent <= capPending-pendingReserve, fmt.Sprintf("pending holds more than %d agent items", capPending-pendingReserve))
 }
 
@@ -981,7 +1018,7 @@ func owedReason(state, reason string) bool {
 }
 
 func (l *Ledger) check(c *rules, server string) {
-	c.need(validItemID(l.ID) && slices.Contains(storeRooms, l.Room) && slices.Contains(storeItems, l.Item) &&
+	c.need(validItemID(l.ID) && rowPlaced(l.Room, l.Item) && slices.Contains(storeItems, l.Item) &&
 		(l.Thread == nil || proto.ValidEventID(*l.Thread)) && validUser(l.From, server) && validMS(l.AtMS) && validVerb(l.Item, l.Verb), "a ledger entry is not well formed")
 	c.need(reminderPlaced(l.ID, l.Room, l.Item), reminderRule)
 }

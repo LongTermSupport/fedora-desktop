@@ -42,6 +42,8 @@ const (
 
 const keySince = "since_ms"
 
+const keyUntil, keyNote = "until", "note"
+
 const (
 	credPassword = "password"
 	credToken    = "token"
@@ -98,6 +100,8 @@ type Member struct {
 	CredSeq   int64
 	CredMS    int64
 	Needs     string
+	Until     string
+	Note      string
 }
 
 // Human is one human of the roster file; Needs is empty for null.
@@ -174,10 +178,19 @@ func (f RosterFile) Encode() []byte {
 }
 
 func (m Member) encode() proto.Value {
-	return proto.Obj(
+	members := []proto.Member{
 		proto.M("state", proto.Str(m.State)), proto.M("kind", proto.Str(m.Kind)), proto.M("human_text", proto.Bool(m.HumanText)),
 		proto.M("since_ms", proto.Int(m.SinceMS)), proto.M("cred", nullable(m.Cred)), proto.M("cred_seq", proto.Int(m.CredSeq)),
-		proto.M("cred_ms", proto.Int(m.CredMS)), proto.M("needs", nullable(m.Needs)))
+		proto.M("cred_ms", proto.Int(m.CredMS)), proto.M("needs", nullable(m.Needs)),
+	}
+	// Written only when set, so a roster with no temporary seat keeps its bytes.
+	if m.Until != "" {
+		members = append(members, proto.M(keyUntil, proto.Str(m.Until)))
+	}
+	if m.Note != "" {
+		members = append(members, proto.M(keyNote, proto.Str(m.Note)))
+	}
+	return proto.Obj(members...)
 }
 
 func (h Human) encode() proto.Value {
@@ -342,8 +355,17 @@ func (r *reader) entries(v proto.Value, path string, valid func(string) bool) []
 var memberKeys = []string{"state", "kind", "human_text", keySince, "cred", "cred_seq", "cred_ms", "needs"}
 
 func (r *reader) member(v proto.Value, path string) Member {
-	m := r.object(v, path, memberKeys)
+	m := r.object(v, path, memberKeys, keyUntil, keyNote)
+	var until, note string
+	if x, present := m[keyUntil]; present {
+		until = r.str(x, path+"."+keyUntil, false, ValidUntil)
+	}
+	if x, present := m[keyNote]; present {
+		note = r.str(x, path+"."+keyNote, false, ValidNote)
+	}
 	return Member{
+		Until:     until,
+		Note:      note,
 		State:     r.str(m["state"], path+".state", false, oneOf(MemberEnrolled, MemberParked, MemberRetired, MemberLost, MemberClaimed)),
 		Kind:      r.str(m["kind"], path+".kind", false, kindRe.MatchString),
 		HumanText: r.boolean(m["human_text"], path+".human_text"),
@@ -424,10 +446,10 @@ func DecodeRooms(raw []byte, team paths.TeamID) (proto.RoomIDs, error) {
 		return proto.RoomIDs{}, err
 	}
 	r := &reader{file: "rooms.json"}
-	top := r.object(v, "rooms", []string{"v", "team"}, proto.Purposes()...)
+	top := r.object(v, "rooms", []string{"v", "team"}, proto.AllPurposes()...)
 	r.header(top, team)
 	var ids proto.RoomIDs
-	for _, key := range proto.Purposes() {
+	for _, key := range proto.AllPurposes() {
 		if val, ok := top[key]; ok {
 			*ids.Slot(key) = r.str(val, key, false, proto.ValidRoomID)
 		}

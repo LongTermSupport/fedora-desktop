@@ -53,11 +53,10 @@ func New(r execx.Runner, opts ...Option) *Git {
 	return g
 }
 
-// refused reports whether err is git running and exiting non-zero, as opposed to git
-// being unable to start at all.
+// refused reports whether err is git running and ending itself with a non-zero status, as
+// opposed to git being unable to start at all, or a signal ending it before it answered.
 func refused(err error) bool {
-	var exitErr *execx.ExitError
-	return errors.As(err, &exitErr)
+	return execx.ExitedNonZero(err)
 }
 
 // configNotSet is git config --get's exit status for a key with no value.
@@ -79,7 +78,7 @@ func (g *Git) ProjectHere(ctx context.Context, dir string) (bool, error) {
 	c.Env = append(c.Env, "LC_ALL=C")
 	res, err := g.runner.Run(ctx, c)
 	if err != nil {
-		if exitErr, ok := errors.AsType[*execx.ExitError](err); ok &&
+		if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Signal == 0 &&
 			strings.HasPrefix(strings.TrimSpace(exitErr.Stderr), notARepository) {
 			return false, nil
 		}
@@ -97,12 +96,17 @@ func (g *Git) TopLevel(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSpace(string(res.Stdout)), nil
 }
 
-// RemoteURL is origin's URL, or "" when the repository has no origin. Reducing the URL to
-// owner/repo is the caller's job.
+// statusNoSuchRemote is the status "git remote get-url" ends with for a remote that does not
+// exist; git ends with others for a repository it will not read or a bad argument.
+const statusNoSuchRemote = 2
+
+// RemoteURL is origin's URL, or "" when the repository has no origin: git's own status for a
+// remote that does not exist. Any other refusal, or a signal, is the error it is. Reducing the URL
+// to owner/repo is the caller's job.
 func (g *Git) RemoteURL(ctx context.Context, dir string) (string, error) {
 	res, err := g.run(ctx, dir, "remote", "get-url", "origin")
 	if err != nil {
-		if refused(err) {
+		if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Signal == 0 && exitErr.Code == statusNoSuchRemote {
 			return "", nil
 		}
 		return "", err

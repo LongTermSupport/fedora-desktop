@@ -10,7 +10,11 @@ import (
 // KitLevel is this kit's protocol level, the `kit` of every typed object it sends (C7 of Plan
 // 00267): additive inside major 1, so an older kit, which reads named fields only, ignores it.
 // A sender seen without `kit` is an older kit, which neither sends receipts nor reads them.
-const KitLevel = 1
+const KitLevel = 2
+
+// KitDropsRoomSeat is the first level whose kit drops the room seat's free text instead of showing
+// it as a peer's (Plan 00024 Task 1.11).
+const KitDropsRoomSeat = 2
 
 // MaxKit bounds a received `kit`.
 const MaxKit = 999999999

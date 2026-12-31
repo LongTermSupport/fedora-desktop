@@ -28,13 +28,26 @@ var (
 // presence of the team's humans and members only; ephemeral m.typing alone (a human typing holds
 // their delivery, Plan 00008); no account data.
 func SyncFilter(r Roster, a Anchors, questionsReady bool) Value {
-	return syncFilter(r, a, timelineLimit, questionsReady)
+	return syncFilter(r, a, timelineLimit, questionsReady, false)
+}
+
+// SyncFilterMail is SyncFilter for a seat that may have joined mail-in: the room seat's filter
+// names mail-in beside main once mailRead says it has joined the room and its state verified
+// (Plan 00024 Task 1.6), and never before, so no event of the room is read that the seat has not
+// the right to believe. No other seat's filter names a mail room, whatever mailRead says.
+func SyncFilterMail(r Roster, a Anchors, questionsReady, mailRead bool) Value {
+	return syncFilter(r, a, timelineLimit, questionsReady, mailRead)
 }
 
 // SyncFilterReAdd is SyncFilter with timeline.limit 0: SY1 (c)'s first sync after a re-add,
 // which takes the room's state and none of the history it missed (n3-D5).
 func SyncFilterReAdd(r Roster, a Anchors, questionsReady bool) Value {
-	return syncFilter(r, a, 0, questionsReady)
+	return syncFilter(r, a, 0, questionsReady, false)
+}
+
+// SyncFilterReAddMail is SyncFilterReAdd with SyncFilterMail's mail-in rule.
+func SyncFilterReAddMail(r Roster, a Anchors, questionsReady, mailRead bool) Value {
+	return syncFilter(r, a, 0, questionsReady, mailRead)
 }
 
 // readsQuestions is whether self syncs the questions room: the non-parked coordinator and the
@@ -47,13 +60,17 @@ func readsQuestions(r Roster, self string) bool {
 	return ok && liaison == self
 }
 
-func syncFilter(r Roster, a Anchors, limit int64, questionsReady bool) Value {
+func syncFilter(r Roster, a Anchors, limit int64, questionsReady, mailRead bool) Value {
 	rooms := []Value{Str(a.MainRoom)}
 	if readsQuestions(r, a.Self) && questionsReady {
 		rooms = append(rooms, Str(r.Rooms.Questions))
 	}
 	if liaison, ok := r.Liaison(); ok && liaison == a.Self && questionsReady {
 		rooms = append(rooms, Str(r.Rooms.Reports))
+	}
+	if mailRead && r.Comms.KindOf(a.Self) == KindRoomSeat && r.Rooms.MailIn != "" {
+		// The room seat reads the proxy's mail in mail-in beside main, which it keeps for the roster.
+		rooms = append(rooms, Str(r.Rooms.MailIn))
 	}
 	none := Obj(M("types", Arr()))
 	return Obj(

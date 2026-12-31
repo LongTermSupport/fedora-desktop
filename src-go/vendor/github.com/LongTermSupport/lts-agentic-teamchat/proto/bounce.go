@@ -15,7 +15,8 @@ import "slices"
 //   - a drop in the questions room, by the coordinator, the one member that judges it.
 //
 // Never to an outsider, the admin (software, whose faults are logged) or this member itself,
-// never in the reports room, and never for a receipt, whether or not it decodes (the loop
+// never in the reports room, meta or a mail room (mail owes no receipt, so a post an outsider
+// steered is never answered by a message in another room), and never for a receipt, whether or not it decodes (the loop
 // guard, ReceiptOwed).
 func (j Judge) Bounce(v Verdict) (string, bool) {
 	if reason, owed := j.bounce(v); owed {
@@ -30,7 +31,7 @@ func (j Judge) bounce(v Verdict) (string, bool) {
 	switch class := j.Roster.Sender(sender, j.Server); {
 	case !ValidEventID(v.Event.ID) || sender == j.Self || class == SenderNone || class == SenderAdmin:
 		return "", false
-	case j.Purpose == PurposeReports || j.Purpose == PurposeMeta || !ReceiptOwed(v.Event.Content):
+	case j.Purpose == PurposeReports || j.Purpose == PurposeMeta || IsMailKind(j.Purpose) || !ReceiptOwed(v.Event.Content):
 		return "", false
 	case v.Outcome == Drop && j.Purpose == PurposeQuestions:
 		return v.Reason, j.coordinates()

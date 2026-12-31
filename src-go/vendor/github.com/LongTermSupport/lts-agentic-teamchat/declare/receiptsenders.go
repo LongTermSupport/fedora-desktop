@@ -54,6 +54,18 @@ func (n node) receiptSenders() (map[string]string, error) {
 	return out, nil
 }
 
+// checkReceiptSenders refuses a receipt sender that is a declared human of the team. The roster
+// refuses the same once the human is enrolled; until then a human's own account would count as
+// the authority for a seat, so the declaration refuses it at once.
+func checkReceiptSenders(humans []string, senders map[string]string, f fields) error {
+	for _, h := range slices.Sorted(maps.Keys(senders)) {
+		if slices.Contains(humans, senders[h]) {
+			return f.at(keyReceiptSenders).fail("names the declared human " + senders[h] + " as the receipt sender of " + h)
+		}
+	}
+	return nil
+}
+
 // receiptSendersValue is senders as a JSON object, keys in order.
 func receiptSendersValue(senders map[string]string) proto.Value {
 	members := make([]proto.Member, 0, len(senders))
