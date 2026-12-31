@@ -11,6 +11,7 @@
 
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {COLOURS} from './panelLook.js';
 
 const BORDER_PX = 3;
 
@@ -22,17 +23,18 @@ export class FocusOutline {
         this._windowSignals = [];
     }
 
-    /** Frame `window` (none: no outline) until hide(). */
-    show(window) {
-        if (this._actor && window === this._window)
+    /** Frame `window` (none: no outline) in `colour` until hide(); shown again for the
+     * same window, only the colour changes. */
+    show(window, colour = COLOURS.red) {
+        if (this._actor && window === this._window) {
+            this._paint(colour);
             return;
+        }
         this.hide();
         if (!window)
             return;
-        this._actor = new St.Widget({
-            reactive: false,
-            style: `border: ${BORDER_PX}px solid rgba(255, 68, 68, 0.9); border-radius: 12px;`,
-        });
+        this._actor = new St.Widget({reactive: false});
+        this._paint(colour);
         Main.layoutManager.uiGroup.add_child(this._actor);
         this._overviewSignals = [
             Main.overview.connect('showing', () => this._actor.hide()),
@@ -64,6 +66,10 @@ export class FocusOutline {
         this._window = null;
         this._actor.destroy();
         this._actor = null;
+    }
+
+    _paint(colour) {
+        this._actor.style = `border: ${BORDER_PX}px solid ${colour}; border-radius: 12px;`;
     }
 
     _place() {

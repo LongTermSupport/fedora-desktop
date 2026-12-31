@@ -24,6 +24,8 @@ const GI_DEFAULTS = new Map([
     ['gi://Gio', 'Gio'],
     ['gi://St', 'St'],
     ['gi://Pango', 'Pango'],
+    ['gi://Meta', 'Meta'],
+    ['gi://Shell', 'Shell'],
     ['gi://Adw', 'Adw'],
     ['gi://Gtk', 'Gtk'],
 ]);

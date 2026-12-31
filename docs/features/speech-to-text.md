@@ -310,7 +310,8 @@ stop, because it needs the whole text.
 
 The text goes into the window that was focused when you pressed Insert, in batch and
 streaming mode alike, and with Claude post-processing. While a dictation can still paste,
-that window has a red outline. If focus has moved by the time of a paste (a stray click,
+that window has an outline in the colour of the panel state: red while recording, amber
+once you press Insert to stop and while transcribing, purple while Claude post-processes. If focus has moved by the time of a paste (a stray click,
 a window that grabbed focus), the panel gives that window focus back, switching
 workspace if need be, and the text is pasted once it has kept focus for half a second.
 There is no way to move the target during a dictation. If that window was closed, or does

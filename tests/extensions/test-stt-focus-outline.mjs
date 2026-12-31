@@ -22,6 +22,35 @@ register(new URL('./gjs-loader.mjs', import.meta.url).href);
 const {FocusOutline} = await import(
     new URL('../../extensions/speech-to-text@fedora-desktop/focusOutline.js', import.meta.url).href);
 const {SignalSource, overview, layoutManager} = await import('./gi-stubs.mjs');
+const {default: SpeechToTextExtension} = await import(
+    new URL('../../extensions/speech-to-text@fedora-desktop/extension.js', import.meta.url).href);
+const {COLOURS} = await import(
+    new URL('../../extensions/speech-to-text@fedora-desktop/panelLook.js', import.meta.url).href);
+
+/** The colour the panel outlines the pinned window in when it shows `state`. */
+function outlineColourShownFor(state) {
+    const colours = [];
+    const panel = {
+        _icon: {},
+        _autoPaste: true,
+        _pasteTarget: {window: {}, release() {}},
+        _focusOutline: {show: (window, colour) => colours.push(colour), hide() {}},
+        _showLook() {},
+        _startCountdown() {},
+        _stopCountdown() {},
+        _addAbortKeybinding() {},
+        _removeAbortKeybinding() {},
+    };
+    SpeechToTextExtension.prototype._updateIconState.call(panel, state);
+    return colours;
+}
+
+test('the panel outlines the window in the colour of the state it shows', () => {
+    assert.deepEqual(outlineColourShownFor('RECORDING'), [COLOURS.red]);
+    assert.deepEqual(outlineColourShownFor('STOPPING'), [COLOURS.amber]);
+    assert.deepEqual(outlineColourShownFor('TRANSCRIBING'), [COLOURS.amber]);
+    assert.deepEqual(outlineColourShownFor('CLAUDE_PROCESSING'), [COLOURS.purple]);
+});
 
 class StubWindow extends SignalSource {
     constructor(rect = {x: 100, y: 50, width: 800, height: 600}) {
@@ -83,6 +112,19 @@ test('the pinned window closing hides the outline, and focus elsewhere does not 
     overview.setVisible(true);
     overview.setVisible(false);
     assert.equal(outlineActor().visible, false);
+    outline.hide();
+});
+
+test('the outline takes the colour it is shown in, and changes it in place', () => {
+    const display = desktop();
+    const outline = new FocusOutline();
+    outline.show(display.focus_window, '#ff4444');
+    const actor = outlineActor();
+    assert.match(actor.style, /solid #ff4444/);
+    outline.show(display.focus_window, '#ffaa00');
+    assert.equal(outlineActor(), actor, 'a second outline for the same window');
+    assert.match(actor.style, /solid #ffaa00/);
+    assert.equal(display.focus_window.connectedCount(), 3, 'window signals connected again');
     outline.hide();
 });
 
