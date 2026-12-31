@@ -428,5 +428,18 @@ pick t:cmd Up
 check "Up on the query row stays on what was typed" "cmd" "$pick_line"
 check "the footer names Down and Up" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Down: to the matches')"
 
+# The pointer is the one sign of a selection (Plan 00288): none on the typed row, a bar on a
+# match, and no highlighted line anywhere.
+pick t:cmd
+check "the typed row has no pointer" "0" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+pick t:cmd Down
+check "one Down puts the pointer on the first match" "1" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+pick t:cmd Down Up
+check "Up from the first match takes the pointer off again" "0" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+pick t:cmd Down t:-t
+check "typing after a move takes the pointer off" "0" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+pick
+check "with nothing typed the pointer is on the match Enter takes" "1" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+
 printf '\npassed: %s failed: %s\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]

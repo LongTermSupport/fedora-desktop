@@ -10,9 +10,28 @@ import (
 )
 
 const (
-	toMatch = "change-prompt(" + PromptMatch + ")"
-	toTyped = "change-prompt(" + PromptTyped + ")"
+	toMatch = "change-pointer(" + PointerMatch + ")+change-prompt(" + PromptMatch + ")"
+	toTyped = "change-pointer(" + PointerNone + ")+change-prompt(" + PromptTyped + ")"
 )
+
+// TestPointerIsBlankOnTheQueryRowAndMarksAMatch pins the other half of Plan 00288 Task 2.1: the
+// pointer is the one sign of a selection, so it is blank on the typed row and a bar on a match.
+func TestPointerIsBlankOnTheQueryRowAndMarksAMatch(t *testing.T) {
+	if strings.TrimSpace(PointerNone) != "" || len([]rune(PointerNone)) != 1 {
+		t.Errorf("PointerNone %q must be one blank", PointerNone)
+	}
+	if PointerMatch != "▌" {
+		t.Errorf("PointerMatch %q must be the bar", PointerMatch)
+	}
+	down, err := Next("down", State{Query: "git st", Pos: 1, Matches: 3})
+	if err != nil || !strings.HasPrefix(down.Actions, "change-pointer("+PointerMatch+")") {
+		t.Errorf("down from the query row = %+v, %v: must put the pointer on match 1", down, err)
+	}
+	up, err := Next("up", State{Query: "git st", Pos: 1, Matches: 3, Moved: true})
+	if err != nil || !strings.HasPrefix(up.Actions, "change-pointer("+PointerNone+")") {
+		t.Errorf("up from match 1 = %+v, %v: must blank the pointer", up, err)
+	}
+}
 
 // TestNext pins Plan 00288 Task 2.1: the typed query is the starting row; one Down takes the
 // first match, also when it is the only one; Up from the first match returns to the query.

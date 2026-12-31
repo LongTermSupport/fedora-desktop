@@ -55,6 +55,11 @@ behaviour. This plan tracks that proposal until the owner chooses, then the buil
     Ctrl+N, Up, Ctrl+K and Ctrl+P to it, and the footer names Down and Up. Driven end to end
     in tmux by `test-bash-history-search.bash`. No run-time presence check: the include is on
     the bash-limits ratchet, and the play installs the helper before the include.
+  - [ ] 🔄 The pointer and no line highlight (PROPOSAL.md section 1): the typed row has a
+    blank pointer, the first Down puts `▌` on match 1, Up from match 1 blanks it again, and no
+    row is highlighted. `--pointer=' '` and `--color=bg+:-1,fg+:-1` in the fzf call; the
+    `change` and `focus` bindings and `_bash-history-pick` print `change-pointer(...)`; the
+    helper's tests allow a pointer as an output, and the tmux suite checks it.
   - [ ] ⬜ Reviewed by fd.7, landed, deployed through `meta-deploy.list`.
 
 - [x] ✅ **Task 2.2**: Ranking only, no scope key and no `reload` (owner, Q151, 2026-12-18,

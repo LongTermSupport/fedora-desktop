@@ -20,7 +20,7 @@ func TestRunWiresTheEnvironmentAndTheFileMarker(t *testing.T) {
 	if code := run([]string{"down"}, &out, &errOut); code != term.ExitOK {
 		t.Fatalf("run down = %v stderr=%q", code, errOut.String())
 	}
-	if out.String() != "change-prompt("+historypick.PromptMatch+")" {
+	if out.String() != "change-pointer("+historypick.PointerMatch+")+change-prompt("+historypick.PromptMatch+")" {
 		t.Errorf("run down printed %q", out.String())
 	}
 	moved, err := historypick.FileMarker{}.Exists(marker)
