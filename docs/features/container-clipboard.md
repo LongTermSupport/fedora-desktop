@@ -58,7 +58,7 @@ Evidence and the options that were weighed:
 
 5. **SELinux.** On a Permissive host it works, and the host logs a denial for each access. On
    an Enforcing host a container domain may be refused the connection; this has not been
-   tested ([ccy.md: SELinux-enforcing hosts](../ccy.md#selinux-enforcing-hosts)).
+   tested ([ccy.md: SELinux-enforcing hosts](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#selinux-enforcing-hosts)).
 
 ## ccy
 

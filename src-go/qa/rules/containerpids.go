@@ -42,8 +42,7 @@ unit, which caps all of them together), --pids-limit, --memory and --memory-rese
 Without --pids-limit the engine decides: podman gives 2048 threads, docker none, and a fork
 bomb inside a Claude Code session climbed to podman's 2048 in about ten seconds. Without the
 memory caps and the slice, the containers together took the host's memory and the desktop
-with it. The Go counterpart of the Semgrep rule ccy-container-default-pids-limit
-(CLAUDE/QA.md), which reads only bash.
+with it.
 
 Flagged: an argument list, a []string literal or the arguments of one call, whose first
 constant, after any leading non-constant arguments (a context, a program chosen at run time)
@@ -63,7 +62,7 @@ where it is the contained program's argument and not the engine's; and a limit t
 bound off (-1, 0, max) or another slice, as the values are not read.
 
 How to fix: pass all four flags, with the values the ccy launcher settles
-(files/var/local/claude-yolo/lib/container-limits.bash).`,
+(lib/container-limits.bash in ccy's repository).`,
 	Run:        perPass(runContainerPidsLimit),
 	ResultType: noResultType,
 }

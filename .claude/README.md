@@ -16,6 +16,7 @@ This directory contains Claude Code configuration and hooks for this project.
 **Enforces:** "Edit project files, deploy with Ansible" workflow.
 
 **Blocked Paths:**
+
 - `/etc/` - System configuration
 - `/usr/` - System binaries and libraries
 - `/var/` - Variable data (including our deployed scripts)
@@ -24,10 +25,12 @@ This directory contains Claude Code configuration and hooks for this project.
 - `/home/` - User home directories (except project workspace)
 
 **When Triggered:**
+
 - Before any `Edit(*)` tool use
 - Before any `Write(*)` tool use
 
 **Behavior:**
+
 - ✓ **Allows:** Editing files within the project repository
 - ❌ **Blocks:** Editing deployed system files
 - 📝 **Suggests:** Edit project files in `files/` directory, then deploy with Ansible
@@ -35,22 +38,24 @@ This directory contains Claude Code configuration and hooks for this project.
 **Example:**
 
 ```
-❌ Blocked: /var/local/claude-yolo/claude-yolo
-✓ Correct: files/var/local/claude-yolo/claude-yolo
+❌ Blocked: /etc/systemd/system/example.service
+✓ Correct: files/etc/systemd/system/example.service
            + ansible-playbook playbooks/imports/optional/common/...
 ```
 
 ## Why This Matters
 
 ### Without This Hook:
-1. Claude edits `/var/local/claude-yolo/script` directly
+
+1. Claude edits `/usr/local/bin/script` directly
 2. Change works immediately but is NOT in git
 3. Next Ansible run overwrites the change
 4. Change is lost, configuration drift occurs
 
 ### With This Hook:
+
 1. Claude is blocked from editing deployed files
-2. Claude edits `files/var/local/claude-yolo/script` instead
+2. Claude edits `files/usr/local/bin/script` instead
 3. Change is committed to git
 4. Ansible deploys the change consistently
 5. Change persists and is version controlled

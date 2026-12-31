@@ -10,8 +10,7 @@
 # included (vars/fzf-pin.yml is the host's own). What the image needs built (ccy-start-claude) is built by the
 # Dockerfile's builder stage from the release's tagged commit, given as CCY_SOURCE_COMMIT, and the
 # same stage takes the teamchat member kit (the binary, its plugin and settings.json) from the
-# teamchat release the ccy release pins. scripts/test-ccy-container-version-hook.bash fails on
-# any task here that writes anything else into the context where the Dockerfile copies it.
+# teamchat release the ccy release pins.
 - name: Unpack the Pinned ccy Release
   ansible.builtin.import_tasks: "{{ root_dir }}/tasks/ccy-release-tree.yml"
 

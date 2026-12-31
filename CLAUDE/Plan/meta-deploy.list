@@ -75,8 +75,9 @@
 # naming the fix, which `ccy-sessions restore --check` reports too. New since v0.1.83:
 # `ccy-teams remove` takes a v1 team down with no v1 files in the checkout. New since v0.1.84: its
 # text says that the seats' conversation records go either way. This entry
-# runs ahead of the named plays below that build on it. Report the PLAY RECAP line
-# and what `ccy --version` prints (ccy version 0.1.119).
+# runs ahead of the named plays below that build on it. The same run rewrites the agents.slice
+# unit, whose description and comment no longer name a file of this checkout. Report the PLAY RECAP
+# line and what `ccy --version` prints (ccy version 0.1.119).
 playbooks/imports/play-claude-yolo.yml
 
 # ccy v0.1.119, ccc (no prompt beyond the run's sudo priming), after the entry above (issue #736):

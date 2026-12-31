@@ -213,7 +213,7 @@ func installedNames(root string) ([]string, error) {
 	}
 	var names []string
 	for _, r := range rows {
-		if r.Class == commandclass.Machine && !strings.HasPrefix(r.Path, commandclass.ImagePrefix) && !strings.ContainsAny(r.Name(), "{<$") {
+		if r.Class == commandclass.Machine && !strings.ContainsAny(r.Name(), "{<$") {
 			names = append(names, r.Name())
 		}
 	}

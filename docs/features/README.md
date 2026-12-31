@@ -26,7 +26,7 @@ GPU-accelerated voice typing for your entire desktop. Record speech with Insert 
 
 Feature documentation that lives outside this directory:
 
-- **[CCY (Claude Code YOLO)](../ccy.md)**: Containerised Claude Code with `--dangerously-skip-permissions` — security model, token pool, per-project images, supervisor
+- **[CCY (Claude Code YOLO)](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md)**: Containerised Claude Code with `--dangerously-skip-permissions` — security model, token pool, per-project images, supervisor
 - **[GitHub Multi-Account](../github-multi-account.md)**: Complete multi-account workflow guide — SSH keys, OAuth tokens, per-account git configuration
 - **[Nord VPN Manager](../nordvpn-installation.md)**: Interactive OpenVPN connection chooser via NetworkManager
 

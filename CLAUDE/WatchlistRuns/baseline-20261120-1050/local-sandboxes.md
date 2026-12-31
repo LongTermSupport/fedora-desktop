@@ -27,7 +27,7 @@ licence text and a statement of changes; MIT code keeps its copyright and permis
 
 ## What ccy is, for comparison
 
-From [docs/ccy.md](../../../docs/ccy.md) "The Security Model" and "Network policy", and Plans
+From [docs/ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md) "The Security Model" and "Network policy", and Plans
 00072, 00118, 00232, 00146 and 00252:
 
 - **Boundary:** a rootless Podman container (asserted, Plan 00072), `container_t` with the

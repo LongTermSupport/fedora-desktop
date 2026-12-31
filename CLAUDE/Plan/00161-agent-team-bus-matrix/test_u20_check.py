@@ -709,9 +709,9 @@ class ContainerTest(unittest.TestCase):
 
 
 class LaunchChoicesTest(unittest.TestCase):
-    #: This checkout's launcher, whose choice keys the record is held to.
-    LAUNCHER = uc._repo_root() / "files" / "var" / "local" / "claude-yolo" / "claude-yolo"
-    KEYS = uc.launch_choice_keys(LAUNCHER.read_text(encoding="utf-8"))
+    #: The presence loop of ccy's launcher, whose choice keys the record is held to.
+    LAUNCHER_LOOP = "    for key in LAST_TOKEN LAST_SSH_KEYS LAST_NETWORK LAST_TEAMS; do\n"
+    KEYS = uc.launch_choice_keys(LAUNCHER_LOOP)
 
     def conf(self, tmp: str, version: str = "3.86.1", keys: str = "/home/u/.ssh/id_ed25519 ssh-agent",
              config: str | None = "1", omit: str = "") -> pathlib.Path:
@@ -727,7 +727,7 @@ class LaunchChoicesTest(unittest.TestCase):
         return checkout
 
     def test_the_choice_keys_are_the_launcher_s(self) -> None:
-        """Read from the launcher's own presence loop, so a key ccy adds is required here too."""
+        """Read from the launcher's presence loop, never listed by the reader itself."""
         self.assertIn("LAST_SSH_KEYS", self.KEYS)
         self.assertIn("LAST_TOKEN", self.KEYS)
         text = "x=1\n    for key in LAST_A LAST_SSH_KEYS; do\n        :\n    done\n"
@@ -771,9 +771,11 @@ class LaunchChoicesTest(unittest.TestCase):
     def test_cli(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             checkout = self.conf(tmp)
-            self.assertEqual(run_main("launch-keys", str(checkout), "1", str(self.LAUNCHER))[:2],
+            launcher = pathlib.Path(tmp) / "launcher"
+            launcher.write_text(self.LAUNCHER_LOOP, encoding="utf-8")
+            self.assertEqual(run_main("launch-keys", str(checkout), "1", str(launcher))[:2],
                              (0, "/home/u/.ssh/id_ed25519\nssh-agent\n"))
-            status, _, err = run_main("launch-keys", str(checkout), "2", str(self.LAUNCHER))
+            status, _, err = run_main("launch-keys", str(checkout), "2", str(launcher))
             self.assertEqual(status, 1)
             self.assertIn("launch ccy", err)
             status, _, err = run_main("launch-keys", str(checkout), "1", str(pathlib.Path(tmp) / "no-launcher"))

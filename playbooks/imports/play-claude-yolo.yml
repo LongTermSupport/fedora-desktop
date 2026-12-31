@@ -64,7 +64,7 @@
     # MemoryHigh (ccy_agents_slice_max_mb, ccy_agents_slice_high_mb) from the RAM,
     # the reserve kept outside it (ccy_agents_slice_reserve_mb, else by provisioning_profile:
     # 16 GiB on a desktop, 2 GiB on a server) and ccy_agents_slice_extra_reserve_mb;
-    # ccy_agents_slice_memory_max_mb overrides it (docs/ccy.md).
+    # ccy_agents_slice_memory_max_mb overrides it (docs/ccy.md in ccy's repository).
     ccy_agents_slice_ram_mb: "{{ ansible_facts['memtotal_mb'] | int }}"
     # Where 50-no-memory-pressure-kill.conf goes: the user manager's root slice, agents.slice,
     # and the prefix directory of every agents-*.slice. agents-oomd-check.slice is never
@@ -127,7 +127,7 @@
           ccy_agents_slice_extra_reserve_mb (now
           {{ ccy_agents_slice_extra_reserve_mb | default(0) }}), or set
           ccy_agents_slice_memory_max_mb in host_vars to the MiB all ccy containers together
-          may use (docs/ccy.md, "Container limits").
+          may use (docs/ccy.md in ccy's repository, "Container limits").
         quiet: true
 
     # The failover timer's settings are checked before the play changes anything (Plan 00280 Task 1.2).
@@ -329,7 +329,7 @@
     # its own $0, in every session record and every re-run (restores, restarts, the Dockerfile
     # modes), so nothing replayed later skips the front. The front answers --version, --help,
     # --list-tokens, --token-usage, --prevent and --export-token NAME itself and execs the bash
-    # for every other run; CCY_LEGACY=1 sends those to the bash (docs/ccy.md). The bash and the
+    # for every other run; CCY_LEGACY=1 sends those to the bash (ccy's docs). The bash and the
     # libs it sources ask the front the questions only it answers (F16-F22: the saved launch
     # configuration, the token and network checks, the container listings, stops and network
     # removal), so the front is installed above, before them: a refused download stops the play

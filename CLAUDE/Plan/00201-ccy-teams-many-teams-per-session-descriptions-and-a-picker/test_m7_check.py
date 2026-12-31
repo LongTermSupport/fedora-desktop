@@ -739,9 +739,9 @@ class ReviewFixesTest(TempDir):
 
 
 #: Sources CLAUDE/Plan/_image-build.inc.bash and _acceptance-m7.inc.bash, as acceptance.bash
-#: does, and runs one wait ($3: grace, timeout or launch). $4 is the build: live (the launcher's
-#: own ccy_image_build_locked, lib/image-build-lock.bash, building for 5 s), record (a record
-#: that looks live, but nothing holds its lock) or none. $5: the session ends (exit 1) after
+#: does, and runs one wait ($3: grace, timeout or launch). $4 is the build: live (the lock held
+#: and its record written as the launcher's lib/image-build-lock.bash does, building for 5 s),
+#: record (a record that looks live, but nothing holds its lock) or none. $5: the session ends (exit 1) after
 #: 1 s, or lives. The check passes once the build has ended.
 WAIT_DRIVER = r"""
 set -u
@@ -757,9 +757,8 @@ m7_sudo_alive() { :; }
 lock="${XDG_RUNTIME_DIR}/ccy/image-builds/claude-yolo_latest.lock"
 case "${kind}" in
     live)
-        # Its self-prune (lib/image-build-prune.bash) is `true`: it records and removes nothing.
-        CCY_CONTAINER_IMAGES=true bash -c 'source "$1" && ccy_image_build_locked claude-yolo:latest false -- sleep 5 && : >"$2"' \
-            _ "${repo}/files/var/local/claude-yolo/lib/image-build-lock.bash" "${tmp}/built" &
+        bash -c 'exec {fd}>>"$1" && flock "$fd" && printf "%s %s claude-yolo:latest\n" "$$" "$EPOCHSECONDS" >"$1" && sleep 5 && : >"$2" && : >"$1"' \
+            _ "${lock}" "${tmp}/built" &
         for _ in 1 2 3 4 5 6 7 8 9 10; do
             [[ -s "${lock}" ]] && break
             sleep 0.2

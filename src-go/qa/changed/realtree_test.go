@@ -217,8 +217,6 @@ var goMentionsOnlyPackages = map[string]string{
 // goMentionsOnly are a package and a path it names without reading the real file, with why. Each
 // entry is one path, so a later test of the package that does read a routed file is still caught.
 var goMentionsOnly = map[[2]string]string{
-	{"qa/ccyversionbase", "files/var/local/claude-yolo/claude-yolo"}:             "the version gate reads it from git at a revision; its tests fake git",
-	{"qa/ccyversionbase", "files/var/local/claude-yolo/Dockerfile"}:              "the version gate reads it from git at a revision; its tests fake git",
 	{"qa/teamchatseparate", "files/var/local/claude-yolo/claude-yolo"}:           "a scope sample; the real tree is read by the gate, not this package's tests",
 	{"qa/teamchatseparate", "files/etc/systemd/system/teamchat-server@.service"}: "a scope sample of a file that does not exist",
 	{"qa/teamchatseparate", "vars/golang.yml"}:                                   "an allowlist entry, read by the gate over the real tree, not by this package's tests",
@@ -248,8 +246,6 @@ var goMentionsOnly = map[[2]string]string{
 	{"qa/cmd/qa-docs", "docs/architecture.md"}:                                             "written into a scratch tree by the test",
 	{"qa/cmd/qa-docs", "docs/playbooks.md"}:                                                "written into a scratch tree by the test",
 	{"qa/pushgate", "docs/README.md"}:                                                      "a glob example in a comment",
-	{"qa/seattext", "docs/ccy.md"}:                                                         "a scope sample",
-	{"qa/seattext", "docs/ccy-changelog.md"}:                                               "a scope sample",
 	{"qa/deployeddrift", "CLAUDE/InfrastructureAsCode.md"}:                                 "named in its advice text",
 	{"qa/teamchatseparate", "playbooks/imports/play-agent-bus-v1-removal.yml"}:             "a scope sample",
 	{"qa/teamchatseparate", "playbooks/imports/optional/common/play-teamchat-element.yml"}: "a scope sample",
@@ -746,8 +742,10 @@ func TestEveryRealDocsGateInputRunsTheDocsCheck(t *testing.T) {
 // Every linker a command-class row names in its runtime column is a file the gate reads, so a
 // change to it must run the command-class check: otherwise a diff-mode run that changes only the
 // linker (one that stops linking the row's path) never judges the row (Plan 00286). The linkers
-// are read from the live table, so a row added later is held without a change here.
+// are read from the live table, so a row added later is held without a change here. The set the
+// table names is pinned as well, so a table read that matches nothing cannot pass unnoticed.
 func TestEveryRealCommandClassLinkerRunsTheCommandClassCheck(t *testing.T) {
+	wantLinkers := []string{}
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -760,14 +758,17 @@ func TestEveryRealCommandClassLinkerRunsTheCommandClassCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(rows) == 0 {
+		t.Fatal("the class table has no row; the table read matched nothing")
+	}
 	var linkers []string
 	for _, row := range rows {
 		if l := row.Linker(); l != "" && !slices.Contains(linkers, l) {
 			linkers = append(linkers, l)
 		}
 	}
-	if len(linkers) == 0 {
-		t.Fatal("the class table names no runtime linker; the table read matched nothing")
+	if !slices.Equal(linkers, wantLinkers) {
+		t.Errorf("the class table names the runtime linkers %q, pinned %q: name the change in wantLinkers", linkers, wantLinkers)
 	}
 	s := &session{
 		env:     Env{Getenv: noEnv, Umask: keepUmask, Runner: &scriptedRunner{replies: map[string]proc.Result{}}, Stderr: &strings.Builder{}, Stdout: &strings.Builder{}},

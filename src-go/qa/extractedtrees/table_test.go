@@ -97,10 +97,8 @@ func TestTheShippedTableParses(t *testing.T) {
 // a name added here freezes a live tree, which is the owner's decision.
 var handovers = []string{
 	"src-go/cmd/agent-bus-lightning",
-	"src-go/cmd/ccy-start-claude",
 	"src-go/cmd/teamchat-lightning",
 	"src-go/internal/bus",
-	"src-go/internal/ccystart",
 	"src-go/internal/desktopenv",
 	"src-go/internal/lightning",
 	"src-go/internal/matrixclients",

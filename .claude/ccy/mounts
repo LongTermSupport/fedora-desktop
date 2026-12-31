@@ -5,7 +5,7 @@
 # Read on the HOST at launch. Every line is validated; the host path must
 # already exist (start a FUSE mount first). Any problem refuses the launch.
 # Opt out for one launch: CCY_NO_PROJECT_MOUNTS=1 ccy
-# Details: docs/ccy.md, "Extra Mounts".
+# Details: docs/ccy.md in ccy's repository, "Extra Mounts".
 #
 # This project declares NO extra mounts, and should not. The file is tracked, so
 # an entry here is claimed by every clone on every machine — and a host path that

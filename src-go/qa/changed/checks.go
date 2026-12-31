@@ -124,7 +124,6 @@ var checkDefs = []checkDef{
 	{id: "vmtest-manifest", fixed: "whole gate (the VM-test scenario manifest is valid and agrees with its guest scripts)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runVmtestManifest},
 	{id: "gitleaks", fixed: "whole gate (no secret gitleaks finds in what a commit would carry)", gate: true, whole: true, tools: []string{toolBash, toolGitleaks}, run: runGitleaks},
 	{id: "nested-scratch", fixed: "whole gate (no tracked path with an untracked/ segment, no tracked file over 5 MiB)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runNestedScratch},
-	{id: "ccy-version-bump", fixed: "the change from the base by the pre-commit ccy version gates", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runCcyVersionBump},
 	{id: "extracted-trees", fixed: "the change from the base by the freeze gate of src-go/extracted-trees.tsv", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runExtractedTrees},
 	{id: "deployed-drift", fixed: "repo-owned scripts against their deployed copies, whole gate", gate: true, tools: []string{toolBash, toolGo}, run: runDeployedDrift},
 	{id: "hooks-path", fixed: "whole gate (core.hooksPath runs this checkout's scripts/git-hooks; local runs only)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runHooksPath},
@@ -457,13 +456,6 @@ func runGitleaks(ctx context.Context, s *session, _ *checkPlan) (checkResult, er
 // runNestedScratch is the nested-scratch gate as qa-gates.tsv runs it: every tracked file of HEAD.
 func runNestedScratch(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.exec(ctx, nil, toolBash, filepath.Join(s.scripts, "qa-nested-scratch.bash"), "tree", "HEAD")
-}
-
-// runCcyVersionBump judges the change from the base qa-changed diffed against (the work tree as a
-// commit would take it) by the pre-commit hook's ccy version gates (B68, issue #428): a checkout
-// with no hooks, CI among them, still refuses a ccy or ccy image change without its version bump.
-func runCcyVersionBump(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
-	return s.exec(ctx, nil, toolBash, filepath.Join(s.scripts, "qa-ccy-version-bump.bash"), s.opts.base)
 }
 
 func runVersionPins(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {

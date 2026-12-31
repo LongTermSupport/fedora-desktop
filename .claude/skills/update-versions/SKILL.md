@@ -100,13 +100,10 @@ When a new playbook hardcodes an upstream version, add an entry to
 header documents the fields (`playbook`, `var`, `github`, `tag_prefix`, `note`,
 `installed`); `./scripts/qa-version-pins.bash` validates it.
 
-The manifest holds playbook pins only. The ccy base image pins its release binaries as
-`ARG <NAME>_VERSION` with one `ARG <NAME>_SHA256_AMD64` / `_ARM64` per architecture in
-`files/var/local/claude-yolo/Dockerfile` (yq, Lightpanda, opencode, Go), and the project image
-`.claude/ccy/Dockerfile` does the same (shellcheck, golangci-lint, gitleaks, yq, gum,
-ImageMagick). Go's `GO_VERSION` may run ahead of `src-go/go.mod`'s `toolchain` line, never
-behind it; the base image's `FROM golang:` builder tag moves with that line, not with
-`GO_VERSION` (rule ccy-image-go-behind, CLAUDE/QA.md). The script reports neither: check
-those by hand, bump the version and every architecture's checksum together, and bump the container version with the base image's
-(CLAUDE/ContainerRules.md). yq is pinned in three places that move together: both
-Dockerfiles and `play-basic-configs.yml`.
+The manifest holds playbook pins only. The project image `.claude/ccy/Dockerfile` pins its
+release binaries as `ARG <NAME>_VERSION` with one `ARG <NAME>_SHA256_AMD64` / `_ARM64` per
+architecture (shellcheck, golangci-lint, gitleaks, yq, gum, ImageMagick). The script does not
+report them: check them by hand and bump the version and every architecture's checksum
+together. yq is pinned there and in `play-basic-configs.yml`, which move together. The ccy base
+image's own pins are bumped in ccy's repository; its Go is judged here from the release pin
+(rule ccy-image-go-behind, CLAUDE/QA.md).

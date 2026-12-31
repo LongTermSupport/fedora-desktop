@@ -20,8 +20,8 @@
       - home: "/home/{{ user_login }}"
         owner: "{{ user_login }}"
     # yq names its builds amd64/arm64; the map is keyed by the arch as Fedora names it. The
-    # version and both digests are the ones the ccy images pin (.claude/ccy/Dockerfile,
-    # files/var/local/claude-yolo/Dockerfile): bump all three places together.
+    # version and both digests are the ones this project's ccy image pins (.claude/ccy/Dockerfile):
+    # bump both places together.
     yq_version_pin: "4.54.3"
     yq_builds:
       x86_64: {asset: yq_linux_amd64, sha256: 129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973}

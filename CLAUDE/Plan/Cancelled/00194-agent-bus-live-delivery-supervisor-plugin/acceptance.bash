@@ -50,10 +50,10 @@ done
     exit 1
 }
 # shellcheck source-path=SCRIPTDIR
-# shellcheck source=../_planlib.inc.bash
+# shellcheck source=../../_planlib.inc.bash
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 # shellcheck source-path=SCRIPTDIR
-# shellcheck source=../_image-build.inc.bash
+# shellcheck source=../../_image-build.inc.bash
 source "${repoRoot}/CLAUDE/Plan/_image-build.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
@@ -142,7 +142,7 @@ if [[ "${FAKE}" -eq 1 ]]; then
     # STANDARD-EXCEPTION(R2): --fake reads only the fixtures it writes, so where it runs does not matter
     plan_start_log auto
     # shellcheck source-path=SCRIPTDIR
-    # shellcheck source=../_git-tmp.inc.bash
+    # shellcheck source=../../_git-tmp.inc.bash
     source "${PLAN_REPO_ROOT}/CLAUDE/Plan/_git-tmp.inc.bash"
     plan_git_tmp
     readonly REPORT="${PLAN_RUN_DIR}/acceptance-fake-report.md"

@@ -5,7 +5,7 @@ Plan 00258, Task 2.1, group "gateways". Nine repositories read from the clones u
 relative to each clone. Where a statement is my inference rather than something a file says, it
 is marked as a guess.
 
-Read first, for comparison: [docs/ccy.md](../../../docs/ccy.md) (Security Model, Tokens,
+Read first, for comparison: [docs/ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md) (Security Model, Tokens,
 Network policy), `src-go/cmd/ccy-network-policy`, `src-go/cmd/ccy-token-usable`,
 `src-go/cmd/wsi-claude-token`, Plans [00252](../../Plan/00252-ccy-egress-proxy-per-request-policy-and-credential-injection/PLAN.md)
 (and its devvm research), [00146](../../Plan/00146-ccy-token-switch-through-the-supervisor/PLAN.md)

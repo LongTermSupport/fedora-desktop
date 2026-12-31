@@ -75,6 +75,13 @@ declare -a SENSITIVE_PATTERNS=(
     "10\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}::Private IP address (10.x.x.x)::Use a reserved documentation IP — ${RESERVED_IPS}. See ${EXAMPLE_DOC}"
 )
 
+# git runs this hook with no arguments. pre-merge-commit passes --name-gates-only: the name gates,
+# and nothing after them, because a merge git completes on its own runs only pre-merge-commit
+# (issue #644). The flag is an argument, never the environment, so no exported variable can skip
+# the secret scan.
+names_only=""
+if [ "${1:-}" = --name-gates-only ]; then names_only=1; fi
+
 # Get list of staged files (exclude deletions). A failure of this listing must
 # fail the hook (this is a security gate), so no error suppression here.
 #
@@ -102,7 +109,7 @@ declare -a SENSITIVE_PATTERNS=(
 # which the `!` keeps from stopping the hook.
 STAGED_SCAN_TEXT="$("${HOOK_LIB%/*}/staged-scan-list.bash")"
 ! IFS=$'\n' read -r -d '' -a STAGED_FILE_LIST <<<"$STAGED_SCAN_TEXT"
-# The version gates judge deletions too: a file deleted from the repo is still in the image.
+# The name gates below run for a commit that only deletes files too.
 # git's own status (#295): a diff that failed would read as nothing staged and pass the commit.
 # Captured first, the same way, since a wait "$!" after < <(...) can fail falsely (#321).
 STAGED_CHANGE_TEXT=$(git diff --cached --name-only --diff-filter=ACDMRT)
@@ -118,154 +125,7 @@ fi
 # Tool scratch under a nested untracked/ and files over 5 MiB never enter a commit (the same call).
 "${HOOK_LIB%/*}/staged-name-gates.bash"
 
-# ============================================================================
-# CCY Version Bump Validation
-# ============================================================================
-# The CCY script has hash validation to detect modifications without version bumps
-# This prevents deployment issues where modified scripts don't get proper version tracking
-#
-# "The CCY script" is SEVEN files, not one. This gate keyed on the launcher
-# alone, and so did the runtime hash — while the six lib/ files it sources total
-# more bytes than the launcher itself. Measured over this repo's history: 71
-# commits touched lib/, and 22 of them did not touch the launcher at all, so no
-# bump was ever required and none was made. A behaviour change in
-# lib/token-management.bash shipped with an unchanged CCY_VERSION, an unchanged
-# hash, and validate_ccy_integrity reporting a match.
-# CLAUDE/ContainerRules.md states the rule as "ANY code change requires a
-# version bump"; enforcement covered one file of seven. Plan 00081 F7.
-
-CCY_SCRIPT="files/var/local/claude-yolo/claude-yolo"
-CCY_LIB_DIR="files/var/local/claude-yolo/lib"
-# ccy's one-key agent: its source is a TDD'd helper, deployed into lib/ beside the libraries
-# (play-claude-yolo.yml) and covered by the runtime hash there (lib/*.py).
-CCY_HELPER_DIR="helpers/ssh_agent_filter"
-
-# lib/ccy-staged.bash judges the launcher, its libraries and the one-key agent. ccy's Go front is
-# not built from this repository (ccy ships it from its own release), so no Go file demands a bump.
-#
-# Both version gates judge a commit against ccy_base: the commit the branch shares with a protected
-# line (issue #570), HEAD when it shares none, and in a merge the parent on a protected line, or
-# empty (no bump owed) when neither parent is on one. A ccy version names a release, not a commit
-# (issue #298). scripts/qa-ccy-version-base.bash decides it, and
-# refuses a merge whose version is below a parent's; the image libraries read it as CCY_BASE.
-# git runs this hook with no arguments. pre-merge-commit and CI's merge judgement
-# (scripts/qa-ccy-merge-commits.bash) pass --ccy-version-only [--protected-tip SHA]: the name
-# gates above, then the version gates, and nothing after them. The name gates stay because a merge
-# git completes on its own runs only pre-merge-commit (issue #644). The flag is an argument, never
-# the environment, so no exported variable can skip the secret scan.
-ccy_only="" ccy_tip=()
-if [ "${1:-}" = --ccy-version-only ]; then ccy_only=1 ccy_tip=("${@:2}"); fi
-CCY_CHANGES=("${STAGED_CHANGE_LIST[@]}")
-# Outside a merge the base is the protected line's tip the branch contains (issue #570), so a bump
-# made by an earlier commit of the branch serves the next; HEAD when the branch shares none.
-ccy_base=$("${HOOK_LIB%/*}/../../qa-ccy-version-base.bash" "${ccy_tip[@]}")
-export CCY_BASE="$ccy_base"
-# A merge is a MERGE_HEAD naming a commit (lib/merge-commit.bash prints it, or nothing); a git
-# that fails stops the hook instead of reading as "no merge in progress" (issue #719).
-merge_commit=$("${HOOK_LIB%/*}/merge-commit.bash")
-if [ -n "$merge_commit" ]; then
-    ccy_changes=$([ -z "$ccy_base" ] || git diff --cached --name-only --diff-filter=ACDMRT "$ccy_base")
-    ! IFS=$'\n' read -r -d '' -a CCY_CHANGES <<<"$ccy_changes"
-fi
-CCY_STAGED_TEXT=$("${HOOK_LIB%/*}/ccy-staged.bash" "$CCY_SCRIPT" "$CCY_LIB_DIR" "$CCY_HELPER_DIR" "${CCY_CHANGES[@]}")
-! IFS=$'\n' read -r -d '' -a CCY_STAGED <<<"$CCY_STAGED_TEXT"
-
-if [ ${#CCY_STAGED[@]} -gt 0 ]; then
-    echo "🔍 Checking CCY version bump requirement (${#CCY_STAGED[@]} CCY file(s) staged)..."
-
-    # Extract current staged version. Capture the file content FIRST, then parse
-    # with awk. Piping a large `git show` straight into `grep -m1` lets grep exit
-    # early and SIGPIPE git; under `set -o pipefail` that aborts the whole hook
-    # with status 141 — raced intermittently once claude-yolo grew large enough,
-    # and silently blocked every commit that stages the CCY script. awk reading a
-    # here-string is a single process over a seekable temp file, so there is no
-    # pipe head left to SIGPIPE.
-    #
-    # CCY_VERSION lives in the launcher, so a lib-only commit cannot bump it: the staged
-    # launcher still holds the base's version, the two compare equal, and the gate rejects.
-    ccy_staged_src=$(git show ":$CCY_SCRIPT")
-    STAGED_VERSION=$(awk -F'"' '/^CCY_VERSION=/{print $2; exit}' <<<"$ccy_staged_src")
-
-    # The base's version (empty if the file does not exist there; git failing stops the hook).
-    ccy_head_src=$("${HOOK_LIB%/*}/file-at-revision.bash" "$ccy_base" "$CCY_SCRIPT")
-    HEAD_VERSION=$(awk -F'"' '/^CCY_VERSION=/{print $2; exit}' <<<"$ccy_head_src")
-
-    # If file exists in the base and version hasn't changed
-    if [ -n "$HEAD_VERSION" ] && [ "$STAGED_VERSION" = "$HEAD_VERSION" ]; then
-        # Check if any REAL code line changed (added/removed) in ANY staged CCY
-        # file, ignoring the +++/--- diff headers and lines that are only
-        # comments or blank.
-        # awk succeeds iff at least one real code line remains. The diff is captured first, for
-        # the reason given at the CCY_VERSION extraction above: a reader that stops at the first
-        # hit SIGPIPEs a git still writing a large diff, and under pipefail the check read false.
-        ccy_diff=$(git diff --cached "$ccy_base" -- "${CCY_STAGED[@]}")
-        if awk '/^[+-]/ && !/^[+-][+-][+-]/ && !/^[+-][[:space:]]*(#|$)/ { found = 1; exit }
-            END { exit !found }' <<<"$ccy_diff"; then
-            printf '%b\n' "${RED}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}" "${RED}COMMIT REJECTED: CCY version bump required${NC}" \
-                "${RED}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}" "" "CCY code was modified but CCY_VERSION was not bumped." \
-                "Current version: $STAGED_VERSION" "" "Staged CCY file(s):"
-            printf '  %s\n' "${CCY_STAGED[@]}"
-            printf '%s\n' "" "Bump CCY_VERSION in $CCY_SCRIPT (patch x.y.Z for a fix, minor x.Y.0 for a feature," \
-                "major X.0.0 for a break) and describe the change in its comment. The version lives in the" \
-                "launcher, so a lib/ change stages the launcher too. In a merge it is judged against" \
-                "the parent on the protected line ($ccy_base)." ""
-            exit 1
-        fi
-    elif [ -n "$HEAD_VERSION" ]; then
-        echo "✓ CCY version bumped: $HEAD_VERSION → $STAGED_VERSION"
-    else
-        echo "✓ New CCY script (version: $STAGED_VERSION)"
-    fi
-fi
-
-# ============================================================================
-# CCY Container Version Bump Validation
-# ============================================================================
-# The image is rebuilt when its claude-yolo-version LABEL differs from the
-# launcher's REQUIRED_CONTAINER_VERSION, or when the Dockerfile's own hash
-# changes. Everything else the image bakes in reaches a running container ONLY
-# through a version bump, so an edit there without one ships a stale copy with
-# no error. "Everything else" is read from the staged tree by lib/ccy-image-staged.bash: the
-# Dockerfile's COPY sources and the source its builder stage builds from, by the same
-# image-source-paths the play keys that stage on (see it), so a file the image starts using is
-# guarded without anyone remembering to list it here; a stale list, or a Go that cannot judge the
-# change, ends the commit. It lists only the files whose change needs the bump: any change to the
-# builder's source (the key moves on it), a real line of a copied file.
-
-CCY_CONTEXT="files/var/local/claude-yolo"
-CCY_DOCKERFILE="$CCY_CONTEXT/Dockerfile"
-CCY_IMAGE_TEXT=$("${HOOK_LIB%/*}/ccy-image-staged.bash" "$CCY_CONTEXT" "${CCY_CHANGES[@]}")
-! IFS=$'\n' read -r -d '' -a CCY_IMAGE_STAGED <<<"$CCY_IMAGE_TEXT"
-
-if [ ${#CCY_IMAGE_STAGED[@]} -gt 0 ]; then
-    echo "🔍 Checking CCY container version bump requirement (${#CCY_IMAGE_STAGED[@]} image file(s) changed)..."
-    staged_dockerfile=$(git show ":$CCY_DOCKERFILE")
-    STAGED_LABEL=$(awk -F'"' '/^LABEL claude-yolo-version=/{print $2; exit}' <<<"$staged_dockerfile")
-    staged_launcher=$(git show ":$CCY_SCRIPT")
-    STAGED_REQUIRED=$(awk -F'"' '/^REQUIRED_CONTAINER_VERSION=/{print $2; exit}' <<<"$staged_launcher")
-    head_dockerfile=$("${HOOK_LIB%/*}/file-at-revision.bash" "$ccy_base" "$CCY_DOCKERFILE")
-    HEAD_LABEL=$(awk -F'"' '/^LABEL claude-yolo-version=/{print $2; exit}' <<<"$head_dockerfile")
-    if [ "$STAGED_LABEL" != "$STAGED_REQUIRED" ]; then
-        echo -e "${RED}COMMIT REJECTED: the Dockerfile LABEL claude-yolo-version ($STAGED_LABEL) and the launcher's REQUIRED_CONTAINER_VERSION ($STAGED_REQUIRED) differ.${NC}"
-        echo "Bump both together; stage $CCY_DOCKERFILE and $CCY_SCRIPT."
-        exit 1
-    fi
-    if [ -n "$HEAD_LABEL" ] && [ "$STAGED_LABEL" = "$HEAD_LABEL" ]; then
-        # The library lists only the files whose change needs the bump (see it).
-        printf '%b\n' "${RED}COMMIT REJECTED [CCY-IMAGE-INPUT]: CCY container version bump required${NC}" "" \
-            "These files are baked into the image, and a running container only" \
-            "picks up a change through a container version bump:"
-        printf '  %s\n' "${CCY_IMAGE_STAGED[@]}"
-        printf '%s\n' "" "Bump LABEL claude-yolo-version in $CCY_DOCKERFILE and REQUIRED_CONTAINER_VERSION" \
-            "in $CCY_SCRIPT to the same new value (currently $STAGED_LABEL), and stage both."
-        exit 1
-    elif [ -n "$HEAD_LABEL" ]; then
-        echo "✓ CCY container version bumped: $HEAD_LABEL → $STAGED_LABEL"
-    fi
-fi
-
-# pre-merge-commit (a merge git completes on its own) runs only the gates above (issue #311).
-[ -z "$ccy_only" ] || exit 0
+[ -z "$names_only" ] || exit 0
 
 FOUND_ISSUES=0
 

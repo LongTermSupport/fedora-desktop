@@ -307,7 +307,7 @@ the account listed last in `github_accounts`.
 A ccy session signs with the SSH key you chose for it at launch, through the container's
 own agent, so no private key is copied in for signing. A session given only a forwarded
 agent (`--ssh-agent`) signs with the key git on the host picks for the project, and only
-if that agent holds it. See [ccy.md](ccy.md).
+if that agent holds it. See [ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md).
 
 `git_signing_key` in host_vars points the default at a different key.
 
@@ -398,13 +398,13 @@ it day to day:
 - **Before the reboot.** The sessions are warned (`WARN_MINUTES` ahead, again at one minute),
   then wound down: `ccy-sessions wind-down --wait 600` lets each session finish its turn,
   sends it `/compact` while its prompt cache is warm, and waits for the compaction
-  ([ccy.md](ccy.md#winding-the-sessions-down-before-a-planned-reboot)). The reboot follows as
+  ([ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#winding-the-sessions-down-before-a-planned-reboot)). The reboot follows as
   soon as every session is done, or at the ten-minute deadline whatever is left: the result's
   detail names each session that was not compacted (the journal has why). A Ctrl-C or TERM in
   the wind-down withdraws the warning, as one in the countdown does.
 - **After the reboot.** `fedora-desktop-self-update-verify.service` waits until the session
   restore has settled: every session is running and set going, or has definitely failed
-  ([ccy.md](ccy.md#sessions-survive-a-reboot)). It gives up after 25 minutes. It runs after
+  ([ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#sessions-survive-a-reboot)). It gives up after 25 minutes. It runs after
   `multi-user.target`, so boot is complete while it waits and a check that waits for that
   target is not held by it. A failed
   verify (exit 23) keeps the check owed: put the sessions right, then

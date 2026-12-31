@@ -16,26 +16,18 @@ import (
 // ccy-release-drift (CLAUDE/QA.md): what this repository records beside the pinned ccy release
 // must be what that release ships. The pin's ccy_container_version and ccy_teamchat_version are
 // the release tarball's Dockerfile LABEL claude-yolo-version and ARG TEAMCHAT_VERSION, which
-// tasks/ccy-release-tree.yml refuses a tarball to differ from. This test holds the rest of the
-// tree to those two lines: the container version the tree's launcher and Dockerfile record, which
-// readers outside this repository take as the container the pinned ccy runs, and the teamchat the
-// hosts install from teamchat-release.pin, which must be the one the release's image carries, or
-// host seats and container seats run two teamchat releases side by side.
+// tasks/ccy-release-tree.yml refuses a tarball to differ from. This test holds both lines to be
+// there in their form, and the teamchat the hosts install from teamchat-release.pin to be the one
+// the release's image carries, or host seats and container seats run two teamchat releases side
+// by side.
 
 const (
 	ccyReleaseDriftRule  = "ccy-release-drift"
 	ccyContainerKey      = "ccy_container_version"
 	ccyTeamchatKey       = "ccy_teamchat_version"
-	treeDockerfile       = "files/var/local/claude-yolo/Dockerfile"
-	treeLauncher         = "files/var/local/claude-yolo/claude-yolo"
 	teamchatReleasePin   = "files/usr/local/share/teamchat/teamchat-release.pin"
 	containerVersionForm = `^[0-9]+\.[0-9]+\.[0-9]+$`
 	teamchatVersionForm  = `^v[0-9]+\.[0-9]+\.[0-9]+$`
-)
-
-var (
-	treeLabelLine    = regexp.MustCompile(`(?m)^LABEL claude-yolo-version="([^"]*)"`)
-	treeRequiredLine = regexp.MustCompile(`(?m)^REQUIRED_CONTAINER_VERSION="([^"]*)"`)
 )
 
 // ccyReleaseDriftFindings is one finding per record that differs from the pinned release.
@@ -52,26 +44,8 @@ func ccyReleaseDriftFindings(fsys fs.FS) ([]string, error) {
 	finding := func(format string, a ...any) {
 		findings = append(findings, ccyReleaseDriftRule+": "+fmt.Sprintf(format, a...))
 	}
-	container, ok := pinLine(pin, ccyContainerKey, containerVersionForm)
-	if !ok {
+	if _, ok := pinLine(pin, ccyContainerKey, containerVersionForm); !ok {
 		finding("%s: %s is missing or not x.y.z; a bump sets it from the release tarball's Dockerfile LABEL claude-yolo-version", ccyReleasePin, ccyContainerKey)
-	} else {
-		for _, rec := range []struct {
-			file string
-			line *regexp.Regexp
-			what string
-		}{
-			{treeDockerfile, treeLabelLine, "LABEL claude-yolo-version"},
-			{treeLauncher, treeRequiredLine, "REQUIRED_CONTAINER_VERSION"},
-		} {
-			got, err := recorded(fsys, rec.file, rec.line)
-			if err != nil {
-				return nil, err
-			}
-			if got != container {
-				finding("%s: %s is %q, but the pinned ccy release's container is %s (%s %s)", rec.file, rec.what, got, container, ccyReleasePin, ccyContainerKey)
-			}
-		}
 	}
 	teamchat, ok := pinLine(pin, ccyTeamchatKey, teamchatVersionForm)
 	if !ok {
@@ -103,19 +77,6 @@ func pinLine(pin map[string]any, key, form string) (string, bool) {
 	return v, true
 }
 
-// recorded is the version a tree file records on its one matching line.
-func recorded(fsys fs.FS, file string, line *regexp.Regexp) (string, error) {
-	data, err := fs.ReadFile(fsys, file)
-	if err != nil {
-		return "", fmt.Errorf("cannot read %s: %w", file, err)
-	}
-	m := line.FindAllSubmatch(data, -1)
-	if len(m) != 1 {
-		return "", fmt.Errorf("%s: want exactly one line matching %s, found %d", file, line, len(m))
-	}
-	return string(m[0][1]), nil
-}
-
 func TestTheTreeRecordsWhatThePinnedCCYReleaseShips(t *testing.T) {
 	findings, err := ccyReleaseDriftFindings(os.DirFS(filepath.Join("..", "..", "..")))
 	if err != nil {
@@ -126,11 +87,9 @@ func TestTheTreeRecordsWhatThePinnedCCYReleaseShips(t *testing.T) {
 	}
 }
 
-func ccyReleaseDriftWorld(pin, label, required, teamchat string) fstest.MapFS {
+func ccyReleaseDriftWorld(pin, teamchat string) fstest.MapFS {
 	return fstest.MapFS{
 		ccyReleasePin:      {Data: []byte("ccy_version: v0.1.63\n" + pin)},
-		treeDockerfile:     {Data: []byte("FROM scratch\nLABEL claude-yolo-version=\"" + label + "\"\n")},
-		treeLauncher:       {Data: []byte("#!/usr/bin/env bash\nREQUIRED_CONTAINER_VERSION=\"" + required + "\"\n")},
 		teamchatReleasePin: {Data: []byte("teamchat_version: " + teamchat + "\n")},
 	}
 }
@@ -143,14 +102,12 @@ func TestTheCCYReleaseDriftRule(t *testing.T) {
 		world fstest.MapFS
 		wants []string
 	}{
-		{"all agree", ccyReleaseDriftWorld(driftPin, "2.84.735", "2.84.735", "v0.1.25"), nil},
-		{"the Dockerfile label is behind", ccyReleaseDriftWorld(driftPin, "2.84.732", "2.84.735", "v0.1.25"), []string{treeDockerfile + ": LABEL"}},
-		{"the launcher is behind", ccyReleaseDriftWorld(driftPin, "2.84.735", "2.84.732", "v0.1.25"), []string{treeLauncher + ": REQUIRED_CONTAINER_VERSION"}},
-		{"the host teamchat is behind", ccyReleaseDriftWorld(driftPin, "2.84.735", "2.84.735", "v0.1.24"), []string{teamchatReleasePin + ": teamchat_version"}},
-		{"the pin names no container", ccyReleaseDriftWorld("ccy_teamchat_version: v0.1.25\n", "2.84.735", "2.84.735", "v0.1.25"), []string{ccyContainerKey + " is missing"}},
-		{"the pin names no teamchat", ccyReleaseDriftWorld("ccy_container_version: 2.84.735\n", "2.84.735", "2.84.735", "v0.1.25"), []string{ccyTeamchatKey + " is missing"}},
-		{"a malformed container line", ccyReleaseDriftWorld("ccy_container_version: 2.84\nccy_teamchat_version: v0.1.25\n", "2.84", "2.84", "v0.1.25"), []string{ccyContainerKey + " is missing or not x.y.z"}},
-		{"a malformed teamchat line", ccyReleaseDriftWorld("ccy_container_version: 2.84.735\nccy_teamchat_version: 0.1.25\n", "2.84.735", "2.84.735", "0.1.25"), []string{ccyTeamchatKey + " is missing or not vX.Y.Z"}},
+		{"all agree", ccyReleaseDriftWorld(driftPin, "v0.1.25"), nil},
+		{"the host teamchat is behind", ccyReleaseDriftWorld(driftPin, "v0.1.24"), []string{teamchatReleasePin + ": teamchat_version"}},
+		{"the pin names no container", ccyReleaseDriftWorld("ccy_teamchat_version: v0.1.25\n", "v0.1.25"), []string{ccyContainerKey + " is missing"}},
+		{"the pin names no teamchat", ccyReleaseDriftWorld("ccy_container_version: 2.84.735\n", "v0.1.25"), []string{ccyTeamchatKey + " is missing"}},
+		{"a malformed container line", ccyReleaseDriftWorld("ccy_container_version: 2.84\nccy_teamchat_version: v0.1.25\n", "v0.1.25"), []string{ccyContainerKey + " is missing or not x.y.z"}},
+		{"a malformed teamchat line", ccyReleaseDriftWorld("ccy_container_version: 2.84.735\nccy_teamchat_version: 0.1.25\n", "0.1.25"), []string{ccyTeamchatKey + " is missing or not vX.Y.Z"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			findings, err := ccyReleaseDriftFindings(tc.world)
@@ -166,13 +123,5 @@ func TestTheCCYReleaseDriftRule(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestTheCCYReleaseDriftRuleRefusesAnAmbiguousTreeFile(t *testing.T) {
-	world := ccyReleaseDriftWorld(driftPin, "2.84.735", "2.84.735", "v0.1.25")
-	world[treeDockerfile] = &fstest.MapFile{Data: []byte("LABEL claude-yolo-version=\"2.84.735\"\nLABEL claude-yolo-version=\"2.84.1\"\n")}
-	if _, err := ccyReleaseDriftFindings(world); err == nil {
-		t.Fatal("two LABEL lines were read as one version")
 	}
 }

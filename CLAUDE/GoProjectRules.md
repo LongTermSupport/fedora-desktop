@@ -3554,9 +3554,7 @@ Flags are read by name: `-dit` is `-d`, `-i` and `-t`; `--rm=true` is `--rm`;
 `--memory=8g` is `--memory`. The container flags are the attach and detach flags (`--rm`,
 `-i`, `-t`, `-d`, `--interactive`, `--tty`, `--detach`) and the long flags only a container
 takes (`--name`, `--entrypoint`, `--volume`, `--mount`, `--network`, `--env`, `--userns`,
-`--security-opt` and the rest the doc string lists). The Go counterpart of the Semgrep rule
-[ccy-container-default-pids-limit](QA.md#ccy-container-default-pids-limit), which reads only
-bash; the class and its hazard are described there.
+`--security-opt` and the rest the doc string lists).
 
 **Not caught.** A run whose only flags are short ones outside that set (`-v`, `-e`, `-p`,
 `-w`, `-u`: `go run -v` takes them too); a run assembled from several lists where no literal
@@ -3576,7 +3574,7 @@ their tests); on the branch, the sweep over the module with the default and `dif
 is clean.
 
 **How to fix.** Pass all four flags, with the values the ccy launcher settles
-(`files/var/local/claude-yolo/lib/container-limits.bash`).
+(`lib/container-limits.bash` in ccy's repository).
 
 ### project_unit_no_install
 

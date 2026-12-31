@@ -32,6 +32,8 @@ src-go/internal/ttyecho	github.com/LongTermSupport/lts-agentic-go-kit
 src-go/internal/ui	github.com/LongTermSupport/lts-agentic-go-kit
 src-go/internal/unitsandbox	github.com/LongTermSupport/lts-agentic-go-kit
 files/opt/claude-yolo/optional/teamchat	github.com/LongTermSupport/lts-agentic-teamchat
+files/var/local/claude-code	github.com/LongTermSupport/lts-agentic-ccy
+files/var/local/claude-yolo	github.com/LongTermSupport/lts-agentic-ccy
 src-go/cmd/agent-bus-lightning	github.com/LongTermSupport/lts-agentic-ccy
 src-go/cmd/cc-claude	github.com/LongTermSupport/lts-agentic-ccy
 src-go/cmd/cc-project-dir	github.com/LongTermSupport/lts-agentic-ccy

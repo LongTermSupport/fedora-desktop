@@ -36,7 +36,7 @@ attach to an LXC container, run a long job. Mouse scrolling scrolls the session.
 Sessions are transient dev state by design. Nothing restarts a plain tmux session after a
 reboot. `ccy` and `cc` sessions are the exception, on a machine that has opted in: they
 are recorded while they run and started again at boot, detached, in the same project
-directory — see [CCY: Sessions Survive a Reboot](ccy.md#sessions-survive-a-reboot). Off by
+directory — see [CCY: Sessions Survive a Reboot](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#sessions-survive-a-reboot). Off by
 default, so a machine that has not opted in behaves exactly as this table says.
 
 ## CCY sessions have their own server
@@ -46,7 +46,7 @@ no session ever lands in a server a plain tab happened to start. Inside one, F12
 everything above work the same. A plain `tmux ls` does not list them: `ccy-sessions` is
 the menu for those — list, attach a detached one, end one — and `ccy` in a project directory
 offers its own detached session. The full behaviour, including the one-terminal-per-session
-rule, is in [CCY: Sessions Survive the Terminal](ccy.md#sessions-survive-the-terminal).
+rule, is in [CCY: Sessions Survive the Terminal](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#sessions-survive-the-terminal).
 
 ## How you know you are inside one
 

@@ -62,7 +62,7 @@ func TestACoveredLinkerIsNotNamed(t *testing.T) {
 // the linker a routing row must send to the command-class check, never the word itself.
 func TestTheCcyReleaseRuntimeIsCoveredThroughItsPinFile(t *testing.T) {
 	s := realSession(t)
-	rows := []commandclass.Row{{Path: "image:/usr/local/bin/a", Runtime: commandclass.ReleaseRuntime}}
+	rows := []commandclass.Row{{Path: "/usr/local/bin/a", Runtime: commandclass.ReleaseRuntime}}
 	got, err := s.uncoveredLinkers(context.Background(), rows)
 	if err != nil {
 		t.Fatal(err)

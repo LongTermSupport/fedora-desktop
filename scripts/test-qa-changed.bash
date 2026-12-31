@@ -93,8 +93,8 @@ expect_has "shell: semgrep" "$plan" "check semgrep: scripts/qa-bash.bash"
 expect_has "shell: toolchain" "$plan" "check toolchain"
 expect_lacks "shell: no ruff" "$plan" "check ruff"
 
-plan="$(plan_for files/var/local/claude-yolo/claude-yolo)"
-expect_has "extensionless shebang script is shell" "$plan" "check shellcheck: files/var/local/claude-yolo/claude-yolo"
+plan="$(plan_for files/home/.local/bin/lan-scan)"
+expect_has "extensionless shebang script is shell" "$plan" "check shellcheck: files/home/.local/bin/lan-scan"
 
 plan="$(plan_for helpers/gnome/check_panel_contract.py)"
 expect_has "python: ruff" "$plan" "check ruff: helpers/gnome/check_panel_contract.py"
@@ -251,10 +251,8 @@ expect_lacks "go: the rules module builds no binary, so picks no ccy suite" "$pl
 
 # That a shell script does not start the whole Go gate is held by a Go test on the real table,
 # TestAShellScriptRunsOnlyTheGoTestsThatReadIt: the plan's line does not say it.
-for ref in files/var/local/claude-yolo/lib/session-registry.bash files/var/local/claude-yolo/lib/common-pure.bash helpers/agent_bus/declare.py; do
-    plan="$(plan_for "$ref")"
-    expect_has "go: parity reference $ref runs the Go gate" "$plan" "check go"
-done
+plan="$(plan_for helpers/agent_bus/declare.py)"
+expect_has "go: parity reference helpers/agent_bus/declare.py runs the Go gate" "$plan" "check go"
 
 plan="$(plan_for CLAUDE/Watchlist.tsv)"
 expect_has "the watch list: its strict-load test runs the Go gate" "$plan" "check go"
@@ -282,7 +280,7 @@ expect_lacks "bash-limits: untouched by markdown" "$plan" "check bash-limits"
 
 echo
 echo "== the files the arch-pin rule guards -> the arch-pin gate =="
-for changed in files/var/local/claude-yolo/Dockerfile .claude/ccy/Dockerfile playbooks/imports/play-python.yml tasks/build-go-command.yml vars/fedora-version.yml files/var/local/docker-in-lxc .github/workflows/qa.yml .semgrep/arch-pin.yml; do
+for changed in .claude/ccy/Dockerfile playbooks/imports/play-python.yml tasks/build-go-command.yml vars/fedora-version.yml files/var/local/docker-in-lxc .github/workflows/qa.yml .semgrep/arch-pin.yml; do
     plan="$(plan_for "$changed")"
     expect_has "arch-pin: $changed runs the gate" "$plan" "check arch-pin"
 done

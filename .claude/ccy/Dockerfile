@@ -146,9 +146,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && rm -rf /var/lib/apt/lists/*
 
 # Install yq (YAML processor) - used extensively in playbooks
-# Pinned to a specific release; bump the version and both checksums together, here, in
-# files/var/local/claude-yolo/Dockerfile and in play-basic-configs.yml. yq names its builds as
-# dpkg does (amd64, arm64).
+# Pinned to a specific release; bump the version and both checksums together, here and in
+# play-basic-configs.yml. yq names its builds as dpkg does (amd64, arm64).
 ARG YQ_VERSION=4.54.3
 ARG YQ_SHA256_AMD64=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
 ARG YQ_SHA256_ARM64=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67
@@ -183,8 +182,8 @@ RUN arch="$(dpkg --print-architecture)" \
     && rm /tmp/gum.tgz \
     && chmod 755 /usr/local/bin/gum
 
-# Go itself (with GOTOOLCHAIN=local) comes from the base image, files/var/local/claude-yolo/
-# Dockerfile, at or ahead of the toolchain src-go/go.mod names. golangci-lint is a QA tool, so its version
+# Go itself (with GOTOOLCHAIN=local) comes from the base image, built from ccy's repository, at
+# or ahead of the toolchain src-go/go.mod names. golangci-lint is a QA tool, so its version
 # lives in /.qa-versions like the others.
 # The golangci-lint checksums belong to the GOLANGCI_LINT pin in /.qa-versions: bump them with it.
 ARG GOLANGCI_LINT_SHA256_AMD64=ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab

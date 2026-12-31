@@ -67,7 +67,6 @@ do not review Ansible from memory:
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `playbooks/**`                                             | `CLAUDE/AnsibleStyle.md`, `CLAUDE/InfrastructureAsCode.md`, `playbooks/CLAUDE.md`   |
 | `helpers/**`, or any non-trivial `shell:`/`command:` block | `helpers/CLAUDE.md`, `playbooks/CLAUDE.md` ("Complex Logic → TDD Helper", in stone) |
-| `files/var/local/claude-yolo/**`                           | `CLAUDE/ContainerRules.md`                                                          |
 | interactive scripts                                        | `CLAUDE/InteractiveScripts.md`, `CLAUDE/StderrHygiene.md`                           |
 | `CLAUDE/Plan/**`                                           | `CLAUDE/PlanWorkflow.md`, `CLAUDE/PlanTriage.md`                                    |
 | anything public-facing                                     | `CLAUDE/SecurityRules.md`, `CLAUDE/ExampleValues.md`                                |
@@ -176,17 +175,8 @@ declares the whole machine. Read it before judging any playbook change.
 - Multi-command `shell: |` blocks must start with `set -euo pipefail` and declare
   `args: executable: /bin/bash`, or only the last command's exit code survives.
 
-### E. Version bumps and container integrity
+### E. Playbook integrity
 
-- Any change to `files/var/local/claude-yolo/claude-yolo` **or to
-  `files/var/local/claude-yolo/lib/*.bash`** requires a `CCY_VERSION` bump with an
-  updated comment. The libraries are part of the same program and the runtime
-  `CCY_HASH` covers them; since the version lives in the launcher, a `lib/`-only
-  change must stage the launcher too. A pre-commit hook enforces it (extended in
-  Plan 00081, after 22 lib-only commits shipped with no bump); catch it before that.
-- A change to anything baked into the image (`entrypoint.sh`, `Dockerfile`, patch
-  scripts, deployed skills) requires bumping the Dockerfile `claude-yolo-version`
-  LABEL **and** `REQUIRED_CONTAINER_VERSION`. Confirm the two agree.
 - Playbooks need the `ansible-playbook` shebang and the exec bit.
 
 ### F. Plan and documentation drift

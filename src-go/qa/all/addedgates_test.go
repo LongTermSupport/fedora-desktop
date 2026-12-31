@@ -30,7 +30,6 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"run-bash-optional", "Plan 00228 Task 6.6: run.bash's optional plays go on past a failure and end in a summary, and its own suite proves it"},
 	{"run-bash-upgrade-first", "Plan 00229 Task 2.2: run.bash upgrades every package before any Ansible process starts, and its own suite proves it"},
 	{"run-bash-git-ref", "issue #225, Defence Before Fix: run.bash obtains the checkout only through fd_checkout, which honours RUN_BASH_GIT_REF on every path, and its own suite proves it"},
-	{"ccy-token-handoff", "Plan 00191 Task 4.4b: an exported GH_TOKEN handed to the launcher ccy re-runs inside tmux, by a private file, and its own suite proves it"},
 	{"plan-coherence", "Plan 00069: no PLAN.md task list holds a ticked task with an open child or an open box saying DEFERRED"},
 	{"plan-tests", "the active plan folders' own Python tests, which the helper-tests gate never read, each folder run from itself"},
 	{"lxc-attach-file-stream", "Plan 00211, Defence Before Fix: no command reaching lxc-attach has a standard stream on a file, which lxc-attach hands to root"},
@@ -43,7 +42,6 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"statvfs-block-size", "Plan 00290, issue #657, Defence Before Fix: no Python sizes a statvfs block count by anything but the fragment size f_frsize"},
 	{"exit-count-read-as-code", "Plan 00286 Task 3.2, Defence Before Fix: no Python hands rpm a list of arguments and reads its exit status, a count of the failures, as a fixed code"},
 	{"repeated-notice-stacks", "issue #565, Defence Before Fix: no unit started again and again sends a new desktop notice each run instead of replacing the last"},
-	{"ccy-build-failure-prompt", "Plan 00265 R25: a team seat started on ccy's base image after its project image failed to build tells its coordinator, and its own suite proves it"},
 	{"colour-emoji-fallback", "Plan 00185: the colour emoji fallback play-fonts.yml deploys, run through fontconfig against fixture fonts"},
 	{"private-names", "Plan 00245 Phase 3: no tracked file names an install (team, seat, container, host or client project); a ccy container fails rather than skip, CI without a term list says SKIPPED"},
 	{"randfile", "the owner's randfile command, which prints a random file from a directory, and its own suite proves it"},
@@ -61,14 +59,12 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"github-poll-too-often", "Defence Before Fix: no script or recipe polls GitHub more often than once a minute, which spent the shared API limit"},
 	{"raw-prune-tests", "raw-prune deletes files and had no suite; the #295 sweep found it deleting a RAW whose JPG sat in a folder find could not read"},
 	{"check-pinned-versions", "issue #711, Defence Before Fix: check-pinned-versions had no suite, and called a pin up to date against GitHub's tag order without saying so"},
-	{"ccy-merge-commits", "issue #311: CI judges every merge commit of a run by the pre-commit ccy version gates, and its own suite proves it"},
-	{"ccy-version-bump", "issue #428: qa-changed judges the change from its base by the pre-commit ccy version gates, and its own suite proves it"},
+	{"pre-commit-scan-scope", "the pre-commit secret scan's scope and the merge hook's name gates, proven by running the real hooks"},
 	{"gitleaks", "issue #329: CI's gitleaks secret scan, run before the push over a copy of what a commit would carry"},
 	{"gitleaks-tests", "issue #329: the local gitleaks gate fails on a planted fake token and never scans an ignored file, and its own suite proves it"},
 	{"teamchat-play-jinja", "Plan 00209 Task 3.3: play-teamchat.yml's LXC Jinja rendered by the real ansible over good and bad inputs"},
 	{"kickstart-sudo", "the kickstart's first-boot sudo lasts for first boot only, and passwordless sudo is the host's declared choice, set by the last play"},
 	{"kickstart-preclone", "issue #791, Defence Before Fix: the kickstart's pre-clone step only makes a new checkout, and its own suite proves it"},
-	{"ccy-launch-args-capture", "issue #322: cc and ccy_tmux_insulate keep every argument their builders print, an empty last one included, and a failing builder still stops the launch"},
 	{"ccy-token-failover-play", "Plan 00280 Task 1.2: the play installs the release's failover command with its timer, and retires the old names only behind a switch that defaults off"},
 	{"shutdown-with-update", "Plan 00270 Task 4.4: shutdown-with-update's cases, which lived in the retired ccy-sessions-reboot suite, under fakes with a recording ccy-sessions stand-in"},
 	{"ccy-restore-unlock-wiring", "Plan 00270 Task 4.4: the play's restore unlock-file wiring, which lived in the retired ccy-restore-askpass suite"},
@@ -127,6 +123,36 @@ func withoutAddedGates(stdout string) string {
 // are what the bash printed over the table it had, so the replay puts each row back where it
 // stood (before the row named by before, in list order) and answers it as the capture did.
 var retiredAfterPort = []struct{ row, before, reason string }{
+	// The suites of the ccy tree left this repository with it. Each row goes in before a row the
+	// table holds or one already placed, and the older rows below stand before some of these.
+	{
+		"gate\tccy-ssh-handling\tscripts/test-ccy-ssh-handling.bash\tccy ssh-handling unit tests failed\tcount",
+		"git-signing-declared", ccyTreeRemoved,
+	},
+	{
+		"gate\tccy-token-import-cleanup\tscripts/test-ccy-token-import-cleanup.bash\tccy token import cleanup tests failed\tcount",
+		"ccy-ssh-handling", ccyTreeRemoved,
+	},
+	{
+		"gate\tccy-token-usage-output\tscripts/test-ccy-token-usage-output.bash\tccy token usage view printed lines that are not part of its display\tcount",
+		"ccy-token-import-cleanup", ccyTreeRemoved,
+	},
+	{
+		"gate\tccy-browser-session-guard\tscripts/test-agent-browser-session-guard.bash\tccy browser session guard unit tests failed\tcount",
+		"gh-scope-outside-ssot", ccyTreeRemoved,
+	},
+	{
+		"gate\tccy-git-preflight\tscripts/test-ccy-git-preflight.bash\tccy entrypoint git preflight tests failed\tcount",
+		"ccy-agent-bus", ccyTreeRemoved,
+	},
+	{
+		"gate\tccy-session-registry\tscripts/test-ccy-session-registry.bash\tccy session-registry unit tests failed\tcount",
+		"ccy-container-limits", ccyTreeRemoved,
+	},
+	{
+		"gate\tccy-container-version-hook\tscripts/test-ccy-container-version-hook.bash\tccy container version hook tests failed\tcount",
+		"pre-commit-scan-scope", "the ccy version gates left with the ccy tree; the suite's secret-scan cases are pre-commit-scan-scope",
+	},
 	{
 		"gate\tccy-relabel-preflight\tscripts/test-ccy-relabel-preflight.bash\tccy relabel-preflight tests failed\tcount",
 		"agent-mailbox-watch", "Plan 00270: ccy's repository carries it (internal/ccylaunch/relabelpreflight_test.go and internal/engine/relabel_test.go)",
@@ -170,27 +196,27 @@ var retiredAfterPort = []struct{ row, before, reason string }{
 	},
 	{
 		"gate\tccy-compose-restore\tscripts/test-ccy-compose-restore.bash\tccy compose-question / unanswerable-prompt unit tests failed\tcount",
-		"ccy-token-handoff", ccyCovers,
+		"ccy-container-limits", ccyCovers,
 	},
 	{
 		"gate\tccy-sessions-reboot\tscripts/test-ccy-sessions-reboot.bash\tccy-sessions reboot/notify/restore unit tests failed\tcount",
-		"ccy-token-handoff", ccyCovers + "; its shutdown-with-update cases are the shutdown-with-update gate",
+		"ccy-container-limits", ccyCovers + "; its shutdown-with-update cases are the shutdown-with-update gate",
 	},
 	{
 		"gate\tccy-sessions-take-over\tscripts/test-ccy-sessions-take-over.bash\tccy-sessions take-over unit tests failed\tcount",
-		"ccy-token-handoff", ccyCovers,
+		"ccy-container-limits", ccyCovers,
 	},
 	{
 		"gate\tccy-tmux-targets\tscripts/test-ccy-tmux-targets.bash\tccy tmux exact-target tests failed\tcount",
-		"ccy-token-handoff", ccyCovers,
+		"ccy-container-limits", ccyCovers,
 	},
 	{
 		"gate\tccy-teams-command\tscripts/test-ccy-teams-command.bash\tccy-teams command unit tests failed\tcount",
-		"ccy-token-handoff", ccyCovers + "; its sudoers case is in the agent-bus-install suite",
+		"ccy-container-limits", ccyCovers + "; its sudoers case is in the agent-bus-install suite",
 	},
 	{
 		"gate\tccy-restore-askpass\tscripts/test-ccy-restore-askpass.bash\tccy restore-askpass unit tests failed\tcount",
-		"ccy-token-handoff", ccyCovers + "; its play wiring cases are the ccy-restore-unlock-wiring gate",
+		"ccy-container-limits", ccyCovers + "; its play wiring cases are the ccy-restore-unlock-wiring gate",
 	},
 	{
 		"gate\tvmtest-host-only-gate\tscripts/test-vmtest-host-only-gate.bash\tvmtest host-only gate unit tests failed\tcount",
@@ -250,6 +276,9 @@ var retiredAfterPort = []struct{ row, before, reason string }{
 
 // ccyCovers is why a ccy suite left with the frozen trees it drove.
 const ccyCovers = "Plan 00270 Task 4.4: the trees it drove are lts-agentic-ccy's, which covers or has ported every case (its Plan 00015)"
+
+// ccyTreeRemoved is why a suite of the ccy tree left with it.
+const ccyTreeRemoved = "the ccy tree it drove is removed; ccy's repository, lts-agentic-ccy, holds the program and its tests"
 
 // replacedAfterPort are the gate rows the table has changed since the bash was recorded: the same
 // gate, in the same place, run by another command. The goldens are what the bash printed over the
