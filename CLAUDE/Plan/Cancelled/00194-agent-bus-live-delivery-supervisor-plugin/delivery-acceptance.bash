@@ -47,10 +47,10 @@ done
     exit 1
 }
 # shellcheck source-path=SCRIPTDIR
-# shellcheck source=../_planlib.inc.bash
+# shellcheck source=../../_planlib.inc.bash
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 # shellcheck source-path=SCRIPTDIR
-# shellcheck source=../_image-build.inc.bash
+# shellcheck source=../../_image-build.inc.bash
 source "${repoRoot}/CLAUDE/Plan/_image-build.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
@@ -167,7 +167,7 @@ if [[ "${FAKE}" -eq 1 ]]; then
     chmod 0700 -- "${PLAN_RUN_DIR}/fake-bin/podman"
     export PATH="${PLAN_RUN_DIR}/fake-bin:${PATH}"
     # shellcheck source-path=SCRIPTDIR
-    # shellcheck source=../00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker/_acceptance-m7.inc.bash
+    # shellcheck source=../../00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker/_acceptance-m7.inc.bash
     source "${P201}/_acceptance-m7.inc.bash"
     # shellcheck source-path=SCRIPTDIR
     # shellcheck source=_acceptance-goodbye.inc.bash

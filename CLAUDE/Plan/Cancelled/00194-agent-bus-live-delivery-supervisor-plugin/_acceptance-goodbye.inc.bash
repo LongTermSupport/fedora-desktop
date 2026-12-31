@@ -303,7 +303,7 @@ gb_signing_off() {
 gb_make_checkout() {
     local url file
     local top
-    # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/checked-top.bash
+    # shellcheck source-path=SCRIPTDIR source=../../../../scripts/lib/checked-top.bash
     top="$(source "${PLAN_REPO_ROOT}/scripts/lib/checked-top.bash" && cd -- "${PLAN_REPO_ROOT}" && checked_top "plan 00194")" || return 1
     url="$(git -C "${top}" remote get-url origin)" || return 1
     GB_CHECKOUT_MADE=1
