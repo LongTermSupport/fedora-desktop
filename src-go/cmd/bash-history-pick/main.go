@@ -11,11 +11,8 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
-// exit ends the process; a test swaps it so main can run without ending the test.
-var exit = os.Exit
-
 func main() {
-	exit(int(run(os.Args[1:], os.Stdout, os.Stderr)))
+	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr)))
 }
 
 func run(args []string, stdout, stderr io.Writer) term.ExitCode {

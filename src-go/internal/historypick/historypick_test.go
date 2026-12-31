@@ -3,6 +3,7 @@ package historypick
 import (
 	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -154,10 +155,16 @@ func TestPromptsNameWhatEnterTakes(t *testing.T) {
 }
 
 type fakeMarker struct {
-	set     bool
-	readErr error
-	calls   []string
+	set      bool
+	readErr  error
+	writeErr error
+	calls    []string
 }
+
+// brokenWriter is an output that refuses every write, as a closed pipe does.
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
 
 func (f *fakeMarker) Exists(path string) (bool, error) {
 	f.calls = append(f.calls, "exists "+path)
@@ -167,13 +174,13 @@ func (f *fakeMarker) Exists(path string) (bool, error) {
 func (f *fakeMarker) Set(path string) error {
 	f.calls = append(f.calls, "set "+path)
 	f.set = true
-	return nil
+	return f.writeErr
 }
 
 func (f *fakeMarker) Clear(path string) error {
 	f.calls = append(f.calls, "clear "+path)
 	f.set = false
-	return nil
+	return f.writeErr
 }
 
 // TestRunAnswersHelp: --help and -h print the usage on stdout and succeed, reading nothing else.
@@ -252,6 +259,36 @@ func TestRunPrintsTheActionsAndKeepsTheMarker(t *testing.T) {
 	}
 	if want := []string{"exists /private/m", "set /private/m", "exists /private/m", "clear /private/m"}; strings.Join(marker.calls, ";") != strings.Join(want, ";") {
 		t.Errorf("marker calls = %q, want %q", marker.calls, want)
+	}
+}
+
+// TestRunFailsWhenItCannotWrite: an output that refuses the actions, the usage, or the reason
+// for a refusal, and a marker that cannot be written, each end the run as a failure, never as
+// success with nothing printed.
+func TestRunFailsWhenItCannotWrite(t *testing.T) {
+	good := fzfEnv("git st", "2")
+	cases := []struct {
+		name   string
+		args   []string
+		marker *fakeMarker
+		stdout io.Writer
+		stderr io.Writer
+		reason bool
+	}{
+		{"the actions cannot be printed", []string{"down"}, &fakeMarker{}, brokenWriter{}, &bytes.Buffer{}, true},
+		{"the usage cannot be printed", []string{"--help"}, &fakeMarker{}, brokenWriter{}, &bytes.Buffer{}, true},
+		{"the marker cannot be set", []string{"down"}, &fakeMarker{writeErr: errors.New("read-only")}, &bytes.Buffer{}, &bytes.Buffer{}, true},
+		{"the marker cannot be cleared", []string{"up"}, &fakeMarker{set: true, writeErr: errors.New("read-only")}, &bytes.Buffer{}, &bytes.Buffer{}, true},
+		{"the reason cannot be printed either", []string{"down"}, &fakeMarker{}, brokenWriter{}, brokenWriter{}, false},
+	}
+	for _, c := range cases {
+		code := App{Getenv: env(good), Marker: c.marker, Stdout: c.stdout, Stderr: c.stderr}.Run(c.args)
+		if code != term.ExitFailure {
+			t.Errorf("%s: Run = %v, want %v", c.name, code, term.ExitFailure)
+		}
+		if buf, ok := c.stderr.(*bytes.Buffer); ok && c.reason && buf.Len() == 0 {
+			t.Errorf("%s: no reason on stderr", c.name)
+		}
 	}
 }
 
