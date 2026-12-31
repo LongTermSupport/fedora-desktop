@@ -279,7 +279,7 @@ func TestRunFailsWhenItCannotWrite(t *testing.T) {
 		{"the usage cannot be printed", []string{"--help"}, &fakeMarker{}, brokenWriter{}, &bytes.Buffer{}, true},
 		{"the marker cannot be set", []string{"down"}, &fakeMarker{writeErr: errors.New("read-only")}, &bytes.Buffer{}, &bytes.Buffer{}, true},
 		{"the marker cannot be cleared", []string{"up"}, &fakeMarker{set: true, writeErr: errors.New("read-only")}, &bytes.Buffer{}, &bytes.Buffer{}, true},
-		{"the reason cannot be printed either", []string{"down"}, &fakeMarker{}, brokenWriter{}, brokenWriter{}, false},
+		{"the reason for a usage refusal cannot be printed", nil, &fakeMarker{}, &bytes.Buffer{}, brokenWriter{}, false},
 	}
 	for _, c := range cases {
 		code := App{Getenv: env(good), Marker: c.marker, Stdout: c.stdout, Stderr: c.stderr}.Run(c.args)
