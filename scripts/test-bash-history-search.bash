@@ -376,7 +376,7 @@ pick() {
     tmux -S "$pick_sock" new-session -d -s p -x 100 -y 24 \
         "${as_desktop_user[@]/%;/\\;}" env "HOME=${search_home/%;/\\;}" "PATH=$WORK_DIR/realbin:${PATH/%;/\\;}" bash --rcfile "$WORK_DIR/pick-rc" -i
     wait_screen "READY>"
-    tmux -S "$pick_sock" send-keys -t p "READLINE_LINE=; __history_search; printf '%s' \"${dollar}READLINE_LINE\" >$WORK_DIR/pick-out" Enter
+    tmux -S "$pick_sock" send-keys -t p "READLINE_LINE='${pick_open:-}'; __history_search; printf '%s' \"${dollar}READLINE_LINE\" >$WORK_DIR/pick-out" Enter
     wait_screen "^history"
     for key in "$@"; do
         typed="${key#t:}"
@@ -427,6 +427,30 @@ check "Up below the first match moves up a match" "cmd-for-B" "$pick_line"
 pick t:cmd Up
 check "Up on the query row stays on what was typed" "cmd" "$pick_line"
 check "the footer names Down and Up" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Down: to the matches')"
+
+# The pointer is the one sign of a selection (Plan 00288): none on the typed row, a bar on a
+# match. That no line is drawn highlighted is not asserted: the capture holds no colour.
+pick t:cmd
+check "the typed row has no pointer" "0" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+pick t:cmd Down
+check "one Down puts the pointer on the first match" "1" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+pick t:cmd Down Up
+check "Up from the first match takes the pointer off again" "0" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+pick t:cmd Down t:-t
+check "typing after a move takes the pointer off" "0" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+pick
+check "with nothing typed the pointer is on the match Enter takes" "1" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+# Text already typed when Ctrl+R opens: the query starts as that text, so there is no pointer
+# and Enter takes the text.
+pick_open=cmd
+pick
+check "opened with text typed: no pointer on the typed row" "0" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+check "opened with text typed: the prompt says Enter takes what was typed" "1" "$(printf '%s\n' "$pick_screen" | grep -c 'Enter: as typed')"
+check "opened with text typed: Enter takes the text" "cmd" "$pick_line"
+pick Down
+check "opened with text typed: one Down puts the pointer on the first match" "1" "$(printf '%s\n' "$pick_screen" | grep -c '▌')"
+check "opened with text typed: and Enter takes that match" "cmd-for-B" "$pick_line"
+pick_open=
 
 printf '\npassed: %s failed: %s\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]

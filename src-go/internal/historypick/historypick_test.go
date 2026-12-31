@@ -3,6 +3,7 @@ package historypick
 import (
 	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -10,9 +11,28 @@ import (
 )
 
 const (
-	toMatch = "change-prompt(" + PromptMatch + ")"
-	toTyped = "change-prompt(" + PromptTyped + ")"
+	toMatch = "change-pointer(" + PointerMatch + ")+change-prompt(" + PromptMatch + ")"
+	toTyped = "change-pointer(" + PointerNone + ")+change-prompt(" + PromptTyped + ")"
 )
+
+// TestPointerIsBlankOnTheQueryRowAndMarksAMatch pins the other half of Plan 00288 Task 2.1: the
+// pointer is the one sign of a selection, so it is blank on the typed row and a bar on a match.
+func TestPointerIsBlankOnTheQueryRowAndMarksAMatch(t *testing.T) {
+	if strings.TrimSpace(PointerNone) != "" || len([]rune(PointerNone)) != 1 {
+		t.Errorf("PointerNone %q must be one blank", PointerNone)
+	}
+	if PointerMatch != "▌" {
+		t.Errorf("PointerMatch %q must be the bar", PointerMatch)
+	}
+	down, err := Next("down", State{Query: "git st", Pos: 1, Matches: 3})
+	if err != nil || !strings.HasPrefix(down.Actions, "change-pointer("+PointerMatch+")") {
+		t.Errorf("down from the query row = %+v, %v: must put the pointer on match 1", down, err)
+	}
+	up, err := Next("up", State{Query: "git st", Pos: 1, Matches: 3, Moved: true})
+	if err != nil || !strings.HasPrefix(up.Actions, "change-pointer("+PointerNone+")") {
+		t.Errorf("up from match 1 = %+v, %v: must blank the pointer", up, err)
+	}
+}
 
 // TestNext pins Plan 00288 Task 2.1: the typed query is the starting row; one Down takes the
 // first match, also when it is the only one; Up from the first match returns to the query.
@@ -135,10 +155,16 @@ func TestPromptsNameWhatEnterTakes(t *testing.T) {
 }
 
 type fakeMarker struct {
-	set     bool
-	readErr error
-	calls   []string
+	set      bool
+	readErr  error
+	writeErr error
+	calls    []string
 }
+
+// brokenWriter is an output that refuses every write, as a closed pipe does.
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
 
 func (f *fakeMarker) Exists(path string) (bool, error) {
 	f.calls = append(f.calls, "exists "+path)
@@ -148,13 +174,13 @@ func (f *fakeMarker) Exists(path string) (bool, error) {
 func (f *fakeMarker) Set(path string) error {
 	f.calls = append(f.calls, "set "+path)
 	f.set = true
-	return nil
+	return f.writeErr
 }
 
 func (f *fakeMarker) Clear(path string) error {
 	f.calls = append(f.calls, "clear "+path)
 	f.set = false
-	return nil
+	return f.writeErr
 }
 
 // TestRunAnswersHelp: --help and -h print the usage on stdout and succeed, reading nothing else.
@@ -233,6 +259,36 @@ func TestRunPrintsTheActionsAndKeepsTheMarker(t *testing.T) {
 	}
 	if want := []string{"exists /private/m", "set /private/m", "exists /private/m", "clear /private/m"}; strings.Join(marker.calls, ";") != strings.Join(want, ";") {
 		t.Errorf("marker calls = %q, want %q", marker.calls, want)
+	}
+}
+
+// TestRunFailsWhenItCannotWrite: an output that refuses the actions, the usage, or the reason
+// for a refusal, and a marker that cannot be written, each end the run as a failure, never as
+// success with nothing printed.
+func TestRunFailsWhenItCannotWrite(t *testing.T) {
+	good := fzfEnv("git st", "2")
+	cases := []struct {
+		name   string
+		args   []string
+		marker *fakeMarker
+		stdout io.Writer
+		stderr io.Writer
+		reason bool
+	}{
+		{"the actions cannot be printed", []string{"down"}, &fakeMarker{}, brokenWriter{}, &bytes.Buffer{}, true},
+		{"the usage cannot be printed", []string{"--help"}, &fakeMarker{}, brokenWriter{}, &bytes.Buffer{}, true},
+		{"the marker cannot be set", []string{"down"}, &fakeMarker{writeErr: errors.New("read-only")}, &bytes.Buffer{}, &bytes.Buffer{}, true},
+		{"the marker cannot be cleared", []string{"up"}, &fakeMarker{set: true, writeErr: errors.New("read-only")}, &bytes.Buffer{}, &bytes.Buffer{}, true},
+		{"the reason for a usage refusal cannot be printed", nil, &fakeMarker{}, &bytes.Buffer{}, brokenWriter{}, false},
+	}
+	for _, c := range cases {
+		code := App{Getenv: env(good), Marker: c.marker, Stdout: c.stdout, Stderr: c.stderr}.Run(c.args)
+		if code != term.ExitFailure {
+			t.Errorf("%s: Run = %v, want %v", c.name, code, term.ExitFailure)
+		}
+		if buf, ok := c.stderr.(*bytes.Buffer); ok && c.reason && buf.Len() == 0 {
+			t.Errorf("%s: no reason on stderr", c.name)
+		}
 	}
 }
 
