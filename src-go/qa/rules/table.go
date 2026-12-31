@@ -169,11 +169,6 @@ var dynamicNames = []allowance{
 		reason: "a queued unit: the plan script, playbook or run.bash that meta-deploy.list names, as an executable file of this checkout (issue 488)",
 	},
 	{
-		pkg:    "internal/ccystart",
-		fn:     "Start",
-		reason: "the ccy session's own command as the container was started with it, behind the bus claim or teamchat run and the supervisor wrapper: the entrypoint's final exec (Plan 00209 Task 4.2)",
-	},
-	{
 		pkg:    "internal/teamchat/admin",
 		fn:     "ExecChild.Ask",
 		reason: "teamchat-admin itself, run as the teamchat-ctl child: the running binary resolved from /proc/self/exe (SPEC-n2f CS2)",
@@ -471,7 +466,6 @@ func All() []*analysis.Analyzer {
 var repoGroups = []repoUnit{
 	{unit: "cmd/agent-bus-lightning", group: groupCcy},
 	{unit: "cmd/bash-history-pick", group: groupStays},
-	{unit: "cmd/ccy-start-claude", group: groupCcy},
 	{unit: "cmd/chat-client-info", group: groupStays},
 	{unit: "cmd/checkout-gate", group: groupStays},
 	{unit: "cmd/consumer-install", group: groupStays},
@@ -513,7 +507,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/bootfloor", group: groupStays},
 	{unit: "internal/bus", group: groupStaysV1},
 	{unit: "internal/incontainer", group: groupStays},
-	{unit: "internal/ccystart", group: groupCcy},
 	{unit: "internal/chatclientinfo", group: groupStays},
 	{unit: "internal/checkoutgate", group: groupStays},
 	{unit: "internal/consumer", group: groupStays},

@@ -28,8 +28,7 @@ the link: the host then reads, binds, truncates, creates or deletes a host file 
 chose (Plan 00266 review findings 1, 6 and 7: the ccy.env.local bind, the .gitignore and
 ccy.env.local.dist writes, the custom Dockerfile build). The class is "host code acts on a path
 in a container-writable checkout without going through the checkoutpin or os.Root seam"; its
-bash half is the semgrep rule ccy-host-applies-checkout-config, and the naming of the files the
-host applies is project_checkout_config_pin.
+naming of the files the host applies is project_checkout_config_pin.
 
 A call's path is followed through constants, filepath.Join and path.Join (".claude", "ccy" as
 two pieces too), string concatenation, a local the function assigns it, a function of the

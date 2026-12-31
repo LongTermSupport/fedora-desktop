@@ -15,8 +15,8 @@ const header = "# path\tclass\tfamily\texempt\truntime\n"
 func TestParseReadsRowsAndRefusesBadOnes(t *testing.T) {
 	rows, err := Parse(header +
 		"~/.local/bin/ccy-sessions\tBOTH\tccy\t-\t-\n" +
-		"image:/usr/local/bin/wl-paste\tMACHINE\tccy\twraps the program of the same name\t-\n" +
-		"image:/usr/local/bin/teamchat\tHUMAN\tteamchat\t-\tsrc-go/internal/ccystart/ccystart.go\n")
+		"/usr/local/bin/wl-paste\tMACHINE\tccy\twraps the program of the same name\t-\n" +
+		"/usr/local/bin/teamchat\tHUMAN\tteamchat\t-\tsrc-go/internal/ccystart/ccystart.go\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,34 +116,12 @@ const releaseTask = `- name: Install it
     dest: "{{ ccy_command_dest }}"
 `
 
-const dockerfile = `FROM x
-RUN tar -xzf /tmp/fzf.tar.gz -C /usr/local/bin fzf \
-    && install -m 0755 /tmp/yq /usr/bin/yq
-RUN printf 'x' \
-        > /usr/local/bin/wl-paste \
-    && /usr/bin/chromium --version \
-    && rm -f /usr/local/bin/agent-browser \
-    && for name in a b; do \
-         ln -sf /opt/claude-yolo/refuse "/usr/local/bin/$name"; \
-       done
-RUN for tool in $TOOLS; do \
-      ln -s /opt/x "/usr/local/bin/$tool"; \
-    done
-RUN for t in c; do ln -s /opt/x /usr/local/bin/${t}-tool; done
-COPY y /usr/local/bin/$name-after
-RUN npm install -g @scope/pkg@1.2 plain \
-    && npm i --global other@^2 && npm install local-only
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY --from=ccy-builder /out/ccy-start-claude /usr/local/bin/_ccy-start-claude
-`
-
 func repoFS() fstest.MapFS {
 	return fstest.MapFS{
-		"playbooks/imports/play-x.yml":           {Data: []byte(play)},
-		"tasks/build-go-command.yml":             {Data: []byte(sharedTask)},
-		"tasks/ccy-release-command.yml":          {Data: []byte(releaseTask)},
-		"files/var/local/claude-yolo/Dockerfile": {Data: []byte(dockerfile)},
-		"playbooks/imports/README.md":            {Data: []byte("not yaml: [")},
+		"playbooks/imports/play-x.yml":  {Data: []byte(play)},
+		"tasks/build-go-command.yml":    {Data: []byte(sharedTask)},
+		"tasks/ccy-release-command.yml": {Data: []byte(releaseTask)},
+		"playbooks/imports/README.md":   {Data: []byte("not yaml: [")},
 	}
 }
 
@@ -164,16 +142,6 @@ func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
 		"/usr/local/bin/_fd-abrt-prune-stale.bash",
 		"/usr/local/bin/from-map",
 		"/usr/local/bin/reboot-with-update",
-		"image:/usr/bin/yq",
-		"image:/usr/local/bin/$name-after",
-		"image:/usr/local/bin/$tool",
-		"image:/usr/local/bin/_ccy-start-claude",
-		"image:/usr/local/bin/a",
-		"image:/usr/local/bin/b",
-		"image:/usr/local/bin/c-tool",
-		"image:/usr/local/bin/entrypoint.sh",
-		"image:/usr/local/bin/fzf",
-		"image:/usr/local/bin/wl-paste",
 		"{{ kit_dir.path }}/tool",
 		"~/.local/bin/ccy-release-tool",
 		"~/.local/bin/ccy-token-usable",
@@ -244,101 +212,13 @@ func TestDiscoverReadsTheVarsFilesAPlayAndItsImportedTasksSee(t *testing.T) {
 	}
 }
 
-func TestDiscoverNpmReadsEachGlobalInstall(t *testing.T) {
-	pkgs, err := DiscoverNpm(repoFS())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, p := range pkgs {
-		got = append(got, p.Package+"@"+p.Source)
-	}
-	want := []string{
-		"@scope/pkg@" + Dockerfile + ":16",
-		"other@" + Dockerfile + ":16",
-		"plain@" + Dockerfile + ":16",
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("npm packages:\n got %q\nwant %q", got, want)
-	}
-}
-
-// A word the gate cannot read as a package is refused, never counted as one: a flag that may
-// take its value as the next word (--prefix /x), and a shell variable whose packages are unknown.
-func TestDiscoverNpmRefusesAFlagValueAndAVariable(t *testing.T) {
-	for name, run := range map[string]string{
-		"a flag with a separate value": "RUN npm install -g --prefix /opt/x plain\n",
-		"a short flag":                 "RUN npm install -g -C /opt/x plain\n",
-		"a variable":                   "RUN npm install -g plain $EXTRA\n",
-		"a braced variable":            "RUN npm i --global ${EXTRA}\n",
-	} {
-		fsys := fstest.MapFS{Dockerfile: {Data: []byte(run)}}
-		_, err := DiscoverNpm(fsys)
-		if err == nil || !strings.Contains(err.Error(), Dockerfile+":1") {
-			t.Errorf("%s: read without a refusal naming the line: %v", name, err)
-		}
-	}
-	fsys := fstest.MapFS{Dockerfile: {Data: []byte("RUN npm install -g --no-fund --loglevel=warn plain@1\n")}}
-	pkgs, err := DiscoverNpm(fsys)
-	if err != nil || len(pkgs) != 1 || pkgs[0].Package != "plain" {
-		t.Fatalf("a valueless flag and a --name=value flag: read as %+v, %v", pkgs, err)
-	}
-}
-
-func TestParseNpmRefusesABadLine(t *testing.T) {
-	lines, err := ParseNpm("# package\tcommand\n@scope/pkg\tpkg\nplain\tplain\n")
-	if err != nil || len(lines) != 2 || lines[0].Package != "@scope/pkg" || lines[1].Line != 3 {
-		t.Fatalf("read as %+v, %v", lines, err)
-	}
-	for name, bad := range map[string]string{
-		"one column":   "plain\n",
-		"three":        "plain\tplain\tx\n",
-		"upper case":   "Plain\tplain\n",
-		"dup command":  "a\tx\nb\tx\n",
-		"spaced name":  "a\tx y\n",
-		"empty column": "\tx\n",
-	} {
-		if _, err := ParseNpm(bad); err == nil {
-			t.Errorf("%s: a bad npm table parsed", name)
-		}
-	}
-}
-
-// The red/green proof of the npm declaration: an installed package with no line, and a line
-// whose package is no longer installed, are each a finding; declared, the commands are installs.
-func TestCheckNpmIsRedOnAnUndeclaredPackageAndAStaleLine(t *testing.T) {
-	pkgs := []NpmInstall{{Package: "@scope/pkg", Source: "Dockerfile:1"}, {Package: "plain", Source: "Dockerfile:2"}}
-	lines, err := ParseNpm("@scope/pkg\tpkg\n@scope/pkg\tpkg-server\ngone\tgone\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	installs, findings := CheckNpm(lines, pkgs)
-	text := strings.Join(findings, "\n")
-	if len(findings) != 2 ||
-		!strings.Contains(text, NpmTablePath+" line 3: no global npm install in "+Dockerfile+" installs the package gone") ||
-		!strings.Contains(text, "Dockerfile:2: npm installs the package plain globally and "+NpmTablePath+" declares none") {
-		t.Fatalf("red: findings\n%s", text)
-	}
-	if len(installs) != 2 || installs[0].Path != "image:/usr/local/bin/pkg" || installs[1].Source != "Dockerfile:1 (npm @scope/pkg)" {
-		t.Fatalf("installs %+v", installs)
-	}
-
-	lines, err = ParseNpm("@scope/pkg\tpkg\nplain\tplain\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, findings = CheckNpm(lines, pkgs); len(findings) != 0 {
-		t.Fatalf("green: findings %q", findings)
-	}
-}
-
 // The red/green proof of the runtime column: a row naming a file that does not link its path, or
 // a file that is not there, is a finding; the file holding the path is green.
 func TestCheckRuntimeIsRedOnALinkerThatDoesNotLinkTheRow(t *testing.T) {
 	rows, err := Parse(header +
-		"image:/usr/local/bin/teamchat\tBOTH\tteamchat\t-\tsrc/start.go\n" +
+		"/usr/local/bin/teamchat\tBOTH\tteamchat\t-\tsrc/start.go\n" +
 		"~/.local/bin/linked\tHUMAN\tfd\t-\tsrc/home.sh\n" +
-		"image:/usr/local/bin/ghost\tHUMAN\tfd\t-\tsrc/gone.sh\n")
+		"/usr/local/bin/ghost\tHUMAN\tfd\t-\tsrc/gone.sh\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,8 +232,8 @@ func TestCheckRuntimeIsRedOnALinkerThatDoesNotLinkTheRow(t *testing.T) {
 	}
 	text := strings.Join(findings, "\n")
 	if len(findings) != 2 ||
-		!strings.Contains(text, "image:/usr/local/bin/teamchat: the runtime column names src/start.go, which does not link /usr/local/bin/teamchat;") ||
-		!strings.Contains(text, "image:/usr/local/bin/ghost: the runtime column names src/gone.sh, which does not exist") {
+		!strings.Contains(text, "/usr/local/bin/teamchat: the runtime column names src/start.go, which does not link /usr/local/bin/teamchat;") ||
+		!strings.Contains(text, "/usr/local/bin/ghost: the runtime column names src/gone.sh, which does not exist") {
 		t.Fatalf("red: findings\n%s", text)
 	}
 	fsys["src/start.go"] = &fstest.MapFile{Data: []byte(`Link: "/usr/local/bin/teamchat",`)}
@@ -367,7 +247,7 @@ func TestCheckRuntimeIsRedOnALinkerThatDoesNotLinkTheRow(t *testing.T) {
 // its source is not in this tree, so the gate reads none, and holds only that the release is
 // pinned here. With no pin file it is red, naming the pin; with one it is green.
 func TestCheckRuntimeTakesTheCcyReleaseAsTheLinkerOnlyWhileItIsPinned(t *testing.T) {
-	rows, err := Parse(header + "image:/usr/local/bin/teamchat\tBOTH\tteamchat\t-\t" + ReleaseRuntime + "\n")
+	rows, err := Parse(header + "/usr/local/bin/teamchat\tBOTH\tteamchat\t-\t" + ReleaseRuntime + "\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +257,7 @@ func TestCheckRuntimeTakesTheCcyReleaseAsTheLinkerOnlyWhileItIsPinned(t *testing
 		t.Fatal(err)
 	}
 	if len(findings) != 1 || !strings.Contains(findings[0],
-		"image:/usr/local/bin/teamchat: the runtime column names the pinned ccy release, but "+CcyReleasePin+" does not exist") {
+		"/usr/local/bin/teamchat: the runtime column names the pinned ccy release, but "+CcyReleasePin+" does not exist") {
 		t.Fatalf("red: findings %q", findings)
 	}
 	fsys[CcyReleasePin] = &fstest.MapFile{Data: []byte("ccy_version: v0.0.1\n")}
@@ -400,32 +280,22 @@ func TestALinkerIsTheFileTheVerdictReads(t *testing.T) {
 	}
 }
 
-// Gate joins the three readings: the npm table's commands are installs matched to rows, and a
-// table with an npm package undeclared is red before the rows are even judged.
-func TestGateJoinsTheNpmDeclarationAndTheRuntimeCheck(t *testing.T) {
+// Gate joins the two readings: the plays' installs are matched to rows, and each runtime column
+// is judged beside them.
+func TestGateJoinsTheInstallsAndTheRuntimeCheck(t *testing.T) {
 	fsys := fstest.MapFS{
-		Dockerfile: {Data: []byte("FROM x\nRUN npm install -g plain\n")},
+		"playbooks/play.yml": {Data: []byte("- hosts: x\n  tasks:\n    - ansible.builtin.copy:\n        src: a\n        dest: /usr/local/bin/plain\n")},
 	}
-	rows, err := Parse(header + "image:/usr/local/bin/plain\tHUMAN\t-\t-\t-\n")
+	rows, err := Parse(header + "/usr/local/bin/plain\tHUMAN\t-\t-\t-\n/usr/local/bin/linked\tHUMAN\t-\t-\tsrc/gone.sh\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, _, err := Gate(fsys, rows)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Join(res.Findings, "\n")
-	if !strings.Contains(text, "npm installs the package plain globally") || !strings.Contains(text, "image:/usr/local/bin/plain: no install of it was found") {
-		t.Fatalf("red without the npm table:\n%s", text)
-	}
-	fsys[NpmTablePath] = &fstest.MapFile{Data: []byte("plain\tplain\n")}
 	res, installs, err := Gate(fsys, rows)
-	if err != nil || len(res.Findings) != 0 || len(installs) != 1 || res.Matched != 1 {
-		t.Fatalf("green: %q installs %+v matched %d, %v", res.Findings, installs, res.Matched, err)
+	if err != nil || len(installs) != 1 || res.Matched != 1 {
+		t.Fatalf("installs %+v matched %d, %v", installs, res.Matched, err)
 	}
-	fsys[NpmTablePath] = &fstest.MapFile{Data: []byte("plain\n")}
-	if _, _, err := Gate(fsys, rows); err == nil {
-		t.Fatal("a malformed npm table was read")
+	if len(res.Findings) != 1 || !strings.Contains(res.Findings[0], "src/gone.sh, which does not exist") {
+		t.Fatalf("red: %q", res.Findings)
 	}
 }
 
@@ -441,10 +311,10 @@ func TestCheckHoldsEachInstallToItsRow(t *testing.T) {
 	rows, err := Parse(header +
 		"~/.local/bin/ccy-token-usable\tMACHINE\tccy\t-\t-\n" +
 		"~/.local/bin/_wsi-postprocess\tHUMAN\twsi\t-\t-\n" +
-		"image:/usr/local/bin/wl-paste\tMACHINE\tccy\twraps the program of the same name\t-\n" +
-		"image:/usr/local/bin/_ccy-start-claude\tMACHINE\tccy\t-\t-\n" +
-		"image:/usr/local/bin/_wsi-start\tMACHINE\tccy\t-\t-\n" +
-		"image:/usr/local/bin/teamchat\tHUMAN\tteamchat\t-\tsrc-go/internal/ccystart/ccystart.go\n" +
+		"/usr/local/bin/wl-paste\tMACHINE\tccy\twraps the program of the same name\t-\n" +
+		"/usr/local/bin/_ccy-start-claude\tMACHINE\tccy\t-\t-\n" +
+		"/usr/local/bin/_wsi-start\tMACHINE\tccy\t-\t-\n" +
+		"/usr/local/bin/teamchat\tHUMAN\tteamchat\t-\tsrc-go/internal/ccystart/ccystart.go\n" +
 		"~/.local/bin/gone\tHUMAN\tfd\t-\t-\n")
 	if err != nil {
 		t.Fatal(err)
@@ -452,9 +322,9 @@ func TestCheckHoldsEachInstallToItsRow(t *testing.T) {
 	installs := []Install{
 		{Path: "~/.local/bin/ccy-token-usable", Source: "p.yml:1"},
 		{Path: "~/.local/bin/_wsi-postprocess", Source: "p.yml:2"},
-		{Path: "image:/usr/local/bin/wl-paste", Source: "Dockerfile:3"},
-		{Path: "image:/usr/local/bin/_ccy-start-claude", Source: "Dockerfile:4"},
-		{Path: "image:/usr/local/bin/_wsi-start", Source: "Dockerfile:5"},
+		{Path: "/usr/local/bin/wl-paste", Source: "p.yml:3"},
+		{Path: "/usr/local/bin/_ccy-start-claude", Source: "p.yml:4"},
+		{Path: "/usr/local/bin/_wsi-start", Source: "p.yml:5"},
 		{Path: "~/.local/bin/new-one", Source: "p.yml:6"},
 	}
 	installs = append(installs, Install{Path: "{{ kit_dir.path }}/tool", Source: "p.yml:7", Unplaced: true})
@@ -463,7 +333,7 @@ func TestCheckHoldsEachInstallToItsRow(t *testing.T) {
 	for _, want := range []string{
 		"~/.local/bin/ccy-token-usable: a MACHINE command on PATH without the _ccy- prefix",
 		"~/.local/bin/_wsi-postprocess: a HUMAN command",
-		"image:/usr/local/bin/_wsi-start: a MACHINE command on PATH without the _ccy- prefix",
+		"/usr/local/bin/_wsi-start: a MACHINE command on PATH without the _ccy- prefix",
 		"~/.local/bin/new-one (p.yml:6): installed onto PATH but not in " + TablePath,
 		"~/.local/bin/gone: no install of it was found",
 	} {

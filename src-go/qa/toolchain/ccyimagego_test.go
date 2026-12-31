@@ -26,8 +26,7 @@ import (
 //
 // The image is built by the ccy repository, so the image's Go is what the pinned release says:
 // the pin's ccy_image_go line, which a bump sets from the ARG GO_VERSION of the release tarball's
-// Dockerfile. This tree's frozen Dockerfile no longer builds the shipped image and is not read
-// (issue #615). The checksum of the Go download is the ccy repository's to check.
+// Dockerfile (issue #615). The checksum of the Go download is the ccy repository's to check.
 
 const (
 	ccyImageGoRule  = "ccy-image-go-behind"
@@ -244,12 +243,6 @@ func TestCCYImageGoRuleFiresOnNoToolchainLine(t *testing.T) {
 	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
 		srcGoModFile: "module m\n\ngo 1.26.0\n",
 	}), `the toolchain line "" names no Go release`)
-}
-
-func TestCCYImageGoRuleIgnoresTheFrozenDockerfile(t *testing.T) {
-	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
-		"files/var/local/claude-yolo/Dockerfile": "ARG GO_VERSION=\"1.20.0\"\n",
-	}))
 }
 
 func TestCCYImageGoRuleRefusesAPinWithNoImageGo(t *testing.T) {

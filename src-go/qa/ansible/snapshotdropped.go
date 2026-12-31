@@ -113,7 +113,7 @@ func hostCommands(fsys fs.FS) (map[string]bool, string) {
 		return names, ruleHead(commandclass.TablePath) + "cannot parse the class table: " + err.Error()
 	}
 	for _, r := range rows {
-		if !strings.HasPrefix(r.Path, commandclass.ImagePrefix) && commandclass.OnPath(r.Path) {
+		if commandclass.OnPath(r.Path) {
 			names[r.Name()] = true
 		}
 	}

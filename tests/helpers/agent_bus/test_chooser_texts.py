@@ -39,8 +39,6 @@ SCOPE = (
     "CLAUDE/Plan/[0-9]*/**/*.md",
     "src-go/**/usage*.txt",
     "src-go/**/*.go",
-    "files/var/local/claude-yolo/claude-yolo",
-    "files/var/local/claude-code/*.bash",
 )
 
 #: Path parts that are history or point-in-time reports, not texts a reader follows.

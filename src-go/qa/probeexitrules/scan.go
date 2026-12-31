@@ -112,7 +112,6 @@ func (g *gate) files(paths []string) (fileSets, error) {
 			return fileSets{}, err
 		}
 	}
-	sets = sets.without(isOwnedElsewhere)
 	if len(sets.py) == 0 || len(sets.sh) == 0 {
 		return fileSets{}, fmt.Errorf("discovery found %d Python and %d shell files; nothing would be checked", len(sets.py), len(sets.sh))
 	}
@@ -139,18 +138,6 @@ func (g *gate) addTracked(sets *fileSets, rel string, trees qatrees.Table) error
 	return err
 }
 
-func isOwnedElsewhere(rel string) bool {
-	under := func(dir string) bool { return strings.HasPrefix(rel, dir) }
-	return slices.ContainsFunc(ownedElsewhere, under) && !slices.ContainsFunc(ownedHere, under)
-}
-
-func (s fileSets) without(drop func(string) bool) fileSets {
-	return fileSets{
-		py: slices.DeleteFunc(s.py, drop), sh: slices.DeleteFunc(s.sh, drop),
-		tmpl: slices.DeleteFunc(s.tmpl, drop), yaml: slices.DeleteFunc(s.yaml, drop),
-	}
-}
-
 // isShellTemplate is a .j2 file that renders a shell script.
 func (g *gate) isShellTemplate(rel string) (bool, error) {
 	data, err := g.readFile(rel)
@@ -166,8 +153,8 @@ func (g *gate) discover(list string) ([]string, error) {
 }
 
 // classify sorts named files by how each is read: Python by name or shebang, YAML by name, a
-// template only when it renders shell, anything else as shell. A file under an excluded tree,
-// or in a tree another repository owns, is not judged.
+// template only when it renders shell, anything else as shell. A file under an excluded tree
+// is not judged.
 func (g *gate) classify(paths []string, trees qatrees.Table) (fileSets, error) {
 	var sets fileSets
 	seen := map[string]bool{}
@@ -176,7 +163,7 @@ func (g *gate) classify(paths []string, trees qatrees.Table) (fileSets, error) {
 		if err != nil {
 			return fileSets{}, err
 		}
-		if seen[rel] || isOwnedElsewhere(rel) {
+		if seen[rel] {
 			continue
 		}
 		seen[rel] = true

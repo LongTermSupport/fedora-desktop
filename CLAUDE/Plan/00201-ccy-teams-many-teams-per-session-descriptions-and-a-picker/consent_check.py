@@ -4,9 +4,9 @@
 The script drives `cc --teams` in a private tmux, answers its Element consent No and then Yes,
 and reads the pane (`tmux capture-pane -p -J`), `agent-bus seat choose` and `seat list`,
 `agent-bus list` and the consent record; this module judges what it read. The words it waits
-for are read from this checkout's product (the chooser's consent.go, the token chooser in
-token-management.bash), never copied, so a change of wording fails these tests rather than
-leaving a host run waiting for a screen that never comes. sudo's prompt is sudo's own.
+for are read from the product's source (the chooser's consent.go, the deployed token chooser
+token-management.bash), never copied, so a change of wording stops the run rather than leaving
+it waiting for a screen that never comes. sudo's prompt is sudo's own.
 Standard library only. Commands (stdout is the payload, reasons on stderr):
 
   screen PANE                       what the pane shows last: consent, declined, tokens, sudo or none
@@ -39,7 +39,8 @@ EXIT_NOT_YET = 3
 EXIT_USAGE = 64
 
 CONSENT_GO = "src-go/internal/teams/chooser/consent.go"
-TOKENS_BASH = "files/var/local/claude-yolo/lib/token-management.bash"
+#: The token chooser the host runs: the deployed launcher's, from the pinned ccy release.
+TOKENS_BASH = "/var/local/claude-yolo/lib/token-management.bash"
 #: sudo's own prompt, which no file here owns: sudo's default `[sudo] password for %p: `, and
 #: sudo-rs's `[sudo: authenticate] Password: `.
 SUDO_PROMPT_RE = re.compile(r"\[sudo\] password for [^\n:]*:|\[sudo: [^\]\n]*\] Password:")

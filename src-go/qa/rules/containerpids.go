@@ -42,8 +42,7 @@ unit, which caps all of them together), --pids-limit, --memory and --memory-rese
 Without --pids-limit the engine decides: podman gives 2048 threads, docker none, and a fork
 bomb inside a Claude Code session climbed to podman's 2048 in about ten seconds. Without the
 memory caps and the slice, the containers together took the host's memory and the desktop
-with it. The Go counterpart of the Semgrep rule ccy-container-default-pids-limit
-(CLAUDE/QA.md), which reads only bash.
+with it.
 
 Flagged: an argument list, a []string literal or the arguments of one call, whose first
 constant, after any leading non-constant arguments (a context, a program chosen at run time)

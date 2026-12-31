@@ -2,20 +2,13 @@
 # Test that ccy's informational options work from any directory, and that everything else
 # still refuses to run outside a git repository root.
 #
-# Runs the real launcher from THIS repo (not the deployed /var/local copy), from a scratch
-# directory that is not a repository, with HOME pointed at a scratch home and the container
-# engine replaced by a stub on PATH that refuses every call, so no real engine, image or
-# token store is touched.
-#
-# Every case runs against two launchers: the bash launcher as the checkout has it, and the pinned
-# ccy release (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task 4.3) laid out as
-# play-claude-yolo.yml installs it: the release's Go front, downloaded and refused unless its
-# sha256 is the pinned one, with the release tarball's launcher and the pin's ccy_libs beside it.
-# The front answers --help itself and hands the rest to its bash, so both must pass alike.
-# --version differs: the bash prints its version and hash, the release's front prints its tag;
-# -v is the bash's answer in both.
-# Last, the bash launcher by its source path from a scratch repository root, under a timeout and
-# a process ceiling: it refuses at once rather than ask itself (issue #478).
+# Runs the pinned ccy release (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task 4.3)
+# from a scratch directory that is not a repository, with HOME pointed at a scratch home and the
+# container engine replaced by a stub on PATH that refuses every call, so no real engine, image
+# or token store is touched. The release is laid out as play-claude-yolo.yml installs it: its Go
+# front, downloaded and refused unless its sha256 is the pinned one, with the release tarball's
+# launcher and the pin's ccy_libs beside it. --version prints the release's tag; -v is the bash
+# launcher's answer.
 #
 # WHY THIS EXISTS. The repository-root check ran before any option was read, so asking
 # `ccy --version` from a home directory failed with "Not in a git repository root
@@ -30,29 +23,13 @@ unset GIT_DIR GIT_WORK_TREE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-LAUNCHER="$REPO_ROOT/files/var/local/claude-yolo/claude-yolo"
 # shellcheck source-path=SCRIPTDIR source=lib/ccy-test-limits.bash
 . "$SCRIPT_DIR/lib/ccy-test-limits.bash" || exit 1
 # shellcheck source-path=SCRIPTDIR source=lib/ccy-test-release-pin.bash
 . "$SCRIPT_DIR/lib/ccy-test-release-pin.bash" || exit 1
 
-if [ ! -f "$LAUNCHER" ]; then
-    echo "FAIL: launcher not found at $LAUNCHER" >&2
-    exit 1
-fi
-# The bash launcher sources the lib/ beside it, so this suite judges every file in that tree.
-if [ ! -d "$REPO_ROOT/files/var/local/claude-yolo/lib" ]; then
-    echo "FAIL: the launcher's lib/ is missing beside $LAUNCHER" >&2
-    exit 1
-fi
-
 # launcher_version <launcher>: the version it carries, or nothing.
 launcher_version() { awk -F'"' '/^CCY_VERSION=/ { print $2; exit }' "$1"; }
-WANT_VERSION=$(launcher_version "$LAUNCHER")
-if [ -z "$WANT_VERSION" ]; then
-    echo "FAIL: could not read CCY_VERSION from $LAUNCHER" >&2
-    exit 1
-fi
 
 RELEASE_PIN="$REPO_ROOT/files/usr/local/share/ccy/ccy-release.pin"
 ccy_release_init || exit 1
@@ -306,8 +283,6 @@ cases() {
         "" "$(other_engine_calls)"
 }
 
-RUN=(bash "$LAUNCHER")
-cases bash "$WANT_VERSION" "ccy version $WANT_VERSION" yes
 RUN=("$RELEASE_DIR/claude-yolo")
 cases release "$RELEASE_VERSION" "$RELEASE_TAG" no
 
@@ -359,72 +334,6 @@ for cmd in "${release_commands[@]}"; do
             "$([[ "$(pin_value "$cmd-linux-$arch")" =~ ^[0-9a-f]{64}$ ]] && echo yes || echo no)"
     done
 done
-
-echo ""
-echo "=== [bash] run by its source path in a repository root, the launcher never asks itself ==="
-# Issue #478. Run by its source path, $SCRIPT_DIR/claude-yolo is the bash launcher itself, not
-# the Go front: a front flag it did not refuse would start the same launch again in a child,
-# which asks again, a fork chain that fills a container's memory. Each run here is bounded twice,
-# by timeout and by a process ceiling a little above what this user runs now, so a regression
-# fails the case instead of the machine.
-SELF_REPO="$SCRATCH/self-call-repo"
-if ! mkdir -p "$SELF_REPO" || ! git -C "$SELF_REPO" init -q; then
-    echo "FAIL: could not make the scratch repository $SELF_REPO" >&2
-    exit 1
-fi
-# user_procs — how many processes the kernel counts against this user's ceiling, found by
-# trying ceilings: it counts processes /proc here does not show (the same user elsewhere).
-user_procs() {
-    local lo=0 hi n
-    hi=$(ulimit -u)
-    [ "$hi" != unlimited ] || hi=4194304
-    while [ $((hi - lo)) -gt 1 ]; do
-        n=$(((lo + hi) / 2))
-        # timeout forks once and fails at once; bash's own fork would retry with back-off.
-        if (ulimit -u "$n" 2>/dev/null && exec timeout 5 true 2>/dev/null); then hi=$n; else lo=$n; fi
-    done
-    echo "$lo"
-}
-CEILING=$(($(user_procs) + 200))
-# run_bounded <args...> — the checkout's bash launcher, by its source path, from the scratch
-# repository root, under the process ceiling and the timeout.
-# A setup step that fails (the directory, the ceiling) exits SETUP_FAILED and is reported on its
-# own, never read as the launcher's exit 1.
-SETUP_FAILED=97
-run_bounded() {
-    RC=0
-    : >"$SCRATCH/stderr"
-    OUT=$(cd "$SELF_REPO" || exit "$SETUP_FAILED"
-        ulimit -u "$CEILING" || exit "$SETUP_FAILED"
-        exec env HOME="$FAKE_HOME" PATH="$STUB_BIN:$PATH" CCY_CONTAINER_ENGINE=podman \
-            timeout -k 5 20 bash "$LAUNCHER" "$@" 2>"$SCRATCH/stderr") || RC=$?
-    ERR=$(cat "$SCRATCH/stderr")
-    if [ "$RC" -eq "$SETUP_FAILED" ]; then
-        failed=$((failed + 1))
-        printf '  FAIL  [bash] the bounded run of ccy %s could not be set up (directory or process ceiling %s)\n' "$*" "$CEILING"
-    fi
-}
-# The questions the launcher itself asks the front.
-for flag in --read-launch-config --claude-versions --check-network; do
-    run_bounded "$flag"
-    check "[bash] ccy $flag exits 1 at once (not 124, the timeout)" "1" "$RC"
-    check "[bash] ccy $flag says the Go front answers it" "yes" "$(says "ccy $flag is answered by the Go front" "$ERR")"
-    check "[bash] ccy $flag says the launcher is not that front" "yes" "$(says "claude-yolo is this bash launcher itself" "$ERR")"
-    check "[bash] ccy $flag says how to run ccy, not CCY_LEGACY" "yes no" \
-        "$(says "Run ccy through the Go front" "$ERR") $(says "CCY_LEGACY" "$ERR")"
-done
-for flag in --checkout-files --checkout-file --env-local-copy; do
-    run_bounded "$flag" "$SELF_REPO" gitignore
-    check "[bash] ccy $flag exits 1 at once (not 124, the timeout)" "1" "$RC"
-    check "[bash] ccy $flag says the Go front answers it" "yes" "$(says "ccy $flag is answered by the Go front" "$ERR")"
-    check "[bash] ccy $flag says how to run ccy, not CCY_LEGACY" "yes no" \
-        "$(says "Run ccy through the Go front" "$ERR") $(says "CCY_LEGACY" "$ERR")"
-done
-run_bounded
-check "[bash] a launch by the source path exits 1 at once (not 124, the timeout)" "1" "$RC"
-check "[bash] it says the launcher is its own front" "yes" "$(says "claude-yolo is this bash launcher itself" "$ERR")"
-check "[bash] it says how to run ccy instead" "yes" "$(says "Run ccy through the Go front" "$ERR")"
-check "[bash] it writes nothing into the repository" "" "$(cd "$SELF_REPO" && find . -mindepth 1 -maxdepth 1 ! -name .git)"
 
 echo ""
 echo "=== [release] the way back ==="

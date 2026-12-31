@@ -744,8 +744,10 @@ func TestEveryRealDocsGateInputRunsTheDocsCheck(t *testing.T) {
 // Every linker a command-class row names in its runtime column is a file the gate reads, so a
 // change to it must run the command-class check: otherwise a diff-mode run that changes only the
 // linker (one that stops linking the row's path) never judges the row (Plan 00286). The linkers
-// are read from the live table, so a row added later is held without a change here.
+// are read from the live table, so a row added later is held without a change here. The set the
+// table names is pinned as well, so a table read that matches nothing cannot pass unnoticed.
 func TestEveryRealCommandClassLinkerRunsTheCommandClassCheck(t *testing.T) {
+	wantLinkers := []string{}
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -758,14 +760,17 @@ func TestEveryRealCommandClassLinkerRunsTheCommandClassCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(rows) == 0 {
+		t.Fatal("the class table has no row; the table read matched nothing")
+	}
 	var linkers []string
 	for _, row := range rows {
 		if l := row.Linker(); l != "" && !slices.Contains(linkers, l) {
 			linkers = append(linkers, l)
 		}
 	}
-	if len(linkers) == 0 {
-		t.Fatal("the class table names no runtime linker; the table read matched nothing")
+	if !slices.Equal(linkers, wantLinkers) {
+		t.Errorf("the class table names the runtime linkers %q, pinned %q: name the change in wantLinkers", linkers, wantLinkers)
 	}
 	s := &session{
 		env:     Env{Getenv: noEnv, Umask: keepUmask, Runner: &scriptedRunner{replies: map[string]proc.Result{}}, Stderr: &strings.Builder{}, Stdout: &strings.Builder{}},

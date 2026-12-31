@@ -2,8 +2,7 @@
 ACCEPTANCE-owner.md step 08: cc --teams's Element consent, No then Yes).
 
 Nothing here starts tmux, cc, sudo or a team: every command takes text or a temporary file. The
-product's texts are read from token-management.bash in this checkout and from consent.go's lines
-pinned below (its tree is lts-agentic-ccy's now), so a change of wording in the bash is caught here.
+product's texts are read from the lines pinned below (their source is lts-agentic-ccy's).
 
 Run from anywhere:
     python3 CLAUDE/Plan/00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker/test_consent_check.py
@@ -32,21 +31,24 @@ _SPEC.loader.exec_module(cc)
 H1 = "scratch201.1+desk.host"
 H2 = "scratch201.2+desk.host"
 
-#: The three lines of consent.go the checker reads, as they stood when its tree left this
-#: checkout for lts-agentic-ccy (Plan 00270 Task 4.4). The checker's judgements are held to them;
-#: token-management.bash is still read from this checkout.
+#: The three lines of consent.go and the one of token-management.bash the checker reads, as they
+#: stood when those trees left this checkout for lts-agentic-ccy (Plan 00270 Task 4.4). The
+#: checker's judgements are held to them.
 CONSENT_GO_PINNED = (
     "package chooser\n"
     '\tyes, err := c.Gum.Confirm(ctx, head, "Accept, and start "+who+"?", false)\n'
     '\t\tc.say("Not started. Nothing was recorded; cc --teams asks again next time.")\n'
     '\t\topening = strings.Join(handles, ", ") + " join their teams as its own member, and runs as you."\n'
 )
+TOKENS_BASH_PINNED = 'echo "Claude Code Token Selection for cc"\n'
 _read_product_texts = cc.product_texts
-cc.product_texts = functools.partial(_read_product_texts, consent_go=CONSENT_GO_PINNED)
+cc.product_texts = functools.partial(
+    _read_product_texts, consent_go=CONSENT_GO_PINNED, tokens_bash=TOKENS_BASH_PINNED
+)
 
 
 def texts() -> dict[str, str]:
-    """The product's texts as the module reads them: consent.go's pinned, the rest from this checkout."""
+    """The product's texts as the module reads them, from the pinned lines."""
     return cc.product_texts()
 
 
@@ -75,7 +77,7 @@ class ProductTexts(unittest.TestCase):
         with self.assertRaises(cc.Failed):
             cc.product_texts(consent_go="package chooser\n", tokens_bash='echo "Claude Code Token Selection for cc"\n')
         with self.assertRaises(cc.Failed):
-            cc.product_texts(tokens_bash="echo nothing\n")
+            _read_product_texts(consent_go=CONSENT_GO_PINNED, tokens_bash="echo nothing\n")
 
 
 class Screen(unittest.TestCase):

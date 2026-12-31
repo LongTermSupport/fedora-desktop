@@ -12,15 +12,11 @@
 //     row, such as a command renamed without its row);
 //   - a MACHINE row on PATH is not named `_<family>-` and carries no exemption;
 //   - a HUMAN or BOTH row is named with a leading `_`;
-//   - a package a global npm install in the Dockerfile installs has no line in NpmTablePath,
-//     which declares the commands each package puts on PATH, or a line names a package no
-//     global npm install installs (each declared command is then an install like any other);
 //   - a row's runtime column names a file that does not exist or does not hold the row's path,
 //     so a row is marked as linked at run time only by a program that links it; or it names
 //     the pinned ccy release (ReleaseRuntime), whose source is not here, and no release is pinned.
 //
-// A Dockerfile `for` loop over literal words is expanded, as a literal Ansible loop is.
-// A dest in a PATH directory whose name the gate cannot resolve (a loop over a variable, a
+// A literal Ansible loop is expanded. A dest in a PATH directory whose name the gate cannot resolve (a loop over a variable, a
 // variable passed in by an including play) is matched by its normalised text, so its row names
 // the template. A dest whose directory is a template is not placed; the plan's triage on the
 // machine lists what is really on PATH. Off PATH (libexec, /var/local, kit directories) nothing
@@ -52,13 +48,9 @@ const (
 	Both Class = "BOTH"
 )
 
-// ImagePrefix marks a path inside the ccy image rather than on the host.
-const ImagePrefix = "image:"
-
 // Row is one installed command.
 type Row struct {
-	// Path is where it lands: `~/` for the desktop user's home, an absolute host path, or
-	// ImagePrefix and an absolute path in the ccy image.
+	// Path is where it lands: `~/` for the desktop user's home, or an absolute path.
 	Path  string
 	Class Class
 	// Family is the human command a helper serves (ccy, wsi, git), fd for none; "" for `-`.
@@ -140,14 +132,14 @@ func dash(s string) string {
 }
 
 func checkPath(p string) error {
-	abs := strings.TrimPrefix(p, ImagePrefix)
+	abs := p
 	if abs != "" && abs[0] == homeMark {
 		// The table's home is the desktop user's, never this process's, so it is only stripped.
 		abs = abs[1:]
 	}
 	switch {
 	case !strings.HasPrefix(abs, "/"):
-		return fmt.Errorf("path %s is not ~/, absolute, or %s and absolute", p, ImagePrefix)
+		return fmt.Errorf("path %s is not ~/ or absolute", p)
 	case strings.HasSuffix(abs, "/"):
 		return fmt.Errorf("path %s names a directory, not a command", p)
 	case path.Clean(abs) != abs:
