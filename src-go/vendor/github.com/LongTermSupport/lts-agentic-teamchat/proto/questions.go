@@ -64,6 +64,24 @@ type IndexedQuestion struct {
 	Provisional    bool     `json:"-"`
 }
 
+// ThreadPosts counts the posts of question n's thread that the index still holds. It holds the
+// newest of the team's posts only, so it counts too few of a thread older than those, never too
+// many.
+func (x *QuestionIndex) ThreadPosts(n int64) int {
+	count := 0
+	for _, p := range x.posts.entries() {
+		if p.Q == n && p.T == postHumanThread {
+			count++
+		}
+	}
+	for _, a := range x.agents.entries() {
+		if a.Q == n {
+			count++
+		}
+	}
+	return count
+}
+
 // Waiting is A 10.4's waiting on a human: not closed, and a waiting post not yet answered.
 func (q IndexedQuestion) Waiting() bool { return !q.Closed && q.WaitingMs > 0 }
 

@@ -14,6 +14,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 	"github.com/LongTermSupport/lts-agentic-teamchat/proto"
@@ -102,10 +103,15 @@ func Validate(r Record, team paths.TeamID) error {
 
 // clip bounds a value quoted back from an untrusted file.
 func clip(s string) string {
-	if len(s) > 40 {
-		return s[:40] + "..."
+	s = strings.ToValidUTF8(s, "?")
+	if len(s) <= 40 {
+		return s
 	}
-	return strings.ToValidUTF8(s, "?")
+	n := 40
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "..."
 }
 
 // Add appends r to one store's list unless its item and seat are there already, which are never

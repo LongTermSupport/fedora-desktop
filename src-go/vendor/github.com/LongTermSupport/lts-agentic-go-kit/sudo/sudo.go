@@ -29,21 +29,58 @@ var (
 )
 
 // CheckPassword asks sudo whether pw is this user's password: "sudo -k -S -v", the cached
-// credential ignored, the password fed on stdin (never in argv), no prompt printed. A right one
-// leaves the credential cached, as Ready does. ErrWrongPassword is sudo refusing it; any other
-// error is sudo not running at all.
+// credential ignored, the password fed on stdin (never in argv), no prompt printed. With -k that
+// run updates no cached credential (sudo's manual), so a right password is fed to a second
+// "sudo -S -v", which caches it as Ready does; a wrong one runs nothing more and leaves any
+// credential already cached as it was. ErrWrongPassword is sudo refusing the password, told by
+// sudo's own words for it: its manual gives the exit status 1 to a refused password and to a
+// configuration, permission or syntax error alike (EXIT VALUE), so the status alone cannot say.
+// Any other error is sudo not running, another refusal, or not caching a password it accepted.
 func (s *Sudo) CheckPassword(ctx context.Context, pw execx.Secret) error {
-	_, err := s.Runner.Run(ctx, execx.Cmd{
-		Name: cmd, Args: []string{"-k", "-S", "-p", "", "-v"},
-		Feed: &execx.Feed{Secret: pw, After: "\n"},
-	})
-	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok {
-		return fmt.Errorf("%w (%w)", ErrWrongPassword, exitErr)
-	}
-	if err != nil {
+	if err := s.feedPassword(ctx, pw, "-k", "-S", "-p", "", "-v"); err != nil {
+		if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Signal == 0 && refusedPassword(exitErr.Stderr) {
+			return fmt.Errorf("%w (%w)", ErrWrongPassword, exitErr)
+		}
 		return fmt.Errorf("sudo -v: %w", err)
 	}
+	if err := s.feedPassword(ctx, pw, "-S", "-p", "", "-v"); err != nil {
+		return fmt.Errorf("sudo -v, caching the password it accepted: %w", err)
+	}
 	return nil
+}
+
+// refusedPassword is whether sudo's stderr is its refusal of a password: the retry line it prints
+// after a wrong one, or the count of incorrect attempts. They are English only under LC_ALL=C,
+// which feedPassword sets.
+func refusedPassword(stderr string) bool {
+	return strings.Contains(stderr, "Sorry, try again.") || strings.Contains(stderr, "incorrect password attempt")
+}
+
+// feedPassword runs sudo with args, pw fed on its stdin, its words in English so
+// refusedPassword can read them. Cmd.Env is added to the parent's environment (CleanEnv would
+// replace it), so PATH and the rest stay.
+func (s *Sudo) feedPassword(ctx context.Context, pw execx.Secret, args ...string) error {
+	_, err := s.Runner.Run(ctx, execx.Cmd{Name: cmd, Args: args, Env: []string{"LC_ALL=C"}, Feed: &execx.Feed{Secret: pw, After: "\n"}})
+	return err
+}
+
+// NeedsPassword is whether sudo would ask for a password now, whatever is cached: "sudo -k -n
+// true", which ignores the cached credential and updates none, so asking it changes nothing and
+// prints nothing. False is a command that ran without one. True is sudo's own line "sudo: a
+// password is required", as AsRoot judges it; any other outcome (another refusal, another exit
+// code, sudo not running) is the error, never an answer. The answer is for the command "true": a
+// sudoers rule may ask for a password for one command and not for another. The line is sudo's
+// English text, so under another language setting the answer is an error, never a wrong one.
+func (s *Sudo) NeedsPassword(ctx context.Context) (bool, error) {
+	res, err := s.Runner.Run(ctx, execx.Cmd{Name: cmd, Args: []string{"-k", "-n", "true"}})
+	if err == nil {
+		return false, nil
+	}
+	exitErr, ok := errors.AsType[*execx.ExitError](err)
+	if ok && exitErr.Code == 1 && asksForPassword(string(res.Stderr)) {
+		return true, nil
+	}
+	return false, fmt.Errorf("sudo -k -n true: %w", err)
 }
 
 // Sudo runs commands as root. Stdin is where a password would be typed; Term.Err is where

@@ -111,6 +111,9 @@ type Report struct {
 	Desired       ReportDesired `json:"desired"`
 	Store         string        `json:"store"`
 	NeedsRelaunch bool          `json:"needs_relaunch"`
+	// ModelVerdict is the keeper's judgement of the session's model against the floor of its
+	// launch (unverified, ok or below), null for a launch without a floor.
+	ModelVerdict *string `json:"model_verdict"`
 }
 
 // ReportDesired is the last read of the desired membership: the generation applied, and why
@@ -130,7 +133,7 @@ func (r Report) Encode() ([]byte, error) {
 // DecodeReport reads report.json strictly. A keeper built before R60 writes no "down", and the
 // host is updated before a running session's image, so that report is read with down null.
 func DecodeReport(data []byte) (Report, error) {
-	data, limit := withDownNull(data)
+	data, limit := withLegacyNulls(data)
 	var r Report
 	if err := decodeStrict(reportFile, data, limit, &r, func(c *rules) { r.check(c) }); err != nil {
 		return Report{}, err
@@ -138,13 +141,17 @@ func DecodeReport(data []byte) (Report, error) {
 	return r, nil
 }
 
-// downNull is the member withDownNull adds to a report that has no "down".
-const downNull = `,"down":null`
+// legacyNulls are the optional keys a keeper built before them does not write, each with the
+// member added to a report that lacks it: "down" (R60) and "model_verdict" (Plan 00003 Task 3.3).
+var legacyNulls = []struct{ key, member string }{
+	{"down", `,"down":null`},
+	{"model_verdict", `,"model_verdict":null`},
+}
 
-// withDownNull is data with "down":null added when it is an object within MaxReport that has
-// other members and no "down", and the cap to read it by; any other data is left to the
-// strict decode to judge.
-func withDownNull(data []byte) ([]byte, int) {
+// withLegacyNulls is data with each of legacyNulls' keys added as null when it is an object within
+// MaxReport that has other members and lacks the key, and the cap to read it by; any other data
+// is left to the strict decode to judge.
+func withLegacyNulls(data []byte) ([]byte, int) {
 	if len(data) > MaxReport {
 		return data, MaxReport
 	}
@@ -152,13 +159,17 @@ func withDownNull(data []byte) ([]byte, int) {
 	if err != nil || v.Kind() != proto.KindObject || len(v.Members()) == 0 {
 		return data, MaxReport
 	}
-	if _, ok := v.Get("down"); ok {
-		return data, MaxReport
+	limit := MaxReport
+	for _, n := range legacyNulls {
+		if _, ok := v.Get(n.key); ok {
+			continue
+		}
+		end := bytes.LastIndexByte(data, '}')
+		out := make([]byte, 0, len(data)+len(n.member))
+		data = append(append(append(out, data[:end]...), n.member...), data[end:]...)
+		limit += len(n.member)
 	}
-	end := bytes.LastIndexByte(data, '}')
-	out := make([]byte, 0, len(data)+len(downNull))
-	out = append(append(append(out, data[:end]...), downNull...), data[end:]...)
-	return out, MaxReport + len(downNull)
+	return data, limit
 }
 
 func (r Report) check(c *rules) {
@@ -179,4 +190,5 @@ func (r Report) check(c *rules) {
 	c.need((d.Code == nil) == (d.State == DesiredApplied), "desired.code is not null exactly when applied")
 	c.need(optionalOf(d.Code, desiredCodes), "desired.code is not json, schema, version, seat or missing")
 	c.need(r.Store == StoreOK || r.Store == StoreRefused, "store is not ok or refused")
+	c.need(optionalOf(r.ModelVerdict, verdictStates), "model_verdict is not unverified, ok, below or null")
 }

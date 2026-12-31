@@ -4,21 +4,23 @@
 # teamchat the pinned ccy release's image carries (ccy-release.pin's ccy_teamchat_version; the
 # ccy-release-drift test in src-go/qa/toolchain holds the two equal), or host seats and container
 # seats run two releases side by side.
-# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.72
+# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.78
 #
 # The play and the image download each binary for the target's architecture and refuse it unless
 # its sha256 is the one below; these reviewed pins are the integrity proof, so nothing about trust
 # is read from the network at install time. A bump takes the sums from the release's sha256sums.txt
 # after verifying that file's signature with the teamchat release key (ssh-keygen -Y verify -I
-# release -n file), and teamchat_source_digest from what the binaries print (the tagged
+# release -n file; the repository keeps no tag signer list, so a tag is not verified against one:
+# v0.1.78's is validly signed by the ccy release-tag key, an inference, and the assets rest on the
+# signed sums), and teamchat_source_digest from what the binaries print (the tagged
 # commit's tree, which names their files and the member kit's directory on the host; the image
 # takes the kit's plugin from the tagged commit only when its tree is this one). A version
 # bump changes every line below. The play reads this file as YAML on the controller.
 # Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
-teamchat_version: v0.1.72
-teamchat_source_digest: bec2df486ad8c548046ae7e0b646cd45d8b1f191
+teamchat_version: v0.1.78
+teamchat_source_digest: 2b4d37831652940b647b0873a9c65f362ced4b63
 teamchat_sha256:
-  teamchat-admin-linux-amd64: 1b56f1598caa6337e2d285432bf3690b29969fe8afad2c0d0a4ecbae781dd3cf
-  teamchat-admin-linux-arm64: 9dcc53a04ae35ea11a348c61a3b1224b5b268d9043feedad3ca749ad1eb55ddb
-  teamchat-linux-amd64: 3445388339b7509c835ef7fdf2383ce1559b1897e79471fb726e5738b6521c30
-  teamchat-linux-arm64: 44d1effea164c707237899789ddeefd3a965ff039c9033830326b70941058887
+  teamchat-admin-linux-amd64: 6482d9c8b4cdc2abf603033642aa9dd39a657b737abaeb5dfc2c6d7f4f36502c
+  teamchat-admin-linux-arm64: d99c512b8eac8f1e42542ca4a59f68e53e54d4ce517c38352038ebbf0df21aa9
+  teamchat-linux-amd64: 7c085f9eea761a866d9211484c724d47ace468ccaf732f254bae286e25e13267
+  teamchat-linux-arm64: b045a248dadb2103945620b99d52c7acfda5b28f65119a2014466cb7a002b500

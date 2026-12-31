@@ -18,7 +18,7 @@ import (
 const FieldTeam = keyTeam
 
 // gatedFields are the security fields of AG1, in the order AG3 lists their differences.
-var gatedFields = []string{keyHumans, keyCoordinator, keyStandbys, keyDuties, keyNetworks, keyURL, keyTrust, keyLXCMembers, keyPolicy}
+var gatedFields = []string{keyHumans, keyCoordinator, keyStandbys, keyComms, keyDuties, keyNetworks, keyURL, keyTrust, keyLXCMembers, keyPolicy}
 
 // approvedRequired are the gated fields every `approved.json` holds; `duties` and `policy` are
 // optional there, so a file written before they existed reads as approving none.
@@ -94,6 +94,8 @@ type Gated struct {
 	Coordinator string
 	// Standbys are the declared standbys (Plan 00002), compared in order; nil for none.
 	Standbys []string
+	// Comms is the declared mail channel (Plan 00024), the zero value for none.
+	Comms proto.Comms
 	// Duties are the declared duty overrides (PROPOSAL-seat-kinds.md OD3), nil for none.
 	Duties map[string]duty.Duty
 	// Policy is the declared policy (Plan 00003), the zero value for none.
@@ -110,7 +112,7 @@ type Gated struct {
 func (in Input) Gated() Gated {
 	g := Gated{
 		Humans: sorted(in.Team.Humans), Coordinator: in.Team.Coordinator, Duties: maps.Clone(in.Team.Duties),
-		Standbys: slices.Clone(in.Team.Standbys),
+		Standbys: slices.Clone(in.Team.Standbys), Comms: in.Team.Comms,
 		Policy:   in.Team.Policy.clone(),
 		Networks: sorted(in.Team.Networks),
 		URL:      in.Team.URL, Trust: in.Team.Trust,
@@ -178,6 +180,8 @@ func (g Gated) scalar(field string) string {
 			return none
 		}
 		return strings.Join(g.Standbys, ",")
+	case keyComms:
+		return commsText(g.Comms)
 	case keyURL:
 		return g.URL
 	case keyPolicy:
@@ -347,6 +351,8 @@ func applyChange(approved *Gated, ch Change) (Gated, error) {
 		}
 	case keyStandbys:
 		g.Standbys, err = changeStandbys(g.Standbys, g.Coordinator, g.Duties, ch)
+	case keyComms:
+		g.Comms, err = changeComms(g.Comms, ch)
 	case keyDuties:
 		g.Duties, err = changeDuties(g.Duties, g.Coordinator, ch)
 	case keyPolicy:
@@ -479,6 +485,9 @@ func (g Gated) value() proto.Value {
 	if len(g.Standbys) > 0 {
 		members = append(members, proto.M(keyStandbys, strArray(g.Standbys)))
 	}
+	if g.Comms != (proto.Comms{}) {
+		members = append(members, proto.M(keyComms, commsObject(g.Comms)))
+	}
 	if len(g.Duties) > 0 {
 		members = append(members, proto.M(keyDuties, dutiesValue(g.Duties)))
 	}
@@ -535,7 +544,7 @@ func parseApprovedObject(raw string) (Gated, error) {
 
 // readGated reads the `approved` object by the declaration's value rules.
 func readGated(n node) (Gated, error) {
-	f, err := n.object(approvedRequired, keyStandbys, keyDuties, keyPolicy)
+	f, err := n.object(approvedRequired, keyStandbys, keyComms, keyDuties, keyPolicy)
 	if err != nil {
 		return Gated{}, err
 	}
@@ -548,20 +557,7 @@ func readGated(n node) (Gated, error) {
 			return Gated{}, err
 		}
 	}
-	if f.has(keyDuties) {
-		if g.Duties, err = f.at(keyDuties).duties(); err != nil {
-			return Gated{}, err
-		}
-	}
-	if err = checkDuties(g.Coordinator, g.Duties, f); err != nil {
-		return Gated{}, err
-	}
-	if f.has(keyStandbys) {
-		if g.Standbys, err = f.at(keyStandbys).standbys(); err != nil {
-			return Gated{}, err
-		}
-	}
-	if err = checkStandbys(g.Coordinator, g.Standbys, g.Duties, f); err != nil {
+	if err = readSeats(f, &g); err != nil {
 		return Gated{}, err
 	}
 	if f.has(keyPolicy) {
@@ -583,6 +579,33 @@ func readGated(n node) (Gated, error) {
 	}
 	g.Humans, g.Networks = sorted(g.Humans), sorted(g.Networks)
 	return g, nil
+}
+
+// readSeats reads the keys that name seats, each checked against the ones read before it: duties,
+// then standbys, then the comms accounts, which may name none of the seats the others hold.
+func readSeats(f fields, g *Gated) (err error) {
+	if f.has(keyDuties) {
+		if g.Duties, err = f.at(keyDuties).duties(); err != nil {
+			return err
+		}
+	}
+	if err = checkDuties(g.Coordinator, g.Duties, f); err != nil {
+		return err
+	}
+	if f.has(keyStandbys) {
+		if g.Standbys, err = f.at(keyStandbys).standbys(); err != nil {
+			return err
+		}
+	}
+	if err = checkStandbys(g.Coordinator, g.Standbys, g.Duties, f); err != nil {
+		return err
+	}
+	if f.has(keyComms) {
+		if g.Comms, err = f.at(keyComms).comms(); err != nil {
+			return err
+		}
+	}
+	return checkComms(g.Comms, g.Coordinator, g.Standbys, g.Duties, f)
 }
 
 func readLXCEntries(n node) ([]LXCEntry, error) {

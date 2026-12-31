@@ -33,6 +33,33 @@ type Session struct {
 	Told       Told        `json:"told"`
 	FrameTold  bool        `json:"frame_told"`
 	Unusable   Unusable    `json:"unusable"`
+	// Refused is the last process the link refused as a second Claude Code in this run (issue
+	// 183), null until one was; the key is omitted then, so a file written before it reads as it
+	// was. A binary from before it refuses a file that has it as an unknown key, which is held to
+	// no harm while one run's processes are one binary.
+	Refused *RefusedClaude `json:"refused_claude,omitempty"`
+}
+
+// maxRefusedCount is the largest count the file holds: the largest integer a strict reader of
+// JSON keeps exactly.
+const maxRefusedCount = 1<<53 - 1
+
+// RefusedClaude is a process the link refused as a second Claude Code, by its pid and start time
+// (so a reused pid is never taken for it), when this record was last written, and how many of its facts were
+// refused. The count is kept in memory between writes and written at the first refusal and each
+// power of ten, so it is a floor of the refusals, never a ceiling.
+type RefusedClaude struct {
+	PID        int   `json:"pid"`
+	StartTicks int64 `json:"start_ticks"`
+	AtMS       int64 `json:"at_ms"`
+	Count      int64 `json:"count"`
+}
+
+// Process is the refused process as a Process, to be told from the run's own.
+func (r RefusedClaude) Process() Process { return Process{PID: r.PID, StartTicks: r.StartTicks} }
+
+func (r RefusedClaude) valid() bool {
+	return r.Process().valid() && validMS(r.AtMS) && r.Count >= 1 && r.Count <= maxRefusedCount
 }
 
 // StopGuard is the Stop hook's state: the digest of what it last held the session for, and
@@ -179,6 +206,11 @@ func (s Session) check(c *rules) {
 	c.need(s.Unusable.HookStdin >= 0 && s.Unusable.Render >= 0, "an unusable count is negative")
 	c.need(validLast(s.Unusable.HookStdin, s.Unusable.HookLast),
 		"unusable.hook_last is not null exactly when hook_stdin is 0, or not a hook event, reason and size")
+	if r := s.Refused; r != nil {
+		c.need(s.Started(), "refused_claude is set on a session that has no Claude Code")
+		c.need(r.valid(), "refused_claude is not a process, a time and a count of one or more")
+		c.need(s.Claude == nil || r.Process() != *s.Claude, "refused_claude is the run's own Claude Code")
+	}
 }
 
 // checkNotKnown holds not_known to a list of distinct teams that are not told a role, within

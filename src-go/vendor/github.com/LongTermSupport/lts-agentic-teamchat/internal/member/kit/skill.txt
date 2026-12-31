@@ -134,7 +134,7 @@ preference) and Options:. --for names the seats waiting on the answer, --re the 
 
 `teamchat thread Q<n>` posts in the question's thread, notifying the humans (--note: quietly);
 `teamchat close Q<n>` closes it, `teamchat retitle Q<n>` retitles it from stdin,
-`teamchat bump --waiting` reminds humans.
+`teamchat questions --digest` reports waits.
 
 A hook line saying your question or post was not counted: run `teamchat questions`, ask again.
 

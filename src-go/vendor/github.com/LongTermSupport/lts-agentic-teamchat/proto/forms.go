@@ -13,6 +13,8 @@ import (
 // is wrong for the session; it never quotes the refused text, which may hold a secret.
 type RefusalError struct {
 	Reason, Detail string
+	// Line is the line of the refused text a secret refusal found, from 1; 0 for none.
+	Line int
 }
 
 func (r *RefusalError) Error() string {
