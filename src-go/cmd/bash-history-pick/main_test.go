@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/historypick"
@@ -26,6 +27,19 @@ func TestRunWiresTheEnvironmentAndTheFileMarker(t *testing.T) {
 	moved, err := historypick.FileMarker{}.Exists(marker)
 	if err != nil || !moved {
 		t.Errorf("marker after down: %v, %v; want set", moved, err)
+	}
+}
+
+// TestMainExitsOnceWithTheCodeRunReturned: main hands run's code to exit, once.
+func TestMainExitsOnceWithTheCodeRunReturned(t *testing.T) {
+	var codes []int
+	oldExit, oldArgs := exit, os.Args
+	t.Cleanup(func() { exit, os.Args = oldExit, oldArgs })
+	exit = func(code int) { codes = append(codes, code) }
+	os.Args = []string{"_bash-history-pick"}
+	main()
+	if len(codes) != 1 || codes[0] != int(term.ExitUsage) {
+		t.Errorf("main called exit with %v; want one call with %d", codes, int(term.ExitUsage))
 	}
 }
 
