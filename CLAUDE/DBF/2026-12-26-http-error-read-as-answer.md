@@ -10,7 +10,7 @@ name; the forms they do not see are listed there as limits.
 
 The three curl requests the first search found are fixed; the three shell requests that were left in a
 third-party tool's installed scripts take the fail flag since that tool's newer deploy landed here.
-The second, independent search found four more instances of the wider class that no rule here reads
+The third search, an independent one (below), found four more instances of the wider class that no rule here reads
 (two Ansible `uri` tasks whose `failed_when: false` clears the status check, and two curl examples in a
 shipped guide); they are not yet fixed, and the commits that fix them are named below when they exist.
 
@@ -26,7 +26,7 @@ away, are in the catalogue sections.
 The next wider shell rule, every curl with neither a fail flag nor a printed status, was not built: it
 would report a request that asks only whether anything answers, where any answer is the one wanted.
 The next wider Go rule, an answer from Go's own HTTP client whose status is not judged, was not
-built. The reason is the second, independent search ([its report](2026-12-31-http-error-read-as-answer-search-2.md)):
+built. The reason is the third search ([its report](2026-12-31-http-error-read-as-answer-search-3.md)):
 it read the first-party Go code that makes a request and found none whose status goes unread (the
 client in `internal/toolrange` accepts only a 200, the `curl` commands built in Go carry a fail flag
 or read the printed status). That is a finding about this repository today, not a reason the class
@@ -56,6 +56,19 @@ changed.
 What each found: the author's search found the three requests; the second found none further in this
 repository's own code, and raised four forms the shell rule read wrongly, which the first had not
 tried. No search ran before the shell rule was written, so none was independent of it.
+
+A third search was made after the rules, by a general-purpose agent briefed with the class sentence
+and its hazard only, kept out of the rules' own files, the earlier records and the earlier findings,
+and told to use at least two techniques (a text search for every request maker, a read of the places
+that consume the result, and a check of what each tool does with an HTTP error by itself). Its
+[report](2026-12-31-http-error-read-as-answer-search-3.md) lists four instances, 28 rows of
+non-instances with their reasons, and one uncertain case. The four instances are two Ansible `uri`
+tasks in `play-photography.yml` whose `failed_when: false` clears the status check before the result
+is read, and two `RUN curl` examples in the shipped container guide. The uncertain one, U1, is a lab
+probe in a plan folder that passes when the word `versions` is in the body, whatever the status; it
+installs nothing, and it is not counted as an instance. The second search said it had covered
+playbooks and documentation and found none of the four, so what it called complete was not: its
+"no further request in the class" holds for curl in the forms it read, not for the class.
 
 A conformance review of an earlier state of this work did not approve it. Its text is not kept in
 this repository, so this record cannot show that each finding was answered; the commits named below
