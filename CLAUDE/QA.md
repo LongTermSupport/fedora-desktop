@@ -2692,10 +2692,13 @@ curl's. Quoted text gives no flag and ends nothing, so a bracket or a semicolon 
 text. Options held in a variable or an array are a finding. A comment is not read. Single-quoted
 shell is read as code, so documentation quoted there is refused too. The Go half is [project_curl_no_fail](GoProjectRules.md#project_curl_no_fail).
 
-**An answer thrown away.** The two halves differ on `-o /dev/null` on purpose. This rule is about an
-answer that is read, and a script that throws it away asks only whether something answers, which an
-HTTP error does too. The Go rule judges the whole request, because its caller goes on from the exit
-status: there `-o /dev/null` still needs `--fail` or a printed status.
+**An answer thrown away.** The two halves differ on `-o /dev/null` on purpose, and the shell half's
+exemption is wider than its reason. This rule is about an answer that is read. A script that throws
+the body away to ask whether the host answers at all gets what it asked from an HTTP error too, but
+the rule cannot tell that from a script that throws the body away to ask whether a resource exists
+(a 404 then reads as present): it excepts every `-o /dev/null`, so the second form is a known gap,
+not a case the reason covers. The Go rule judges the whole request, because its caller goes on from
+the exit status: there `-o /dev/null` still needs `--fail` or a printed status.
 
 **Why it is banned.** curl exits 0 when the server answers with an HTTP error, so the error page is
 taken for the answer (issue #801).

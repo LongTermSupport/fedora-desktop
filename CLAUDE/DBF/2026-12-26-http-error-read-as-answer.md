@@ -8,8 +8,11 @@ A request made with curl whose HTTP error is taken for its answer, because curl 
 and the HTTP status is not printed. The rules see the request in the forms their catalogue sections
 name; the forms they do not see are listed there as limits.
 
-No known instance remains. The three shell requests that were left in a third-party tool's installed
-scripts take the fail flag since that tool's newer deploy landed here.
+The three curl requests the first search found are fixed; the three shell requests that were left in a
+third-party tool's installed scripts take the fail flag since that tool's newer deploy landed here.
+The second, independent search found four more instances of the wider class that no rule here reads
+(two Ansible `uri` tasks whose `failed_when: false` clears the status check, and two curl examples in a
+shipped guide); they are not yet fixed, and the commits that fix them are named below when they exist.
 
 ## The rules
 
@@ -23,7 +26,13 @@ away, are in the catalogue sections.
 The next wider shell rule, every curl with neither a fail flag nor a printed status, was not built: it
 would report a request that asks only whether anything answers, where any answer is the one wanted.
 The next wider Go rule, an answer from Go's own HTTP client whose status is not judged, was not
-built: the class is a curl request.
+built. The reason is the second, independent search ([its report](2026-12-31-http-error-read-as-answer-search-2.md)):
+it read the first-party Go code that makes a request and found none whose status goes unread (the
+client in `internal/toolrange` accepts only a 200, the `curl` commands built in Go carry a fail flag
+or read the printed status). That is a finding about this repository today, not a reason the class
+could not arise in Go, so the rule is not built and not ruled out. The same search did not review
+calls of the `gh` command, because a hook refused the search: that no such call is an instance is
+not shown.
 
 ## The sweep
 
