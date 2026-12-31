@@ -59,7 +59,60 @@ type Roster struct {
 	Forge         Forge
 	Limits        Limits
 	Failover      Failover
+	Comms         Comms
 	Policy        Policy
+}
+
+// Comms is the roster's optional `comms` key (Plan 00024): the two accounts of a team's comms
+// adapter, the reader that posts checked summaries in mail-in and the sender that acts in
+// mail-out. Both are ordinary workers in the members list, so a reader from before the key sees
+// plain workers with authority none and ignores the key. The zero value is a team that declares
+// none, written as no key; the key and the two comms rooms go together.
+type Comms struct {
+	Reader, Sender string
+	// RoomSeat is the one seat that reads the proxy's short strings in mail-in. It is a member of
+	// mail-in and of no other room the coordinator reads but main, and never of mail-out.
+	RoomSeat string
+}
+
+func (c Comms) set() bool { return c.Reader != "" || c.Sender != "" || c.RoomSeat != "" }
+
+// Encode is the comms key's object.
+func (c Comms) Encode() Value {
+	return Obj(M("reader", Str(c.Reader)), M("sender", Str(c.Sender)), M("room_seat", Str(c.RoomSeat)))
+}
+
+func decodeComms(f *fields) Comms {
+	obj, ok := f.object("comms", true, "comms")
+	if !ok {
+		return Comms{}
+	}
+	cf := readFields(obj, "comms")
+	c := Comms{Reader: cf.str("reader", true, "comms"), Sender: cf.str("sender", true, "comms"), RoomSeat: cf.str("room_seat", true, "comms")}
+	f.fail(cf.rule)
+	return c
+}
+
+// validComms is whether the key is absent with no mail room, or names three distinct member
+// workers (reader, sender, room seat), not parked and not a failover seat, with both mail rooms
+// present.
+func (r Roster) validComms() bool {
+	c := r.Comms
+	if !c.set() {
+		return r.Rooms.MailIn == "" && r.Rooms.MailOut == ""
+	}
+	seats := []string{c.Reader, c.Sender, c.RoomSeat}
+	if slices.Contains(seats, "") || r.Rooms.MailIn == "" || r.Rooms.MailOut == "" || len(sortedUnion(seats, nil)) != len(seats) {
+		return false
+	}
+	fo := append([]string{r.Failover.Primary}, r.Failover.Standbys...)
+	for _, id := range seats {
+		m, ok := r.Members[id]
+		if !ok || m.Role != RoleWorker || m.Parked || slices.Contains(fo, id) {
+			return false
+		}
+	}
+	return true
 }
 
 // Failover is the roster's optional `failover` key (Plan 00002): the declared primary coordinator,
@@ -104,6 +157,9 @@ func (r Roster) RestartReceiptFrom(target, sender string) bool {
 // team record written before meta existed has none, and Encode writes it only when set.
 type SideRooms struct {
 	Reports, Questions, Meta string
+	// MailIn and MailOut are the two comms rooms (Plan 00024): both set or neither, each its own
+	// room. A reader from before them ignores their keys.
+	MailIn, MailOut string
 }
 
 // Forge is the roster's `forge` section: the allow-list of A 9.2. C decodes a declaration's
@@ -158,6 +214,9 @@ func DecodeRoster(v Value, server, team, mainRoom string) (Roster, error) {
 	}
 	if f.has("failover") {
 		r.Failover = decodeFailover(f)
+	}
+	if f.has("comms") {
+		r.Comms = decodeComms(f)
 	}
 	if f.has("policy") {
 		r.Policy = decodePolicy(f)
@@ -232,6 +291,7 @@ func decodeRooms(f *fields, obj Value) SideRooms {
 	rf := readFields(obj, "shape")
 	rooms := SideRooms{
 		Reports: rf.str("reports", true, "shape"), Questions: rf.str("questions", true, "shape"), Meta: rf.str("meta", false, "shape"),
+		MailIn: rf.str("mail_in", false, "shape"), MailOut: rf.str("mail_out", false, "shape"),
 	}
 	f.fail(rf.rule)
 	return rooms
@@ -339,6 +399,7 @@ func (r Roster) Validate(server, team, mainRoom string) error {
 		{r.validFailover(), "failover"},
 		{r.validPolicy(), rulePolicy},
 		{validSideRooms(r.Rooms, mainRoom), "rooms"},
+		{r.validComms(), "comms"},
 	}
 	for _, c := range checks {
 		if !c.ok {
@@ -354,10 +415,23 @@ func (r Roster) Validate(server, team, mainRoom string) error {
 func validSideRooms(rooms SideRooms, mainRoom string) bool {
 	ok := ValidRoomID(rooms.Reports) && ValidRoomID(rooms.Questions) && rooms.Reports != rooms.Questions &&
 		rooms.Reports != mainRoom && rooms.Questions != mainRoom
-	if rooms.Meta == "" {
-		return ok
+	if rooms.Meta != "" {
+		ok = ok && ValidRoomID(rooms.Meta) && !slices.Contains([]string{mainRoom, rooms.Reports, rooms.Questions}, rooms.Meta)
 	}
-	return ok && ValidRoomID(rooms.Meta) && !slices.Contains([]string{mainRoom, rooms.Reports, rooms.Questions}, rooms.Meta)
+	return ok && validMailRooms(rooms, mainRoom)
+}
+
+// validMailRooms holds the two comms rooms to both or neither, each a room ID of its own: not main,
+// not another side room, not each other.
+func validMailRooms(rooms SideRooms, mainRoom string) bool {
+	if rooms.MailIn == "" && rooms.MailOut == "" {
+		return true
+	}
+	if !ValidRoomID(rooms.MailIn) || !ValidRoomID(rooms.MailOut) || rooms.MailIn == rooms.MailOut {
+		return false
+	}
+	taken := []string{mainRoom, rooms.Reports, rooms.Questions, rooms.Meta}
+	return !slices.Contains(taken, rooms.MailIn) && !slices.Contains(taken, rooms.MailOut)
 }
 
 // ID is the side room of purpose's ID, "" for main or a purpose that is not a room's.
@@ -369,15 +443,22 @@ func (rooms SideRooms) ID(purpose string) string {
 		return rooms.Questions
 	case PurposeMeta:
 		return rooms.Meta
+	case PurposeMailIn:
+		return rooms.MailIn
+	case PurposeMailOut:
+		return rooms.MailOut
 	}
 	return ""
 }
 
-// Encode is the roster's `rooms` section, `meta` only when set.
+// Encode is the roster's `rooms` section, `meta` and the two comms rooms only when set.
 func (rooms SideRooms) Encode() Value {
 	members := []Member{M("reports", Str(rooms.Reports)), M("questions", Str(rooms.Questions))}
 	if rooms.Meta != "" {
 		members = append(members, M("meta", Str(rooms.Meta)))
+	}
+	if rooms.MailIn != "" {
+		members = append(members, M("mail_in", Str(rooms.MailIn)), M("mail_out", Str(rooms.MailOut)))
 	}
 	return Obj(members...)
 }
@@ -448,6 +529,9 @@ func (r Roster) Encode() Value {
 	}
 	if r.Failover.set() {
 		out = append(out, M("failover", r.Failover.Encode()))
+	}
+	if r.Comms.set() {
+		out = append(out, M("comms", r.Comms.Encode()))
 	}
 	if !r.Policy.IsZero() {
 		out = append(out, M("policy", r.Policy.Encode()))

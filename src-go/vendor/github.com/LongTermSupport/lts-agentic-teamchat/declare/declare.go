@@ -116,6 +116,9 @@ type Team struct {
 	// Standbys are the seats that stand in for the coordinator (Plan 00002 Task 1.1): none, or one
 	// entry, never the coordinator itself.
 	Standbys []string
+	// Comms is the mail channel's three accounts (Plan 00024 Task 1.8), the zero value when the
+	// team declares none.
+	Comms proto.Comms
 	// Duties are the declared duty overrides by member handle, nil when the team declares none
 	// (PROPOSAL-seat-kinds.md); DutyOf is a member's duty.
 	Duties map[string]duty.Duty
@@ -398,7 +401,7 @@ func ValidRoute(s string) bool {
 
 var teamOptional = []string{
 	keyName, keyPurge, keyPort, keyServerName, keyDescription, keyNetworks, keyURL,
-	keyHumans, keyCoordinator, keyStandbys, keyDuties, keyPolicy, keyModels, keyNicknames, keyReceiptSenders, keyTrust, keyColour, keyCarriedFrom, keyConnectionsPerSource,
+	keyHumans, keyCoordinator, keyStandbys, keyComms, keyDuties, keyPolicy, keyModels, keyNicknames, keyReceiptSenders, keyTrust, keyColour, keyCarriedFrom, keyConnectionsPerSource,
 }
 
 // readTeam reads one team entry (DR3).
@@ -478,6 +481,7 @@ func readValues(t *Team, f fields, address string) error {
 		{keyHumans, func(n node) error { t.Humans, err = n.humans(); return err }},
 		{keyCoordinator, func(n node) error { t.Coordinator, err = n.coordinator(); return err }},
 		{keyStandbys, func(n node) error { t.Standbys, err = n.standbys(); return err }},
+		{keyComms, func(n node) error { t.Comms, err = n.comms(); return err }},
 		{keyDuties, func(n node) error { t.Duties, err = n.duties(); return err }},
 		{keyPolicy, func(n node) error { t.Policy, err = n.policy(t.Humans); return err }},
 		{keyModels, func(n node) error { t.Models, err = n.models(); return err }},
@@ -504,7 +508,13 @@ func readValues(t *Team, f fields, address string) error {
 	if err := checkStandbys(t.Coordinator, t.Standbys, t.Duties, f); err != nil {
 		return err
 	}
+	if err := checkComms(t.Comms, t.Coordinator, t.Standbys, t.Duties, f); err != nil {
+		return err
+	}
 	if err := checkModels(*t, f); err != nil {
+		return err
+	}
+	if err := checkReceiptSenders(t.Humans, t.ReceiptSenders, f); err != nil {
 		return err
 	}
 	if t.State != StatePresent {

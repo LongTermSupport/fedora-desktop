@@ -37,6 +37,10 @@ type Contract struct {
 	Role      Role
 	OnWire    bool
 	NeedsHost bool
+	// VerdictSender is whether a verdict of a seat of this role is accepted: the roster classes it as
+	// a coordinator or a worker. HoldsFloor is whether a seat of this role holds a model floor, so is
+	// judged and told of a verdict below it. Each role chooses both (Plan 00003 Task 3.7).
+	VerdictSender, HoldsFloor bool
 	// Default and Absolute are the floor a team gets when it declares none, and the floor no team
 	// may go below.
 	Default, Absolute modelladder.Floor
@@ -56,16 +60,17 @@ func (c Contract) AbsoluteFloor() (modelladder.Floor, bool) {
 // absolute floor is sonnet at medium: the smallest family never deploys (D3). No other role has a
 // floor at rollout, so no existing coordinator is demoted by an upgrade (D4).
 var contracts = []Contract{
-	{Role: Coordinator, OnWire: true},
-	{Role: Worker, OnWire: true},
+	{Role: Coordinator, OnWire: true, VerdictSender: true},
+	{Role: Worker, OnWire: true, VerdictSender: true, HoldsFloor: true},
 	{Role: Liaison, OnWire: true},
-	{Role: Reviewer},
-	{Role: Collaborator},
+	{Role: Reviewer, HoldsFloor: true},
+	{Role: Collaborator, HoldsFloor: true},
 	{
-		Role:      Deployer,
-		NeedsHost: true,
-		Default:   modelladder.Floor{Family: modelladder.Opus, Versioned: true, Major: 5, Minor: 5, Effort: modelladder.Medium},
-		Absolute:  modelladder.Floor{Family: modelladder.Sonnet, Effort: modelladder.Medium},
+		Role:       Deployer,
+		NeedsHost:  true,
+		HoldsFloor: true,
+		Default:    modelladder.Floor{Family: modelladder.Opus, Versioned: true, Major: 5, Minor: 5, Effort: modelladder.Medium},
+		Absolute:   modelladder.Floor{Family: modelladder.Sonnet, Effort: modelladder.Medium},
 	},
 }
 

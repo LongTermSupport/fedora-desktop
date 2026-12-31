@@ -59,6 +59,11 @@ func VerifySide(purpose, roomID string, state []StateEvent, r Roster, a Anchors)
 		if r.Rooms.Questions != roomID {
 			return fail("roster")
 		}
+	case PurposeMailIn:
+		// The room seat reads mail-in: an invite only room the roster names, as the spec makes it.
+		if r.Rooms.MailIn == "" || r.Rooms.MailIn != roomID {
+			return fail("roster")
+		}
 	default:
 		return fail("roster")
 	}

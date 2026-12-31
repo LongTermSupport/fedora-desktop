@@ -53,6 +53,22 @@ type Bundle struct {
 	DeviceID   string       `json:"device_id"`
 	IssuedMS   int64        `json:"issued_ms"`
 	Issuer     paths.Digest `json:"issuer"`
+	// CommsKind is set only in the bundle of a seat of the comms channel (Plan 00024). A mail
+	// account, the reader of mail-in or the sender of mail-out, is in one room each and cannot read
+	// main: its MainRoom is then that one room, and this says which, mail-in or mail-out. The room
+	// seat, which is in main and meta as well, carries room-seat. An ordinary seat's bundle has no
+	// such key, and a build that does not know the key refuses the bundle for it, so an old reader
+	// fails closed and never takes a mail room for main or the room seat for an ordinary one.
+	CommsKind string `json:"comms_kind,omitempty"`
+}
+
+// keyCommsKind is the bundle's one optional key.
+const keyCommsKind = "comms_kind"
+
+// validCommsKind is whether kind is one a comms bundle carries: a mail room a mail account is in, or
+// the room seat's.
+func validCommsKind(kind string) bool {
+	return proto.IsMailKind(kind) || kind == proto.KindRoomSeat
 }
 
 var bundleKeys = []string{
@@ -193,6 +209,9 @@ func (b Bundle) check() error {
 	if b.DeviceID != paths.SeatDevice {
 		return invalid("seat.json: device_id is not the seat's")
 	}
+	if b.CommsKind != "" && !validCommsKind(b.CommsKind) {
+		return invalid("seat.json: comms_kind is none of mail-in, mail-out and room-seat")
+	}
 	if b.IssuedMS < 0 {
 		return invalid("seat.json: issued_ms is negative")
 	}
@@ -259,6 +278,11 @@ func decodeStrict(data []byte, want []string, out any) error {
 		if _, ok := v.Get(key); !ok {
 			return invalid("record: no " + key)
 		}
+	}
+	// The key is omitted when empty on the way out, so a present one that is empty, null or not a
+	// string must be refused here, where its presence can still be seen.
+	if k, ok := v.Get(keyCommsKind); ok && (k.Kind() != proto.KindString || !validCommsKind(k.Str())) {
+		return invalid("record: comms_kind is none of mail-in, mail-out and room-seat")
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()

@@ -21,16 +21,16 @@ const (
 	KeyReceipt  = "teamchat.receipt"
 )
 
-var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt, KeyRestart, KeyRestartReceipt, KeyKitAnnounce, KeyTokens}
+var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt, KeyRestart, KeyRestartReceipt, KeyKitAnnounce, KeyModelVerdict, KeyTokens, KeyMailNotice}
 
 // The typed keys a room takes from its senders (A 7.1): an agent's in main, the admin's in main
 // (A 7.6 rule 06), and the side rooms'. The reports room, a human one, takes reports alone; the
 // agents' meta room carries the receipts (A 7.8).
 var (
-	MainKeys      = []string{KeyPing, KeyText, KeyNotice, KeyTokens}
+	MainKeys      = []string{KeyPing, KeyText, KeyNotice, KeyTokens, KeyMailNotice}
 	AdminMainKeys = []string{KeyNotice, KeyCarried}
 	ReportKeys    = []string{KeyReport}
-	MetaKeys      = []string{KeyReceipt, KeyRestart, KeyRestartReceipt, KeyKitAnnounce}
+	MetaKeys      = []string{KeyReceipt, KeyRestart, KeyRestartReceipt, KeyKitAnnounce, KeyModelVerdict}
 	QuestionKeys  = []string{KeyQuestion, KeyThread}
 )
 
@@ -104,13 +104,17 @@ const (
 	EventParked       = "parked"
 	EventRole         = "role"
 	EventMoved        = "moved"
+	EventSilent       = "silent"
 )
 
 var (
 	// NoticeEvents is A 7.4's closed set: an unknown event is dropped `schema`.
-	NoticeEvents = []string{EventLeft, EventDisconnected, EventBack, EventAdded, EventRemoved, EventParked, EventRole, EventMoved}
+	NoticeEvents = []string{EventLeft, EventDisconnected, EventBack, EventAdded, EventRemoved, EventParked, EventRole, EventMoved, EventSilent}
 	// LeftReasons are a `left` notice's reasons.
 	LeftReasons = []string{"exit", "logout", "released", "other"}
+	// SilentReasons are a `silent` notice's reasons: the member's turn went unacknowledged, or its
+	// hooks refused it.
+	SilentReasons = []string{"unacknowledged", "hooks-refused"}
 	// CarriedKinds are a carried item's kinds (A 7.7).
 	CarriedKinds = []string{"ping", "text", "human", "timeout", "forwarded"}
 )
@@ -120,7 +124,7 @@ const CarriedPing = "ping"
 
 // MemberNotice is whether a member posts this event about itself; the admin posts the others.
 func MemberNotice(event string) bool {
-	return event == EventLeft || event == EventDisconnected || event == EventBack
+	return event == EventLeft || event == EventDisconnected || event == EventBack || event == EventSilent
 }
 
 // RelKind is the shape of an `m.relates_to` (A 7.1): none, a plain reply, or the thread form.
@@ -254,6 +258,10 @@ type Content struct {
 	RestartReceipt RestartReceipt
 	// Tokens is a seat's answer to the coordinator's tokens ping (Plan 00017).
 	Tokens TokensAnswer
+	// MailNotice is the room seat's closed-form notice that mail waits in mail-in (Plan 00024).
+	MailNotice MailNotice
+	// ModelVerdict is a seat's keeper's model verdict, posted to the meta room (Plan 00003).
+	ModelVerdict ModelVerdict
 	// Retitles is the question root a coordinator's retitle edit replaces (A 10.4): Body is then
 	// the new body, Question the new content's object.
 	Retitles string
@@ -286,12 +294,31 @@ type Relay struct {
 	Q        int64
 }
 
-// Notice is `teamchat.notice` (A 7.4): Reason for `left`, Role for `added` and `role`, no
+// Notice is `teamchat.notice` (A 7.4): Reason for `left` and `silent`, Role for `added` and `role`, no
 // Subject for `moved`.
 type Notice struct {
 	Event, Subject, Reason, Role string
 	To                           []string
+	// Silent is a `silent` notice's detail, nil when the notice carries none.
+	Silent *SilentDetail
 }
+
+// MaxSilentMin bounds a `silent` notice's ages, in minutes.
+const MaxSilentMin = 1_000_000
+
+// SilentDetail is a `silent` notice's optional structured detail: the seat's oldest unproven
+// delivery (Oldest, a delivery's id, "" when none) and how many are unproven, how long it has been
+// silent, and how long ago its transcript last grew, it last accepted a hook and it last ran a
+// tool hook. Ages are whole minutes within 0..MaxSilentMin; NotSeen is an age the member has not
+// seen since its link started.
+type SilentDetail struct {
+	Oldest                               string
+	Unproven                             int64
+	SilentMin, GrewMin, HookMin, ToolMin int64
+}
+
+// NotSeen is a SilentDetail age that was never seen.
+const NotSeen = -1
 
 // Question is `teamchat.question` (A 10.2); RemindAfterS 0 is none, Why "" none (the admin's
 // carried questions).
@@ -340,7 +367,9 @@ var objectDecoders = map[string]func(c *Content, obj Value) string{
 	KeyRestart:        decodeRestartObject,
 	KeyRestartReceipt: decodeRestartReceiptObject,
 	KeyKitAnnounce:    decodeKitAnnounceObject,
+	KeyModelVerdict:   decodeModelVerdictObject,
 	KeyTokens:         decodeTokensObject,
+	KeyMailNotice:     decodeMailNoticeObject,
 }
 
 // DecodeContent decodes an agent event's content under A 7.1, given the typed keys its room and
@@ -547,11 +576,20 @@ func decodeNoticeObject(c *Content, obj Value) string {
 		if !slices.Contains(LeftReasons, n.Reason) {
 			return ReasonSchema
 		}
+	case EventSilent:
+		n.Reason = f.str("reason", true, ReasonSchema)
+		if !slices.Contains(SilentReasons, n.Reason) {
+			return ReasonSchema
+		}
+		n.Silent = readSilentDetail(f)
 	case EventAdded, EventRole:
 		n.Role = f.str("role", true, ReasonSchema)
 		if !slices.Contains([]string{RoleCoordinator, RoleWorker, RoleLiaison}, n.Role) {
 			return ReasonSchema
 		}
+	}
+	if n.Event != EventSilent && slices.ContainsFunc(silentDetailKeys, f.has) {
+		return ReasonSchema
 	}
 	if f.rule != "" || !slices.Contains(NoticeEvents, n.Event) {
 		return ReasonSchema
