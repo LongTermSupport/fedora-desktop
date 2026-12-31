@@ -794,15 +794,15 @@ func TestABaseThatMovedOnJudgesOnlyTheBranchsOwnChanges(t *testing.T) {
 	}
 }
 
-// The checks that take the base (ccy-version-bump here, and the Go gate, extracted-trees and the
-// comments-only rows through the same field) are handed the split commit, never the ref.
+// The checks that take the base (extracted-trees here, and the Go gate and the comments-only rows
+// through the same field) are handed the split commit, never the ref.
 func TestABaseThatMovedOnIsTheSplitCommitForEveryCheck(t *testing.T) {
 	w := newRunWorld(t)
 	w.protectF44()
 	gitIn(t, w.root, "switch", "-q", "-c", "work")
 	fork := strings.TrimSpace(gitIn(t, w.root, "rev-parse", "HEAD"))
-	// A git hook is an image source, so ccy-version-bump is planned for it.
-	writeFile(t, w.root, "scripts/git-hooks/h.bash", "#!/usr/bin/bash\n:\n")
+	// The Go build library is one of the files that plan extracted-trees.
+	writeFile(t, w.root, "scripts/lib/go-tool.bash", "#!/usr/bin/bash\n:\n")
 	w.commitWork()
 	gitIn(t, w.root, "switch", "-q", "--detach", fork)
 	writeFile(t, w.root, "gone.bash", "#!/usr/bin/bash\n: the line changed this\n")
@@ -810,7 +810,7 @@ func TestABaseThatMovedOnIsTheSplitCommitForEveryCheck(t *testing.T) {
 	gitIn(t, w.root, "update-ref", "refs/remotes/origin/F44", "HEAD")
 	gitIn(t, w.root, "switch", "-q", "work")
 	w.main("--base", "origin/F44")
-	gotBump := false
+	gotFreeze := false
 	for _, c := range w.runner.calls {
 		if c.Argv[0] == "git" {
 			continue
@@ -818,12 +818,12 @@ func TestABaseThatMovedOnIsTheSplitCommitForEveryCheck(t *testing.T) {
 		if slices.Contains(c.Argv, "origin/F44") {
 			t.Errorf("a check was handed the ref, not the split commit: %v", c.Argv)
 		}
-		if strings.HasSuffix(c.Argv[len(c.Argv)-2], "qa-ccy-version-bump.bash") {
-			gotBump = c.Argv[len(c.Argv)-1] == fork
+		if len(c.Argv) > 3 && strings.HasSuffix(c.Argv[len(c.Argv)-3], "qa-extracted-trees.bash") {
+			gotFreeze = c.Argv[len(c.Argv)-1] == fork
 		}
 	}
-	if !gotBump {
-		t.Errorf("ccy-version-bump did not run against the split commit %s:\n%s", fork, w.out.String())
+	if !gotFreeze {
+		t.Errorf("extracted-trees did not run against the split commit %s:\n%s", fork, w.out.String())
 	}
 }
 

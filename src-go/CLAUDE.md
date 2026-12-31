@@ -769,15 +769,6 @@ mode is not its: the job hands the files changed since the base to `actions-qa s
 full-run triggers are `.github/actions-qa-ci.yml`'s. The policy is `scripts/branch-policy.toml`;
 git goes through `qakit/proc`, faked in the unit tests. Not a gate.
 
-`qa/ccyversionbase` + `qa/cmd/qa-ccy-version-base` (same nested module) are
-`scripts/qa-ccy-version-base.bash`, which the `pre-commit` hook runs for every commit: it names the
-commit the ccy version gates judge the commit against (outside a merge, the latest commit shared
-with a protected line's tip; in a merge, its parent on a protected line of
-`scripts/branch-policy.toml`, or none for two work branches) and refuses a merge whose
-`CCY_VERSION` or container LABEL is below a parent's (issue #298, B1-B8 in its package doc;
-`--protected-tip` serves `scripts/qa-ccy-merge-commits.bash`, CI's judgement of merge commits). The
-rule is [ContainerRules.md](../CLAUDE/ContainerRules.md#ccy-version-bump-requirement).
-
 The kit's `testkit/testchild` is how a test reads the
 stderr of a child that is its own test binary: without the `program not built with -cover` line
 a `-cover` build with no instrumented package writes (rule `project_self_child_stderr`).

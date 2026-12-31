@@ -217,8 +217,6 @@ var goMentionsOnlyPackages = map[string]string{
 // goMentionsOnly are a package and a path it names without reading the real file, with why. Each
 // entry is one path, so a later test of the package that does read a routed file is still caught.
 var goMentionsOnly = map[[2]string]string{
-	{"qa/ccyversionbase", "files/var/local/claude-yolo/claude-yolo"}:             "the version gate reads it from git at a revision; its tests fake git",
-	{"qa/ccyversionbase", "files/var/local/claude-yolo/Dockerfile"}:              "the version gate reads it from git at a revision; its tests fake git",
 	{"qa/teamchatseparate", "files/var/local/claude-yolo/claude-yolo"}:           "a scope sample; the real tree is read by the gate, not this package's tests",
 	{"qa/teamchatseparate", "files/etc/systemd/system/teamchat-server@.service"}: "a scope sample of a file that does not exist",
 	{"qa/teamchatseparate", "vars/golang.yml"}:                                   "an allowlist entry, read by the gate over the real tree, not by this package's tests",

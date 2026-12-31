@@ -61,8 +61,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"github-poll-too-often", "Defence Before Fix: no script or recipe polls GitHub more often than once a minute, which spent the shared API limit"},
 	{"raw-prune-tests", "raw-prune deletes files and had no suite; the #295 sweep found it deleting a RAW whose JPG sat in a folder find could not read"},
 	{"check-pinned-versions", "issue #711, Defence Before Fix: check-pinned-versions had no suite, and called a pin up to date against GitHub's tag order without saying so"},
-	{"ccy-merge-commits", "issue #311: CI judges every merge commit of a run by the pre-commit ccy version gates, and its own suite proves it"},
-	{"ccy-version-bump", "issue #428: qa-changed judges the change from its base by the pre-commit ccy version gates, and its own suite proves it"},
+	{"pre-commit-scan-scope", "the pre-commit secret scan's scope and the merge hook's name gates, proven by running the real hooks"},
 	{"gitleaks", "issue #329: CI's gitleaks secret scan, run before the push over a copy of what a commit would carry"},
 	{"gitleaks-tests", "issue #329: the local gitleaks gate fails on a planted fake token and never scans an ignored file, and its own suite proves it"},
 	{"teamchat-play-jinja", "Plan 00209 Task 3.3: play-teamchat.yml's LXC Jinja rendered by the real ansible over good and bad inputs"},
@@ -127,6 +126,10 @@ func withoutAddedGates(stdout string) string {
 // are what the bash printed over the table it had, so the replay puts each row back where it
 // stood (before the row named by before, in list order) and answers it as the capture did.
 var retiredAfterPort = []struct{ row, before, reason string }{
+	{
+		"gate\tccy-container-version-hook\tscripts/test-ccy-container-version-hook.bash\tccy container version hook tests failed\tcount",
+		"pre-commit-scan-scope", "the ccy version gates left with the ccy tree; the suite's secret-scan cases are pre-commit-scan-scope",
+	},
 	{
 		"gate\tccy-relabel-preflight\tscripts/test-ccy-relabel-preflight.bash\tccy relabel-preflight tests failed\tcount",
 		"agent-mailbox-watch", "Plan 00270: ccy's repository carries it (internal/ccylaunch/relabelpreflight_test.go and internal/engine/relabel_test.go)",

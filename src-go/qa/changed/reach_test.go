@@ -81,14 +81,14 @@ func TestSuiteReachesResolvesTheVariablesASuiteRootsInTheRepository(t *testing.T
 func TestTheRealSuitesThatReachFilesByGlobOrDirectoryAreRead(t *testing.T) {
 	lib := "files/var/local/claude-yolo/lib"
 	for suite, want := range map[string][]string{
-		"test-self-update-cycle.bash":          {pyGlob, jsonGlob},
-		"test-agent-bus-install.bash":          {"helpers/pingbus", "helpers/agent_bus"},
-		"test-ccy-session-registry.bash":       {lib + "/" + "*.bash"},
-		"test-ccy-info-flags.bash":             {lib},
-		"test-ccy-token-handoff.bash":          {lib},
-		"test-ccy-container-version-hook.bash": {"scripts/git-hooks"},
-		"test-fedora-desktop-health.bash":      {"helpers"},
-		"test-run-bash-gh-scopes.bash":         {"helpers", "helpers/github_scopes"},
+		"test-self-update-cycle.bash":     {pyGlob, jsonGlob},
+		"test-agent-bus-install.bash":     {"helpers/pingbus", "helpers/agent_bus"},
+		"test-ccy-session-registry.bash":  {lib + "/" + "*.bash"},
+		"test-ccy-info-flags.bash":        {lib},
+		"test-ccy-token-handoff.bash":     {lib},
+		"test-pre-commit-scan-scope.bash": {"scripts/git-hooks"},
+		"test-fedora-desktop-health.bash": {"helpers"},
+		"test-run-bash-gh-scopes.bash":    {"helpers", "helpers/github_scopes"},
 	} {
 		got := suiteReaches(readReal(t, suite), "scripts/"+suite)
 		for _, p := range want {
