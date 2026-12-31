@@ -99,7 +99,7 @@ Comprehensive comparison and usage guide:
 
 ### I want to run Claude Code safely without permission prompts
 
-**[CCY — Claude Code YOLO](ccy.md)**
+**[CCY — Claude Code YOLO](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md)**
 
 Containerised Claude Code running with `--dangerously-skip-permissions`:
 
@@ -316,13 +316,13 @@ ccy --top
 
 **CCY (Claude Code YOLO)**
 
-- [CCY guide](ccy.md) — Containerised Claude Code with permission prompts disabled
-- [Security model](ccy.md#the-security-model) — What the container can and cannot reach
-- [Tokens](ccy.md#tokens) — Named OAuth token pool
-- [Command reference](ccy.md#command-reference) — Every flag
-- [The supervisor](ccy.md#the-supervisor) — Automatic compaction for long sessions
-- [CCY changelog](ccy-changelog.md) — Release notes for the launcher and container image
-- [CCY debug mounts](ccy-debug-mounts.md) — Mounting host directories into CCY containers
+- [CCY guide](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md) — Containerised Claude Code with permission prompts disabled
+- [Security model](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#the-security-model) — What the container can and cannot reach
+- [Tokens](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#tokens) — Named OAuth token pool
+- [Command reference](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#command-reference) — Every flag
+- [The supervisor](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#the-supervisor) — Automatic compaction for long sessions
+- [CCY changelog](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy-changelog.md) — Release notes for the launcher and container image
+- [CCY debug mounts](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy-debug-mounts.md) — Mounting host directories into CCY containers
 
 **Agent team bus**
 

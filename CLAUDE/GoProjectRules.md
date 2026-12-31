@@ -3574,7 +3574,7 @@ their tests); on the branch, the sweep over the module with the default and `dif
 is clean.
 
 **How to fix.** Pass all four flags, with the values the ccy launcher settles
-(`files/var/local/claude-yolo/lib/container-limits.bash`).
+(`lib/container-limits.bash` in ccy's repository).
 
 ### project_unit_no_install
 

@@ -6,7 +6,7 @@ follows Fedora; minor is a new feature, play or visible behaviour; patch is a fi
 
 Development carries on on the branch as usual. A point is tagged once CI passes on it and the
 plans it ships have passed their checks on a real host. `CHANGELOG.md` (created by the first release) lists what
-each release contains (`ccy-changelog.md` stays the launcher's own).
+each release contains (the launcher's changelog is in ccy's own repository).
 
 ## Making a release
 

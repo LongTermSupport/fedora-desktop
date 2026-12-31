@@ -4,9 +4,9 @@
 # MemoryHigh throttles the slice before MemoryMax, where the kernel kills inside this slice only.
 # Fedora's user-level slice.d drop-in arms every slice with systemd-oomd's pressure kill, so the
 # play also installs agents.slice.d/50-no-memory-pressure-kill.conf, which turns it off here (a
-# setting in this file would lose to any drop-in): docs/ccy.md, "Container limits".
+# setting in this file would lose to any drop-in): "Container limits" in ccy's docs/ccy.md.
 [Unit]
-Description=ccy containers, capped together (docs/ccy.md, Container limits)
+Description=ccy containers, capped together
 
 [Slice]
 MemoryMax={{ ccy_agents_slice_max_mb }}M

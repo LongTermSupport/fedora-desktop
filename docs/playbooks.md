@@ -582,8 +582,8 @@ pipx install ruff
   (`files/usr/local/share/ccy/ccy-release.pin`): each command (`claude-yolo`, `ccy-teams`,
   `ccy-sessions`, `cc-claude` and the rest) is downloaded and refused unless its sha256 is the
   pinned one, and the launcher, its libs and the image's build context come from the release's
-  tarball, checked the same way. The image is built from the release's commit. The checkout's
-  own ccy tree (`files/var/local/claude-yolo/` and its siblings) is not deployed
+  tarball, checked the same way. The image is built from the release's commit. The checkout
+  holds no copy of ccy's source
 - On a host that declares teamchat (`teamchat_teams` or `teamchat_owner_group`), installs the
   pinned teamchat release's programs (`tasks/teamchat-release-install.yml`, shared with
   `play-teamchat.yml`): the ccy pin couples teamchat's to its own, and the unattended
@@ -684,10 +684,10 @@ agent-browser-headless --session shot open https://example.com \
 ```
 
 A forgotten session is reaped by the image's idle timeout after five minutes, down from
-upstream's hour; see `AGENT_BROWSER_IDLE_TIMEOUT_MS` in [ccy.md](ccy.md#per-project-configuration).
+upstream's hour; see `AGENT_BROWSER_IDLE_TIMEOUT_MS` in [ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#per-project-configuration).
 That is the safety net for a crashed agent, not a substitute for closing. Each command also
 allows only one open session at a time and refuses a second; see
-[One open session per browser command](ccy.md#one-open-session-per-browser-command).
+[One open session per browser command](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#one-open-session-per-browser-command).
 
 **Token efficiency example**:
 
@@ -1827,7 +1827,7 @@ NVIDIA GPU drivers:
   fallback in the boot menu, and each new kernel's image is built without nouveau when it is
   installed
 - The system upgrade holds the kernel back while `/boot` is under its floor
-  (`update-only --boot-floor`, described under `update-only` in [ccy.md](ccy.md))
+  (`update-only --boot-floor`, described under `update-only` in [ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md))
 - The way back: boot an older kernel entry (its image was not touched) or the rescue entry,
   set `nvidia_initramfs_omit_nouveau: false` in `host_vars/localhost.yml`, and run
   `play-nvidia-boot-image.yml`. It deletes the drop-in and rebuilds the next boot's image

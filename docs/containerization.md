@@ -427,7 +427,7 @@ ls ~/   # Your actual home directory
 
 > This section covers project-specific images for CCY. For CCY itself — installation,
 > the security model, tokens, networking, the supervisor, and the full flag reference —
-> see the [CCY guide](ccy.md).
+> see the [CCY guide](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md).
 
 `ccy` supports project-specific container customization through custom Dockerfiles. This allows you to extend the base container with additional tools, languages, and dependencies needed for your specific project.
 

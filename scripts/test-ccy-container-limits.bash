@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Test what the plays set up for the ccy containers' limits: the agents slice every container
 # is started in, and the user manager's slices left without a memory-pressure kill
-# (docs/ccy.md, "Container limits").
+# ("Container limits" in ccy's docs/ccy.md).
 #
 # `set -e` is deliberately NOT used: every case must run so the summary reports the full
 # picture, and each result is checked explicitly.
@@ -42,7 +42,7 @@ if [ -f "$SLICE_TEMPLATE" ]; then
     rendered=${rendered//"{{ ccy_agents_slice_high_mb }}"/48128}
 fi
 check "the unit caps the slice at the max, and throttles 1 GiB below it" \
-    "[Unit]|Description=ccy containers, capped together (docs/ccy.md, Container limits)|[Slice]|MemoryMax=49152M|MemoryHigh=48128M" \
+    "[Unit]|Description=ccy containers, capped together|[Slice]|MemoryMax=49152M|MemoryHigh=48128M" \
     "$(awk '!/^(#|$)/ { printf "%s%s", sep, $0; sep = "|" }' <<<"$rendered")"
 check "the unit sets nothing for systemd-oomd" "0" "$(count_in - -e '^ManagedOOM' <<<"$rendered")"
 check "the template holds no other placeholder" "0" "$(count_in - -e '{{' <<<"$rendered")"

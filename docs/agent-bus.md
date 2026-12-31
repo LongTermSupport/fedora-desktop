@@ -145,7 +145,7 @@ launch does not start.
    [Talking to agents from Element](#talking-to-agents-from-element).
 6. **After a reboot.** Homeservers, their data and every seat stay. A ccy session in a team
    comes back in the same seats when this machine restores sessions
-   (`ccy_restore_sessions`, [ccy.md](ccy.md)); the seat's menu in `ccy-teams` keeps one out (after a
+   (`ccy_restore_sessions`, [ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md)); the seat's menu in `ccy-teams` keeps one out (after a
    yes/no, default no), or puts it back. Other members keep their bundles, and their sessions are started as before.
 7. **Back up and restore.** Each team is backed up daily on this machine.
    `ccy-teams backup <team>` takes one now; `ccy-teams restore <team> [<n>]` puts one back
@@ -236,7 +236,7 @@ running and named (attach it with `ccy-sessions`); it is never killed. When Clau
 answers "Background work is running", it chooses **Exit and stop tasks**. A session still
 running 60 s after `/exit` is stopped, its tmux session killed. Each session's record is kept
 however it ended ("record kept"), with its conversation, so `ccy-sessions restore` resumes it
-(see [ccy.md](ccy.md#sessions-survive-a-reboot)); with `--retire` it is removed instead, as
+(see [ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#sessions-survive-a-reboot)); with `--retire` it is removed instead, as
 End removes it ("record removed (retired)"). Either way each seat must then be free: a seat is
 released by its session's end, not by its record. The same close is `ccy --stop SESSION...`
 (which takes `--retire` too) and a session's **Close it** in `ccy-sessions`: one package, in ccy's
@@ -681,7 +681,7 @@ With a team alone on teamchat (v2), ccy takes this checkout's seat in it without
 one free seat; of several, the one with a recorded conversation, which it resumes; of several
 never used, any of them. It asks only for a genuine choice, two seats with a conversation or a
 seat held by a running session, and asks in words: each seat by its team and when it last ran,
-a held one as re-attaching its session ([ccy.md](ccy.md#sessions-survive-the-terminal)). On
+a held one as re-attaching its session ([ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md#sessions-survive-the-terminal)). On
 agent-bus (v1) it shows this checkout's seats, each with its member's full handle, what runs in
 it (`ccy (podman)`) and whether it is free or held; the default is the lowest free seat. With
 no free seat, it is a new seat, numbered with the lowest number no seat or active member of

@@ -152,7 +152,7 @@ The main playbook configures these essentials without any interaction:
 - Node.js (latest LTS) via NVM
 - Python with pyenv, PDM, and Hugging Face tools
 - Claude Code CLI
-- **[CCY — Claude Code YOLO](docs/ccy.md)**: Claude Code in a rootless container with permission prompts disabled
+- **[CCY — Claude Code YOLO](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md)**: Claude Code in a rootless container with permission prompts disabled
 - VS Code (from the Microsoft repository) and JetBrains Toolbox
 
 **Container Platform**
@@ -196,7 +196,7 @@ It brings a named OAuth token pool kept separate from desktop Claude Code, per-p
 container images, read-only SSH key mounting for `git push`, container-network
 attachment, and an optional supervisor that compacts long sessions before they stall.
 
-**Read the [CCY guide](docs/ccy.md) before relying on the isolation** — it documents the
+**Read the [CCY guide](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md) before relying on the isolation** — it documents the
 threat model and exactly what the container can and cannot reach.
 
 ### Optional Add-Ons
@@ -255,8 +255,8 @@ Comprehensive guides are available in the [docs/](docs/) directory — start at 
 
 **Tools and features**
 
-- **[CCY — Claude Code YOLO](docs/ccy.md)** - Containerised Claude Code: security model, tokens, per-project images, supervisor
-- **[CCY Debug Mounts](docs/ccy-debug-mounts.md)** - Read-only host access from inside a CCY container
+- **[CCY — Claude Code YOLO](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md)** - Containerised Claude Code: security model, tokens, per-project images, supervisor
+- **[CCY Debug Mounts](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy-debug-mounts.md)** - Read-only host access from inside a CCY container
 - **[Speech-to-Text](docs/features/speech-to-text.md)** - Press-and-hold voice typing with auto-paste
 - **[Fast File Manager](docs/fast-file-manager.md)** - `lf`-based terminal file manager
 - **[Kitty Terminal](docs/kitty.md)** - Managed configuration, keybindings, URL copy workflow

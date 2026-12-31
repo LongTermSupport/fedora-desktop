@@ -246,8 +246,6 @@ var goMentionsOnly = map[[2]string]string{
 	{"qa/cmd/qa-docs", "docs/architecture.md"}:                                             "written into a scratch tree by the test",
 	{"qa/cmd/qa-docs", "docs/playbooks.md"}:                                                "written into a scratch tree by the test",
 	{"qa/pushgate", "docs/README.md"}:                                                      "a glob example in a comment",
-	{"qa/seattext", "docs/ccy.md"}:                                                         "a scope sample",
-	{"qa/seattext", "docs/ccy-changelog.md"}:                                               "a scope sample",
 	{"qa/deployeddrift", "CLAUDE/InfrastructureAsCode.md"}:                                 "named in its advice text",
 	{"qa/teamchatseparate", "playbooks/imports/play-agent-bus-v1-removal.yml"}:             "a scope sample",
 	{"qa/teamchatseparate", "playbooks/imports/optional/common/play-teamchat-element.yml"}: "a scope sample",

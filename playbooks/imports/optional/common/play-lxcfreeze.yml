@@ -18,8 +18,8 @@
 # and both container engines are core imports, so one play could own both tools.
 # What decides it is the NAME. Deploying lxcfreeze from a file called
 # play-podfreeze.yml makes the name stop describing the play, and renaming that
-# play churns the docs catalogue heading, the #play-podfreezeyml anchor docs/ccy.md
-# links, and Plan 00079's PLAN.md and deploy.bash.
+# play churns the docs catalogue heading, the #play-podfreezeyml anchor other pages
+# link, and Plan 00079's PLAN.md and deploy.bash.
 #
 # Plan 00122 Task 4.5 reconciled the pair, and the answer was NOT to merge them.
 # What the two plays genuinely share is the deployment shape, and that is one task

@@ -20,10 +20,9 @@ report to `CLAUDE/WatchlistRuns/<run-id>/<group>.md`.
 
 Skim these before the repositories; don't read everything:
 
-- ccy: `docs/ccy.md`, `docs/containerization.md`, `src-go/cmd/claude-yolo`,
-  `src-go/cmd/ccy-sessions`, `src-go/cmd/ccy-network-policy`
-- ccy-teams and the agent bus: `docs/agent-bus.md`, `docs/agent-bus-protocol.md`,
-  `src-go/cmd/ccy-teams`, `src-go/cmd/teamchat`
+- ccy: `docs/ccy.md` in the `LongTermSupport/lts-agentic-ccy` repository, and
+  `docs/containerization.md`
+- ccy-teams and the agent bus: `docs/agent-bus.md`, `docs/agent-bus-protocol.md`
 - the hooks daemon: `.claude/hooks-daemon/`, and the rule table in `CLAUDE.md`
 - the plans in flight: the Active Plans in `CLAUDE/Plan/README.md`
 - the group's row in the Groups table of Watchlist.md, which names what to compare against

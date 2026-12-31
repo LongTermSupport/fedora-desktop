@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Hold the image's play to carrying no v1 agent bus kit (Plan 00282 Task 1.4).
+# Hold the image's play to carrying no v1 agent bus kit (Plan 00282 Task 1.4) and to staging the
+# browser session guard the image's Dockerfile copies.
 #
 # `set -e` is deliberately NOT used: every case must run so the summary reports the full
 # picture, and each result is checked explicitly.
@@ -39,6 +40,12 @@ check "the play stages nothing of the v1 kit" "no" \
     "$(yes_no grep -qF 'files/opt/claude-yolo/optional/agent-bus' "$PLAY")"
 check "the play removes the v1 kit from the context" "yes" \
     "$(yes_no awk '/path: \/opt\/claude-yolo\/optional\/agent-bus$/ { p = 1 } p && /state: absent/ { f = 1 } END { exit !f }' "$PLAY")"
+
+echo "=== the image's build context holds what its Dockerfile copies ==="
+
+# The Dockerfile ships with the release: a dropped staging task would show only at a host build.
+check "the play stages agent-browser-session-guard into the build context" "yes" \
+    "$(yes_no grep -qF 'files/var/local/claude-yolo/agent-browser-session-guard"' "$PLAY")"
 
 echo
 printf 'passed: %s  failed: %s\n' "$passed" "$failed"

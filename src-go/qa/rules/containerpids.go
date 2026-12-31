@@ -62,7 +62,7 @@ where it is the contained program's argument and not the engine's; and a limit t
 bound off (-1, 0, max) or another slice, as the values are not read.
 
 How to fix: pass all four flags, with the values the ccy launcher settles
-(files/var/local/claude-yolo/lib/container-limits.bash).`,
+(lib/container-limits.bash in ccy's repository).`,
 	Run:        perPass(runContainerPidsLimit),
 	ResultType: noResultType,
 }

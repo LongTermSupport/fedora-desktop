@@ -433,7 +433,7 @@ teamchat_lxc_members:
   recorded at the last shutdown, `UNRECORDED` for one running that was not recorded, and
   `NO-RECORD` when there is no record. A verb that cannot look, or has no boot id, fails and
   leaves the last file. verify-restore reads the file with no sudo, and a file from another
-  boot, or none, is a finding ([ccy.md](ccy.md), Plan 00266 Task C.3). No sudoers rule is
+  boot, or none, is a finding ([ccy.md](https://github.com/LongTermSupport/lts-agentic-ccy/blob/main/docs/ccy.md), Plan 00266 Task C.3). No sudoers rule is
   involved; the play removes the `/etc/sudoers.d/teamchat-lxc-check-running` an earlier version
   installed.
 - **One entry is one seat.** A container may hold any number of entries, for any users and
