@@ -396,12 +396,29 @@ rc=0" git-branch-default
 snap_check "git-lts-branch-default" "main
 rc=0" git-lts-branch-default
 start primary
+echo lts >"$STUB_DIR/alias"
+snap_check "git-checkout-default" "
+rc=0" git-checkout-default
+check "  checks out as the repository's account" "yes" "$(yes_no -e ' checkout main$' <<<"$(grep_lines -F -e "$account_git" "$STUB_DIR/calls.log")")"
+start primary
+rm -f "$STUB_DIR/alias"
+snap_check "git-lts-checkout-default" "
+rc=0" git-lts-checkout-default
+check "  checks out as the named account" "yes" "$(yes_no -e ' checkout main$' <<<"$(grep_lines -F -e "$account_git" "$STUB_DIR/calls.log")")"
+echo lts >"$STUB_DIR/alias"
+start primary
 snap_check "gh-lts" "output of api user
 rc=0" gh-lts api user
 check "  runs as the alias's account and puts gh back" "primary" "$(cat "$STUB_DIR/active")"
 start primary
 snap_check "clone-lts" "output of repo clone owner/repo -- --config core.sshCommand=ssh -F /dev/null -o HostName=github.com -p 22 -i $work/home/.ssh/github_lts -o IdentitiesOnly=yes -o AddKeysToAgent=yes
 rc=0" clone-lts owner/repo
+start primary
+snap_check "gh-update-git-config" "Updated git user.email to: output of api user --jq .email // empty
+Updated git user.name to: lts-user
+rc=0" gh-update-git-config lts
+check "  sets both on the repository it is typed in" "git config user.email output of api user --jq .email // empty
+git config user.name lts-user" "$(grep_lines -F 'git config user.' "$STUB_DIR/calls.log")"
 start primary
 snap_check "remote-lts -y" "
 rc=0" remote-lts -y
