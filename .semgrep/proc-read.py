@@ -6,13 +6,14 @@ import contextlib
 import glob
 import io
 import os
-import stat
 import threading
-import zipfile
 from os import getpid
 from pathlib import Path
 
-
+# A module that does not exist: a fixture is never run. `_read` is a reader whose body the
+# judge cannot see, so it knows it by its name alone.
+import another_module
+from another_module import _read
 
 
 def looked_then_read(pid):
@@ -1215,7 +1216,7 @@ def _file_from_a_module(first, name):
 
 
 def called_through_a_module():
-    return helpers._file_from_a_module("meminfo", "1234")
+    return another_module._file_from_a_module("meminfo", "1234")
 
 
 # A value that cannot be followed to its end is reported, never passed over.

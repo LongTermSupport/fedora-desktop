@@ -1,13 +1,11 @@
 # Fixture for .semgrep/walk-open.yml. `ruleid:` marks a line that must fire, `ok:` a line that
 # must stay silent.
 
-import contextlib
 import glob
 import io
 import os
 import stat
 import zipfile
-from os import getpid
 from pathlib import Path
 
 
