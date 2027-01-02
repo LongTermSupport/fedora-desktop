@@ -146,7 +146,7 @@ func (r *run) speechToText(ctx context.Context) (string, error) {
 		_, err := r.env.Runner.Run(ctx, execx.Cmd{
 			Name: "curl",
 			Args: []string{
-				"-S", "-s", r.o.server + "/inference", "-H", "Content-Type: multipart/form-data",
+				"--fail", "-S", "-s", r.o.server + "/inference", "-H", "Content-Type: multipart/form-data",
 				"-F", "file=@" + r.wav, "-F", "temperature=0.0", "-F", "temperature_inc=0.2", "-F", "response_format=text",
 			},
 			Stdout: &stdout, Stderr: r.env.Stderr,

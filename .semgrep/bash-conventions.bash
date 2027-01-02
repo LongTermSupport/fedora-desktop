@@ -1777,6 +1777,97 @@ fixture_plan_kept_repo_by_directory() {
     git -C "${keptThreeOther}" fetch --quiet
 }
 
+# --- curl-answer-no-fail ---
+fixture_curl_answer_no_fail() {
+    # ruleid: curl-answer-no-fail
+    if html=$(curl -sS --max-time 3 "http://${ip}:8080/" 2>&1); then echo "$html"; fi
+    # ruleid: curl-answer-no-fail
+    page="$(curl -sSL \
+        --max-time 3 "$url" | jq -r .name)"
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sSof "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl --fail-early "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS "$url" | grep --fail x)
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS -o /dev/null.bak "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS --data '%{http_code}' "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS -H "X-Note: a -f b" "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl -sS -H "X-Note: (a); b | c" -H 'X-Two: (d)' -f "$url")
+    # ok: curl-answer-no-fail
+    if why="$(curl -sS --output=/dev/null "$url" 2>&1)"; then echo "it answers"; fi
+    # ok: curl-answer-no-fail
+    if why="$(curl -sSo "/dev/null" "$url" 2>&1)"; then echo "it answers"; fi
+    # ok: curl-answer-no-fail
+    status=$(curl -sSw '\n%{response_code}' --data "a;b" "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl --fail -sS "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl --silent \
+        --fail-with-body "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl -fsSL "$url" | jq -r .name)
+    # ok: curl-answer-no-fail
+    status=$(curl -sS --max-time 3 \
+        -o "$body" -w "%{http_code}" "$url")
+    # ok: curl-answer-no-fail
+    if why="$(curl -sS -o /dev/null "$url" 2>&1)"; then echo "it answers"; fi
+    # A flag of the next command, of a comment, or given as data, is not curl's.
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS "$url" && rm -f "$body")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS "$url" & wait -f)
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS "$url" # -f
+    )
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS -d -f "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(curl -sS --data-raw --fail "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl -sS "$url#part" -f)
+    # ok: curl-answer-no-fail
+    page=$(curl -sS -d "a=b" -f "$url")
+    # ok: curl-answer-no-fail
+    page=$(curl -sS -dname=x --fail "$url" && echo done)
+    # Other ways the same request is captured.
+    # ruleid: curl-answer-no-fail
+    page=`curl -sS "$url"`
+    # ruleid: curl-answer-no-fail, bash-loop-procsub-unchecked
+    read -r page < <(curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(timeout 5 curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo -n curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(command curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(cd "$dir" && \curl -sS "$url")
+    # ok: curl-answer-no-fail
+    page=`curl -fsS "$url"`
+    # ok: curl-answer-no-fail
+    page=$(timeout 5 curl --fail -sS "$url")
+    # ok: curl-answer-no-fail
+    : # documented as `source <(curl ... run)` and `curl`
+    # Shell in single quotes is run by whatever takes it; documentation there is refused with it.
+    # ruleid: curl-answer-no-fail
+    bash -c 'x=$(curl -sS u)'
+    # ruleid: curl-answer-no-fail
+    ssh host 'x=$(curl -sS u)'
+    # ruleid: curl-answer-no-fail
+    echo 'run $(curl -sS u)'
+    # ruleid: curl-answer-no-fail
+    x=$(curl -sS "$url") # --fail
+    # ok: curl-answer-no-fail
+    echo ok # $(curl u)
+    # ok: curl-answer-no-fail
+    # x=$(curl -sS u)
+}
+
 # --- qa-suite-cd-then-git ---
 fixture_suite_cd_then_git() {
     # ruleid: qa-suite-cd-then-git
@@ -1789,4 +1880,34 @@ fixture_suite_cd_then_git() {
     cd "$work" || exit 2
     # ruleid: qa-gate-bare-git, ccy-host-git-unhardened
     git status
+}
+
+# The request named by a full path, after an environment assignment, or after sudo -u user.
+f_wide() {
+    # ruleid: curl-answer-no-fail
+    page=$(/usr/bin/curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(LANG=C curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo -u bob curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo -u bob LANG=C /usr/bin/curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo -nu bob curl -sS "$url")
+    # ruleid: curl-answer-no-fail
+    page=$(sudo --user bob curl -sS "$url")
+    # ok: curl-answer-no-fail
+    page=$(sudo -nu bob curl -fsS "$url")
+    # ok: curl-answer-no-fail
+    page=$(sudo --user bob curl --fail -sS "$url")
+    # ok: curl-answer-no-fail
+    page=$(/usr/bin/curl --fail -sS "$url")
+    # ok: curl-answer-no-fail
+    page=$(LANG=C curl -fsS "$url")
+    # ok: curl-answer-no-fail
+    page=$(sudo -u bob curl -fsS "$url")
+    # ok: curl-answer-no-fail
+    page=$(sudo -u bob ls "$url")
+    # ok: curl-answer-no-fail
+    page=$(LANG=C echo curl "$url")
 }

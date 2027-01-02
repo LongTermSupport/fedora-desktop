@@ -1419,6 +1419,27 @@ rules:
       confidence: HIGH
       dbf-class: a QA gate that asks git about a directory it did not check is the top of its work tree
 
+  # Rule: a captured curl answer that may be an HTTP error's page (Defence Before Fix; CLAUDE/QA.md
+  # "curl-answer-no-fail"; issue #801). The Go half is project_curl_no_fail. Clean: a fail flag, a
+  # printed HTTP status, and an answer thrown away.
+  #
+  # WRONG: page=$(curl -sS "$url")
+  # RIGHT: page=$(curl --fail -sS "$url")
+  - id: curl-answer-no-fail
+    pattern-regex: '(?m)^(?![ \t]*#)(?:[^\n"''#\\]|\\.|(?<![ \t])#|''[^''\n]*''|"(?:[^"\n\\]|\\.)*")*?(?:\$\(|<\(|`|"(?:[^"\n\\]|\\.)*?(?:\$\(|`)|''[^''\n]*?(?:\$\(|`))[ \t]*(?:(?:cd[ \t]+[^\n;&|()`]+&&|timeout(?:[ \t]+-\S+)*[ \t]+[0-9.]+[smhd]?|sudo(?:[ \t]+(?:-[A-Za-z]*[ugCDhpRrTt][ \t]+[^\s-]\S*|--(?:user|group)[ \t=]+[^\s-]\S*|-\S+))*|command|[A-Za-z_]\w*=(?:\"[^\"\n]*\"|''[^''\n]*''|[^\s\"''|;&()`]*))[ \t]+)*\\?(?:/(?:[\w.-]+/)*)?curl\b(?!(?:\\\n|"(?:[^"\\]|\\[\s\S])*"|''[^'']*''|>&|&>|(?>[ \t](?:-[#0-9aBgGiIjJklLMnNOpqRsSvVZ]*d|--data(?:-raw|-binary|-urlencode|-ascii)?|--json)[ \t=]*(?:"(?:[^"\\]|\\[\s\S])*"|''[^'']*''|[^\s"''|;)&`#]+))|(?<![ \t])#|(?![ \t](?:-[#0-9aBgGiIjJklLMnNOpqRsSvVZ]*d|--data|--json))[^\n|;)&"''`#])*?(?:[ \t]--fail(?:-with-body)?(?![\w-])|[ \t]-[#0-9aBgGiIjJklLMnNOpqRsSvVZ]*f|[ \t](?:-[#0-9aBgGiIjJklLMnNOpqRsSvVZ]*w[ \t]*|--write-out[ \t=]+)(?:"[^"]*|''[^'']*|[^\s"''|;)]*)%\{(?:http_code|response_code)\}|[ \t](?:-[#0-9aBgGiIjJklLMnNOpqRsSvVZ]*o[ \t]*|--output[ \t=]+)["'']?/dev/null(?![\w./-])))'
+    message: >
+      curl-answer-no-fail: curl exits 0 on an HTTP error, so the error page is taken for the answer.
+      Add --fail, or print the status with -w and judge it. See CLAUDE/QA.md "curl-answer-no-fail".
+    paths:
+      exclude:
+        - 'tests/fixtures/download-without-fail/**'
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a request whose HTTP error is taken for its answer
+
   # Rule: a suite that changes to its own checkout and then runs a plain git asks the same unchecked
   # question on two lines (Defence Before Fix; CLAUDE/QA.md "qa-suite-cd-then-git"; issue #791). A
   # second cd in between moves it elsewhere, and is clean.
