@@ -500,6 +500,7 @@ var semgrepReaders = map[string]string{
 	".semgrep/path-run-import-bootstrapped.py": "check:path-run-import",
 	".semgrep/walk-open.yml":                   "check:walk-open",
 	".semgrep/walk-open.py":                    "check:walk-open",
+	".semgrep/proc-read.py":                    "check:walk-open",
 	".semgrep/stdin-wait.yml":                  "check:stdin-wait",
 	".semgrep/stdin-wait.py":                   "check:stdin-wait",
 	".semgrep/probe-exit.yml":                  "check:go",

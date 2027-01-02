@@ -448,3 +448,15 @@ def read_through_the_capped_helper(top):
     for path in Path(top).iterdir():
         # ok: walk-opens-non-regular-file
         yield _read_regular_capped(path, 4096)
+
+
+def each_process():
+    for entry in Path("/proc").iterdir():
+        # ruleid: walk-opens-non-regular-file
+        yield (entry / "stat").read_text()
+
+
+def each_process_under(proc_root):
+    for entry in proc_root.iterdir():
+        # ruleid: walk-opens-non-regular-file
+        yield (entry / "stat").read_text()

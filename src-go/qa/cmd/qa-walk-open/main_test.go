@@ -55,6 +55,7 @@ func realRun(t *testing.T, files map[string]string, args ...string) outcome {
 		"scripts/qa-trees.tsv":   "shell\t.semgrep\npython\t.venv\n",
 		".semgrep/walk-open.yml": projectFile(t, ".semgrep/walk-open.yml"),
 		".semgrep/walk-open.py":  projectFile(t, ".semgrep/walk-open.py"),
+		".semgrep/proc-read.py":  projectFile(t, ".semgrep/proc-read.py"),
 		"helpers/clean.py":       "print('hi')\n",
 		"extensions/panel.js":    "export const a = 1;\n",
 	}
@@ -117,6 +118,60 @@ func TestRealSemgrepReportsAWalkedEntryOpenedUnchecked(t *testing.T) {
 	}
 }
 
+const procReads = `from pathlib import Path
+
+
+def state(pid):
+    if not Path(f"/proc/{pid}").exists():
+        return None
+    return Path(f"/proc/{pid}/stat").read_text()
+
+
+def state_or_gone(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+`
+
+// A process's /proc file read after a look is reported; one read with its end as an answer is not.
+func TestRealJudgeReportsAProcessReadThatForgetsItsEnd(t *testing.T) {
+	got := realRun(t, map[string]string{"helpers/state.py": procReads})
+	if got.code != sttrules.ExitFailed {
+		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+	for _, want := range []string{
+		"helpers/state.py:7: proc-read-ends-with-process\n",
+		"walk-open rule: 1 finding(s) in 1 file(s).",
+	} {
+		if !strings.Contains(got.stdout, want) {
+			t.Fatalf("stdout lacks %q:\n%s", want, got.stdout)
+		}
+	}
+}
+
+const endsInAHandler = `import urllib.error
+
+
+def fetch(client, path):
+    while True:
+        try:
+            return client.open(client.request(path), timeout=client.limit)
+        except urllib.error.HTTPError as exc:
+            code, headers = exc.code, exc.headers
+            limited = client.is_rate_limited(code, headers)
+            if limited:
+                continue
+`
+
+// A file that ends in a handler which asks a held result is judged as any other file is.
+func TestRealSemgrepJudgesAFileThatEndsInAHandler(t *testing.T) {
+	got := realRun(t, map[string]string{"helpers/fetch.py": endsInAHandler})
+	if got.code != sttrules.ExitOK || !strings.HasSuffix(got.stdout, "passed: 2 failed: 0\n") {
+		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+}
+
 // The rule edited into one its fixture disproves (a directory test taken for a regular-file check)
 // fails its fixture, rather than reporting a clean tree.
 func TestRealSemgrepFailsARuleItsFixtureDisproves(t *testing.T) {
@@ -131,6 +186,21 @@ func TestRealSemgrepFailsARuleItsFixtureDisproves(t *testing.T) {
 func TestJavaScriptIsNotThisGatesLanguage(t *testing.T) {
 	got := realRun(t, nil, "extensions/panel.js")
 	if got.code != sttrules.ExitCannotRun || !strings.Contains(got.stderr, "extensions/panel.js is not Python") {
+		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+}
+
+// The judge of proc-read-ends-with-process proves itself against its fixture on every run: a
+// fixture that marks a read the judge cannot report fails the run, never a clean tree.
+func TestRealJudgeFailsAFixtureItDisproves(t *testing.T) {
+	fixture := projectFile(t, ".semgrep/proc-read.py") + `
+
+def marked_but_sound():
+    # ruleid: proc-read-ends-with-process
+    return 1
+`
+	got := realRun(t, map[string]string{".semgrep/proc-read.py": fixture})
+	if got.code != sttrules.ExitFailed || !strings.Contains(got.stderr, "judge failed its fixture .semgrep/proc-read.py") {
 		t.Fatalf("exit %d\n%s%s", got.code, got.stdout, got.stderr)
 	}
 }

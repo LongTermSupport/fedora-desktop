@@ -546,6 +546,14 @@ the command. A line scan (the annotation is a comment, which a YAML load drops) 
 list of `qa/internal/repofiles` under `playbooks/` and `tasks/`; `SPEC-qa-ansible-pause.md` (E1-E17) is the
 specification, and the rule is proven against `tests/fixtures/ansible-pause` by its Go tests.
 
+`qa/procreadshell` + `qa/cmd/qa-proc-read-shell` (same nested module) are
+`scripts/qa-proc-read-shell.bash`, the shell half of the rule proc-read-ends-with-process (issue
+#797; the Python half is `qa/cmd/qa-walk-open`): the script only builds and runs the command. The
+judge is `qa/internal/procread`, over the `mvdan.cc/sh` syntax tree; the package owns which texts
+are shell: the `shell` list of `qa/internal/repofiles`, shell templates and the scripts of plays
+(`qa/internal/playscripts`, shared with `qa/probeexitrules`). Every run proves the rule against
+`tests/fixtures/proc-read-shell` first.
+
 `qa/downloadfail` + `qa/cmd/qa-download-fail` (same nested module) are
 `scripts/qa-download-fail.bash`, the rule download-without-fail (issue #798): the script only
 builds and runs the command. The judge is `qa/internal/fetchfail`, over the `mvdan.cc/sh` syntax
@@ -685,7 +693,9 @@ The same engine, given its `HookHandlers` spec, is `qa/cmd/qa-hook-handler-rules
 daemon loads; Python only, proven against `.semgrep/hook-handlers.py`); its real-semgrep tests
 are in the command package. Given its `WalkOpen` spec it is `qa/cmd/qa-walk-open` and
 `scripts/qa-walk-open.bash`, the gate for `.semgrep/walk-open.yml` (`walk-opens-non-regular-file`,
-issue #191; Python only, proven against `.semgrep/walk-open.py`). Given its `StdinWait` spec it is
+issue #191; Python only, proven against `.semgrep/walk-open.py`) and runs the judge of
+`proc-read-ends-with-process` (issue #797: `procread.py`, a script over Python's `ast` that the
+command embeds and runs with `python3 -I`, proven against `.semgrep/proc-read.py` every run). Given its `StdinWait` spec it is
 `qa/cmd/qa-stdin-wait` and `scripts/qa-stdin-wait.bash`, the gate for `.semgrep/stdin-wait.yml`
 (`stdin-read-unbounded`, issue #260; Python only, proven against `.semgrep/stdin-wait.py`). Given
 its `ExitCount` spec it is `qa/cmd/qa-exit-count` and `scripts/qa-exit-count.bash`, the gate for

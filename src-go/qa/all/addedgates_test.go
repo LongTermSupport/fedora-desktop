@@ -38,6 +38,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"ccy-container-limits", "Defence Before Fix, the ccy pids limit: every container ccy runs is started with a bounded --pids-limit from CCY_PIDS_LIMIT, never the engine's default, and its own suite proves it"},
 	{"git-prompt-hardened", "Plan 00266 review 4: the shell prompt's git runs no program a checkout names, and its own suite proves it"},
 	{"host-prompt-git-unhardened", "Plan 00266 review 4, Defence Before Fix: no shell prompt is given a git that is not hardened"},
+	{"proc-read-shell", "issue #797, Defence Before Fix: no shell script, play or template reads a process's file under /proc with nothing taking the status that says the process has ended"},
 	{"path-run-import-unbootstrapped", "issue #708, Defence Before Fix: no Python file with a __main__ block imports this repository's helpers or tests package before putting the checkout root on sys.path"},
 	{"download-without-fail", "issue #798, Defence Before Fix: no script, play, document or image build runs, pipes or unpacks what a curl without --fail brought"},
 	{"statvfs-block-size", "Plan 00290, issue #657, Defence Before Fix: no Python sizes a statvfs block count by anything but the fragment size f_frsize"},

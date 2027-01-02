@@ -262,7 +262,7 @@ also	.semgrep/ready-wait.yml,.semgrep/ready-wait.py,.semgrep/ready-wait.bash	go	
 also	.semgrep/speech-to-text.yml,.semgrep/speech-to-text.js,.semgrep/speech-to-text.py	go	-	qa/cmd/qa-speech-to-text-rules
 also	.semgrep/statvfs-size.yml,.semgrep/statvfs-size.py	go	-	qa/cmd/qa-statvfs-size
 also	.semgrep/stdin-wait.yml,.semgrep/stdin-wait.py	go	-	qa/cmd/qa-stdin-wait
-also	.semgrep/walk-open.yml,.semgrep/walk-open.py	go	-	qa/cmd/qa-walk-open
+also	.semgrep/walk-open.yml,.semgrep/walk-open.py,.semgrep/proc-read.py	go	-	qa/cmd/qa-walk-open
 # The qa/ansible slice test reads this play to hold its check_mode: false (issue 693).
 also	playbooks/imports/play-claude-yolo.yml	go	-	internal/chatclientinfo,internal/toolrange,qa/ansible
 # The qa/ansible release-command test reads this task file to hold its check-mode skips (issue 694).
@@ -334,6 +334,11 @@ also	scripts/qa-ansible-pause.bash,src-go/qa/ansiblepause/*,src-go/qa/cmd/qa-ans
 # fixtures, Go packages or shared discovery.
 also	playbooks/*.yml,playbooks/*.yaml,tasks/*.yml,tasks/*.yaml,roles/*.yml,roles/*.yaml,*.md,*.j2,Dockerfile*,*/Dockerfile*,Containerfile*,*/Containerfile*	download-fail	-
 also	scripts/qa-download-fail.bash,tests/fixtures/download-without-fail/*,src-go/qa/downloadfail/*,src-go/qa/cmd/qa-download-fail/*,src-go/qa/internal/fetchfail/*,src-go/qa/internal/playscripts/*,src-go/qa/internal/probeexit/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	download-fail	-
+# The shell half of proc-read-ends-with-process judges the shell scripts (the any:@sh row below)
+# and the scripts inside plays and templates, and runs whole when one changes, or its own script,
+# fixtures, Go packages or shared discovery.
+also	playbooks/*.yml,playbooks/*.yaml,tasks/*.yml,tasks/*.yaml,roles/*.yml,roles/*.yaml,*.j2	proc-read-shell	-
+also	scripts/qa-proc-read-shell.bash,tests/fixtures/proc-read-shell/*,src-go/qa/procreadshell/*,src-go/qa/cmd/qa-proc-read-shell/*,src-go/qa/internal/procread/*,src-go/qa/internal/playscripts/*,src-go/qa/internal/probeexit/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	proc-read-shell	-
 # A Go test in src-go/qa/toolchain holds each workflow's setup-go to the Go floor, and its
 # release workflow test reads every composite action, its scope test reads the actions-qa-ci
 # record's full-run triggers, and the push gate's filter test reads the QA workflow's paths filter,
@@ -426,7 +431,7 @@ also	src-go/go-deps.allowlist	go-deps	covered
 also	src-go/go.mod,src-go/go.sum,src-go/vendor/*	go-deps,go-vuln	-
 # The gates below are built on the kit's qakit (cmdmain, proc, emit and others), whose version is in
 # the qa module's go.mod and go.sum, so a change to either runs each of them over the tree.
-also	src-go/qa/go.mod,src-go/qa/go.sum	ansible-patterns,ansible-pause,ansible-syntax-gate,arch-pin,argv-leak,bash,bash-limits,boot-hold,command-class,deployed-drift,docs,download-fail,exit-count,extracted-trees,find-race,gh-scopes,go-deps,go-vuln,hidden-bindings,hook-handler-rules,hook-handlers,js,notice-stack,path-run-import,patterns,place-issued-token,plan-coherence,plan-script-logging,plan-tests,prompt-git,python,ready-wait,seat-number-text,secret-screen,statvfs-size,stdin-wait,stt-rules,teamchat-keeps-off-v1,temp-exclusive,toolchain,version-pins,vmtest-manifest,walk-open	-
+also	src-go/qa/go.mod,src-go/qa/go.sum	ansible-patterns,ansible-pause,ansible-syntax-gate,arch-pin,argv-leak,bash,bash-limits,boot-hold,command-class,deployed-drift,docs,download-fail,exit-count,extracted-trees,find-race,gh-scopes,go-deps,go-vuln,hidden-bindings,hook-handler-rules,hook-handlers,js,notice-stack,path-run-import,patterns,place-issued-token,plan-coherence,plan-script-logging,plan-tests,proc-read-shell,prompt-git,python,ready-wait,seat-number-text,secret-screen,statvfs-size,stdin-wait,stt-rules,teamchat-keeps-off-v1,temp-exclusive,toolchain,version-pins,vmtest-manifest,walk-open	-
 also	scripts/qa-go-deps.bash,scripts/qa-go-vuln.bash,src-go/qa/godeps/*,src-go/qa/cmd/qa-go-deps/*,src-go/qa/cmd/qa-go-vuln/*,scripts/lib/go-tool.bash	go-deps,go-vuln	-
 # The speech-to-text rules gate runs over each changed JavaScript and Python file by name (the
 # *.js, *.mjs and @py rows below), and runs whole over every published file when its rules,
@@ -444,7 +449,7 @@ also	scripts/qa-hook-handler-rules.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-ho
 # whole when its rule, the rule's fixture, its wrapper, the Go package it
 # shares with the speech-to-text gate, its command, the shared discovery or the trees table change;
 # the .semgrep files are its own data and count as covered.
-also	.semgrep/walk-open.yml,.semgrep/walk-open.py	walk-open	covered
+also	.semgrep/walk-open.yml,.semgrep/walk-open.py,.semgrep/proc-read.py	walk-open	covered
 also	scripts/qa-walk-open.bash,src-go/qa/sttrules/*,src-go/qa/cmd/qa-walk-open/*,src-go/qa/internal/repofiles/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv	walk-open	-
 # The stdin-wait gate runs over each changed Python file by name (the @py row below), and runs
 # whole when its rule, the rule's fixture, its wrapper, the Go package it shares with the
@@ -561,7 +566,7 @@ also	src-go/qa/ansible/*,src-go/qa/cmd/qa-ansible/*,src-go/qa/internal/gitdirect
 # a change to any of them runs every package that reads one (#670). qa/changed is among them: its
 # TestEveryFixtureAGoTestReadsIsRoutedToItsPackage proves each reader routed, and the reverse
 # check holds this list to every package that names a fixture.
-also	tests/fixtures/*	go	covered	qa/ansible,qa/ansiblepause,qa/changed,qa/downloadfail,qa/hiddenbindings,qa/cmd/qa-download-fail,qa/cmd/qa-probe-exit-rules,qa/internal/probeexit,qa/probeexitrules
+also	tests/fixtures/*	go	covered	qa/ansible,qa/ansiblepause,qa/changed,qa/downloadfail,qa/hiddenbindings,qa/cmd/qa-download-fail,qa/cmd/qa-probe-exit-rules,qa/cmd/qa-proc-read-shell,qa/internal/probeexit,qa/probeexitrules,qa/procreadshell
 # The sudoers-rule check of qa-ansible reads the sudoers sources the plays install and the root
 # installers' put_file lines, so a change to one runs the gate.
 also	files/etc/sudoers.d/*,files/usr/local/sbin/*	ansible-patterns	-
@@ -612,4 +617,5 @@ post	any:@py	exit-count	-
 post	any:@py	statvfs-size	-
 post	any:@py	path-run-import	-
 post	any:@sh	download-fail	-
-perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-command-class qa-ansible-pause qa-download-fail qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-notice-stack qa-exit-count qa-statvfs-size qa-path-run-import qa-ready-wait-rules qa-plan-script-logging qa-plan-coherence qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks qa-extracted-trees qa-nested-scratch
+post	any:@sh	proc-read-shell	-
+perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-command-class qa-ansible-pause qa-download-fail qa-proc-read-shell qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-notice-stack qa-exit-count qa-statvfs-size qa-path-run-import qa-ready-wait-rules qa-plan-script-logging qa-plan-coherence qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks qa-extracted-trees qa-nested-scratch
