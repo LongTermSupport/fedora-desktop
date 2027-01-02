@@ -60,7 +60,7 @@ const (
 var (
 	unitStates  = []string{systemd.ActiveStateActive, "reloading", "inactive", "failed", "activating", "deactivating", "maintenance", "refreshing"}
 	memberships = []string{"join", "invite", "leave", "ban", "knock"}
-	purposes    = proto.Purposes()
+	purposes    = proto.AllPurposes()
 	roles       = []string{proto.RoleCoordinator, proto.RoleWorker, proto.RoleLiaison, proto.RoleProbe}
 	memberState = []string{rosterEnrolled, "parked", "retired", "lost", "claimed"}
 	humanState  = []string{rosterEnrolled, "removed"}

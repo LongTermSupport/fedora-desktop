@@ -1,9 +1,16 @@
 package state
 
-import "slices"
+import (
+	"errors"
+	"slices"
+)
 
 // MaxVerdict bounds verdict.json.
 const MaxVerdict = 1 << 10
+
+// ErrNoVerdict is that the keeper has written no verdict yet: a seat with no reading, which is not a
+// verdict that could not be read.
+var ErrNoVerdict = errors.New("state: the keeper has written no verdict yet")
 
 const verdictFile = "verdict.json"
 

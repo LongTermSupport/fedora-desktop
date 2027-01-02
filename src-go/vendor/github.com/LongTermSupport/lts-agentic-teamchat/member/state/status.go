@@ -36,6 +36,24 @@ type Status struct {
 	// count is 0.
 	UnusableHookLast *UnusableHook `json:"unusable_hook_last"`
 	Teams            []StatusTeam  `json:"teams"`
+	// SecondClaude is the last second Claude Code the link refused (issue 183), with whether the
+	// run's own is gone; the key is omitted until one was, so a status written before it reads as
+	// it was.
+	SecondClaude *StatusSecondClaude `json:"second_claude,omitempty"`
+}
+
+// StatusSecondClaude is a refused second Claude Code as status.json shows it: its pid, when it
+// was last refused, how many times (a floor, see RefusedClaude), and whether the run's own Claude
+// Code, the only conversation that receives deliveries, has ended since.
+type StatusSecondClaude struct {
+	PID       int   `json:"pid"`
+	AtMS      int64 `json:"at_ms"`
+	Count     int64 `json:"count"`
+	FirstGone bool  `json:"first_gone"`
+}
+
+func (s StatusSecondClaude) valid() bool {
+	return Process{PID: s.PID}.valid() && validMS(s.AtMS) && s.Count >= 1 && s.Count <= maxRefusedCount
 }
 
 // StatusTeam is one held team's row: its role (null until the roster names one), the seat's
@@ -102,6 +120,7 @@ func (s Status) check(c *rules) {
 	c.need(s.UnusableHookStdin >= 0, "unusable_hook_stdin is negative")
 	c.need(validLast(s.UnusableHookStdin, s.UnusableHookLast),
 		"unusable_hook_last is not null exactly when unusable_hook_stdin is 0, or not a hook event, reason and size")
+	c.need(s.SecondClaude == nil || s.SecondClaude.valid(), "second_claude is not a pid, a time and a count of one or more")
 	c.need(s.Teams != nil && len(s.Teams) <= maxTeams, "teams is not a list of at most 64 teams")
 	seen := map[paths.TeamID]bool{}
 	for _, t := range s.Teams {

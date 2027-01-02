@@ -14,6 +14,9 @@ import (
 // its flood budget.
 type Outgoing struct {
 	Purpose string
+	// Room is the id of the breakout room the event goes to, when Purpose is PurposeBreakout; ""
+	// for every room of the team's own.
+	Room    string
 	Content Value
 	Forge   *ForgeCheck
 	dupKey  string
@@ -96,6 +99,9 @@ const ClosedTitle = "✅ CLOSED — "
 
 // editMarker starts an edit's fallback body, as Matrix clients write it.
 const editMarker = "* "
+
+// namedLink is a link a person reads as words; the address is bracketed, whatever it holds.
+func namedLink(words, url string) string { return "[" + words + "](<" + url + ">)" }
 
 // Permalink is the matrix.to link to an event of a room, which a link-back names.
 func Permalink(roomID, eventID string) string { return "https://matrix.to/#/" + roomID + "/" + eventID }
@@ -184,7 +190,7 @@ func (c Composer) Text(t Text, replyTo, display string) (Outgoing, error) {
 	return Outgoing{Purpose: PurposeMain, Content: content, dupKey: key, dedupe: true}, nil
 }
 
-// Notice composes a lifecycle notice (A 7.4): a member's own `left`, `disconnected` or `back`,
+// Notice composes a lifecycle notice (A 7.4): a member's own `left`, `disconnected`, `back` or `silent`,
 // or the admin's `added`, `removed`, `parked`, `role` and `moved`, never about the probe. A
 // notice is exempt from the duplicate window.
 func (c Composer) Notice(n Notice, display string) (Outgoing, error) {
@@ -197,6 +203,9 @@ func (c Composer) Notice(n Notice, display string) (Outgoing, error) {
 	}
 	if n.Role != "" {
 		obj = append(obj, M("role", Str(n.Role)))
+	}
+	if n.Silent != nil {
+		obj = append(obj, n.Silent.members()...)
 	}
 	obj = append(obj, M("to", strArray(sortedStrs(n.To))))
 	content := agentContent(MsgNotice, display, n.To, Relation{}, KeyNotice, kitted(obj))
@@ -474,7 +483,7 @@ func (c Composer) LinkBack(l LinkPost) (Outgoing, error) {
 	if !c.Roster.IsHuman(l.To) {
 		return Outgoing{}, refused(ReasonTarget, "a link-back mentions the human whose post it answers")
 	}
-	body := QuestionName(int(l.N)) + ": answered in its thread: " + l.Permalink
+	body := QuestionName(int(l.N)) + ": answered in " + namedLink("its thread", l.Permalink)
 	obj := kitted([]Member{M("v", Int(WireMajor)), M("n", Int(l.N)), M("link", Str(l.Link))})
 	mentioned, msgtype := []string{l.To}, MsgText
 	if l.Quiet {
@@ -522,9 +531,9 @@ func (c Composer) ThreadLinks(l ThreadLinksPost) (Outgoing, error) {
 		if i == 0 {
 			first = q
 		}
-		names, links = append(names, QuestionName(int(n))), append(links, Permalink(l.Room, q.EventID))
+		names, links = append(names, QuestionName(int(n))), append(links, namedLink("thread of "+QuestionName(int(n)), Permalink(l.Room, q.EventID)))
 	}
-	body := strings.Join(names, ", ") + ": answered in their threads: " + strings.Join(links, " ")
+	body := strings.Join(names, ", ") + ": answered in their threads: " + strings.Join(links, ", ")
 	obj := kitted([]Member{M("v", Int(WireMajor)), M("n", Int(l.Qs[0])), M("link", Str(first.EventID))})
 	mentioned, msgtype := []string{l.To}, MsgText
 	if l.Quiet {
@@ -766,8 +775,8 @@ func openerRelation(q IndexedQuestion, root string) (Relation, error) {
 // screen is A 7.3's secret check over each free text the member posts, its own token included.
 func (c Composer) screen(texts ...string) error {
 	for _, text := range texts {
-		if name, found := SecretShape(text, c.Token); found {
-			return refused(ReasonSecret, name)
+		if name, line, found := SecretLine(text, c.Token); found {
+			return &RefusalError{Reason: ReasonSecret, Detail: name, Line: line}
 		}
 	}
 	return nil

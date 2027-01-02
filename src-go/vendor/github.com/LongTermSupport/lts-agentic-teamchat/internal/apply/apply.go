@@ -95,6 +95,16 @@ func (e *Error) Unwrap() error { return e.Err }
 
 func refused(step string, err error) error { return &Error{Step: step, Drift: true, Err: err} }
 
+// refusedRoster is a roster that cannot be derived. A team that declared the mail channel (Plan
+// 00024) is told that its approved declaration is not applied and why, so a refusal is never read
+// as the channel being live: the owner's approval was valid, and the account is what must change.
+func refusedRoster(step string, team declare.Team, err error) error {
+	if team.Comms != (proto.Comms{}) {
+		err = fmt.Errorf("comms is approved, not applied: refused at apply, %w", err)
+	}
+	return refused(step, err)
+}
+
 // failed is a step that could not finish; the rooms engine's drift stays drift.
 func failed(step string, err error) error {
 	re, ok := errors.AsType[*rooms.Error](err)
@@ -335,9 +345,17 @@ func (r *run) converge(ctx context.Context, step string) error {
 	if err != nil {
 		return refused(step, err)
 	}
-	roster, err := DeriveRoster(r.files.roster, r.team, armed)
+	team := r.channelTeam()
+	roster, err := DeriveRoster(r.files.roster, team, armed)
 	if err != nil {
-		return refused(step, err)
+		return refusedRoster(step, team, err)
+	}
+	// A new channel needs every member that reads main on a kit that drops the room seat's text
+	// (Plan 00024 Task 1.11).
+	if r.newChannel() && r.op == OpTeamApply {
+		if err = r.checkMailKits(ctx, step); err != nil {
+			return err
+		}
 	}
 	t := rooms.Team{Server: r.team.ServerName, Team: r.team.ID.String(), Description: r.team.Description, Colour: r.team.Colour, Roster: roster}
 	res, err := rooms.Converge(ctx, r.d.Admin, recorder{r}, t, r.files.rooms)
@@ -347,6 +365,13 @@ func (r *run) converge(ctx context.Context, step string) error {
 		err = errors.Join(err, r.files.saveRoster())
 	}
 	if err != nil {
+		return failed(step, err)
+	}
+	// The mail rooms' copy of the roster (Plan 00024), written in the same run that wrote the
+	// roster, and only after a converge that finished: a mirror of a roster that was not written
+	// would be a copy of nothing.
+	t.Roster.Rev = max(t.Roster.Rev, r.files.roster.Rev)
+	if err = rooms.WriteMirror(ctx, r.d.Admin, t, res.Rooms, r.now()); err != nil {
 		return failed(step, err)
 	}
 	return nil
@@ -569,9 +594,20 @@ func DeriveRoster(f RosterFile, team declare.Team, armed bool) (proto.Roster, er
 		r.Failover = deriveFailover(team, r.Members)
 	}
 	r.Failover.Returning = r.Failover.Returning || (f.Returning && r.Failover.Primary != "")
+	// The declared mail channel (Plan 00024): the three accounts by user id. The roster's own rule
+	// holds them to enrolled workers, not parked and not failover seats.
+	if team.Comms != (proto.Comms{}) {
+		r.Comms = proto.Comms{
+			Reader: proto.UserID(team.Comms.Reader, server), Sender: proto.UserID(team.Comms.Sender, server),
+			RoomSeat: proto.UserID(team.Comms.RoomSeat, server),
+		}
+	}
 	check := r
 	check.Rev = max(r.Rev, 1)
 	check.Rooms = proto.SideRooms{Reports: placeholderRoom("r"), Questions: placeholderRoom("q"), Meta: placeholderRoom("a")}
+	if r.Comms != (proto.Comms{}) {
+		check.Rooms.MailIn, check.Rooms.MailOut = placeholderRoom("i"), placeholderRoom("o")
+	}
 	if err := check.Validate(server, r.Team, placeholderRoom("m")); err != nil {
 		return proto.Roster{}, err
 	}

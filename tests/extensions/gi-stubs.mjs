@@ -122,6 +122,10 @@ export class ExtensionPreferences {
     }
 }
 
+/** Imported by extension.js; nothing a test drives reaches into them. */
+export const Meta = {};
+export const Shell = {};
+
 /** `Adw` and `Gtk` are used only to build the preferences window, which no test builds.
  * Empty objects let `prefs.js` import; a test that reached for a widget would fail on
  * the missing name rather than pass against an invented one. */
@@ -302,6 +306,7 @@ export const GLib = {
     get_user_state_dir: () => '/stub/state',
     get_user_runtime_dir: () => '/stub/runtime',
     get_home_dir: () => '/stub/home',
+    get_user_name: () => 'stub-user',
     getenv: name => process.env[name] ?? null,
     build_filenamev: parts => parts.join('/'),
     FileTest: {IS_EXECUTABLE: 'is-executable'},

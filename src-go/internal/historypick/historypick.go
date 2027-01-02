@@ -34,6 +34,19 @@ const (
 	PromptMatch = "history [Enter: this match]> "
 )
 
+// The pointer is the one sign of a selection (the picker draws no highlighted line): blank on
+// the typed row, a bar on a match.
+const (
+	PointerNone  = " "
+	PointerMatch = "▌"
+)
+
+// actionMatch and actionTyped move the pointer and say what Enter takes.
+const (
+	actionMatch = "change-pointer(" + PointerMatch + ")+change-prompt(" + PromptMatch + ")"
+	actionTyped = "change-pointer(" + PointerNone + ")+change-prompt(" + PromptTyped + ")"
+)
+
 // MarkerEnv names the environment variable that holds the marker's path.
 const MarkerEnv = "__history_search_moved"
 
@@ -70,7 +83,7 @@ func down(s State) Step {
 	case s.Matches == 0:
 		return Step{Moved: s.Moved}
 	case s.Query != "" && !s.Moved:
-		return Step{Actions: "change-prompt(" + PromptMatch + ")", Moved: true}
+		return Step{Actions: actionMatch, Moved: true}
 	}
 	return Step{Actions: "down", Moved: s.Moved}
 }
@@ -82,7 +95,7 @@ func up(s State) Step {
 	case !s.Moved:
 		return Step{}
 	case s.Pos <= 1:
-		return Step{Actions: "change-prompt(" + PromptTyped + ")"}
+		return Step{Actions: actionTyped}
 	}
 	return Step{Actions: "up", Moved: true}
 }
