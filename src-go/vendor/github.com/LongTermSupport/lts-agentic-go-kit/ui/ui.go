@@ -52,9 +52,10 @@ type Gum struct {
 	Drain *Drain
 }
 
-// exitCode is a command's non-zero exit, or -1 when the error is not an exit at all.
+// exitCode is a command's non-zero exit, or -1 when the error is not an exit at all or a signal
+// ended the command before it answered.
 func exitCode(err error) int {
-	if exit, ok := errors.AsType[*execx.ExitError](err); ok {
+	if exit, ok := errors.AsType[*execx.ExitError](err); ok && exit.Signal == 0 {
 		return exit.Code
 	}
 	return -1

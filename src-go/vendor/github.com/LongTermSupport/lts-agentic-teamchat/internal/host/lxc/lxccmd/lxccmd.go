@@ -305,6 +305,9 @@ func (l LXC) run(ctx context.Context, c string, cmd execx.Cmd) ([]byte, error) {
 		what = cmd.Name + " for container " + c
 	}
 	if ee, ok := errors.AsType[*execx.ExitError](err); ok {
+		if ee.Signal != 0 {
+			return nil, fmt.Errorf("%s: killed by signal %d: %s", what, int(ee.Signal), stderrText(res.Stderr))
+		}
 		return nil, fmt.Errorf("%s: exit %d: %s", what, ee.Code, stderrText(res.Stderr))
 	}
 	return nil, fmt.Errorf("%s: %w", what, err)

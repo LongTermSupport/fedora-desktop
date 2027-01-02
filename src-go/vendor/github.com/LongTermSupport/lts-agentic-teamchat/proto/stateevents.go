@@ -23,7 +23,13 @@ func StateEvents(raw []json.RawMessage) []StateEvent {
 		if !ok || content.Kind() != KindObject || len(strs) != 4 {
 			continue
 		}
-		out = append(out, StateEvent{Type: strs["type"], StateKey: strs["state_key"], Sender: strs["sender"], EventID: strs["event_id"], Content: content})
+		ev := StateEvent{Type: strs["type"], StateKey: strs["state_key"], Sender: strs["sender"], EventID: strs["event_id"], Content: content}
+		// The homeserver's own stamp, when the read carries an integer one: the roster mirror's age
+		// is judged by it, and an event with none keeps 0, which MirrorOf refuses.
+		if ts, found := v.Get("origin_server_ts"); found && ts.Kind() == KindInt {
+			ev.OriginMS = ts.Int()
+		}
+		out = append(out, ev)
 	}
 	return out
 }

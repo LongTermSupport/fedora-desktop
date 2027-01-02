@@ -770,11 +770,11 @@ export default class SpeechToTextExtension extends Extension {
         }
         this._isArticleMode = launch?.kind === 'article';
 
-        // Outline the window the text will be pasted into, for as long as a paste can come;
-        // the pin taken at Insert lasts until the dictation has ended
+        // Outline the window the text will be pasted into, in the state's colour, for as long
+        // as a paste can come; the pin taken at Insert lasts until the dictation has ended
         const pasteCanCome = ['RECORDING', 'STOPPING', 'TRANSCRIBING', 'CLAUDE_PROCESSING'].includes(state);
         if (pasteCanCome && this._autoPaste && !this._isArticleMode)
-            this._focusOutline?.show(this._pasteTarget?.window ?? null);
+            this._focusOutline?.show(this._pasteTarget?.window ?? null, lookFor(state).colour);
         else
             this._focusOutline?.hide();
         if (['IDLE', 'SUCCESS', 'ERROR'].includes(state))

@@ -264,6 +264,41 @@ func (c *Client) GetEvent(ctx context.Context, roomID, eventID string) (json.Raw
 	return out, c.object(ctx, call{method: http.MethodGet, path: path}, &out)
 }
 
+// EventContext is an event and the place to read on from it: Start and End are tokens a /messages read
+// takes as From, and a read forward from End holds what came after the event, not the event.
+type EventContext struct {
+	Start, End string
+	Event      json.RawMessage
+}
+
+// ErrNoPlace is a context answer with no event or no end token to read on from: the server answered, but
+// gave nothing to jump to. It is not a transport failure, and a caller that can do without the place
+// (it can read the room from its beginning) tells the two apart.
+var ErrNoPlace = errors.New("matrix: the context answer holds no event or no end token to read on from")
+
+// Context looks an event up with no events around it (limit 0), for the place it holds in the room: the
+// event, and a token to read on from it. An event the room does not hold, or the caller cannot see, is
+// ErrNotFound.
+func (c *Client) Context(ctx context.Context, roomID, eventID string) (EventContext, error) {
+	path, err := pathf(clientPrefix+"/rooms/%s/context/%s", roomID, eventID)
+	if err != nil {
+		return EventContext{}, err
+	}
+	var out struct {
+		Start string          `json:"start"`
+		End   string          `json:"end"`
+		Event json.RawMessage `json:"event"`
+	}
+	cl := call{method: http.MethodGet, path: path, query: url.Values{"limit": {"0"}}}
+	if err := c.object(ctx, cl, &out); err != nil {
+		return EventContext{}, err
+	}
+	if out.End == "" || len(out.Event) == 0 {
+		return EventContext{}, ErrNoPlace
+	}
+	return EventContext{Start: out.Start, End: out.End, Event: out.Event}, nil
+}
+
 // Join joins a room and gives its ID.
 func (c *Client) Join(ctx context.Context, roomID string) (string, error) {
 	path, err := pathf(clientPrefix+"/rooms/%s/join", roomID)
