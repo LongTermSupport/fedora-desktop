@@ -252,4 +252,6 @@ rule, which was the narrowing in question.
 The protected line was merged in after the reviews above. Both sides had added a rule to the same lists, so the rule's
 catalogue row, its call, its routing row and its QA.md row were each joined by hand, the QA.md row by a throwaway program read
 before its result was kept. A test added on the protected line had a helper with the name of a type here, so the type is now
-`checkedTops`. Unbuilt as a whole and untested at the merge commit.
+`checkedTops`. At the merge commit `77044781e` the tests of `qa/ansible` and `qa/internal/gitdirectory`, the account and
+self-update suites, `tests/helpers/test_git_top.py` and the gate pass. Of the `qa/changed` tests, the one that needs
+semgrep was not run there; CI runs it.
